@@ -1,0 +1,29 @@
+# dad-testkit: made-up venues, pools and feeds for the tests of the
+# router's crates, so that no test outside a module names a venue. Only
+# tests link it: a crate lists it among its dev-dependencies.
+[package]
+name = "dad-testkit"
+description = "Made-up venues that meet the whole module contract (a launch curve, a pool priced on its vaults, a pool that walks arrays), wrong twins for eleven of the wrong answers the contract's checks catch, each wrong in one way, made-up accounts and a scripted feed. For tests only."
+version = "0.1.0"
+edition.workspace = true
+rust-version = "1.98"
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+# The events a made-up feed pushes, and the traits it is run through.
+dad-source = { path = "../source" }
+# The token programs' layouts, the transfer fee and the derivations.
+dad-token = { path = "../token" }
+# The contract the made-up venues meet.
+dad-venue = { path = "../venue" }
+# A made-up deploy of the `swap` program: its config's layout, the
+# addresses derived from the program, and SHA-256, by which a build is
+# named.
+dad-wire = { path = "../wire", features = ["alloc"] }
+
+[dev-dependencies]
+# The count of the addresses a thread derived: a quote of a pool that is
+# followed is held to none.
+dad-token = { path = "../token", features = ["count"] }

@@ -1,0 +1,411 @@
+//! **Holding the executables the cases name**, by their hash: what the
+//! `fetch` tool does, with the chain behind [`Programs`] so that the tool
+//! is held to its words without a node.
+//!
+//! A case names each program by the SHA-256 of its executable, by the
+//! slot of its deploy and by the length of the account its code is in.
+//! Every case's record of every program is held to the chain's: two cases
+//! that name one build must both name it as the chain has it. An
+//! executable the chain serves under the hash a case names is kept as
+//! `programs/<sha256>.so`, also where the chain's record of it is no
+//! longer the case's (the same bytes deployed again, their account made
+//! longer): the proofs of that case still run on the bytes it names, and
+//! the tool fails all the same, because the case is to be recorded again.
+
+use std::collections::BTreeMap;
+use std::path::Path;
+
+use solana_address::Address;
+
+use crate::case::{cases, sha256, Program};
+use crate::rpc::Rpc;
+
+/// Where a program is read from: a node, or a test's stand-in.
+pub trait Programs {
+    /// The program at `address` as the chain has it now, and its
+    /// executable; `None` for a program the runtime has built in.
+    fn program(&self, address: &Address) -> Result<Option<(Program, Vec<u8>)>, String>;
+}
+
+impl Programs for Rpc {
+    fn program(&self, address: &Address) -> Result<Option<(Program, Vec<u8>)>, String> {
+        Rpc::program(self, address)
+    }
+}
+
+/// A build: a program's address, and the SHA-256 of an executable of it.
+type Build = (Address, [u8; 32]);
+
+/// A line the tool says: of a build that is held, or a complaint.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Line {
+    pub complaint: bool,
+    pub text: String,
+}
+
+/// What a run of the tool said, and how many builds are not held or are
+/// not the chain's any more: none, or the tool fails.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Report {
+    pub lines: Vec<Line>,
+    pub wrong: usize,
+}
+
+impl Report {
+    fn say(&mut self, text: String) {
+        self.lines.push(Line {
+            complaint: false,
+            text,
+        });
+    }
+
+    fn complain(&mut self, text: String) {
+        self.lines.push(Line {
+            complaint: true,
+            text,
+        });
+    }
+
+    /// The tool's verdict: `Err` where a build is not held, or is not the
+    /// chain's any more.
+    pub fn verdict(&self) -> Result<(), String> {
+        if self.wrong > 0 {
+            return Err(format!(
+                "{} builds are not held, or are not the chain's any more",
+                self.wrong
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// **Holds every executable the cases under `cases_dir` name**, in
+/// `programs_dir`.
+///
+/// With a `chain`, every program is read from it, also one whose
+/// executable is held, and every case's record of it is held to the
+/// chain's. Without one nothing is read: the report says whether each
+/// executable is held.
+pub fn fetch(
+    chain: Option<&dyn Programs>,
+    cases_dir: &Path,
+    programs_dir: &Path,
+) -> Result<Report, String> {
+    std::fs::create_dir_all(programs_dir)
+        .map_err(|e| format!("{}: {e}", programs_dir.display()))?;
+    // Each build once, with every case that names it and how it names it.
+    let mut wanted: BTreeMap<Build, Vec<(Program, String)>> = BTreeMap::new();
+    for (name, case) in cases(cases_dir, "")? {
+        for (address, program) in case.programs {
+            wanted
+                .entry((address, program.sha256))
+                .or_default()
+                .push((program, name.clone()));
+        }
+    }
+    let mut report = Report::default();
+    // The chain is asked once for an address, however many builds of it
+    // the cases name.
+    let mut read: BTreeMap<Address, (Program, Vec<u8>)> = BTreeMap::new();
+    for ((address, hash), named) in &wanted {
+        let (first, first_case) = &named[0];
+        // Held under the hash, at the length every case gives it.
+        let held = named
+            .iter()
+            .all(|(program, _)| program.executable(programs_dir).is_ok());
+        let Some(chain) = chain else {
+            if held {
+                report.say(format!("{address}: {} held", first.sha256_hex()));
+            } else {
+                report.complain(format!(
+                    "{address}: {} is not held ({first_case} names it): set DAD_CONFORMANCE_RPC \
+                     to a node's URL to fetch it",
+                    first.sha256_hex()
+                ));
+                report.wrong += 1;
+            }
+            continue;
+        };
+        if !read.contains_key(address) {
+            let Some(on_chain) = chain.program(address)? else {
+                return Err(format!(
+                    "{address}: the runtime's own, and {first_case} names an executable"
+                ));
+            };
+            read.insert(*address, on_chain);
+        }
+        let (on_chain, executable) = &read[address];
+        // Every case's own record, not the first one's for all of them.
+        let mut differs = false;
+        for (program, case) in named {
+            if let Err(why) = program.is_the_chains(on_chain) {
+                report.complain(format!("{address}: {case} {why}"));
+                differs = true;
+            }
+        }
+        report.wrong += usize::from(differs);
+        // The chain serves the bytes the cases name: they are kept,
+        // whatever else of the chain's record moved.
+        let serves = on_chain.sha256 == *hash && sha256(executable) == *hash;
+        if held {
+            if !differs {
+                report.say(format!(
+                    "{address}: {} held, and the chain's",
+                    first.sha256_hex()
+                ));
+            }
+        } else if serves {
+            let path = first.file(programs_dir);
+            std::fs::write(&path, executable).map_err(|e| format!("{}: {e}", path.display()))?;
+            report.say(format!(
+                "{address}: {} fetched, {} bytes",
+                first.sha256_hex(),
+                executable.len()
+            ));
+        } else if !differs {
+            // Said to be the build, and the bytes are not: nothing is
+            // kept under a hash that is not theirs.
+            report.complain(format!(
+                "{address}: the chain's record names {} and its executable is another",
+                first.sha256_hex()
+            ));
+            report.wrong += 1;
+        }
+    }
+    Ok(report)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::case::{Case, ClockAt};
+    use std::path::PathBuf;
+
+    fn key(n: u8) -> Address {
+        Address::new_from_array([n; 32])
+    }
+
+    fn scratch(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "dad-conformance-fetch-{name}-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// The chain of a test: each program with its executable.
+    struct Stand(BTreeMap<Address, (Program, Vec<u8>)>);
+
+    impl Programs for Stand {
+        fn program(&self, address: &Address) -> Result<Option<(Program, Vec<u8>)>, String> {
+            self.0
+                .get(address)
+                .cloned()
+                .map(Some)
+                .ok_or_else(|| format!("{address}: not on chain"))
+        }
+    }
+
+    fn program_of(executable: &[u8], deployed_slot: u64, image: u32) -> Program {
+        Program {
+            loader: crate::rpc::UPGRADEABLE_LOADER,
+            deployed_slot,
+            image,
+            len: executable.len(),
+            sha256: sha256(executable),
+        }
+    }
+
+    /// A case that names `programs` and nothing else.
+    fn case_of(programs: &[(Address, Program)]) -> Case {
+        Case {
+            slot: 469_000_000,
+            clock: ClockAt {
+                slot: 469_000_000,
+                epoch_start_timestamp: 1_794_000_000,
+                epoch: 1_085,
+                leader_schedule_epoch: 1_086,
+                unix_timestamp: 1_794_099_999,
+            },
+            rent_lamports_per_byte: 5_080,
+            accounts: BTreeMap::new(),
+            absent: Vec::new(),
+            programs: programs.iter().copied().collect(),
+        }
+    }
+
+    const VENUE: &[u8] = b"the venue's executable";
+    const TOKEN: &[u8] = b"the token program's";
+
+    /// Two cases that name the same two builds as the chain has them.
+    fn two_cases(dir: &Path) -> (Program, Program, Stand) {
+        let venue = program_of(VENUE, 459_932_378, 1_700_205);
+        let token = program_of(TOKEN, 419_472_000, 134_080);
+        for name in ["pool-a", "pool-b"] {
+            case_of(&[(key(1), venue), (key(2), token)])
+                .save(&dir.join(name))
+                .unwrap();
+        }
+        let chain = Stand(
+            [
+                (key(1), (venue, VENUE.to_vec())),
+                (key(2), (token, TOKEN.to_vec())),
+            ]
+            .into(),
+        );
+        (venue, token, chain)
+    }
+
+    fn complaints(report: &Report) -> Vec<&str> {
+        report
+            .lines
+            .iter()
+            .filter(|line| line.complaint)
+            .map(|line| line.text.as_str())
+            .collect()
+    }
+
+    /// Every executable the cases name is fetched under its hash, once,
+    /// and then held; without a chain the tool says whether each is held
+    /// and fails where one is not.
+    #[test]
+    fn the_executables_are_fetched_by_their_hash_and_then_held() {
+        let (cases, programs) = (scratch("held-cases"), scratch("held-programs"));
+        let (venue, token, chain) = two_cases(&cases);
+        // Nothing held, no chain: both are missing, and nothing is read.
+        let report = fetch(None, &cases, &programs).unwrap();
+        assert_eq!(report.wrong, 2);
+        assert!(report.verdict().unwrap_err().starts_with("2 builds"));
+        assert!(complaints(&report)[0].contains("is not held (pool-a names it)"));
+        // With the chain: fetched, each file named by its hash.
+        let report = fetch(Some(&chain), &cases, &programs).unwrap();
+        assert_eq!((report.wrong, report.verdict()), (0, Ok(())));
+        assert_eq!(report.lines.len(), 2, "{report:?}");
+        assert!(report
+            .lines
+            .iter()
+            .all(|line| line.text.contains("fetched")));
+        assert_eq!(std::fs::read(venue.file(&programs)).unwrap(), VENUE);
+        assert_eq!(std::fs::read(token.file(&programs)).unwrap(), TOKEN);
+        assert_eq!(std::fs::read_dir(&programs).unwrap().count(), 2);
+        // Again: held, and the chain's; and held without a chain.
+        let report = fetch(Some(&chain), &cases, &programs).unwrap();
+        assert_eq!(report.wrong, 0);
+        assert!(report
+            .lines
+            .iter()
+            .all(|line| line.text.ends_with("held, and the chain's")));
+        let report = fetch(None, &cases, &programs).unwrap();
+        assert_eq!((report.wrong, complaints(&report).len()), (0, 0));
+        for dir in [cases, programs] {
+            std::fs::remove_dir_all(dir).unwrap();
+        }
+    }
+
+    /// **Every case's record is held to the chain's**, not the first
+    /// case's for all: a case that names the build the chain runs at
+    /// another deploy slot and in an account of another length fails the
+    /// tool, whichever case it is by name.
+    #[test]
+    fn every_case_that_names_a_build_is_held_to_the_chains_record() {
+        for stale in ["pool-a", "pool-b"] {
+            let (cases, programs) = (scratch("stale-cases"), scratch("stale-programs"));
+            let (venue, token, chain) = two_cases(&cases);
+            // The same hash, another deploy and another length.
+            let old = Program {
+                deployed_slot: 459_000_000,
+                image: 1_690_000,
+                ..venue
+            };
+            case_of(&[(key(1), old), (key(2), token)])
+                .save(&cases.join(stale))
+                .unwrap();
+            let report = fetch(Some(&chain), &cases, &programs).unwrap();
+            assert_eq!(report.wrong, 1, "{stale}: {report:?}");
+            assert_eq!(
+                complaints(&report),
+                [format!(
+                    "{}: {stale} names the build the chain runs, deployed at slot 459000000 in \
+                     an account of 1690000 bytes; the chain has it deployed at slot 459932378 \
+                     in one of 1700205",
+                    key(1)
+                )],
+                "{stale}"
+            );
+            assert!(report.verdict().is_err(), "{stale}");
+            for dir in [cases, programs] {
+                std::fs::remove_dir_all(dir).unwrap();
+            }
+        }
+    }
+
+    /// **An executable the chain serves under the hash a case names is
+    /// kept**, also where the tool fails because the account around it
+    /// changed: its account made longer, or the same bytes deployed
+    /// again. The tool says so, fails, and the proofs of the case still
+    /// have the bytes it names.
+    #[test]
+    fn an_executable_is_kept_when_only_the_account_around_it_changed() {
+        for change in [
+            |p: &mut Program| p.image += 10_240,
+            |p: &mut Program| p.deployed_slot += 1,
+        ] {
+            let (cases, programs) = (scratch("longer-cases"), scratch("longer-programs"));
+            let (venue, token, mut chain) = two_cases(&cases);
+            change(&mut chain.0.get_mut(&key(1)).unwrap().0);
+            let report = fetch(Some(&chain), &cases, &programs).unwrap();
+            // Both cases name it as it was: both are said, one build.
+            assert_eq!(report.wrong, 1, "{report:?}");
+            assert_eq!(complaints(&report).len(), 2);
+            assert!(complaints(&report)
+                .iter()
+                .all(|said| said.contains("names the build the chain runs")));
+            assert!(report.verdict().is_err());
+            assert_eq!(std::fs::read(venue.file(&programs)).unwrap(), VENUE);
+            assert_eq!(std::fs::read(token.file(&programs)).unwrap(), TOKEN);
+            assert_eq!(venue.executable(&programs), Ok(VENUE.to_vec()));
+            // Held, it is still said not to be the chain's.
+            let report = fetch(Some(&chain), &cases, &programs).unwrap();
+            assert_eq!((report.wrong, complaints(&report).len()), (1, 2));
+            for dir in [cases, programs] {
+                std::fs::remove_dir_all(dir).unwrap();
+            }
+        }
+    }
+
+    /// A chain that runs another build serves no executable the case
+    /// names: nothing is kept under the case's hash, and the tool fails.
+    #[test]
+    fn another_build_on_the_chain_is_not_kept_as_the_cases() {
+        let (cases, programs) = (scratch("moved-cases"), scratch("moved-programs"));
+        let (venue, token, mut chain) = two_cases(&cases);
+        let newer: &[u8] = b"the venue's next executable";
+        chain.0.insert(
+            key(1),
+            (program_of(newer, 470_000_000, 1_700_205), newer.to_vec()),
+        );
+        let report = fetch(Some(&chain), &cases, &programs).unwrap();
+        assert_eq!((report.wrong, complaints(&report).len()), (1, 2));
+        assert!(complaints(&report)[0].contains("the chain runs"));
+        assert!(!venue.file(&programs).exists());
+        assert_eq!(std::fs::read(token.file(&programs)).unwrap(), TOKEN);
+        assert_eq!(std::fs::read_dir(&programs).unwrap().count(), 1);
+        // A stand-in that lies about its bytes is not believed either:
+        // what is kept under a hash hashes to it.
+        let (cases, programs) = (scratch("lied-cases"), scratch("lied-programs"));
+        let (venue, _, mut chain) = two_cases(&cases);
+        chain.0.get_mut(&key(1)).unwrap().1 = newer.to_vec();
+        let report = fetch(Some(&chain), &cases, &programs).unwrap();
+        assert_eq!(report.wrong, 1, "{report:?}");
+        assert!(complaints(&report)[0].ends_with("its executable is another"));
+        assert!(!venue.file(&programs).exists());
+        // A program the runtime has built in has no executable to name.
+        let builtin = Stand(BTreeMap::new());
+        assert!(fetch(Some(&builtin), &cases, &programs).is_err());
+        for dir in [cases, programs] {
+            std::fs::remove_dir_all(dir).unwrap();
+        }
+    }
+}

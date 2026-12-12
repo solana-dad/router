@@ -1,0 +1,24 @@
+# dad-tx: what a transaction is made of around a venue's leg. The token,
+# system and compute-budget instructions, the message and its two wires, the
+# budgets and the rent it costs, and a client's quote checked.
+[package]
+name = "dad-tx"
+description = "A swap's transaction around the venue's instruction: token and system instructions, the compute and loaded-bytes budgets, the rent it costs, the unsigned v0 and v1 wires, a client's quote checked, and the rule of an exact-out route. No I/O, no signing."
+version = "0.1.0"
+edition.workspace = true
+rust-version = "1.98"
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+# Amounts as a quote writes them: decimal strings.
+dad-frame = { path = "../frame" }
+dad-token = { path = "../token" }
+dad-venue = { path = "../venue" }
+serde = { version = "1.0.229", features = ["derive"] }
+solana-address = { version = "~2.6.1", default-features = false, features = ["std", "copy"] }
+solana-instruction = { version = "~3.4", default-features = false, features = ["std"] }
+
+[dev-dependencies]
+serde_json = "1"

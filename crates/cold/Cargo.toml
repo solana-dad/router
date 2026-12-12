@@ -1,0 +1,21 @@
+# dad-cold: the pools the router does not hold in memory, by their
+# addresses: the directory each is noted in, and the sources the pools of
+# a coin never seen are asked of. The directory on disk is its only I/O;
+# the one in memory has none.
+[package]
+name = "dad-cold"
+description = "The pools a router does not hold, by their addresses: the directory of pool notes (a face, and a bounded one in memory), and the sources the pools of a coin never seen are asked of."
+version = "0.1.0"
+edition.workspace = true
+rust-version = "1.98"
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+# The ledger of bytes: the notes held in memory are one of its parts.
+dad-budget = { path = "../budget" }
+# A pool as its addresses (`PoolNote`), and a reader's answer to come.
+dad-source = { path = "../source" }
+# An address, as the modules speak it.
+dad-venue = { path = "../venue" }

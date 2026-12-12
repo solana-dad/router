@@ -1,0 +1,20 @@
+# dad-frame: a pool's state as a feed publishes it. The envelope is here;
+# what is inside it is each venue's, typed by its module.
+[package]
+name = "dad-frame"
+description = "The envelope of a pool frame: which pool, where in the chain, what changed, with each venue's state, fees and closure typed by its own module. JSON on the wire."
+version = "0.1.0"
+edition.workspace = true
+rust-version = "1.98"
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+dad-venue = { path = "../venue" }
+# SHA-256 for the closure hash, computed with no dependency.
+dad-wire = { path = "../wire", features = ["alloc"] }
+serde = { version = "1.0.229", features = ["derive"] }
+# `raw_value`: a frame of a venue nobody registered is kept as the text it
+# arrived as, and written back byte for byte.
+serde_json = { version = "1", features = ["raw_value"] }

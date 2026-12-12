@@ -1,0 +1,1306 @@
+openapi: 3.0.3
+info:
+  title: Solana router
+  version: 0.1.0
+  description: "The router's HTTP interface: quotes, swap instructions, the caller's own instructions in an unsigned transaction, the venues, readiness and metrics. Two ports: the request port (listen.api, 127.0.0.1:4700 by default) and the metrics port (listen.metrics, 127.0.0.1:9104). Nothing is signed and nothing is sent. Amounts are strings of atoms; a request reads a number as a number or as text, a list as an array or as comma text, a switch as true, false, 1, 0, yes or no; a field it does not know is ignored. Every error is English, with a stable code."
+  license:
+    name: Apache-2.0
+servers:
+  - url: "http://127.0.0.1:4700"
+    description: The request port.
+  - url: "http://127.0.0.1:9104"
+    description: The metrics port.
+x-ports:
+  /quote: [api]
+  /quote/stream: [api]
+  /swap-instructions: [api]
+  /swap: [api]
+  /tx/v1: [api]
+  /venues: [api]
+  /health: [api]
+  /ready: [api, metrics]
+  /metrics: [metrics]
+paths:
+  /quote:
+    get:
+      operationId: quoteGet
+      summary: A quote, asked in the query.
+      description: "The best route the router holds for the pair at the amount, priced on the pools' latest states and held to the trade's limits. The query's fields are those of QuoteRequest; a list is repeated, or comma text. Every answer carries Server-Timing: each stage that ran (read, quote, build, write) with its milliseconds, then total."
+      parameters:
+        - name: inputMint
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: outputMint
+          in: query
+          required: true
+          description: The input mint again asks for a cycle.
+          schema:
+            type: string
+        - name: amount
+          in: query
+          required: true
+          description: Atoms of the input (ExactIn) or of the output (ExactOut).
+          schema:
+            type: string
+        - name: swapMode
+          in: query
+          description: "ExactIn (where it is not named), exactIn, ExactOut or exactOut."
+          schema:
+            type: string
+        - name: slippageBps
+          in: query
+          description: 50 where it is not named; over 10000 a 400.
+          schema:
+            type: integer
+        - name: minProfit
+          in: query
+          description: Minimum profit in atoms of an ExactIn cycle; the threshold is then at least inAmount plus it, and 0 asks for a cycle that cannot lose. Without it the threshold is the slippage's alone.
+          schema:
+            type: string
+        - name: maxAmount
+          in: query
+          description: "The top of an ExactIn cycle's size range, from amount: the router answers the input in the range that pays most (inAmount), found by a golden section of quotes, profit being concave in size. Below amount, or on anything but an ExactIn cycle, a 400."
+          schema:
+            type: string
+        - name: middleMints
+          in: query
+          description: "A cycle's stream: the middle mints (at most 8) whose pools with the mint, and among them, ring the subscription; a list, or comma text. On anything but a cycle a 400."
+          schema:
+            type: string
+        - name: maxHops
+          in: query
+          description: The most steps a route may take, 1 to 4; it only tightens.
+          schema:
+            type: integer
+        - name: onlyDirectRoutes
+          in: query
+          schema:
+            type: boolean
+        - name: includeDex
+          in: query
+          description: "Venues a route may cross, by label or alias, without case or punctuation (alias dexes); an unknown name is a 400."
+          schema:
+            type: string
+        - name: excludeDex
+          in: query
+          description: Venues a route may not cross (alias excludeDexes).
+          schema:
+            type: string
+        - name: platformFeeBps
+          in: query
+          description: "The integrator's fee, priced into the amounts."
+          schema:
+            type: integer
+        - name: feeOnInput
+          in: query
+          schema:
+            type: boolean
+        - name: asLegacyTransaction
+          in: query
+          description: true is a 400.
+          schema:
+            type: boolean
+        - name: allowSplit
+          in: query
+          description: "Whether the amount may be served over several routes, at most four, where that pays at least a basis point more than one: yes unless false. A split takes an integrator's fee route by route: on the input, each route's deposit is the least that leaves its first step what it takes, so inAmount can be a few atoms under the amount asked."
+          schema:
+            type: boolean
+        - name: reserveKeys
+          in: query
+          description: Keys of the transaction kept for the caller's own accounts.
+          schema:
+            type: integer
+        - name: forJitoBundle
+          in: query
+          description: The route is sent in a bundle with a tip; venues not safe in one are left out.
+          schema:
+            type: boolean
+        - name: maxFeeBps
+          in: query
+          description: The most the venues of the trade may keep of it.
+          schema:
+            type: integer
+        - name: maxImpactBps
+          in: query
+          description: The most the trade may lose against a reference outside its route.
+          schema:
+            type: integer
+        - name: acceptUnknownImpact
+          in: query
+          schema:
+            type: boolean
+        - name: userPublicKey
+          in: query
+          description: "The wallet (alias wallet): the quote is answered with its build in build, and the fields of BuildRequest are read as a build of the pair reads them."
+          schema:
+            type: string
+      responses:
+        "200":
+          description: A route.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QuoteResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/Declined"
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+        "409":
+          $ref: "#/components/responses/Declined"
+        "413":
+          $ref: "#/components/responses/TooLarge"
+        "422":
+          $ref: "#/components/responses/Declined"
+        "431":
+          $ref: "#/components/responses/HeadTooLarge"
+        "500":
+          $ref: "#/components/responses/Internal"
+        "503":
+          $ref: "#/components/responses/NotReady"
+    post:
+      operationId: quotePost
+      summary: A quote, asked in a JSON body.
+      description: "The same quote as GET, its fields in a body. With userPublicKey (alias wallet) it is a quote and its build in one call: the body is read as QuoteRequest and as a BuildRequest of the pair (quoteResponse and routeTicket are not read; platformFeeBps is feeBps where none is named, and needs feeAccount), the pair is quoted and built once, and the answer is the quote with what /swap-instructions answers for it in build, built on the state the quote was priced on."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/QuoteRequest"
+      responses:
+        "200":
+          description: A route.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QuoteResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/Declined"
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+        "409":
+          $ref: "#/components/responses/Declined"
+        "413":
+          $ref: "#/components/responses/TooLarge"
+        "422":
+          $ref: "#/components/responses/Declined"
+        "431":
+          $ref: "#/components/responses/HeadTooLarge"
+        "500":
+          $ref: "#/components/responses/Internal"
+        "503":
+          $ref: "#/components/responses/NotReady"
+  /quote/stream:
+    get:
+      operationId: quoteStream
+      summary: Quotes pushed as they change.
+      description: "Over a WebSocket (several subscriptions, messages of StreamMessage) or as server-sent events (one subscription, from the query, read as GET /quote reads it, with minIntervalMs). A subscription is quoted at once, then again when a pool of its route is written, at least every second, never sooner than its step (150 ms at the least, 5 s at the most); a quote is pushed when what a client sees of it changed, and at least every 5 s. A cycle (the input mint again) is also rung by a write of a pool around its mint (at most 256, on the venues it asks for: with middleMints, the pools between the mint and each and among them; without, those the mint's own list holds, none for a hub such as SOL or a busy mint), with a route or none, so a write that makes it pay pushes it. A subscription with userPublicKey (alias wallet) is answered as /quote with its wallet: each quote with its build in build, ready to sign. At most 16 subscriptions a connection and 1,024 in all."
+      parameters:
+        - name: minIntervalMs
+          in: query
+          description: The least time between two quotes of the SSE subscription.
+          schema:
+            type: integer
+      responses:
+        "101":
+          description: "A WebSocket: the client sends StreamAsk messages, the router StreamMessage ones."
+        "200":
+          description: "Server-sent events, each named by its frame's op, the frame as its data."
+          content:
+            text/event-stream:
+              schema:
+                $ref: "#/components/schemas/StreamMessage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+        "413":
+          $ref: "#/components/responses/TooLarge"
+        "426":
+          $ref: "#/components/responses/UpgradeRequired"
+        "431":
+          $ref: "#/components/responses/HeadTooLarge"
+        "503":
+          $ref: "#/components/responses/NotReady"
+  /swap-instructions:
+    post:
+      operationId: swapInstructions
+      summary: The instructions of a swap, unsigned.
+      description: "Builds a quote sent back (quoteResponse), a route ticket (routeTicket), or else the pair quoted now with the request's fields, for the wallet userPublicKey. A route flagged by the quote is built only where acknowledge names every flag. Nothing is signed or sent. Every answer carries Server-Timing: each stage that ran (read, quote where the pair is quoted, build, write) with its milliseconds, then total."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BuildRequest"
+      responses:
+        "200":
+          description: The instructions, in the buckets clients assemble them from.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BuildResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/Declined"
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+        "409":
+          $ref: "#/components/responses/Declined"
+        "413":
+          $ref: "#/components/responses/TooLarge"
+        "422":
+          $ref: "#/components/responses/Declined"
+        "431":
+          $ref: "#/components/responses/HeadTooLarge"
+        "500":
+          $ref: "#/components/responses/Internal"
+        "503":
+          $ref: "#/components/responses/NotReady"
+  /swap:
+    post:
+      operationId: swap
+      summary: The same as /swap-instructions.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BuildRequest"
+      responses:
+        "200":
+          description: The instructions.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BuildResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/Declined"
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+        "409":
+          $ref: "#/components/responses/Declined"
+        "413":
+          $ref: "#/components/responses/TooLarge"
+        "422":
+          $ref: "#/components/responses/Declined"
+        "431":
+          $ref: "#/components/responses/HeadTooLarge"
+        "500":
+          $ref: "#/components/responses/Internal"
+        "503":
+          $ref: "#/components/responses/NotReady"
+  /tx/v1:
+    post:
+      operationId: txV1
+      summary: "The caller's own instructions in one unsigned version 1 transaction."
+      description: "Nothing is looked into, reordered, added or cut, and no state of the router is read: answered whether or not it is ready. Both limits are required; past 64 instructions, 64 keys or 4,096 bytes it is refused."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TxV1Request"
+      responses:
+        "200":
+          description: The transaction.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TxV1Response"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+        "413":
+          $ref: "#/components/responses/Declined"
+        "431":
+          $ref: "#/components/responses/HeadTooLarge"
+        "503":
+          $ref: "#/components/responses/NotReady"
+  /venues:
+    get:
+      operationId: venues
+      summary: Every venue the router has, and what it knows of each now.
+      description: "One row a venue, in the order of their identifiers; always answered, before the router has started too, as a router not ready has always answered: what each module states (buildable and servable, wireSafe where it states a row of the swap program's config), no pool and no verdict yet."
+      responses:
+        "200":
+          description: The venues.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VenuesBody"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+        "413":
+          $ref: "#/components/responses/TooLarge"
+        "431":
+          $ref: "#/components/responses/HeadTooLarge"
+  /health:
+    get:
+      operationId: health
+      summary: The process serves.
+      responses:
+        "200":
+          description: The text ok.
+          content:
+            text/plain:
+              schema:
+                type: string
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+        "413":
+          $ref: "#/components/responses/TooLarge"
+        "431":
+          $ref: "#/components/responses/HeadTooLarge"
+  /ready:
+    get:
+      operationId: ready
+      summary: Whether the router answers quotes and builds.
+      description: "200 when nothing is red, 503 when anything is: then every quote and build is answered 503 with the reds. On both ports."
+      responses:
+        "200":
+          description: Ready.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReadyBody"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+        "413":
+          $ref: "#/components/responses/TooLarge"
+        "431":
+          $ref: "#/components/responses/HeadTooLarge"
+        "503":
+          description: Not ready, and why.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReadyBody"
+  /metrics:
+    get:
+      operationId: metrics
+      summary: "Every series, in the text a Prometheus scrape reads (see docs/metrics.md)."
+      responses:
+        "200":
+          description: The series.
+          content:
+            text/plain:
+              schema:
+                type: string
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+        "413":
+          $ref: "#/components/responses/TooLarge"
+        "431":
+          $ref: "#/components/responses/HeadTooLarge"
+        "500":
+          $ref: "#/components/responses/Internal"
+components:
+  responses:
+    BadRequest:
+      description: "The request does not read: error bad_request (or quote_mismatch, invalid_route_ticket, route_ticket_mismatch, bad_recipient, bad_address, no_instructions, bad_data, missing_budget, invalid_message), reason a sentence."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorBody"
+    Declined:
+      description: "No route, or no build: error declined (or the word itself), reason the word clients branch on, code the cause."
+      content:
+        application/json:
+          schema:
+            oneOf:
+              - $ref: "#/components/schemas/ErrorBody"
+              - $ref: "#/components/schemas/LowLiquidityBody"
+    NotReady:
+      description: "The router is not ready, or cannot answer now: error not_ready, one sentence and one code a red (overloaded, request_deadline, log_behind among them); or stream_capacity, rpc."
+      content:
+        application/json:
+          schema:
+            oneOf:
+              - $ref: "#/components/schemas/NotReadyBody"
+              - $ref: "#/components/schemas/ErrorBody"
+    TooLarge:
+      description: A body past 256 KiB.
+      content:
+        text/plain:
+          schema:
+            type: string
+    MethodNotAllowed:
+      description: "The path does not take the method: no body, and Allow says the methods it takes (GET,HEAD,POST)."
+      headers:
+        Allow:
+          schema:
+            type: string
+    HeadTooLarge:
+      description: A head past 16 KiB, its connection closed.
+    UpgradeRequired:
+      description: "A WebSocket of another version than 13: Sec-WebSocket-Version says 13."
+    Internal:
+      description: "What should not happen: error internal."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorBody"
+  schemas:
+    QuoteRequest:
+      type: object
+      required: [inputMint, outputMint, amount]
+      properties:
+        inputMint:
+          type: string
+        outputMint:
+          type: string
+        amount:
+          type: string
+          description: Atoms, as a number or text.
+        swapMode:
+          type: string
+        slippageBps:
+          type: integer
+        minProfit:
+          type: string
+          description: Minimum profit, as atoms in a number or text. Only for an ExactIn cycle; 0 asks for a cycle that cannot lose.
+        userPublicKey:
+          type: string
+          description: "The wallet (alias wallet): the quote is answered with its build in build, and the fields of BuildRequest are read as a build of the pair reads them."
+        wallet:
+          type: string
+        maxAmount:
+          type: string
+          description: "The top of an ExactIn cycle's size range, from amount: the input in the range that pays most is answered."
+        middleMints:
+          type: array
+          description: "A cycle's stream: the middle mints (at most 8) whose pools with the mint, and among them, ring it; an array or comma text."
+          items:
+            type: string
+        maxHops:
+          type: integer
+        includeDex:
+          type: array
+          description: Also dexes; an array, comma text, or repeated in a query.
+          items:
+            type: string
+        dexes:
+          type: array
+          items:
+            type: string
+        excludeDex:
+          type: array
+          description: Also excludeDexes.
+          items:
+            type: string
+        excludeDexes:
+          type: array
+          items:
+            type: string
+        onlyDirectRoutes:
+          type: boolean
+        platformFeeBps:
+          type: integer
+        feeOnInput:
+          type: boolean
+        asLegacyTransaction:
+          type: boolean
+        forJitoBundle:
+          type: boolean
+        allowSplit:
+          type: boolean
+          description: "Whether the amount may be served over several routes, at most four, where that pays at least a basis point more than one: yes unless false. A split takes an integrator's fee route by route: on the input, each route's deposit is the least that leaves its first step what it takes, so inAmount can be a few atoms under the amount asked."
+        reserveKeys:
+          type: integer
+        maxFeeBps:
+          type: integer
+        maxImpactBps:
+          type: integer
+        acceptUnknownImpact:
+          type: boolean
+    QuoteResponse:
+      type: object
+      description: "What /quote answers, and the quoteResponse a build is sent back."
+      properties:
+        inputMint:
+          type: string
+        inAmount:
+          type: string
+          description: What leaves the wallet.
+        outputMint:
+          type: string
+        outAmount:
+          type: string
+          description: What reaches the wallet.
+        otherAmountThreshold:
+          type: string
+          description: "The least out (ExactIn) or the most in (ExactOut) the slippage accepts. In an ExactIn cycle asked with minProfit, also at least inAmount plus minProfit; a cycle below that floor is no_cycle."
+        minProfit:
+          type: string
+          description: Requested profit in atoms, if specified. Send it back in quoteResponse to keep the floor.
+        swapMode:
+          type: string
+        slippageBps:
+          type: integer
+        priceImpactPct:
+          type: string
+          description: "A fraction, as text; 0 where nothing measured it."
+        routePlan:
+          type: array
+          items:
+            $ref: "#/components/schemas/RoutePlanStep"
+        contextSlot:
+          type: integer
+        timeTaken:
+          type: number
+        platformFee:
+          $ref: "#/components/schemas/PlatformFee"
+        quoteId:
+          type: string
+          description: Sixteen hexadecimal digits.
+        routeTicket:
+          type: string
+          description: "The route, signed: a build of it builds exactly that route."
+        partialFill:
+          type: boolean
+          description: The route fills only part of the amount asked.
+        requestedAmount:
+          type: string
+        spendsThreshold:
+          type: boolean
+        feeBps:
+          type: integer
+          description: "What the venues of the trade keep of it."
+        priceImpact:
+          $ref: "#/components/schemas/PriceImpact"
+        flags:
+          type: array
+          description: "What a build must acknowledge: fee_over_limit, impact_over_limit, impact_unknown, migrating."
+          items:
+            type: string
+        migrating:
+          type: boolean
+        refusals:
+          type: array
+          items:
+            $ref: "#/components/schemas/RefusedPool"
+        declinedRoutes:
+          type: array
+          items:
+            $ref: "#/components/schemas/DeclinedRoute"
+        fetching:
+          $ref: "#/components/schemas/Fetching"
+        build:
+          $ref: "#/components/schemas/BuildResponse"
+    RoutePlanStep:
+      type: object
+      properties:
+        swapInfo:
+          $ref: "#/components/schemas/SwapInfo"
+        percent:
+          type: integer
+        bps:
+          type: integer
+    SwapInfo:
+      type: object
+      properties:
+        ammKey:
+          type: string
+        label:
+          type: string
+          description: "The venue, as /venues names it (dex)."
+        inputMint:
+          type: string
+        outputMint:
+          type: string
+        inAmount:
+          type: string
+        outAmount:
+          type: string
+        walkSteps:
+          type: integer
+        feeAmount:
+          type: string
+        feeMint:
+          type: string
+        stateSlot:
+          type: integer
+          description: The slot of the pool's state the step was priced on.
+        unverified:
+          type: boolean
+    PlatformFee:
+      type: object
+      properties:
+        amount:
+          type: string
+        feeBps:
+          type: integer
+        feeMint:
+          type: string
+    PriceImpact:
+      type: object
+      properties:
+        bps:
+          type: integer
+        against:
+          type: string
+          description: "own, stopped, pair or stated."
+    RefusedPool:
+      type: object
+      properties:
+        ammKey:
+          type: string
+        label:
+          type: string
+        code:
+          type: string
+        detail:
+          type: string
+    DeclinedRoute:
+      type: object
+      properties:
+        routePlan:
+          type: array
+          items:
+            $ref: "#/components/schemas/RoutePlanStep"
+        inAmount:
+          type: string
+        outAmount:
+          type: string
+        feeBps:
+          type: integer
+        code:
+          type: string
+        measure:
+          type: integer
+        limit:
+          type: integer
+        against:
+          type: string
+    Fetching:
+      type: object
+      properties:
+        accounts:
+          type: array
+          items:
+            type: string
+        discovering:
+          type: boolean
+    BuildRequest:
+      type: object
+      required: [userPublicKey]
+      properties:
+        userPublicKey:
+          type: string
+          description: The wallet that trades and pays (alias wallet).
+        wallet:
+          type: string
+        quoteResponse:
+          $ref: "#/components/schemas/QuoteResponse"
+        routeTicket:
+          type: string
+        wrapAndUnwrapSol:
+          type: boolean
+          description: On where it is not named (alias unwrapSol).
+        unwrapSol:
+          type: boolean
+        feeAccount:
+          type: string
+          description: "The integrator's wallet (alias feeWallet)."
+        feeWallet:
+          type: string
+        feeBps:
+          type: integer
+        feeOnInput:
+          type: boolean
+        tipWallet:
+          type: string
+        tipLamports:
+          type: integer
+        prioritizationFeeLamports:
+          description: "Lamports, auto, {priorityLevelWithMaxLamports: {maxLamports}}, {jitoTipLamports} or {jitoTipLamportsWithPayer: {lamports}}."
+        computeUnitPriceMicroLamports:
+          type: integer
+        asLegacyTransaction:
+          type: boolean
+        destinationTokenAccount:
+          type: string
+          description: "The wallet the output goes to (alias recipient); the trader where it is not named."
+        recipient:
+          type: string
+        inputMint:
+          type: string
+        outputMint:
+          type: string
+        amount:
+          type: string
+        swapMode:
+          type: string
+        slippageBps:
+          type: integer
+        minProfit:
+          type: string
+          description: "A pair's minimum profit, as atoms in a number or text, for an ExactIn cycle only, as /quote reads it; beside quoteResponse or routeTicket a 400 (they carry their own)."
+        maxAmount:
+          type: string
+          description: "A pair's size range, from amount, for an ExactIn cycle only, as /quote reads it; beside quoteResponse or routeTicket a 400."
+        maxHops:
+          type: integer
+        includeDex:
+          type: array
+          items:
+            type: string
+        dexes:
+          type: array
+          items:
+            type: string
+        excludeDex:
+          type: array
+          items:
+            type: string
+        excludeDexes:
+          type: array
+          items:
+            type: string
+        onlyDirectRoutes:
+          type: boolean
+        forJitoBundle:
+          type: boolean
+        serialize:
+          type: boolean
+          description: Answer the unsigned transaction too.
+        txVersion:
+          type: integer
+          description: 1, or nothing; 0 is not served.
+        transactionsFeeLamports:
+          type: integer
+        allowSplit:
+          type: boolean
+          description: "Whether the pair's quote may be served over several routes, at most four: yes unless false."
+        reserveKeys:
+          type: integer
+        acknowledge:
+          type: array
+          description: The flags the client accepts.
+          items:
+            type: string
+        userAccounts:
+          type: object
+          description: "What the client knows of its own accounts, by address: then nothing is read for the wallet."
+        maxFeeBps:
+          type: integer
+        maxImpactBps:
+          type: integer
+        acceptUnknownImpact:
+          type: boolean
+    BuildResponse:
+      type: object
+      properties:
+        computeBudgetInstructions:
+          type: array
+          items:
+            $ref: "#/components/schemas/Instruction"
+        setupInstructions:
+          type: array
+          items:
+            $ref: "#/components/schemas/Instruction"
+        swapInstruction:
+          $ref: "#/components/schemas/Instruction"
+        swapInstructions:
+          type: array
+          items:
+            $ref: "#/components/schemas/Instruction"
+        cleanupInstruction:
+          $ref: "#/components/schemas/Instruction"
+        otherInstructions:
+          type: array
+          items:
+            $ref: "#/components/schemas/Instruction"
+        addressLookupTableAddresses:
+          type: array
+          items:
+            type: string
+        quoteId:
+          type: string
+        buildId:
+          type: string
+        shape:
+          type: string
+        inAmount:
+          type: string
+        outAmount:
+          type: string
+        otherAmountThreshold:
+          type: string
+        partialFill:
+          type: boolean
+        requestedAmount:
+          type: string
+        spendsThreshold:
+          type: boolean
+        swapMode:
+          type: string
+        minReturn:
+          type: integer
+        maxAmountIn:
+          type: integer
+        computeUnits:
+          type: integer
+        loadedAccountsDataSize:
+          type: integer
+        txVersion:
+          type: string
+        transactionConfig:
+          $ref: "#/components/schemas/TransactionConfig"
+        swapTransaction:
+          type: string
+          description: The unsigned transaction, standard base64, where serialize was asked.
+        lastValidBlockHeight:
+          type: integer
+        routePlan:
+          type: array
+          items:
+            $ref: "#/components/schemas/RoutePlanStep"
+        costs:
+          $ref: "#/components/schemas/Costs"
+        flags:
+          type: array
+          items:
+            type: string
+    Costs:
+      type: object
+      properties:
+        baseFeeLamports:
+          type: string
+        priorityFeeLamports:
+          type: string
+        priorityFeeSource:
+          type: string
+        priorityFeeMicroLamportsPerCu:
+          type: string
+        tipLamports:
+          type: string
+        rentLamports:
+          type: string
+        rentRefundedLamports:
+          type: string
+        rentExact:
+          type: boolean
+        totalLamports:
+          type: string
+    TransactionConfig:
+      type: object
+      properties:
+        priorityFeeLamports:
+          type: integer
+        computeUnitLimit:
+          type: integer
+        loadedAccountsDataSizeLimit:
+          type: integer
+        heapSize:
+          type: integer
+    Instruction:
+      type: object
+      properties:
+        programId:
+          type: string
+        accounts:
+          type: array
+          items:
+            $ref: "#/components/schemas/AccountMeta"
+        data:
+          type: string
+          description: Standard base64.
+    AccountMeta:
+      type: object
+      properties:
+        pubkey:
+          type: string
+        isSigner:
+          type: boolean
+        isWritable:
+          type: boolean
+    TxV1Request:
+      type: object
+      required: [payer, instructions, blockhash, config]
+      properties:
+        payer:
+          type: string
+        instructions:
+          type: array
+          items:
+            $ref: "#/components/schemas/Instruction"
+        blockhash:
+          type: string
+        config:
+          $ref: "#/components/schemas/TransactionConfig"
+    TxV1Response:
+      type: object
+      properties:
+        swapTransaction:
+          type: string
+        txVersion:
+          type: string
+        bytes:
+          type: integer
+        instructions:
+          type: integer
+    VenuesBody:
+      type: object
+      properties:
+        venues:
+          type: array
+          items:
+            $ref: "#/components/schemas/VenueRow"
+    VenueRow:
+      type: object
+      properties:
+        dex:
+          type: string
+          description: The label routes carry and includeDex takes.
+        aliases:
+          type: array
+          items:
+            type: string
+        programId:
+          type: string
+        pricing:
+          type: string
+        depth:
+          type: string
+        exactOut:
+          type: string
+        onchainExactOut:
+          type: string
+        split:
+          type: string
+        wireSafe:
+          type: boolean
+        buildable:
+          type: boolean
+        servable:
+          type: boolean
+        declined:
+          type: string
+        maxAgeSlots:
+          type: integer
+        indexedPools:
+          type: integer
+        oracle:
+          $ref: "#/components/schemas/Oracle"
+        verified:
+          type: boolean
+        build:
+          type: string
+          description: "route (its steps go inside a route) or alone."
+        provedBuilds:
+          type: array
+          items:
+            type: string
+        routable:
+          type: string
+        pools:
+          type: integer
+    Oracle:
+      type: object
+      properties:
+        verdict:
+          type: string
+          description: "nodata, green or red."
+        barsSince:
+          type: string
+        modelBarBps:
+          type: integer
+        overBarBps:
+          type: integer
+        driftBarBps:
+          type: integer
+        modelFloorUnits:
+          type: integer
+        fills:
+          type: integer
+        modelN:
+          type: integer
+        modelAbsMaxBps:
+          type: integer
+        modelOverMaxBps:
+          type: integer
+        driftAbsMaxBps:
+          type: integer
+        wireBreaches:
+          type: integer
+        breach:
+          type: string
+        violations:
+          type: array
+          description: "The last fills (at most 3, oldest first) that passed a bar the router acts on."
+          items:
+            $ref: "#/components/schemas/OracleViolation"
+    OracleViolation:
+      type: object
+      properties:
+        signature:
+          type: string
+          description: "The transaction's signature in base58, or the first bytes of it in hex and an ellipsis where a provider gave only those."
+        pool:
+          type: string
+        slot:
+          type: integer
+        axis:
+          type: string
+          description: "model (the module's quote against what the chain did) or wire (what the build named against what the program took)."
+        quoted:
+          type: string
+          description: "Base units: the module's quote, or what the build named."
+        real:
+          type: string
+          description: "Base units: what the chain did, or what the program took."
+        bps:
+          type: integer
+    ReadyBody:
+      type: object
+      properties:
+        ready:
+          type: boolean
+        reasons:
+          type: array
+          items:
+            type: string
+        warming:
+          $ref: "#/components/schemas/Warming"
+        red_pass:
+          type: array
+          items:
+            type: string
+        probation:
+          type: array
+          items:
+            type: string
+        warnings:
+          type: array
+          items:
+            type: string
+        codes:
+          type: array
+          items:
+            type: string
+        warning_codes:
+          type: array
+          items:
+            type: string
+        memory:
+          $ref: "#/components/schemas/Memory"
+    Warming:
+      type: object
+      properties:
+        reread_done_to:
+          type: integer
+        covered_since:
+          type: integer
+    Memory:
+      type: object
+      properties:
+        limit_bytes:
+          type: integer
+        budget_bytes:
+          type: integer
+        state_bound_bytes:
+          type: integer
+        state_bytes:
+          type: integer
+        resident_bytes:
+          type: integer
+        cut_bytes:
+          type: integer
+    ErrorBody:
+      type: object
+      properties:
+        error:
+          type: string
+        reason:
+          type: string
+          description: "The word or sentence clients branch on; it does not change."
+        quoteId:
+          type: string
+        code:
+          $ref: "#/components/schemas/Code"
+        account:
+          type: string
+        accounts:
+          type: array
+          items:
+            type: string
+        measure:
+          type: integer
+        limit:
+          type: integer
+        against:
+          type: string
+    LowLiquidityBody:
+      type: object
+      properties:
+        error:
+          type: string
+        reason:
+          type: string
+        liquidity:
+          $ref: "#/components/schemas/Liquidity"
+        quoteId:
+          type: string
+        code:
+          $ref: "#/components/schemas/Code"
+    Liquidity:
+      type: object
+      properties:
+        venue:
+          type: string
+        hubMint:
+          type: string
+        hubAmount:
+          type: string
+    NotReadyBody:
+      type: object
+      properties:
+        error:
+          type: string
+        reasons:
+          type: array
+          items:
+            type: string
+        quoteId:
+          type: string
+        codes:
+          type: array
+          items:
+            $ref: "#/components/schemas/Code"
+    StreamAsk:
+      type: object
+      description: "What a stream's client sends: op subscribe (id, minIntervalMs, every field of QuoteRequest; a live id is replaced), unsubscribe (id), ping."
+      properties:
+        op:
+          type: string
+        id:
+          type: string
+        minIntervalMs:
+          type: integer
+    StreamMessage:
+      type: object
+      description: "What the stream sends: op subscribed, quote (seq, slot, data the body /quote answers), no_quote (seq, slot, status, data the error body), unsubscribed, pong, error (id, message)."
+      properties:
+        op:
+          type: string
+        id:
+          type: string
+        seq:
+          type: integer
+        slot:
+          type: integer
+        status:
+          type: integer
+        data:
+          type: object
+        message:
+          type: string
+    Code:
+      type: string
+      description: "Every code an answer can carry: one word a cause, beside the reason clients have always read."
+      enum:
+        - bad_request
+        - quote_mismatch
+        - invalid_route_ticket
+        - route_ticket_mismatch
+        - bad_recipient
+        - zero_amount
+        - platform_fee
+        - bad_address
+        - no_instructions
+        - bad_data
+        - missing_budget
+        - invalid_message
+        - no_pool
+        - nothing_to_sell
+        - no_cycle
+        - not_found
+        - method_not_allowed
+        - route_expired
+        - venue_red
+        - venue_unverified
+        - pool_missing
+        - satellite
+        - layout
+        - token_program
+        - shared_account
+        - body_too_large
+        - message_too_large
+        - fetching
+        - discovering
+        - reread_gate
+        - not_held
+        - absent
+        - no_depth
+        - inactive
+        - unsupported
+        - degenerate
+        - approx
+        - unservable
+        - incoherent
+        - unbuildable
+        - filtered_out
+        - transfer_guard
+        - low_liquidity
+        - exact_out_shape
+        - wire_limit
+        - wire
+        - recipient
+        - program_hop_limit
+        - compute_budget
+        - venue_not_allowed
+        - dark_trader
+        - fee_over_limit
+        - impact_over_limit
+        - impact_unknown
+        - migrating
+        - work_spent
+        - not_acknowledged
+        - store_cold
+        - feed_silent
+        - feed_refused
+        - clock_missing
+        - rent_unreadable
+        - swap_config_unusable
+        - swap_paused
+        - swap_program_unverified
+        - programs_unread
+        - reread_stalled
+        - memory_cap_too_small
+        - cannot_admit
+        - overloaded
+        - request_deadline
+        - log_behind
+        - blockhash_unavailable
+        - cold_path_busy
+        - cold_path_budget
+        - directory_busy
+        - stream_capacity
+        - rpc
+        - read_failed
+        - router_config
+        - internal
+        - reread_limit
+        - token_program_unverified
+        - store_unread
+        - store_behind

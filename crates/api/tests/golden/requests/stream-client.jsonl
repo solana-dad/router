@@ -1,0 +1,5 @@
+{"op":"subscribe","id":"s1","minIntervalMs":250,"inputMint":"So11111111111111111111111111111111111111112","outputMint":"EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v","amount":"1000000000","slippageBps":50,"dexes":"Kit Vaults"}
+{"op":"subscribe","id":"s2","inputMint":"EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v","outputMint":"FVHSU2zLjLTF9qq9MHhV1FWiZpvQPtZiv9Yx3UyTKi78","amount":2500000,"swapMode":"ExactOut"}
+{"op":"subscribe","id":"s3","minIntervalMs":"400","inputMint":"So11111111111111111111111111111111111111112","outputMint":"FVHSU2zLjLTF9qq9MHhV1FWiZpvQPtZiv9Yx3UyTKi78","amount":"7"}
+{"op":"unsubscribe","id":"s1"}
+{"op":"ping"}

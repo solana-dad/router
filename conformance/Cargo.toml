@@ -1,0 +1,74 @@
+# The proof of the protocol modules: each venue's own program, run on
+# accounts recorded from the chain, against what the module said.
+#
+# A workspace of its own. The bench links a validator's runtime, which no
+# crate of the repository's main workspace does, and nothing that ships
+# should.
+[package]
+name = "dad-conformance"
+description = "The proof of a protocol module: the venue's own executable, run in an SVM on accounts recorded at one slot, pays what the module quoted, burns within what `dad-tx` declares for the transaction from the leg's own number and from every creation of a token account it carries, and moves nothing else of the trader's."
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.98"
+license = "Apache-2.0"
+repository = "https://github.com/solana-dad/router"
+publish = false
+
+[workspace]
+
+[dependencies]
+# Whole numbers past a u128: a rate is multiplied out to hold an answer to.
+dad-num = { path = "../crates/num" }
+# A route as the transaction the router builds, run here on the venues'
+# programs and the `swap` program.
+dad-assembler = { path = "../crates/assembler" }
+# The trade decoder: a transaction of the bench's run, read back.
+dad-decode = { path = "../crates/decode" }
+# The simulator also accepts pool frames saved from the feed.
+dad-frame = { path = "../crates/frame" }
+# The guard a trade is held to: its impact is measured here against the
+# modules' spot answers, on every recorded pool.
+dad-search = { path = "../crates/search" }
+# The admin tool: a module's row and the instructions that write it, on a
+# deploy of the bench's own.
+dad-swap-admin = { path = "../program/admin" }
+dad-token = { path = "../crates/token" }
+dad-tx = { path = "../crates/tx" }
+dad-venue = { path = "../crates/venue" }
+dad-venue-archer = { path = "../venues/archer" }
+dad-venue-byreal = { path = "../venues/byreal" }
+dad-venue-deriverse = { path = "../venues/deriverse" }
+dad-venue-fluxbeam = { path = "../venues/fluxbeam" }
+dad-venue-heaven = { path = "../venues/heaven" }
+dad-venue-pumpfun = { path = "../venues/pumpfun" }
+dad-venue-manifest = { path = "../venues/manifest" }
+dad-venue-meteora-damm-v1 = { path = "../venues/meteora-damm-v1" }
+dad-venue-meteora-damm-v2 = { path = "../venues/meteora-damm-v2" }
+dad-venue-meteora-dbc = { path = "../venues/meteora-dbc" }
+dad-venue-meteora-dlmm = { path = "../venues/meteora-dlmm" }
+dad-venue-moonit = { path = "../venues/moonit" }
+dad-venue-orca-whirlpool = { path = "../venues/orca-whirlpool" }
+dad-venue-pumpswap = { path = "../venues/pumpswap" }
+dad-venue-raydium-clmm = { path = "../venues/raydium-clmm" }
+dad-venue-raydium-cpmm = { path = "../venues/raydium-cpmm" }
+dad-venue-raydium-launchlab = { path = "../venues/raydium-launchlab" }
+dad-venue-raydium-v4 = { path = "../venues/raydium-v4" }
+# The guard on upgrades: a program's build read where the chain keeps it,
+# held here to the executables the bench runs, and a program upgraded in
+# the SVM flagged in its slot.
+dad-verify = { path = "../crates/verify" }
+# SHA-256, with no dependency: a program's executable is named by its hash.
+dad-wire = { path = "../crates/wire", features = ["alloc"] }
+# The bench: an SVM in the process.
+litesvm = "0.16.0"
+solana-account = "4.3"
+solana-address = { version = "~2.6.1", default-features = false, features = ["std", "copy"] }
+solana-clock = "~3.1.1"
+solana-instruction = { version = "~3.4", default-features = false, features = ["std"] }
+solana-rent = "4.3"
+# The two tools read a node's answers.
+serde_json = "1"
+# The bench is handed the bytes `dad-tx` writes, and reads them as the
+# runtime does.
+solana-transaction = { version = "~4.1.6", features = ["wincode"] }
+wincode = { version = "0.5", default-features = false, features = ["alloc"] }

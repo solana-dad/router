@@ -1,0 +1,38 @@
+# The files outside a module's folder that may name it: its identifier,
+# its name for people, its program's address or another spelling it
+# accepts, as the module's `Info` says them (`perf/src/bin/names.rs`).
+# The gate fails on a file that names a module and is not let here, and
+# on a line here that lets no file that names one. A file, or a folder
+# ending in `/`, from the top of the repository, and why. A new place is
+# a maintainer's decision: the router's crates name no venue, and their
+# tests use made-up ones.
+
+README.md                       # the table of the modules
+conformance/                    # the bench: each module proved on its venue's program, with its recorded cases
+crates/decode/tests/data/      # recorded transactions the trade decoder is held to: they name the programs they call
+crates/frame/src/lib.rs         # the pool frame's tests: a venue's identifier on the wire
+crates/modules/tests/labels.rs  # the public modules' identifiers and labels, which clients read, pinned against venues/
+crates/modules/tests/venues.rs  # the public modules' rows of /venues, which clients read, pinned as they were written
+crates/num/src/cl.rs            # the arithmetic of a concentrated pool: the program each function is read from
+crates/venue/src/info.rs        # the contract: the same example, in the documentation of `Info`
+crates/wire/                    # pinned (`checks/wire.sha256`): may not change
+docs/add-a-protocol.md          # the guide: one module derived from the template, as its worked example
+docs/how-it-works.md            # the list of the public modules, as in the README
+docs/module-contract.md         # the contract's page: an example of an identifier and of a name for people
+docs/tools.md                   # the tool's page: its examples on real pools, with the module that answers
+perf/src/ops.rs                 # each module, measured on its recorded case
+perf/tests/created.rs           # each module that opens a pool from its creation, counted on its recorded case
+venues/heaven/tests/data/tx/71e0eb772cc2ffc88d3ac84708a395ba0997e82b5525f5379a6db52681d45296.dadtx  # a recorded transaction: it names the programs it calls (the Jupiter buy also calls an order book)
+venues/meteora-damm-v2/tests/data/frames/swaps.jsonl  # the feed's frames of recorded swaps: a transaction's signature spells another module's short name
+venues/meteora-dbc/src/lib.rs   # the page: where a complete curve moves
+venues/meteora-dbc/src/program.rs  # the programs its complete curves move to
+venues/meteora-dbc/tests/data/README.md  # recorded curves that moved
+venues/meteora-dlmm/tests/data/tx/168080bfc61f120a8e39b23a6626e9e7d3f813d8d58bf326aef86c8a0e8eca90.dadtx  # a recorded transaction: it names the programs it calls (a route that also calls an order book)
+venues/moonit/tests/data/tx/078a63ced740e5f03b3bb62d7b8585935456868a72f8143528193c60cdff8dc9.dadtx  # a recorded transaction: it names the programs it calls (OKX's JIT picked an order book for the USDC hop)
+venues/orca-whirlpool/tests/data/tx/396a9d2d2a3a5d7c509b4d9c19fd3ee7c1fc99b71b18f742a8df0dedca736fc0.dadtx  # a recorded transaction: it names the programs it calls (a route that also calls a hybrid book and pool)
+venues/pumpfun/tests/frame.rs   # a curve that completes moves to the module its pool is opened in
+venues/pumpswap/src/program.rs  # the program whose curves, once complete, open its pools
+venues/raydium-cpmm/tests/data/frames/swaps.jsonl  # the feed's frames of recorded swaps: an account's key spells another module's short name
+venues/raydium-launchlab/src/lib.rs      # the page: where a complete curve moves
+venues/raydium-launchlab/src/program.rs  # the programs its complete curves move to
+venues/raydium-launchlab/tests/data/     # recorded curves, one that moved, with the pool it moved into

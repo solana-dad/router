@@ -1,0 +1,29 @@
+# dad-venue-meteora-damm-v2: Meteora DAMM v2's pools as a module. Everything
+# the rest of the code knows of the protocol is in this folder.
+[package]
+name = "dad-venue-meteora-damm-v2"
+description = "Meteora DAMM v2 as a protocol module: its pool account, its fees (flat, scheduled, dynamic), what a swap pays on its tracked reserves, its instruction, and the row it needs in the swap program's config."
+version = "0.1.0"
+edition.workspace = true
+rust-version = "1.98"
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+dad-decode = { path = "../../crates/decode" }
+dad-num = { path = "../../crates/num" }
+dad-token = { path = "../../crates/token" }
+dad-venue = { path = "../../crates/venue" }
+# A pool's parts in a feed's pool frames, read from and written to their
+# JSON.
+dad-frame = { path = "../../crates/frame" }
+serde = { version = "1.0.229", features = ["derive"] }
+
+[dev-dependencies]
+# The frames of the tests are read from and written to their JSON.
+serde_json = "1"
+# SHA-256, to hash each discriminator again from its name.
+dad-wire = { path = "../../crates/wire", features = ["alloc"] }
+# The count of the addresses a thread derived: a quote is held to none.
+dad-token = { path = "../../crates/token", features = ["count"] }

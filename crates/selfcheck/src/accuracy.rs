@@ -1,0 +1,1515 @@
+//! **A fill, and the module's quote against it** ([`judge`]).
+//!
+//! A **fill** ([`Fill`]) is one swap on one pool as the chain ran it, at
+//! the trader's boundary: what left the trader and what reached them, the
+//! amounts [`dad_venue::Query`] and [`dad_venue::Quoted`] speak. It comes
+//! from one of three sources ([`Source`]), in this order:
+//!
+//! - the **module's decoder** ([`decoded`]): the legs a `dad_decode`
+//!   decoder reads of the transaction, its events and its calls, on the
+//!   pool;
+//! - a **provider's decoded trades**: the same, as a provider that decodes
+//!   trades hands them over;
+//! - the **balances of a one-instruction swap between two tokens**
+//!   ([`from_balances`]): in a transaction whose only swap is the trade, what
+//!   the fee payer's token accounts of the pool's two mints gave and got.
+//!
+//! Where none gives one the fill is not judged, and that is counted
+//! ([`Abstain`]): so is a pool traded twice in one transaction, whose two
+//! legs no state before can tell apart, and a fill whose state before is
+//! not proven (the router says why).
+//!
+//! **To the atom.** The module's quote on the state before, for the fill's
+//! own amount, against what the program did ([`judge`]). Which side the
+//! program's instruction pinned is not in the fill: both are tried, the
+//! input exact (what the input paid) and, where the module inverts the
+//! side, the output exact (what the output cost). A fill matched to the
+//! atom either way is exact; else the smaller of the two differences is
+//! judged, which is the one of the side the instruction pinned or a
+//! smaller one. Where the program pins the output on that side and the
+//! module does not invert it, an over-quote of the input's side may be the
+//! program's rounding of an output it was asked for, and is not judged
+//! ([`Abstain::Mode`]); an under-quote cannot be, and is.
+//!
+//! A judged fill ([`Judged`]) is told in the sense of the bars
+//! ([`crate::bars`]): a quote over the truth promises the trader more than
+//! the program gave. On the input's side the module's input is the
+//! measure: a module that asks less than the program took reads over.
+
+use dad_decode::{Call, Decoders, Header, Needs, Scratch, TokenBalance, Tx};
+use dad_source::TxSeen;
+use dad_venue::{Accounts, Address, Clock, Mode, Pool, Query, Refusal, Walk};
+
+use crate::bars::signed_bps;
+
+/// **Where a fill came from.**
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Source {
+    Decoder,
+    Provider,
+    Balances,
+}
+
+impl Source {
+    pub const ALL: [Source; 3] = [Source::Decoder, Source::Provider, Source::Balances];
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Source::Decoder => "decoder",
+            Source::Provider => "provider",
+            Source::Balances => "balances",
+        }
+    }
+}
+
+/// **One swap on one pool, as the chain ran it**, at the trader's
+/// boundary.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Fill {
+    pub source: Source,
+    pub pool: Address,
+    /// What left the trader.
+    pub input: Address,
+    pub amount_in: u64,
+    /// What reached the trader.
+    pub output: Address,
+    pub amount_out: u64,
+    /// The side the program's instruction pinned, where it is known: the
+    /// one side judged. `None`: either may be.
+    pub side: Option<Mode>,
+    /// Why the module's quote is not the measure of it, where it is not:
+    /// the program priced it on a rule the module does not quote.
+    pub unquoted: Option<Abstain>,
+}
+
+/// **What a module says of its program's swaps**, beside their list
+/// (`Venue::swaps`), each by the first bytes of an instruction's data:
+/// those whose input is pinned and those whose output is, which say the
+/// side a fill is judged on; those that say their side in a byte past
+/// their first ones (`by_byte`); those the module's quote does not price
+/// (a hop the program runs for another program, on another rule); and
+/// the programs that, calling the venue's, trade on a rule the module
+/// does not quote. A swap in none of the lists is judged on either side.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct SwapCalls {
+    pub exact_in: &'static [&'static [u8]],
+    pub exact_out: &'static [&'static [u8]],
+    pub by_byte: &'static [SideByte],
+    pub unquoted: &'static [&'static [u8]],
+    pub unquoted_routes: &'static [Address],
+}
+
+/// **A swap that says its side in one byte of its data**, past its first
+/// ones (a mode, or a flag of which amount is the input): the call whose
+/// data starts with `call`, the byte at `at`, and the values that pin its
+/// input and its output. Any other value (a mode that pins neither, as a
+/// partial fill), or data too short to hold the byte, states no side.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SideByte {
+    pub call: &'static [u8],
+    pub at: usize,
+    pub exact_in: u8,
+    pub exact_out: u8,
+}
+
+impl SwapCalls {
+    /// Whether `data` is a call of the lists: a swap they state a side or
+    /// a rule of.
+    pub fn names(&self, data: &[u8]) -> bool {
+        self.exact_in
+            .iter()
+            .chain(self.exact_out)
+            .chain(self.by_byte.iter().map(|b| &b.call))
+            .chain(self.unquoted)
+            .any(|d| data.starts_with(d))
+    }
+
+    /// The side an instruction of `data` pins, where the lists say: by
+    /// its first bytes, else by the byte its call says it in.
+    pub fn side(&self, data: &[u8]) -> Option<Mode> {
+        if self.exact_in.iter().any(|d| data.starts_with(d)) {
+            return Some(Mode::ExactIn);
+        }
+        if self.exact_out.iter().any(|d| data.starts_with(d)) {
+            return Some(Mode::ExactOut);
+        }
+        let by = self.by_byte.iter().find(|b| data.starts_with(b.call))?;
+        match data.get(by.at).copied()? {
+            v if v == by.exact_in => Some(Mode::ExactIn),
+            v if v == by.exact_out => Some(Mode::ExactOut),
+            _ => None,
+        }
+    }
+
+    /// Why a call of `data`, under a top-level instruction of the program
+    /// `route` (the venue's own where `None`), is not the module's to
+    /// quote, where it is not.
+    pub fn unquoted(&self, data: &[u8], route: Option<&Address>) -> Option<Abstain> {
+        if self.unquoted.iter().any(|d| data.starts_with(d)) {
+            return Some(Abstain::UnquotedCall);
+        }
+        route
+            .filter(|r| self.unquoted_routes.contains(r))
+            .map(|_| Abstain::UnquotedRoute)
+    }
+}
+
+/// **A trade a provider decoded**, as a build whose provider decodes
+/// trades hands it over: the transaction's slot and the first bytes of
+/// its signature, the venue, and the fill; how many legs the transaction
+/// had on the pool, which one leg alone can be judged.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Provided {
+    pub slot: u64,
+    pub signature: [u8; 8],
+    pub venue: dad_venue::VenueId,
+    pub fill: Fill,
+    pub legs_on_pool: u32,
+}
+
+/// **Why a fill was not judged.** A closed list: each is counted by its
+/// label.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Abstain {
+    /// No source gave a fill of the pool.
+    NoFill,
+    /// The pool was traded more than once in the transaction.
+    Twice,
+    /// The state before is not proven: the router's word for why.
+    Before(&'static str),
+    /// No clock held at the fill's boundary.
+    NoClock,
+    /// The module answered no number on the state before, either way.
+    Refused(&'static str),
+    /// The program pins the output on that side, the module does not
+    /// invert it, and the input's side reads over: maybe the program's
+    /// rounding of an output it was asked for.
+    Mode,
+    /// The quote read an account outside the state before's list.
+    Outside,
+    /// The fill's mints are not the pool's.
+    NotThePool,
+    /// A call the module's quote does not price ([`SwapCalls::unquoted`]).
+    UnquotedCall,
+    /// A trade a program the module does not quote routed
+    /// ([`SwapCalls::unquoted_routes`]).
+    UnquotedRoute,
+    /// The module panicked on the state before: counted, never judged.
+    Panicked,
+    /// The fill's slot, or the state before's, is not confirmed, or is of a
+    /// fork the chain left.
+    Unconfirmed,
+    /// The pool's program was called on the pool again in the transaction
+    /// (liquidity added or taken, fees claimed), or a call outside the
+    /// swap's own names one of the pool's token accounts (a transfer
+    /// straight into a vault): what the pool's accounts moved, read from
+    /// the balances, is not the swap's alone.
+    OtherCall,
+}
+
+impl Abstain {
+    /// Every label but those of the state before, which the router gives.
+    pub const LABELS: [&'static str; 18] = [
+        "no_fill",
+        "twice",
+        "no_clock",
+        "refused:not_held",
+        "refused:absent",
+        "refused:not_the_pool",
+        "refused:inactive",
+        "refused:no_depth",
+        "refused:unsupported",
+        "refused:degenerate",
+        "mode",
+        "read_outside",
+        "not_the_pool",
+        "unquoted_call",
+        "unquoted_route",
+        "panicked",
+        "unconfirmed",
+        "other_call",
+    ];
+
+    /// Its label, as a series counts it.
+    pub const fn label(self) -> &'static str {
+        match self {
+            Abstain::NoFill => "no_fill",
+            Abstain::Twice => "twice",
+            Abstain::Before(why) => why,
+            Abstain::NoClock => "no_clock",
+            Abstain::Refused(why) => match why.as_bytes() {
+                b"not_held" => "refused:not_held",
+                b"absent" => "refused:absent",
+                b"not_the_pool" => "refused:not_the_pool",
+                b"inactive" => "refused:inactive",
+                b"no_depth" => "refused:no_depth",
+                b"unsupported" => "refused:unsupported",
+                b"degenerate" => "refused:degenerate",
+                _ => "refused",
+            },
+            Abstain::Mode => "mode",
+            Abstain::Outside => "read_outside",
+            Abstain::NotThePool => "not_the_pool",
+            Abstain::UnquotedCall => "unquoted_call",
+            Abstain::UnquotedRoute => "unquoted_route",
+            Abstain::Panicked => "panicked",
+            Abstain::Unconfirmed => "unconfirmed",
+            Abstain::OtherCall => "other_call",
+        }
+    }
+}
+
+/// **A fill judged**: which side was held exact, and the two numbers in
+/// the sense of the bars.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Judged {
+    /// The side held exact: [`Mode::ExactIn`], the input; [`Mode::ExactOut`],
+    /// the output.
+    pub mode: Mode,
+    /// The module's number and the program's: the output for the input
+    /// exact, the input for the output exact.
+    pub module: u64,
+    pub program: u64,
+}
+
+impl Judged {
+    /// To the atom.
+    pub fn exact(&self) -> bool {
+        self.module == self.program
+    }
+
+    /// **`(quoted, truth)` in the sense of the bars**: over the truth is
+    /// more promised than given. The input exact: the module's output
+    /// against the program's. The output exact: the program's input
+    /// against the module's, so that a module that asks less than the
+    /// program took reads over.
+    pub fn compared(&self) -> (u64, u64) {
+        match self.mode {
+            Mode::ExactIn => (self.module, self.program),
+            Mode::ExactOut => (self.program, self.module),
+        }
+    }
+
+    /// The difference in basis points, in the sense of the bars.
+    pub fn bps(&self) -> Option<i64> {
+        let (quoted, truth) = self.compared();
+        signed_bps(quoted, truth)
+    }
+
+    /// The difference in base units of the side compared.
+    pub fn units(&self) -> u64 {
+        self.module.abs_diff(self.program)
+    }
+}
+
+/// **The module's quote on the state before against `fill`**: see the
+/// [module](self). `accounts` and `clock` are the state before's.
+pub fn judge(
+    pool: &dyn Pool,
+    accounts: &dyn Accounts,
+    clock: &Clock,
+    fill: &Fill,
+) -> Result<Judged, Abstain> {
+    let pair = pool.pair();
+    if pair.other(&fill.input).map(|s| s.mint) != Some(fill.output) {
+        return Err(Abstain::NotThePool);
+    }
+    let query = |mode, amount| Query {
+        accounts,
+        clock,
+        input: fill.input,
+        amount,
+        mode,
+        walk: Walk::WIDEST,
+    };
+    let exact_in = || {
+        pool.quote(&query(Mode::ExactIn, fill.amount_in))
+            .map(|q| Judged {
+                mode: Mode::ExactIn,
+                module: q.amount,
+                program: fill.amount_out,
+            })
+    };
+    let exact_out_of = || {
+        pool.quote(&query(Mode::ExactOut, fill.amount_out))
+            .map(|q| Judged {
+                mode: Mode::ExactOut,
+                module: q.amount,
+                program: fill.amount_in,
+            })
+    };
+    // The side the instruction pinned, where it is known: that side alone.
+    match fill.side {
+        Some(Mode::ExactIn) => {
+            return exact_in().map_err(|r| Abstain::Refused(r.label()));
+        }
+        Some(Mode::ExactOut) if pool.quotes_exact_out(&fill.input) => {
+            return exact_out_of().map_err(|r| Abstain::Refused(r.label()));
+        }
+        // An output pinned that the module does not invert: no number of
+        // that side to judge.
+        Some(Mode::ExactOut) => return Err(Abstain::Mode),
+        None => {}
+    }
+    let exact_in = exact_in();
+    let exact_out = pool.quotes_exact_out(&fill.input).then(exact_out_of);
+    let tried: Vec<Judged> = [Some(&exact_in), exact_out.as_ref()]
+        .into_iter()
+        .flatten()
+        .filter_map(|r| r.as_ref().ok().copied())
+        .collect();
+    if let Some(exact) = tried.iter().find(|j| j.exact()) {
+        return Ok(*exact);
+    }
+    let Some(best) = tried
+        .iter()
+        .min_by_key(|j| j.bps().map_or(u64::MAX, i64::unsigned_abs))
+        .copied()
+    else {
+        let refusal = match (&exact_in, &exact_out) {
+            (Err(r), _) => r,
+            (_, Some(Err(r))) => r,
+            _ => &Refusal::Degenerate("no quote"),
+        };
+        return Err(Abstain::Refused(refusal.label()));
+    };
+    let pins = pool.info().pins(&pair, &fill.input);
+    let inverted = exact_out.as_ref().is_some_and(Result::is_ok);
+    if best.mode == Mode::ExactIn && pins && !inverted && best.module > best.program {
+        return Err(Abstain::Mode);
+    }
+    Ok(best)
+}
+
+/// **`tx` as `dad_decode` reads it**: its calls, borrowed, in the order
+/// they ran; what the feed does not carry (logs, lamports, the token
+/// balances' decimals, the message's header) left out. Its token
+/// balances are handed over only to a decoder that needs them
+/// ([`balances`]).
+pub fn calls(tx: &TxSeen) -> Vec<Call<'_>> {
+    tx.instructions
+        .iter()
+        .map(|ix| Call {
+            program: ix.program,
+            accounts: &ix.accounts,
+            data: &ix.data,
+            outer: ix.outer,
+            inner: ix.inner,
+            height: ix.stack_height.and_then(|h| u8::try_from(h).ok()),
+        })
+        .collect()
+}
+
+/// **The fills the decoders of a build read of `tx` on `pool`**: each leg
+/// a decoder wrote whose pool it is, at the trader's boundary. None for a
+/// transaction that failed, or whose parts do not agree.
+pub fn decoded(
+    decoders: &Decoders,
+    scratch: &mut Scratch,
+    tx: &TxSeen,
+    pool: &Address,
+    calls_of: &SwapCalls,
+) -> Vec<Fill> {
+    if !tx.ok {
+        return Vec::new();
+    }
+    let calls = calls(tx);
+    // The token balances, where a decoder of a call that names the pool
+    // reads them: the pool program whose swap names no mint, and the one
+    // whose output's withholding only the balances say without the logs.
+    let tokens = tx
+        .instructions
+        .iter()
+        .any(|ix| {
+            ix.accounts
+                .iter()
+                .any(|a| tx.keys.get(usize::from(*a)) == Some(pool))
+                && tx
+                    .keys
+                    .get(usize::from(ix.program))
+                    .and_then(|p| decoders.by_program(p))
+                    .is_some_and(|d| d.needs().contains(Needs::TOKENS))
+        })
+        .then(|| balances(tx));
+    let view = Tx {
+        signature: &tx.signature,
+        slot: tx.slot,
+        index: tx.index,
+        block_time: None,
+        ok: tx.ok,
+        fee: 0,
+        compute_units: None,
+        keys: &tx.keys,
+        header: Header::default(),
+        calls: &calls,
+        logs: None,
+        lamports: None,
+        tokens: tokens.as_deref(),
+    };
+    let decoded = decoders.decode(&view, scratch);
+    if decoded.malformed().is_some() {
+        return Vec::new();
+    }
+    decoded
+        .legs()
+        .iter()
+        .filter(|leg| leg.pool == Some(*pool))
+        .map(|leg| {
+            let (side, unquoted) = stated(tx, leg.at.outer, leg.at.inner, &leg.program, calls_of);
+            Fill {
+                source: Source::Decoder,
+                pool: *pool,
+                input: leg.input.mint,
+                amount_in: leg.input.atoms,
+                output: leg.output.mint,
+                amount_out: leg.output.atoms,
+                side,
+                unquoted,
+            }
+        })
+        .collect()
+}
+
+/// **The token balances `tx` left, as `dad_decode` reads them**: each
+/// account by its place among the keys, its mint, owner and program, and
+/// its amount before and after. The feed carries no decimals: each says
+/// 0, and a fill, which is in atoms, reads none. A balance of an account
+/// that is no key is left out.
+pub fn balances(tx: &TxSeen) -> Vec<TokenBalance> {
+    tx.balances
+        .iter()
+        .filter_map(|b| {
+            let account = tx.keys.iter().position(|k| *k == b.account)?;
+            Some(TokenBalance {
+                account: u8::try_from(account).ok()?,
+                mint: b.mint,
+                owner: Some(b.wallet),
+                program: Some(b.token_program),
+                decimals: 0,
+                before: b.before,
+                after: Some(b.amount),
+            })
+        })
+        .collect()
+}
+
+/// **What `calls_of` says of the call of `tx` at `outer`, `inner`**: the
+/// side its swap pins, and why it is not the module's to quote. Its swap
+/// is the call itself or the nearest call it ran under, of the venue's
+/// program `venue`, that the lists name (a leg a decoder reads at the
+/// event its swap logged is the swap's; another program's call of the
+/// same name is not); its route, the top-level instruction's program
+/// where it is not the swap's own.
+pub fn stated(
+    tx: &TxSeen,
+    outer: u16,
+    inner: Option<u16>,
+    venue: &Address,
+    calls_of: &SwapCalls,
+) -> (Option<Mode>, Option<Abstain>) {
+    let program = |ix: &dad_source::IxSeen| tx.keys.get(usize::from(ix.program));
+    let Some(at) = tx
+        .instructions
+        .iter()
+        .position(|ix| ix.outer == outer && ix.inner == inner)
+    else {
+        return (None, None);
+    };
+    let call = &tx.instructions[at];
+    // The call, then those it ran under, nearest first: each earlier call
+    // of its instruction less deep than the last, and the top level.
+    let mut under = vec![call];
+    let mut height = call.stack_height;
+    for ix in tx.instructions[..at].iter().rev() {
+        if ix.outer != outer {
+            break;
+        }
+        match (ix.stack_height, height) {
+            (Some(h), Some(below)) if h < below => {
+                under.push(ix);
+                height = Some(h);
+            }
+            _ if ix.inner.is_none() => under.push(ix),
+            _ => {}
+        }
+    }
+    let swap = under
+        .iter()
+        .find(|ix| program(ix) == Some(venue) && calls_of.names(&ix.data))
+        .copied()
+        .unwrap_or(call);
+    let top = under.last().filter(|ix| ix.inner.is_none());
+    let route = top
+        .and_then(|ix| program(ix))
+        .filter(|p| Some(*p) != program(swap));
+    (
+        calls_of.side(&swap.data),
+        calls_of.unquoted(&swap.data, route),
+    )
+}
+
+/// **The fill of a one-instruction swap between two tokens on `pool`**,
+/// of mints `pair`, from the token balances of `tx`: where its one swap
+/// (`swaps`, every venue's, in the whole transaction) is the trade, and
+/// what the fee payer's token accounts of the two mints gave and got is
+/// exactly what the pool's got and gave. The pool's accounts are those its
+/// own address owns and its vaults (`vaults`). None elsewhere: where any
+/// other account of the two mints moved (a fee an aggregator took, a
+/// second swap the venues' lists do not name, a transfer fee withheld),
+/// what the payer moved is not the swap's; and a native side moves
+/// lamports, which no token balance says: [`Abstain::NoFill`]. Nor where
+/// the pool's `program` was called on the pool by more than the one call
+/// (liquidity added or taken, fees claimed, a swap no list names, in the
+/// same transaction): payer and pool then agree on a net the swap did
+/// not move alone, which no balance splits ([`Abstain::OtherCall`]). The
+/// same where a call outside the swap's, neither one it ran under nor one
+/// it made, names a token account of the pool (a transfer straight into a
+/// vault, by the payer or by another program): the pool's balance then
+/// holds what the swap did not take (`beside_the_swap`).
+pub fn from_balances(
+    tx: &TxSeen,
+    pool: &Address,
+    program: &Address,
+    pair: [Address; 2],
+    vaults: &[Address],
+    swaps: usize,
+) -> Result<Fill, Abstain> {
+    if !tx.ok || swaps != 1 {
+        return Err(Abstain::NoFill);
+    }
+    let on_pool = tx
+        .instructions
+        .iter()
+        .filter(|ix| {
+            tx.keys.get(usize::from(ix.program)) == Some(program)
+                && ix
+                    .accounts
+                    .iter()
+                    .any(|a| tx.keys.get(usize::from(*a)) == Some(pool))
+        })
+        .count();
+    if on_pool > 1 || beside_the_swap(tx, pool, program, vaults) {
+        return Err(Abstain::OtherCall);
+    }
+    from_net(tx, pool, pair, vaults).ok_or(Abstain::NoFill)
+}
+
+/// **Whether a call beside the swap names a token account of the pool**:
+/// one the pool's address owns, or a vault, by the balances. The swap is
+/// the call of `program` naming `pool`; the calls it ran under (a route
+/// above it, the top-level instruction) and those it made (its own
+/// transfers, deeper and after it in its instruction) are its own. Any
+/// other call naming such an account may have moved it. Where the feed
+/// gives no depths in the swap's instruction, that instruction is left
+/// whole, and only the other top-level instructions are looked at.
+fn beside_the_swap(tx: &TxSeen, pool: &Address, program: &Address, vaults: &[Address]) -> bool {
+    let named: Vec<usize> = tx
+        .balances
+        .iter()
+        .filter(|b| b.wallet == *pool || vaults.contains(&b.account))
+        .filter_map(|b| tx.keys.iter().position(|k| *k == b.account))
+        .collect();
+    if named.is_empty() {
+        return false;
+    }
+    let on = |ix: &dad_source::IxSeen, key: &Address| {
+        ix.accounts
+            .iter()
+            .any(|a| tx.keys.get(usize::from(*a)) == Some(key))
+    };
+    let Some(at) = tx
+        .instructions
+        .iter()
+        .position(|ix| tx.keys.get(usize::from(ix.program)) == Some(program) && on(ix, pool))
+    else {
+        return false;
+    };
+    let outer = tx.instructions[at].outer;
+    let depth = |ix: &dad_source::IxSeen| match ix.inner {
+        None => Some(1),
+        Some(_) => ix.stack_height,
+    };
+    let same: Vec<usize> = (0..tx.instructions.len())
+        .filter(|&i| tx.instructions[i].outer == outer)
+        .collect();
+    let mut own = vec![false; tx.instructions.len()];
+    let depths: Option<Vec<u32>> = same.iter().map(|&i| depth(&tx.instructions[i])).collect();
+    match (depth(&tx.instructions[at]), depths) {
+        (Some(h), Some(_)) => {
+            own[at] = true;
+            // Made by it: after it, deeper, until a call as shallow.
+            for &i in same.iter().filter(|&&i| i > at) {
+                if depth(&tx.instructions[i]).is_none_or(|d| d <= h) {
+                    break;
+                }
+                own[i] = true;
+            }
+            // Ran under: before it, each shallower than the last.
+            let mut below = h;
+            for &i in same.iter().rev().filter(|&&i| i < at) {
+                if let Some(d) = depth(&tx.instructions[i]).filter(|d| *d < below) {
+                    own[i] = true;
+                    below = d;
+                }
+            }
+        }
+        _ => same.iter().for_each(|&i| own[i] = true),
+    }
+    tx.instructions
+        .iter()
+        .zip(own)
+        .any(|(ix, own)| !own && ix.accounts.iter().any(|a| named.contains(&usize::from(*a))))
+}
+
+/// [`from_balances`]' fill, read from the net the balances say.
+fn from_net(tx: &TxSeen, pool: &Address, pair: [Address; 2], vaults: &[Address]) -> Option<Fill> {
+    let payer = tx.keys.first()?;
+    let (mut trader, mut pooled) = ([0i128; 2], [0i128; 2]);
+    for b in &tx.balances {
+        let Some(at) = pair.iter().position(|m| *m == b.mint) else {
+            continue;
+        };
+        let moved = i128::from(b.amount) - i128::from(b.before.unwrap_or(0));
+        if b.wallet == *payer {
+            trader[at] += moved;
+        } else if b.wallet == *pool || vaults.contains(&b.account) {
+            pooled[at] += moved;
+        } else if moved != 0 {
+            return None;
+        }
+    }
+    if trader[0] != -pooled[0] || trader[1] != -pooled[1] {
+        return None;
+    }
+    let (input, output) = match (trader[0].signum(), trader[1].signum()) {
+        (-1, 1) => (0, 1),
+        (1, -1) => (1, 0),
+        _ => return None,
+    };
+    Some(Fill {
+        source: Source::Balances,
+        pool: *pool,
+        input: pair[input],
+        amount_in: u64::try_from(-trader[input]).ok()?,
+        output: pair[output],
+        amount_out: u64::try_from(trader[output]).ok()?,
+        side: None,
+        unquoted: None,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+    use std::sync::Arc;
+
+    use dad_source::{BalanceWrite, IxSeen};
+    use dad_testkit::accounts::{address, Chain};
+    use dad_testkit::vaults::VaultsSpec;
+    use dad_testkit::{CLOCK, KIT_VAULTS};
+    use dad_venue::{Account, Venue};
+
+    use super::*;
+
+    const BASE: Address = Address::new_from_array([0xB1; 32]);
+    const QUOTE: Address = Address::new_from_array([0xB2; 32]);
+
+    /// A pool of the kit's vaults at `fee_bps`, opened, and its chain.
+    fn pool(fee_bps: u16) -> (Arc<dyn Pool>, Chain) {
+        let spec = VaultsSpec::new(address("pool"), BASE, QUOTE, [1 << 40, 1 << 41]).fee(fee_bps);
+        let mut chain = Chain::new();
+        spec.put(&mut chain);
+        let pool = KIT_VAULTS.open(&spec.candidate(), &chain).expect("opens");
+        (pool, chain)
+    }
+
+    fn pays(pool: &dyn Pool, chain: &Chain, input: Address, amount: u64, mode: Mode) -> u64 {
+        pool.quote(&Query {
+            accounts: chain,
+            clock: &CLOCK,
+            input,
+            amount,
+            mode,
+            walk: Walk::WIDEST,
+        })
+        .unwrap()
+        .amount
+    }
+
+    fn fill(input: Address, amount_in: u64, output: Address, amount_out: u64) -> Fill {
+        Fill {
+            source: Source::Decoder,
+            pool: address("pool"),
+            input,
+            amount_in,
+            output,
+            amount_out,
+            side: None,
+            unquoted: None,
+        }
+    }
+
+    /// A fill the module quotes to the atom is exact, either side.
+    #[test]
+    fn a_fill_quoted_to_the_atom_is_exact_on_either_side() {
+        let (pool, chain) = pool(25);
+        let out = pays(&*pool, &chain, BASE, 1_000_000, Mode::ExactIn);
+        let j = judge(&*pool, &chain, &CLOCK, &fill(BASE, 1_000_000, QUOTE, out)).unwrap();
+        assert!(j.exact());
+        assert_eq!(j.mode, Mode::ExactIn);
+        // The output asked for, the input it cost.
+        let cost = pays(&*pool, &chain, BASE, 777_777, Mode::ExactOut);
+        let j = judge(&*pool, &chain, &CLOCK, &fill(BASE, cost, QUOTE, 777_777)).unwrap();
+        assert!(j.exact(), "{j:?}");
+    }
+
+    /// **A correct high fee is no fault.** A pool that charges
+    /// 9 % and fills what its module quotes is exact.
+    #[test]
+    fn a_nine_percent_fee_that_fills_as_quoted_is_exact() {
+        let (pool, chain) = pool(900);
+        let amount = 50_000_000;
+        let out = pays(&*pool, &chain, QUOTE, amount, Mode::ExactIn);
+        let at_none = {
+            let (free, chain) = self::pool(0);
+            pays(&*free, &chain, QUOTE, amount, Mode::ExactIn)
+        };
+        assert!(
+            out * 100 < at_none * 92,
+            "the fee is 9 %: {out} of {at_none}"
+        );
+        let j = judge(&*pool, &chain, &CLOCK, &fill(QUOTE, amount, BASE, out)).unwrap();
+        assert!(j.exact());
+        assert_eq!(j.bps(), Some(0));
+    }
+
+    /// A program that pays less than the module quotes reads over, by how
+    /// much; one that pays more reads under.
+    #[test]
+    fn a_fill_short_of_the_quote_reads_over_and_one_past_it_under() {
+        let (pool, chain) = pool(25);
+        let out = pays(&*pool, &chain, BASE, 1_000_000_000, Mode::ExactIn);
+        let short = judge(
+            &*pool,
+            &chain,
+            &CLOCK,
+            &fill(BASE, 1_000_000_000, QUOTE, out - out / 100),
+        )
+        .unwrap();
+        assert!(!short.exact());
+        assert_eq!(short.bps(), Some(101), "{short:?}");
+        let past = judge(
+            &*pool,
+            &chain,
+            &CLOCK,
+            &fill(BASE, 1_000_000_000, QUOTE, out + out / 100),
+        )
+        .unwrap();
+        assert!(past.bps().unwrap() < 0, "{past:?}");
+    }
+
+    #[test]
+    fn mints_of_another_pool_and_a_state_that_refuses_are_not_judged() {
+        let (pool, chain) = pool(25);
+        let other = Address::new_from_array([9; 32]);
+        assert_eq!(
+            judge(&*pool, &chain, &CLOCK, &fill(BASE, 10, other, 10)),
+            Err(Abstain::NotThePool)
+        );
+        let empty: HashMap<Address, Account> = HashMap::new();
+        assert_eq!(
+            judge(&*pool, &empty, &CLOCK, &fill(BASE, 10, QUOTE, 10)).map_err(|a| a.label()),
+            Err("refused:not_held")
+        );
+    }
+
+    fn tx(balances: Vec<BalanceWrite>) -> TxSeen {
+        let payer = address("payer");
+        TxSeen {
+            signature: [1; 64],
+            slot: 10,
+            index: 0,
+            ok: true,
+            keys: vec![payer, KIT_VAULTS.info().program],
+            writable: vec![true, false],
+            instructions: vec![IxSeen {
+                program: 1,
+                accounts: vec![],
+                data: vec![0],
+                outer: 0,
+                inner: None,
+                stack_height: Some(1),
+            }],
+            balances,
+        }
+    }
+
+    fn balance(wallet: &str, mint: Address, before: Option<u64>, after: u64) -> BalanceWrite {
+        BalanceWrite {
+            account: address(&format!("{wallet} {mint}")),
+            mint,
+            wallet: address(wallet),
+            token_program: Address::default(),
+            amount: after,
+            before,
+            slot: 10,
+            tx_index: 0,
+        }
+    }
+
+    /// The payer's two balances of the pool's mints say the fill, where
+    /// the pool's accounts (its own, or its vaults) moved exactly the
+    /// other way; a third wallet that moved one of the two mints (a fee an
+    /// aggregator took from the payer, a second swap no list names) says it
+    /// is not the swap's, and so does a pool that did not get what the
+    /// payer gave.
+    #[test]
+    fn a_one_instruction_swap_between_two_tokens_is_read_from_the_payers_balances() {
+        let pool = address("pool");
+        let vault = address("vault of the quote");
+        let swap = vec![
+            balance("payer", BASE, Some(5_000), 4_000),
+            balance("payer", QUOTE, None, 1_990),
+            balance("pool", BASE, Some(100_000), 101_000),
+            BalanceWrite {
+                account: vault,
+                ..balance("authority", QUOTE, Some(200_000), 198_010)
+            },
+            balance("someone", address("other mint"), Some(0), 7),
+        ];
+        let read = |b: Vec<BalanceWrite>, vaults: &[Address], swaps| {
+            from_balances(
+                &tx(b),
+                &pool,
+                &KIT_VAULTS.info().program,
+                [BASE, QUOTE],
+                vaults,
+                swaps,
+            )
+        };
+        let f = read(swap.clone(), &[vault], 1).unwrap();
+        assert_eq!(
+            (f.input, f.amount_in, f.output, f.amount_out, f.source),
+            (BASE, 1_000, QUOTE, 1_990, Source::Balances)
+        );
+        assert_eq!(
+            read(swap.clone(), &[vault], 2),
+            Err(Abstain::NoFill),
+            "two swaps"
+        );
+        assert_eq!(
+            read(swap.clone(), &[], 1),
+            Err(Abstain::NoFill),
+            "a vault not named"
+        );
+        // A tenth of the payer's input to a fee wallet.
+        let mut fee = swap.clone();
+        fee[0] = balance("payer", BASE, Some(5_000), 3_900);
+        fee.push(balance("platform", BASE, Some(0), 100));
+        assert_eq!(read(fee, &[vault], 1), Err(Abstain::NoFill), "a fee taken");
+        // The pool got less than the payer gave: withheld on the way.
+        let mut short = swap.clone();
+        short[2] = balance("pool", BASE, Some(100_000), 100_999);
+        assert_eq!(
+            read(short, &[vault], 1),
+            Err(Abstain::NoFill),
+            "not what the payer gave"
+        );
+        // Two other wallets moved the pool's coin between them (an
+        // aggregator's account on the way): the transaction did more than
+        // the one swap, though payer and pool agree.
+        let mut more = swap.clone();
+        more.push(balance("router account", BASE, Some(50), 43));
+        more.push(balance("fee account", BASE, Some(0), 7));
+        assert_eq!(
+            read(more, &[vault], 1),
+            Err(Abstain::NoFill),
+            "others moved the coin"
+        );
+        let native = vec![balance("payer", BASE, Some(5_000), 4_000)];
+        assert_eq!(read(native, &[vault], 1), Err(Abstain::NoFill));
+    }
+
+    /// **A swap whose pool its program was also called on is not judged
+    /// on the net** (`other_call`). The payer swaps 1 000 of the base for
+    /// 1 990 of the quote and, in the same transaction, adds 300 of each
+    /// to the pool: payer and pool agree on 1 300 in for 1 690 out, which
+    /// the program did not pay for 1 300; the same when the deposit is
+    /// made from inside another program. A second call of the program on
+    /// another pool, or a route's call above the swap naming the pool, is
+    /// not one: the swap is read.
+    #[test]
+    fn a_swap_beside_another_call_of_its_program_on_the_pool_is_not_judged() {
+        let (payer, program, route) = (
+            address("payer"),
+            KIT_VAULTS.info().program,
+            address("route"),
+        );
+        let (pool, other) = (address("pool"), address("other pool"));
+        let call = |program: u8, accounts: Vec<u8>, data: u8, outer: u16| IxSeen {
+            program,
+            accounts,
+            data: vec![data],
+            outer,
+            inner: None,
+            stack_height: Some(1),
+        };
+        let shape = |second: IxSeen, balances: Vec<BalanceWrite>| TxSeen {
+            keys: vec![payer, program, pool, other, route],
+            writable: vec![true; 5],
+            instructions: vec![call(1, vec![0, 2], 0, 0), second],
+            ..tx(balances)
+        };
+        let net = |base_in: u64, quote_out: u64| {
+            vec![
+                balance("payer", BASE, Some(5_000), 5_000 - base_in),
+                balance("payer", QUOTE, Some(0), quote_out),
+                balance("pool", BASE, Some(100_000), 100_000 + base_in),
+                balance("pool", QUOTE, Some(200_000), 200_000 - quote_out),
+            ]
+        };
+        let read = |tx: &TxSeen| from_balances(tx, &pool, &program, [BASE, QUOTE], &[], 1);
+        // The deposit beside the swap: the net is not the swap's.
+        let deposit = shape(call(1, vec![0, 2], 9, 1), net(1_300, 1_690));
+        assert_eq!(read(&deposit), Err(Abstain::OtherCall));
+        // The deposit made from inside another program (a vault's call
+        // into the pool's program) is a call on the pool too.
+        let mut inside = shape(call(4, vec![0, 2], 1, 1), net(1_300, 1_690));
+        let mut cpi = call(1, vec![0, 2], 9, 1);
+        cpi.inner = Some(0);
+        cpi.stack_height = Some(2);
+        inside.instructions.push(cpi);
+        assert_eq!(read(&inside), Err(Abstain::OtherCall), "a deposit inside");
+        // The same call on another pool is that pool's.
+        let elsewhere = shape(call(1, vec![0, 3], 9, 1), net(1_000, 1_990));
+        let f = read(&elsewhere).unwrap();
+        assert_eq!((f.amount_in, f.amount_out), (1_000, 1_990));
+        // A route above the swap names the pool and is another program.
+        let mut routed = shape(call(4, vec![0, 2], 1, 0), net(1_000, 1_990));
+        routed.instructions[0].inner = Some(0);
+        routed.instructions[0].stack_height = Some(2);
+        routed.instructions.swap(0, 1);
+        let f = read(&routed).unwrap();
+        assert_eq!((f.amount_in, f.amount_out), (1_000, 1_990));
+    }
+
+    /// **A swap beside a transfer straight into a vault is not judged on
+    /// the net** (`other_call`). The payer swaps 1 000 of the base for
+    /// 1 990 of the quote, the program's own two transfers under the swap,
+    /// and in the same transaction sends 300 more of the base into the
+    /// pool's vault: payer and pool agree on 1 300 in for 1 990 out, which
+    /// the program did not pay. The same where the transfer is made from
+    /// inside another program, or by a route above the swap after it. The
+    /// swap's own transfers, and a route above it naming the vaults, are
+    /// the swap's: it is read. Without depths in the swap's instruction,
+    /// that instruction is left whole.
+    #[test]
+    fn a_swap_beside_a_transfer_into_its_vault_is_not_judged() {
+        let (payer, program, pool, token, route) = (
+            address("payer"),
+            KIT_VAULTS.info().program,
+            address("pool"),
+            address("token program"),
+            address("route"),
+        );
+        let (vault_base, vault_quote, payer_base) = (
+            address(&format!("pool {BASE}")),
+            address(&format!("pool {QUOTE}")),
+            address(&format!("payer {BASE}")),
+        );
+        let ix = |program: u8, accounts: Vec<u8>, outer: u16, inner: Option<u16>, h: u32| IxSeen {
+            program,
+            accounts,
+            data: vec![0],
+            outer,
+            inner,
+            stack_height: Some(h),
+        };
+        let net = |base_in: u64, quote_out: u64| {
+            vec![
+                balance("payer", BASE, Some(5_000), 5_000 - base_in),
+                balance("payer", QUOTE, Some(0), quote_out),
+                balance("pool", BASE, Some(100_000), 100_000 + base_in),
+                balance("pool", QUOTE, Some(200_000), 200_000 - quote_out),
+            ]
+        };
+        // keys: payer 0, program 1, pool 2, token 3, vaults 4 and 5, the
+        // payer's base 6, a route 7.
+        let shape = |instructions: Vec<IxSeen>, balances: Vec<BalanceWrite>| TxSeen {
+            keys: vec![
+                payer,
+                program,
+                pool,
+                token,
+                vault_base,
+                vault_quote,
+                payer_base,
+                route,
+            ],
+            writable: vec![true; 8],
+            instructions,
+            ..tx(balances)
+        };
+        let swap = || {
+            vec![
+                ix(1, vec![0, 2, 4, 5, 6], 0, None, 1),
+                ix(3, vec![6, 4, 0], 0, Some(0), 2),
+                ix(3, vec![5, 6, 2], 0, Some(1), 2),
+            ]
+        };
+        let read = |tx: &TxSeen| from_balances(tx, &pool, &program, [BASE, QUOTE], &[], 1);
+        let f = read(&shape(swap(), net(1_000, 1_990))).unwrap();
+        assert_eq!(
+            (f.amount_in, f.amount_out),
+            (1_000, 1_990),
+            "the swap alone"
+        );
+        // The transfer into the vault beside the swap.
+        let mut beside = swap();
+        beside.push(ix(3, vec![6, 4, 0], 1, None, 1));
+        assert_eq!(
+            read(&shape(beside, net(1_300, 1_990))),
+            Err(Abstain::OtherCall)
+        );
+        // Made from inside another program.
+        let mut inside = swap();
+        inside.push(ix(7, vec![0], 1, None, 1));
+        inside.push(ix(3, vec![6, 4, 0], 1, Some(0), 2));
+        assert_eq!(
+            read(&shape(inside, net(1_300, 1_990))),
+            Err(Abstain::OtherCall),
+            "a transfer inside"
+        );
+        // A route above the swap, naming the vaults, is the swap's; a
+        // transfer of the route's into a vault after the swap is not.
+        let routed = || {
+            vec![
+                ix(7, vec![0, 2, 4, 5, 6], 0, None, 1),
+                ix(1, vec![0, 2, 4, 5, 6], 0, Some(0), 2),
+                ix(3, vec![6, 4, 0], 0, Some(1), 3),
+                ix(3, vec![5, 6, 2], 0, Some(2), 3),
+            ]
+        };
+        let f = read(&shape(routed(), net(1_000, 1_990))).unwrap();
+        assert_eq!((f.amount_in, f.amount_out), (1_000, 1_990), "routed");
+        let mut after = routed();
+        after.push(ix(3, vec![6, 4, 0], 0, Some(3), 2));
+        assert_eq!(
+            read(&shape(after.clone(), net(1_300, 1_990))),
+            Err(Abstain::OtherCall),
+            "the route's transfer after the swap"
+        );
+        // No depths: the swap's instruction is left whole.
+        for i in after.iter_mut().filter(|i| i.inner.is_some()) {
+            i.stack_height = None;
+        }
+        assert!(read(&shape(after, net(1_300, 1_990))).is_ok(), "no depths");
+    }
+
+    /// **A pool of the kit's vaults whose module is bent**: its exact-in
+    /// quotes `in_bps` over the kit's, its exact-out ones ask `out_bps`
+    /// under, and it prices an output pinned only where it `inverts`.
+    struct Bent {
+        inner: Arc<dyn Pool>,
+        in_bps: u64,
+        out_bps: u64,
+        inverts: bool,
+    }
+
+    impl Pool for Bent {
+        fn info(&self) -> &'static dad_venue::Info {
+            self.inner.info()
+        }
+
+        fn key(&self) -> Address {
+            self.inner.key()
+        }
+
+        fn pair(&self) -> dad_venue::Pair {
+            self.inner.pair()
+        }
+
+        fn quotes_exact_out(&self, input: &Address) -> bool {
+            self.inverts && self.inner.quotes_exact_out(input)
+        }
+
+        fn reads(&self, input: &Address, walk: Walk, accounts: &dyn Accounts) -> Vec<Address> {
+            self.inner.reads(input, walk, accounts)
+        }
+
+        fn quote(&self, q: &Query<'_>) -> Result<dad_venue::Quoted, Refusal> {
+            if q.mode == Mode::ExactOut && !self.inverts {
+                return Err(Refusal::Unsupported("bent"));
+            }
+            let mut quoted = self.inner.quote(q)?;
+            quoted.amount = match q.mode {
+                Mode::ExactIn => quoted.amount + quoted.amount * self.in_bps / 10_000,
+                Mode::ExactOut => quoted.amount - quoted.amount * self.out_bps / 10_000,
+            };
+            Ok(quoted)
+        }
+
+        fn at_spot(&self, q: &Query<'_>) -> Result<u64, Refusal> {
+            self.inner.at_spot(q)
+        }
+
+        fn leg(
+            &self,
+            req: &dad_venue::LegReq,
+            accounts: &dyn Accounts,
+            clock: &Clock,
+        ) -> Result<dad_venue::Leg, dad_venue::Decline> {
+            self.inner.leg(req, accounts, clock)
+        }
+    }
+
+    fn bent(in_bps: u64, out_bps: u64, inverts: bool) -> (Bent, Chain) {
+        let (inner, chain) = pool(25);
+        let bent = Bent {
+            inner,
+            in_bps,
+            out_bps,
+            inverts,
+        };
+        (bent, chain)
+    }
+
+    /// Whether `j` passes the bars of the kit's vaults' kind.
+    fn breaches(pool: &dyn Pool, j: &Judged) -> bool {
+        let (quoted, truth) = j.compared();
+        crate::bars::model_breach(&crate::bars::Bars::of(pool.info().kind), quoted, truth).is_some()
+    }
+
+    /// **The side the instruction pinned is the side judged**: a module
+    /// whose exact-in quotes 10 bps over what the program pays, on fills
+    /// whose input was pinned, breaches on every one, though the output
+    /// side it prices to the atom would have matched each. Where the side
+    /// is not known, a module bent on both sides breaches still; one bent
+    /// on the exact-in side alone matches on the other, which a fill of an
+    /// unknown side may have been.
+    ///
+    /// Red where the known side is not the one judged: every fill exact.
+    #[test]
+    fn the_side_the_instruction_pinned_is_the_side_judged() {
+        let (pool, chain) = bent(10, 0, true);
+        let mut red = 0;
+        for n in 1..=200u64 {
+            let amount = n * 7_919_003;
+            let out = pays(&*pool.inner, &chain, BASE, amount, Mode::ExactIn);
+            let f = Fill {
+                side: Some(Mode::ExactIn),
+                ..fill(BASE, amount, QUOTE, out)
+            };
+            let j = judge(&pool, &chain, &CLOCK, &f).unwrap();
+            assert_eq!(j.mode, Mode::ExactIn);
+            red += usize::from(breaches(&pool, &j));
+        }
+        assert_eq!(red, 200, "breaches of 200");
+        let amount = 1_000_000_000;
+        let out = pays(&*pool.inner, &chain, BASE, amount, Mode::ExactIn);
+        let unknown = judge(&pool, &chain, &CLOCK, &fill(BASE, amount, QUOTE, out)).unwrap();
+        assert!(!breaches(&pool, &unknown), "{unknown:?}");
+        let (both, chain) = bent(10, 10, true);
+        let out = pays(&*both.inner, &chain, BASE, amount, Mode::ExactIn);
+        let j = judge(&both, &chain, &CLOCK, &fill(BASE, amount, QUOTE, out)).unwrap();
+        assert!(breaches(&both, &j), "{j:?}");
+        // The output pinned: the exact-out side alone, bent or not.
+        let (pool, chain) = bent(0, 10, true);
+        let cost = pays(&*pool.inner, &chain, BASE, 777_777_777, Mode::ExactOut);
+        let f = Fill {
+            side: Some(Mode::ExactOut),
+            ..fill(BASE, cost, QUOTE, 777_777_777)
+        };
+        let j = judge(&pool, &chain, &CLOCK, &f).unwrap();
+        assert_eq!(j.mode, Mode::ExactOut);
+        assert!(breaches(&pool, &j), "{j:?}");
+    }
+
+    /// **An output pinned that the module does not invert is not judged**
+    /// (`mode`): the module's exact-in quote over what the program paid
+    /// says nothing of an instruction that pinned the output, the side
+    /// stated or not; a quote under it is judged where the side is not
+    /// stated, as a breach of the module's would be on either side, and
+    /// not where the output is stated pinned.
+    ///
+    /// Red where the abstention is lost: an over-quote judged.
+    #[test]
+    fn an_output_pinned_that_the_module_does_not_invert_is_not_judged() {
+        let (pool, chain) = bent(0, 0, false);
+        assert!(pool.info().pins(&pool.pair(), &BASE));
+        let amount = 1_000_000_000;
+        let out = pays(&*pool.inner, &chain, BASE, amount, Mode::ExactIn);
+        // Paid 1 % less than the module quotes: what an output pinned
+        // under the quote gives.
+        let short = fill(BASE, amount, QUOTE, out - out / 100);
+        assert_eq!(judge(&pool, &chain, &CLOCK, &short), Err(Abstain::Mode));
+        let stated = Fill {
+            side: Some(Mode::ExactOut),
+            ..short
+        };
+        assert_eq!(judge(&pool, &chain, &CLOCK, &stated), Err(Abstain::Mode));
+        let past = fill(BASE, amount, QUOTE, out + out / 100);
+        assert!(judge(&pool, &chain, &CLOCK, &past).is_ok_and(|j| j.bps().unwrap() < 0));
+        // Stated pinned, not even an under-quote is the module's to judge.
+        let stated = Fill {
+            side: Some(Mode::ExactOut),
+            ..past
+        };
+        assert_eq!(judge(&pool, &chain, &CLOCK, &stated), Err(Abstain::Mode));
+    }
+
+    /// **What a module says of its swaps**: the side each pins, and the
+    /// calls and routes its quote does not price; the route is the
+    /// top-level instruction's program where it is not the swap's own,
+    /// and the swap the call or the nearest it ran under that is named.
+    #[test]
+    fn a_swap_call_says_its_side_and_whether_it_is_quoted() {
+        const ROUTE: Address = Address::new_from_array([0x7B; 32]);
+        let router = Address::new_from_array([0x7A; 32]);
+        let calls = SwapCalls {
+            exact_in: &[&[1, 1]],
+            exact_out: &[&[2]],
+            by_byte: &[],
+            unquoted: &[&[3]],
+            unquoted_routes: &[ROUTE],
+        };
+        let ix = |program: u8, data: Vec<u8>, inner: Option<u16>| IxSeen {
+            program,
+            accounts: vec![],
+            data,
+            outer: 0,
+            inner,
+            stack_height: Some(1 + u32::from(inner.is_some())),
+        };
+        let tx = |top: Address, data: Vec<u8>| TxSeen {
+            signature: [3; 64],
+            slot: 10,
+            index: 0,
+            ok: true,
+            keys: vec![address("payer"), top, IDENTITY.programs[0]],
+            writable: vec![true, false, false],
+            instructions: vec![ix(1, vec![0xFF], None), ix(2, data, Some(0))],
+            balances: vec![],
+        };
+        let venue = IDENTITY.programs[0];
+        let direct = TxSeen {
+            instructions: vec![ix(2, vec![1, 1, 9], None)],
+            ..tx(router, vec![])
+        };
+        assert_eq!(
+            stated(&direct, 0, None, &venue, &calls),
+            (Some(Mode::ExactIn), None)
+        );
+        assert_eq!(
+            stated(&tx(router, vec![2, 7]), 0, Some(0), &venue, &calls),
+            (Some(Mode::ExactOut), None)
+        );
+        assert_eq!(
+            stated(&tx(router, vec![1, 2]), 0, Some(0), &venue, &calls),
+            (None, None)
+        );
+        assert_eq!(
+            stated(&tx(router, vec![3]), 0, Some(0), &venue, &calls),
+            (None, Some(Abstain::UnquotedCall))
+        );
+        let routed = tx(ROUTE, vec![1, 1]);
+        assert_eq!(
+            stated(&routed, 0, Some(0), &venue, &calls),
+            (Some(Mode::ExactIn), Some(Abstain::UnquotedRoute))
+        );
+        // The venue's own instruction is no route.
+        assert_eq!(calls.unquoted(&[1, 1], Some(&venue)), None);
+        assert_eq!(
+            stated(&routed, 0, Some(5), &venue, &calls),
+            (None, None),
+            "no such call"
+        );
+        // A leg read at the event its swap logged: the swap's word. A
+        // call beside the swap, not under it, says nothing of it.
+        let event = |data: Vec<u8>, height: u32| IxSeen {
+            stack_height: Some(height),
+            ..ix(2, data, Some(1))
+        };
+        let logged = TxSeen {
+            instructions: vec![
+                ix(1, vec![0xFF], None),
+                ix(2, vec![2, 7], Some(0)),
+                event(vec![0xE4], 3),
+            ],
+            ..tx(router, vec![])
+        };
+        assert_eq!(
+            stated(&logged, 0, Some(1), &venue, &calls),
+            (Some(Mode::ExactOut), None)
+        );
+        let beside = TxSeen {
+            instructions: vec![
+                ix(1, vec![0xFF], None),
+                ix(2, vec![2, 7], Some(0)),
+                event(vec![0xE4], 2),
+            ],
+            ..tx(router, vec![])
+        };
+        assert_eq!(stated(&beside, 0, Some(1), &venue, &calls), (None, None));
+        // A call of another program of a listed name is not the venue's
+        // swap: the walk passes it by.
+        let other = TxSeen {
+            instructions: vec![ix(1, vec![2, 7], None), ix(2, vec![0xE4], Some(0))],
+            ..tx(router, vec![])
+        };
+        assert_eq!(stated(&other, 0, Some(0), &venue, &calls), (None, None));
+    }
+
+    /// **A swap that says its side in a byte past its first ones is
+    /// judged on that byte**: the value of each side pins it, any other
+    /// value, or data that stops short of the byte, pins none; the byte's
+    /// own call is named, so a leg read at the event it logged takes its
+    /// side; the lists by first bytes come first.
+    #[test]
+    fn a_swap_call_says_its_side_in_a_byte_past_its_first_ones() {
+        let calls = SwapCalls {
+            exact_out: &[&[4, 4]],
+            by_byte: &[SideByte {
+                call: &[4],
+                at: 2,
+                exact_in: 1,
+                exact_out: 0,
+            }],
+            ..SwapCalls::default()
+        };
+        assert_eq!(calls.side(&[4, 9, 1, 0]), Some(Mode::ExactIn));
+        assert_eq!(calls.side(&[4, 9, 0, 1]), Some(Mode::ExactOut));
+        assert_eq!(calls.side(&[4, 9, 2]), None, "a mode of neither side");
+        assert_eq!(calls.side(&[4, 9]), None, "short of the byte");
+        assert_eq!(calls.side(&[5, 9, 1]), None, "another call");
+        assert_eq!(calls.side(&[4, 4, 1]), Some(Mode::ExactOut));
+        assert!(calls.names(&[4, 9]));
+        let ix = |data: Vec<u8>, inner: Option<u16>, height: u32| IxSeen {
+            program: 1,
+            accounts: vec![],
+            data,
+            outer: 0,
+            inner,
+            stack_height: Some(height),
+        };
+        let venue = IDENTITY.programs[0];
+        let logged = |mode: u8| TxSeen {
+            signature: [3; 64],
+            slot: 10,
+            index: 0,
+            ok: true,
+            keys: vec![address("payer"), venue],
+            writable: vec![true, false],
+            instructions: vec![ix(vec![4, 9, mode], None, 1), ix(vec![0xE4], Some(0), 2)],
+            balances: vec![],
+        };
+        for (mode, side) in [
+            (1, Some(Mode::ExactIn)),
+            (0, Some(Mode::ExactOut)),
+            (2, None),
+        ] {
+            assert_eq!(
+                stated(&logged(mode), 0, Some(0), &venue, &calls),
+                (side, None),
+                "mode {mode}"
+            );
+        }
+    }
+
+    /// A made-up decoder: one leg a call, its pool the call's first
+    /// account, the amounts its data says.
+    struct Legs;
+
+    static IDENTITY: dad_decode::Identity = dad_decode::Identity {
+        name: "Legs",
+        label: "Legs",
+        aliases: &[],
+        programs: &[Address::new_from_array([0x4C; 32])],
+        kind: dad_decode::Kind::Venue,
+        never_traders: &[],
+    };
+
+    impl dad_decode::Decode for Legs {
+        fn identity(&self) -> &'static dad_decode::Identity {
+            &IDENTITY
+        }
+
+        fn decode(
+            &self,
+            call: dad_decode::CallAt,
+            cx: &dad_decode::Cx<'_>,
+            out: &mut dad_decode::Records,
+        ) -> Result<(), dad_decode::Undecoded> {
+            let data = cx.data(call).ok_or(dad_decode::Undecoded::Layout)?;
+            let amount = |at: usize| {
+                data.get(at..at + 8)
+                    .and_then(|b| b.try_into().ok())
+                    .map(u64::from_le_bytes)
+                    .ok_or(dad_decode::Undecoded::Layout)
+            };
+            let side = |mint, atoms| dad_decode::Side {
+                mint,
+                atoms,
+                decimals: None,
+                account: None,
+            };
+            out.leg(dad_decode::Leg {
+                at: call,
+                program: IDENTITY.programs[0],
+                pool: cx.account(call, 0).copied(),
+                base: None,
+                trader: Address::default(),
+                input: side(BASE, amount(0)?),
+                output: side(QUOTE, amount(8)?),
+                fees: dad_decode::FeeList::new(),
+                reserves_after: None,
+            });
+            Ok(())
+        }
+    }
+
+    static LEGS: Legs = Legs;
+
+    #[test]
+    fn a_decoder_gives_the_legs_on_the_pool_and_none_of_another() {
+        let decoders = Decoders::new([&LEGS as &'static dyn dad_decode::Decode]).unwrap();
+        let (pool, other) = (address("pool"), address("other"));
+        let mut data = 1_000u64.to_le_bytes().to_vec();
+        data.extend(1_990u64.to_le_bytes());
+        let ix = |n: u16, at: u8| IxSeen {
+            program: 1,
+            accounts: vec![at],
+            data: data.clone(),
+            outer: n,
+            inner: None,
+            stack_height: Some(1),
+        };
+        let t = TxSeen {
+            signature: [2; 64],
+            slot: 10,
+            index: 0,
+            ok: true,
+            keys: vec![address("payer"), IDENTITY.programs[0], pool, other],
+            writable: vec![true, false, true, true],
+            instructions: vec![ix(0, 2), ix(1, 3), ix(2, 2)],
+            balances: vec![],
+        };
+        let mut scratch = Scratch::default();
+        let fills = decoded(&decoders, &mut scratch, &t, &pool, &SwapCalls::default());
+        assert_eq!(fills.len(), 2, "traded twice");
+        assert_eq!((fills[0].amount_in, fills[0].amount_out), (1_000, 1_990));
+        assert_eq!(
+            decoded(&decoders, &mut scratch, &t, &other, &SwapCalls::default()).len(),
+            1
+        );
+        let failed = TxSeen { ok: false, ..t };
+        assert!(decoded(
+            &decoders,
+            &mut scratch,
+            &failed,
+            &pool,
+            &SwapCalls::default()
+        )
+        .is_empty());
+    }
+}

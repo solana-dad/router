@@ -1,0 +1,24 @@
+# dad-verify: whether a program runs a build its module was proved on. It
+# reads a program's executable out of the account the chain keeps it in,
+# hashes it, and holds each venue to the builds its module names. No I/O.
+[package]
+name = "dad-verify"
+description = "A program's executable read out of the account the chain keeps it in and named by its SHA-256, and each venue held to the builds its module was proved on: unverified in the slot a program is written, verified again on a proved hash. No I/O."
+version = "0.1.0"
+edition.workspace = true
+rust-version = "1.98"
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+# What a module says of its programs: their addresses, how the chain holds
+# their code, and the builds it was proved on.
+dad-venue = { path = "../venue" }
+# SHA-256 and the derivation of a program's data account, with no
+# dependency; and the `swap` program's own address and loaders.
+dad-wire = { path = "../wire", features = ["alloc"] }
+
+[dev-dependencies]
+# Made-up executables and program data accounts.
+dad-testkit = { path = "../testkit" }

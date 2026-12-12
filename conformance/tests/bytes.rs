@@ -1,0 +1,386 @@
+//! **What every module reads of a pool's account before it opens it, on
+//! every pool of every recorded case.**
+//!
+//! A caller puts a pool between its two mints when its account is
+//! written ([`Venue::names`]), learns that it stopped ([`Venue::trading`])
+//! and finds it from a mint it does not derive ([`Venue::scan`]), from the
+//! account's bytes alone. Each pool of each case is held here to the pool
+//! its module opens from that account, with every account of the case
+//! held, at the case's clock (`dad_venue::check::bytes`): its pair in its
+//! order, its vaults, no quote either way where its bytes stop it, a scan
+//! of each mint it carries that finds it where it is not derived.
+//!
+//! What the check cannot tell from the bytes is pinned here, case by case:
+//! which pools the bytes stop, and which trade by their bytes and are
+//! still `inactive` for the clock or another account.
+
+use dad_conformance::proof::recorded;
+use dad_conformance::spot::pools;
+use dad_venue::{check, Clock, Mode, Pool, Query, Refusal, Role, Venue, Walk};
+
+/// What the pools of a module's cases said of themselves, together.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct Said {
+    /// The pools held to the check.
+    pools: u32,
+    /// The pools whose account names their pair, and the vaults named.
+    named: u32,
+    vaults: u32,
+    /// The cases whose pool its bytes stop.
+    stopped: Vec<String>,
+    /// The cases whose pool trades by its bytes and is `inactive` either
+    /// way for the clock or another account, each with the reason.
+    held_back: Vec<(String, &'static str)>,
+}
+
+/// Why a quote of 1,000 atoms of `input` is `inactive`, if it is.
+fn inactive(
+    pool: &dyn Pool,
+    accounts: &dyn dad_venue::Accounts,
+    clock: &Clock,
+) -> Option<&'static str> {
+    let pair = pool.pair();
+    [pair.base.mint, pair.quote.mint]
+        .into_iter()
+        .find_map(|input| {
+            match pool.quote(&Query {
+                accounts,
+                clock,
+                input,
+                amount: 1_000,
+                mode: Mode::ExactIn,
+                walk: Walk::WIDEST,
+            }) {
+                Err(Refusal::Inactive(why)) => Some(why),
+                _ => None,
+            }
+        })
+}
+
+/// Every pool of the cases named `prefix…`, held to the check, and what
+/// each said.
+fn said(prefix: &str, venue: &dyn Venue) -> Said {
+    let mut all = Said::default();
+    for (name, case, bench) in recorded(prefix) {
+        for pool in pools(venue, &case, &bench) {
+            let pool = pool.unwrap_or_else(|refusal| panic!("{name}: {refusal}"));
+            let (chain, clock) = (bench.chain(), bench.clock());
+            check::bytes(venue, &*pool, &chain, &clock)
+                .unwrap_or_else(|why| panic!("{name}: {why}"));
+            let data = &case.accounts[&pool.key()].data;
+            all.pools += 1;
+            if let Some(named) = venue.names(Role::Pool, data) {
+                all.named += 1;
+                all.vaults += named.vaults.iter().flatten().count() as u32;
+            }
+            let why = inactive(&*pool, &chain, &clock);
+            match (venue.trading(Role::Pool, data), why) {
+                (Some(false), _) => all.stopped.push(name.clone()),
+                (Some(true), Some(why)) => all.held_back.push((name.clone(), why)),
+                _ => {}
+            }
+        }
+    }
+    all
+}
+
+fn names(cases: &[&str]) -> Vec<String> {
+    cases.iter().map(|case| case.to_string()).collect()
+}
+
+/// The SOL/USDC market names both mints and both vaults, and trades.
+#[test]
+fn manifest() {
+    assert_eq!(
+        said("manifest-", &dad_venue_manifest::MODULE),
+        Said {
+            pools: 3,
+            named: 3,
+            vaults: 6,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
+/// Every pool names its coin and SOL with their vaults, SOL's the
+/// config's; none of the recorded pools is stopped or held back.
+#[test]
+fn heaven() {
+    assert_eq!(
+        said("heaven-", &dad_venue_heaven::MODULE),
+        Said {
+            pools: 5,
+            named: 5,
+            vaults: 10,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
+/// A curve does not name its mint, and only the complete one is stopped.
+#[test]
+fn pumpfun() {
+    assert_eq!(
+        said("pumpfun-", &dad_venue_pumpfun::MODULE),
+        Said {
+            pools: 12,
+            named: 0,
+            vaults: 0,
+            stopped: names(&["pumpfun-complete"]),
+            held_back: Vec::new(),
+        }
+    );
+}
+
+#[test]
+fn pumpswap() {
+    assert_eq!(
+        said("pumpswap-", &dad_venue_pumpswap::MODULE),
+        Said {
+            pools: 14,
+            named: 14,
+            vaults: 28,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
+/// The SOL/USDC market names both mints and both vaults, and trades.
+#[test]
+fn archer() {
+    assert_eq!(
+        said("archer-", &dad_venue_archer::MODULE),
+        Said {
+            pools: 1,
+            named: 1,
+            vaults: 2,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
+/// A pool trades by its bytes: the decay fee is off, and nothing in the
+/// account stops a swap before the walk.
+#[test]
+fn byreal() {
+    assert_eq!(
+        said("byreal-", &dad_venue_byreal::MODULE),
+        Said {
+            pools: 2,
+            named: 2,
+            vaults: 4,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
+/// The instrument names both mints. The vaults live on the two token
+/// accounts the pool reads when it opens, not in the instrument.
+#[test]
+fn deriverse() {
+    assert_eq!(
+        said("deriverse-", &dad_venue_deriverse::MODULE),
+        Said {
+            pools: 1,
+            named: 1,
+            vaults: 0,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
+/// The program has no status: every pool trades by its bytes.
+#[test]
+fn fluxbeam() {
+    assert_eq!(
+        said("fluxbeam-", &dad_venue_fluxbeam::MODULE),
+        Said {
+            pools: 11,
+            named: 11,
+            vaults: 22,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
+/// The pool that waits for its time, and the one whose vault is frozen,
+/// trade by their bytes.
+#[test]
+fn raydium_v4() {
+    assert_eq!(
+        said("raydium-v4-", &dad_venue_raydium_v4::MODULE),
+        Said {
+            pools: 9,
+            named: 9,
+            vaults: 18,
+            stopped: Vec::new(),
+            held_back: vec![
+                (
+                    "raydium-v4-frozen-vault".to_string(),
+                    "a vault of the pool is frozen"
+                ),
+                (
+                    "raydium-v4-not-open".to_string(),
+                    "the pool is not open yet"
+                ),
+            ],
+        }
+    );
+}
+
+#[test]
+fn raydium_cpmm() {
+    assert_eq!(
+        said("raydium-cpmm-", &dad_venue_raydium_cpmm::MODULE),
+        Said {
+            pools: 26,
+            named: 26,
+            vaults: 52,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
+#[test]
+fn raydium_clmm() {
+    assert_eq!(
+        said("raydium-clmm-", &dad_venue_raydium_clmm::MODULE),
+        Said {
+            pools: 5,
+            named: 5,
+            vaults: 10,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
+#[test]
+fn meteora_damm_v2() {
+    assert_eq!(
+        said("meteora-damm-v2-", &dad_venue_meteora_damm_v2::MODULE),
+        Said {
+            pools: 16,
+            named: 16,
+            vaults: 32,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
+/// A curve does not name its quote mint, and the four that completed are
+/// stopped by their bytes as by their config's threshold.
+#[test]
+fn meteora_dbc() {
+    assert_eq!(
+        said("meteora-dbc-", &dad_venue_meteora_dbc::MODULE),
+        Said {
+            pools: 18,
+            named: 0,
+            vaults: 0,
+            stopped: names(&[
+                "meteora-dbc-migrated",
+                "meteora-dbc-migrated-damm-v1",
+                "meteora-dbc-migrated-fixed-fee",
+                "meteora-dbc-migrated-token-quote",
+            ]),
+            held_back: Vec::new(),
+        }
+    );
+}
+
+/// A curve names its coin and not SOL, and only the one past its
+/// threshold is stopped.
+#[test]
+fn moonit() {
+    assert_eq!(
+        said("moonit-", &dad_venue_moonit::MODULE),
+        Said {
+            pools: 9,
+            named: 0,
+            vaults: 0,
+            stopped: names(&["moonit-complete"]),
+            held_back: Vec::new(),
+        }
+    );
+}
+
+#[test]
+fn orca_whirlpool() {
+    assert_eq!(
+        said("orca-whirlpool-", &dad_venue_orca_whirlpool::MODULE),
+        Said {
+            pools: 10,
+            named: 10,
+            vaults: 20,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
+/// A curve names its pair and both its vaults, and the two that migrated
+/// are stopped by their bytes.
+#[test]
+fn raydium_launchlab() {
+    assert_eq!(
+        said("raydium-launchlab-", &dad_venue_raydium_launchlab::MODULE),
+        Said {
+            pools: 11,
+            named: 11,
+            vaults: 22,
+            stopped: names(&[
+                "raydium-launchlab-migrated",
+                "raydium-launchlab-migrated-xstock"
+            ]),
+            held_back: Vec::new(),
+        }
+    );
+}
+
+/// The pair made with its creator's key opens at a point: it trades by
+/// its bytes and is not open yet at the case's clock.
+#[test]
+fn meteora_dlmm() {
+    assert_eq!(
+        said("meteora-dlmm-", &dad_venue_meteora_dlmm::MODULE),
+        Said {
+            pools: 15,
+            named: 15,
+            vaults: 30,
+            stopped: Vec::new(),
+            held_back: vec![(
+                "meteora-dlmm-not-open".to_string(),
+                "the pair is not open yet"
+            )],
+        }
+    );
+}
+
+/// A pool holds no token account of its mints, only shares of their
+/// vaults: it names both mints and no vault, and its quotes read two
+/// token accounts of each mint, the vault's and the protocol's. Both
+/// depeg pools' cached prices had expired at their slots: that is the
+/// clock's, and they trade by their bytes.
+#[test]
+fn meteora_damm_v1() {
+    assert_eq!(
+        said("meteora-damm-v1-", &dad_venue_meteora_damm_v1::MODULE),
+        Said {
+            pools: 7,
+            named: 7,
+            vaults: 0,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}

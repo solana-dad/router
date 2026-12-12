@@ -1,0 +1,1335 @@
+{
+ "accounts": [
+  "FjKSCeXDv1kPQjXe687JRqFJDcrsprfkoxJ3hrmbsdK7",
+  "6FnGsVD12kgwbjhdcqwVZZ2s53FXiTmj6hmt9nms4bww",
+  "6swiTCWtSwqi8sm9wzNwKA9NEpJWbXjLcVz654u7zz4W",
+  "6ws1bVyu3F8wGy1fPHhrc2v8UyWiGbRAAuek8SwikKPD",
+  "71nJjoSudYSAR4GApb2mtugtj8iuwf6yjKKQBpzKVehv",
+  "9A4qrXB3v598Yi8nNZw4oXCwuWVkD1mxmJmJUJXiexVp",
+  "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+  "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+  "11111111111111111111111111111111",
+  "Sysvar1nstructions1111111111111111111111111",
+  "25hjHpTATmkdET17ynDhf1MCuYNDn1z7wXfVw5iaxLAK",
+  "29d2S7vB453rNYFdR5Ycwt7y9haRT5fwVwL9zTmBhfV2",
+  "2DYKaRPBeNM5WdW8rNsYEktjPrnd89Mm4Lzp3qonSzoj",
+  "2HTciirCEfeJeikeHgCTXdfVe1zpoD3ackfU7DrPCL8S",
+  "2MNus2KCpxwXnp19iyXNpWSFtBD2UGjQBAL8AbtywfT9",
+  "So11111111111111111111111111111111111111112",
+  "5CG4DRRTqCHVpKBTvPU15WQfoR1zGyWdtMN5rNqrGrbz",
+  "C94pqo48MxQfMTkRoWuSmS8hBffYFy3cHPZykMWx2UgQ",
+  "FBmunBQw3MDNMLr2eSmuNDtmkMKzNeKp8W4kRHznCMsk",
+  "ATHYYffVUhGFMiK7UgLcNrUp9mNymmtD6G54TEPDiLcx",
+  "7xyqTW5XPDwUuGr2EeXyQwN3Mi39JcT8j2N1zCuWitdz",
+  "6hv9sg6BLKSZia7m889YinMXcYzt15KRGucLiMDWtYxE",
+  "Bswb3UyeD1pUTaGiE6WvqwFpJZsQSEY1xhJePCDTHdvp",
+  "6BwJYxY2HL5Ag35StvDvS7phxyqWVbSqyBxaiCsuVJYe",
+  "Hhedm7Cb3da6VvLqxEhaXGYe4YMsheJQ42MfxapQRQpM",
+  "3shZqZBLKeX6zDAcbgGEbTZibGdRpG1BEiX5YCH1VjKQ",
+  "JAQ5MVHbCkSYRzXunsrNuM2m1LS859PGveHfoYPAmcvZ",
+  "5Gg1nigczknGiGa2XtuNFtLEmKyybWAq2r1112Q1AXNs",
+  "Gfnuh3C3D1MHpJAZqnL6cvre5hvuBEHHPpLgM2eFMRd3",
+  "4aZAxTMst7R67W9FHKsXdgXSQNLc8gUGcngErVegr2LA",
+  "CD5qoX4swVGFGLCzQgZofBV2Ri61ZAx5EZTtYbFHFKuC",
+  "tqysouuU6TtzjLdosEp3KkitZ871ChjB93fCqUD7QGe",
+  "FC9ugnHog1u9ydTcsz9bFWaLEbJ7rsuM446utdNgtdwj",
+  "EfLKC55jPGHWKtezeFUoGHLEoWFvbPjdFSJ3F5Eu282J",
+  "2WYjE957ZM49zqf4xoX6Qa1w9pxkjyRyjE8xq2wFici5",
+  "GGHPYWop7qnP1sB1uCLvA73UCP6YtCVpZhwmo3yaZ4dB",
+  "3Tj4KyTUMq3EMzLnQ6r8CybuFt1PrmEtz12icWAB8vHA",
+  "5BZzro9JVLC3ZrphAn7z7HMHBt1NPU2YMo9LZc5NbquZ",
+  "DUTzkjJBoVUgwtoLq6aRQYXPAfwQQvccgxByrXD37Wec",
+  "6Bs2n6sSHu69STwfJ7U4tqkUmjS8qfnjmqcL9rnuVQih",
+  "2dwn6pBxDPhZ4PsMAjH3haEFUBWAL1sdMUQYDA6M3QVd"
+ ],
+ "config_sha256": "156091d8b1f981dfa1317ca4ec0145153bf619ba62343e9a9f69acd6105492bf",
+ "blobs": [
+  {
+   "file": "000_one_honest_step.bin",
+   "name": "one_honest_step",
+   "desc": "one A→B leg at 3/2, exact-in, ATA gate on both boundaries",
+   "len": 116,
+   "sha256": "355d3f2778d800a66b4ce5dd1efbb50fbbcd3cca3b6afb84d853bbf0f65daf95",
+   "verdict": "accept",
+   "deltas": {
+    "ata_a": -1000000,
+    "ata_b": 1500000
+   }
+  },
+  {
+   "file": "001_two_chained_steps.bin",
+   "name": "two_chained_steps",
+   "desc": "A→B→C: the intermediate returns to zero and the chain is by index",
+   "len": 188,
+   "sha256": "848e1206e260320dec75023fe5435645d424a49effeacd6e2012e9eac0a9a20f",
+   "verdict": "accept",
+   "deltas": {
+    "ata_a": -1000000,
+    "ata_c": 500000
+   }
+  },
+  {
+   "file": "002_intermediate_declared_fresh.bin",
+   "name": "intermediate_declared_fresh",
+   "desc": "A→B→C with a FRESH [0,0] claim on the intermediate ATA",
+   "len": 198,
+   "sha256": "c4275cb5cc8b9ab0d11dbdae94717d0872c9907faf0a73bccc630b93233bc1f6",
+   "verdict": "accept",
+   "deltas": {
+    "ata_a": -1000000,
+    "ata_c": 500000
+   }
+  },
+  {
+   "file": "003_native_leg_in.bin",
+   "name": "native_leg_in",
+   "desc": "SOL→B: the input boundary is the payer, which the gate does not take",
+   "len": 114,
+   "sha256": "8963d34b8330005381aa2741b4c333347afc7062005852ddcda2db813d6c0045",
+   "verdict": "accept",
+   "deltas": {
+    "ata_b": 1500000,
+    "payer": -1000000
+   }
+  },
+  {
+   "file": "004_native_leg_out.bin",
+   "name": "native_leg_out",
+   "desc": "A→SOL: the venue pays lamports to the payer, boundary on the payer",
+   "len": 114,
+   "sha256": "1745ddb4efd6d9693546ecefc110d729d82785acd5c57cb70099592ff1f0f04f",
+   "verdict": "accept",
+   "deltas": {
+    "ata_a": -1000000,
+    "payer": 500000
+   }
+  },
+  {
+   "file": "005_unwrap_wsol_mid_route.bin",
+   "name": "unwrap_wsol_mid_route",
+   "desc": "A→wSOL, UNWRAP_WSOL, SOL→B: the builtin converts, it makes no value",
+   "len": 205,
+   "sha256": "c3ddd6640a66619e26552d6944a6e1df4d95c582a4e759bded62a425b13b6fc8",
+   "verdict": "accept",
+   "deltas": {
+    "ata_a": -1000000,
+    "ata_b": 750000
+   }
+  },
+  {
+   "file": "006_wrap_sol_mid_route.bin",
+   "name": "wrap_sol_mid_route",
+   "desc": "A→SOL, WRAP_SOL, wSOL→B: a System Transfer then SyncNative",
+   "len": 206,
+   "sha256": "fa58a6b2227dd2139621c64ec9d04a39b42436ddba1f5c199971e334b5ebe76b",
+   "verdict": "accept",
+   "deltas": {
+    "ata_a": -1000000,
+    "ata_b": 750000
+   }
+  },
+  {
+   "file": "007_exact_out_one_step.bin",
+   "name": "exact_out_one_step",
+   "desc": "the seed is the cap: source [−M, 0], destination [+O, MAX]",
+   "len": 105,
+   "sha256": "ce426dd328cdf80821d44d0b5a778f8e90f33f2b8e3af33a1c6b731056309f8d",
+   "verdict": "accept",
+   "deltas": {
+    "ata_a": -1000001,
+    "ata_b": 1500001
+   }
+  },
+  {
+   "file": "008_exact_out_with_fee_on_input.bin",
+   "name": "exact_out_with_fee_on_input",
+   "desc": "the exact-out fee is on the SEED, not on the measured actual_in",
+   "len": 109,
+   "sha256": "e09f0cddd875b7cf6d2dbe88d480c4d2542bf660db34166b6df3f5392d1a8ee3",
+   "verdict": "accept",
+   "deltas": {
+    "ata_a": -1005501,
+    "ata_b": 1500001,
+    "fee_a": 5500
+   }
+  },
+  {
+   "file": "009_hybrid_cap_in_exact_out.bin",
+   "name": "hybrid_cap_in_exact_out",
+   "desc": "source [−A, 0] and destination [+R, +R]: both points together",
+   "len": 116,
+   "sha256": "204643a1828f5e8e11044dd62fb588a19db51a2d891027bc024284d7843d9e89",
+   "verdict": "accept",
+   "deltas": {
+    "ata_a": -1000000,
+    "ata_b": 1500000
+   }
+  },
+  {
+   "file": "010_fee_on_output.bin",
+   "name": "fee_on_output",
+   "desc": "50 bps taken after the loop: the boundary is checked on the net",
+   "len": 120,
+   "sha256": "29c7e4dc41e0b69fce7836782b813eb2944a081e0cdcc204607093a1f08a34a2",
+   "verdict": "accept",
+   "deltas": {
+    "ata_a": -1000000,
+    "ata_b": 1492500,
+    "fee_b": 7500
+   }
+  },
+  {
+   "file": "011_fee_on_input.bin",
+   "name": "fee_on_input",
+   "desc": "50 bps on the GROSS before the loop: the hops start from amount_in − fee",
+   "len": 120,
+   "sha256": "f5570797e79f31c95f29d178f03aec193c1d7c0543a11e361df5de4687d2a11f",
+   "verdict": "accept",
+   "deltas": {
+    "ata_a": -1000000,
+    "ata_b": 1492500,
+    "fee_a": 5000
+   }
+  },
+  {
+   "file": "012_fee_at_the_config_cap.bin",
+   "name": "fee_at_the_config_cap",
+   "desc": "1000 bps, the most max_fee_bps allows",
+   "len": 120,
+   "sha256": "e59f9cd251081737acf7180335a0e4c0a1f2717f5ea92e25dd1ad8695fa73a8e",
+   "verdict": "accept",
+   "deltas": {
+    "ata_a": -1000000,
+    "ata_b": 1350000,
+    "fee_b": 150000
+   }
+  },
+  {
+   "file": "013_fee_rounding_to_zero.bin",
+   "name": "fee_rounding_to_zero",
+   "desc": "1 bps on 1000 units: validation runs, the fee's CPI does not",
+   "len": 120,
+   "sha256": "56a4ea9735c6a21afbf363b7ab46a047b83049217cb3d5da578099f2fa1fb3ff",
+   "verdict": "accept",
+   "deltas": {
+    "ata_a": -1000,
+    "ata_b": 1500
+   }
+  },
+  {
+   "file": "014_native_fee_to_the_wallet.bin",
+   "name": "native_fee_to_the_wallet",
+   "desc": "A→SOL with the fee on the payer: a System Transfer to the fee_authority",
+   "len": 118,
+   "sha256": "92f7f9eb2917e7bbb6dbc8b617ea844deb3bc74582e05287d1dcbcac67d4a03a",
+   "verdict": "accept",
+   "deltas": {
+    "ata_a": -1000000,
+    "fee_auth": 2500,
+    "payer": 497500
+   }
+  },
+  {
+   "file": "015_third_party_recipient.bin",
+   "name": "third_party_recipient",
+   "desc": "the output boundary is another wallet's ATA, gate from the literal",
+   "len": 149,
+   "sha256": "d536247ff02d2eed6299399594afeba91b553c02b3ad47f8a6ca2e5518b153d7",
+   "verdict": "accept",
+   "deltas": {
+    "ata_a": -1000000,
+    "bob_b": 1500000
+   }
+  },
+  {
+   "file": "016_ix_guard_on.bin",
+   "name": "ix_guard_on",
+   "desc": "no sibling instruction after ours: the guard passes",
+   "len": 116,
+   "sha256": "7a1d1aaab954579c00ae06b0da83515343da5f2b4a072653ae1ad40217c170ee",
+   "verdict": "accept",
+   "deltas": {
+    "ata_a": -1000000,
+    "ata_b": 1500000
+   }
+  },
+  {
+   "file": "017_emit_cu_on.bin",
+   "name": "emit_cu_on",
+   "desc": "three sol_log_compute_units_: prelude, loop, epilogue",
+   "len": 116,
+   "sha256": "de444123a5c6f595fadcbee517d9024b90cc07b907349d205149ea8375e98619",
+   "verdict": "accept",
+   "deltas": {
+    "ata_a": -1000000,
+    "ata_b": 1500000
+   }
+  },
+  {
+   "file": "018_const_patch_writes_the_cost.bin",
+   "name": "const_patch_writes_the_cost",
+   "desc": "CONSTANT_COST with a CONST patch writing the output at @25",
+   "len": 135,
+   "sha256": "9c56d01c42cd57df527861f0a4feafcaa2d0bff6a5a4cbb14a47b2b461ed962c",
+   "verdict": "accept",
+   "deltas": {
+    "ata_a": -1000000,
+    "ata_b": 1200000
+   }
+  },
+  {
+   "file": "019_const_patch_in_xor.bin",
+   "name": "const_patch_in_xor",
+   "desc": "the same patch encoded in XOR: cur ^ mask == expect, v ^ mask is written",
+   "len": 143,
+   "sha256": "a3b1846d9884d3cdc5302afa7eb6cf6038a1974b0217e7c713669e782890b077",
+   "verdict": "accept",
+   "deltas": {
+    "ata_a": -1000000,
+    "ata_b": 1500000
+   }
+  },
+  {
+   "file": "020_hop_min_out_spliced.bin",
+   "name": "hop_min_out_spliced",
+   "desc": "HOP_MIN_OUT at @9, allowed by the HONEST discriminator's rule",
+   "len": 127,
+   "sha256": "5c4808e366dde70242d4d01c514c87113543dbbcd5afbdb2de2f87f3c4c21172",
+   "verdict": "accept",
+   "deltas": {
+    "ata_a": -1000000,
+    "ata_b": 1500000
+   }
+  },
+  {
+   "file": "021_hop_min_out_at_the_slack_limit.bin",
+   "name": "hop_min_out_at_the_slack_limit",
+   "desc": "the spliced minimum is ⌊1,500,000 · 9950/10⁴⌋ and the venue pays exactly that",
+   "len": 127,
+   "sha256": "1ab4f624eb111e386344fba50c50db10bb48f287a94c3a5cbb748f3aa39c428c",
+   "verdict": "accept",
+   "deltas": {
+    "ata_a": -1000000,
+    "ata_b": 1492500
+   }
+  },
+  {
+   "file": "022_floor_on_the_lesser_of_spent_and_running.bin",
+   "name": "floor_on_the_lesser_of_spent_and_running",
+   "desc": "CONSUME_MORE takes 1,100,000 with running 1,000,000: the floor is on the lesser",
+   "len": 124,
+   "sha256": "d70d2e3ad54f19c9eed84f0e04faf6f28ecef6b5e617e6e28a07a2d95ac86260",
+   "verdict": "accept",
+   "deltas": {
+    "ata_a": -1100000,
+    "ata_b": 1500000
+   }
+  },
+  {
+   "file": "023_price_limit_predicate.bin",
+   "name": "price_limit_predicate",
+   "desc": "PRICE_LIMIT on 16 tail bytes, strictly between two literals",
+   "len": 201,
+   "sha256": "dba09fa0b03fbcd91102980b18b6e6009f1c033cac9b2fb1d1b6210c4fb3c605",
+   "verdict": "accept",
+   "deltas": {
+    "ata_a": -1000000,
+    "ata_b": 1500000
+   }
+  },
+  {
+   "file": "024_impact_predicate.bin",
+   "name": "impact_predicate",
+   "desc": "IMPACT 100 bps measured on the pool's two vaults",
+   "len": 121,
+   "sha256": "7487cf9d64a3ab3ee96d5442ca7c9ebcd5d09e29a62be70c1b890585e565e100",
+   "verdict": "accept",
+   "deltas": {
+    "ata_a": -1000000,
+    "ata_b": 1500000
+   }
+  },
+  {
+   "file": "025_data_changed_predicate.bin",
+   "name": "data_changed_predicate",
+   "desc": "DATA_CHANGED on the 8 balance bytes of the output vault",
+   "len": 122,
+   "sha256": "0d54a0143e4541c5f6229e896231af618f33c3afd0736c30b7bc88075aa69a11",
+   "verdict": "accept",
+   "deltas": {
+    "ata_a": -1000000,
+    "ata_b": 1500000
+   }
+  },
+  {
+   "file": "026_slack_spent_by_give_less.bin",
+   "name": "slack_spent_by_give_less",
+   "desc": "the venue gives 50 bps less, the 100 bps slack absorbs it",
+   "len": 116,
+   "sha256": "d4e051f91948a23b616b349628b7edb4575c3ae83d83a551c0a035653b7b2109",
+   "verdict": "accept",
+   "deltas": {
+    "ata_a": -1000000,
+    "ata_b": 1492500
+   }
+  },
+  {
+   "file": "027_token_2022_boundary_with_gate.bin",
+   "name": "token_2022_boundary_with_gate",
+   "desc": "the output is a Token-2022 account: the mint's gate sets T22_GATE",
+   "len": 116,
+   "sha256": "1e9b79ff8ce231b6d19912b36d8ec2deebe7edcef56910f2427e637ce0805734",
+   "verdict": "accept",
+   "deltas": {
+    "ata_a": -1000000,
+    "ata_t": 2000000
+   }
+  },
+  {
+   "file": "028_unknown_tag.bin",
+   "name": "unknown_tag",
+   "desc": "a first byte that is not 0x01",
+   "len": 1,
+   "sha256": "dbc1b4c900ffe48d575b5da5c638040125f65db0fe3e24494b76ea986457d986",
+   "verdict": "reject",
+   "error": "BadTag",
+   "error_number": 1,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "029_empty_data.bin",
+   "name": "empty_data",
+   "desc": "an instruction without data",
+   "len": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "verdict": "reject",
+   "error": "BadTag",
+   "error_number": 1,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "030_ops_ver_zero.bin",
+   "name": "ops_ver_zero",
+   "desc": "generation 0 does not exist",
+   "len": 116,
+   "sha256": "52a9fb3b5fe2f0a92d270c176589916cbd716d66b1635613c70f4547c21ee2a7",
+   "verdict": "reject",
+   "error": "MalformedWire",
+   "error_number": 27,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "031_ops_ver_too_new.bin",
+   "name": "ops_ver_too_new",
+   "desc": "ops_ver 3, read from its two bytes alone: no other check runs (2 is JIT's generation since the JIT build)",
+   "len": 116,
+   "sha256": "53c90080fdf1e7a26739f596428215af1dd79b86ac85650df8c4e07966689835",
+   "verdict": "reject",
+   "error": "OpsVersionTooNew",
+   "error_number": 2,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "032_reserved_flag_set.bin",
+   "name": "reserved_flag_set",
+   "desc": "header bit3 does not exist (the T22 gate is read from the account)",
+   "len": 116,
+   "sha256": "801f2b999070f9c319e2e4d42be1ccf32c126c927d59acdbc9259c1dd87bc0ec",
+   "verdict": "reject",
+   "error": "ReservedNotZero",
+   "error_number": 3,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "033_reserved_byte_not_zero.bin",
+   "name": "reserved_byte_not_zero",
+   "desc": "the fee tail's fourth byte must be zero",
+   "len": 120,
+   "sha256": "b1d54d4cdc9f9a44ce1086f1b4ec1101412c92d045c93db2b920ec16a87f7962",
+   "verdict": "reject",
+   "error": "ReservedNotZero",
+   "error_number": 3,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "034_fee_tail_truncated.bin",
+   "name": "fee_tail_truncated",
+   "desc": "FEE_PRESENT set and its four bytes are missing",
+   "len": 22,
+   "sha256": "ca7886610ce652a9cbe372662de1ec5972ceb9d6aa1be1b14965a1dc431bcd78",
+   "verdict": "reject",
+   "error": "MalformedWire",
+   "error_number": 27,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "035_amount_in_zero.bin",
+   "name": "amount_in_zero",
+   "desc": "a zero seed seeds nothing",
+   "len": 116,
+   "sha256": "d46a99d57b7444e67f3c872f805924e37ee31582fc3d2d691525e5dcb74c79e9",
+   "verdict": "reject",
+   "error": "ZeroAmount",
+   "error_number": 45,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "036_deadline_zero.bin",
+   "name": "deadline_zero",
+   "desc": "a missing deadline is not a deadline",
+   "len": 116,
+   "sha256": "a69e5c1eff1406c6581d724a18625e5a5e39ce152ff628c66e13b33788338b46",
+   "verdict": "reject",
+   "error": "MissingDeadline",
+   "error_number": 5,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "037_deadline_expired.bin",
+   "name": "deadline_expired",
+   "desc": "a deadline before the scene's clock",
+   "len": 116,
+   "sha256": "4417802060e09e142160739ef19e3b15f39da554361145b5fc1cb2c631fdf09e",
+   "verdict": "reject",
+   "error": "DeadlineExpired",
+   "error_number": 6,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "038_extra_byte_at_the_end.bin",
+   "name": "extra_byte_at_the_end",
+   "desc": "the stream must end exactly at the end of the data",
+   "len": 117,
+   "sha256": "1090fe4e822390ec8df3a81ab47863fd5b2a8ff3946b111c7c6d967edde56116",
+   "verdict": "reject",
+   "error": "MalformedWire",
+   "error_number": 27,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "039_wire_truncated.bin",
+   "name": "wire_truncated",
+   "desc": "one byte short: the stream does not close",
+   "len": 115,
+   "sha256": "c9faabf0d9089918bab061b6119d67f5af07c42cc6baa33b0f8bff00b80ba761",
+   "verdict": "reject",
+   "error": "MalformedWire",
+   "error_number": 27,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "040_too_many_claims.bin",
+   "name": "too_many_claims",
+   "desc": "n_claims 17, over MAX_CLAIMS",
+   "len": 116,
+   "sha256": "b5e7caa0f67cc35bcaafcbf5e27b3ee51e2d53d919b98cb099c709c525512053",
+   "verdict": "reject",
+   "error": "MalformedWire",
+   "error_number": 27,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "041_n_steps_zero.bin",
+   "name": "n_steps_zero",
+   "desc": "a route without legs: n_steps is in 1..=32",
+   "len": 116,
+   "sha256": "f50840bd8a3e6958ca28316560d9838cc94d7f32d88e2151fb3dcf291bf36d4f",
+   "verdict": "reject",
+   "error": "MalformedWire",
+   "error_number": 27,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "042_fee_on_input_without_fee_present.bin",
+   "name": "fee_on_input_without_fee_present",
+   "desc": "header bit0 without bit1 means nothing",
+   "len": 116,
+   "sha256": "6c82b7c5bf1ba25fd4306bcf984a890db05b835f4de86946d857e604ad44d42e",
+   "verdict": "reject",
+   "error": "MalformedWire",
+   "error_number": 27,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "043_fee_present_shifts_the_claims.bin",
+   "name": "fee_present_shifts_the_claims",
+   "desc": "with the flag set, claim 0's first four bytes are the fee tail",
+   "len": 116,
+   "sha256": "a5383fc04b0be2987e0eb883ac345cdf3d57560a3a55c73c31ec994ba617350f",
+   "verdict": "reject",
+   "error": "ReservedNotZero",
+   "error_number": 3,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "044_claim_with_reserved_bits.bin",
+   "name": "claim_with_reserved_bits",
+   "desc": "bits 6-7 of the first claim's cflags (bits 4-5 are hi's form)",
+   "len": 116,
+   "sha256": "60b36fa73537aa5161b4f444da8c0e0de2f092737010d1c185b2a9802e0b9ab8",
+   "verdict": "reject",
+   "error": "ReservedNotZero",
+   "error_number": 3,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "045_claim_with_explicit_hi_a_form_would_say.bin",
+   "name": "claim_with_explicit_hi_a_form_would_say",
+   "desc": "the wire writes a box one way only: `hi` in full where `MAX` says it is malformed",
+   "len": 124,
+   "sha256": "2fde7aa63bd4f0504801b37f88510f25f3a9ad5e78b7843c6cc6b86053e221c8",
+   "verdict": "reject",
+   "error": "MalformedWire",
+   "error_number": 27,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "046_claim_with_explicit_hi_truncated.bin",
+   "name": "claim_with_explicit_hi_truncated",
+   "desc": "the explicit form promises eight bytes, and the wire ends first",
+   "len": 30,
+   "sha256": "71a3a865158b98f337eaef9e0b1d89a53820d0356826728c9b9ef00797db1842",
+   "verdict": "reject",
+   "error": "MalformedWire",
+   "error_number": 27,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "047_claim_with_non_canonical_hi_form.bin",
+   "name": "claim_with_non_canonical_hi_form",
+   "desc": "`EQ_LO` on a `lo` of zero: `ZERO` would say it, and comes first",
+   "len": 116,
+   "sha256": "7c1fe9ee532cfa4147ca0a19d5ee296668b568d648859226b25de8944b024f52",
+   "verdict": "reject",
+   "error": "MalformedWire",
+   "error_number": 27,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "048_patch_with_reserved_bits.bin",
+   "name": "patch_with_reserved_bits",
+   "desc": "bits 6-7 of a patch's src_enc (bit 5 is DIV since the JIT build)",
+   "len": 116,
+   "sha256": "9876e078941679b11abc3e6b8ca51081923f12ab08a92bb237b65fec21da8fa1",
+   "verdict": "reject",
+   "error": "ReservedNotZero",
+   "error_number": 3,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "049_unknown_patch_source.bin",
+   "name": "unknown_patch_source",
+   "desc": "source 3 does not exist (0 RUNNING_IN, 1 HOP_MIN_OUT, 2 CONST)",
+   "len": 116,
+   "sha256": "ee1361c7748a5260e36dc961d5194eefd9685602bd14c14f3666d687f69f1b43",
+   "verdict": "reject",
+   "error": "UnknownOpcode",
+   "error_number": 28,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "050_program_meta_with_privileges.bin",
+   "name": "program_meta_with_privileges",
+   "desc": "a venue's meta 0 is the program's account, without bit6 or bit7",
+   "len": 116,
+   "sha256": "bbdb8709595c1d41585ca0ee99cd29e6d0e61b627091a4c31835f813c2654202",
+   "verdict": "reject",
+   "error": "MalformedWire",
+   "error_number": 27,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "051_too_many_literals.bin",
+   "name": "too_many_literals",
+   "desc": "n_lits 17, over MAX_LITS",
+   "len": 116,
+   "sha256": "304ce4768b21e685a002914ed36a6cde07299a51f3f6e6a49db5159d9b1f9c3e",
+   "verdict": "reject",
+   "error": "MalformedWire",
+   "error_number": 27,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "052_claim_with_lo_over_hi.bin",
+   "name": "claim_with_lo_over_hi",
+   "desc": "a box upside down is not a box",
+   "len": 124,
+   "sha256": "5cc17ac193fa60604cb21702646ee1295b2fcb144bdf21d4ccf5fc95c1c92cae",
+   "verdict": "reject",
+   "error": "MalformedWire",
+   "error_number": 27,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "053_overlapping_patches.bin",
+   "name": "overlapping_patches",
+   "desc": "two patches of the same step treading on the same bytes",
+   "len": 135,
+   "sha256": "762761c7a57ebb212c4c581a52993109fee9ed19e0aa09d0d78fcb3c21f597ee",
+   "verdict": "reject",
+   "error": "MalformedWire",
+   "error_number": 27,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "054_price_limit_touched_by_a_patch.bin",
+   "name": "price_limit_touched_by_a_patch",
+   "desc": "a price limit a patch can rewrite is not a limit",
+   "len": 220,
+   "sha256": "2f12e08a245d10a652b6b4c96508b3678d790c8856c5ab8634066b8ee18a2249",
+   "verdict": "reject",
+   "error": "MalformedWire",
+   "error_number": 27,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "055_duplicate_claim.bin",
+   "name": "duplicate_claim",
+   "desc": "two claims on the same acct_ix",
+   "len": 128,
+   "sha256": "450b850962eb34f08e214e1500d70b734d3f116388dfda1e6bc7558004e7ebbe",
+   "verdict": "reject",
+   "error": "DuplicateClaim",
+   "error_number": 35,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "056_account_index_out_of_range.bin",
+   "name": "account_index_out_of_range",
+   "desc": "an acct_ix past the instruction's accounts",
+   "len": 116,
+   "sha256": "8d24700b4f629cf69553e7462a914f86ada01db3816bd99ce95d79e4bd9ca8ed",
+   "verdict": "reject",
+   "error": "AccountIndexOutOfRange",
+   "error_number": 29,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "057_source_equals_destination.bin",
+   "name": "source_equals_destination",
+   "desc": "src_ix == dst_ix: a hop that moves nothing",
+   "len": 116,
+   "sha256": "a0657d869074a8c8641f942a4267e4d2bb1e480c200126dade9e40a1ad7cc794",
+   "verdict": "reject",
+   "error": "HopChainBroken",
+   "error_number": 11,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "058_chain_broken_between_two_steps.bin",
+   "name": "chain_broken_between_two_steps",
+   "desc": "leg 1 does not start where leg 0 arrived",
+   "len": 188,
+   "sha256": "4f298e48e90d6ec4106871d0ba7b72cfd9df0b2a13b039a63047f4e2a80848dd",
+   "verdict": "reject",
+   "error": "HopChainBroken",
+   "error_number": 11,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "059_leg_not_among_the_metas.bin",
+   "name": "leg_not_among_the_metas",
+   "desc": "a rate on an account the venue does not see is an empty check",
+   "len": 116,
+   "sha256": "a643c84399974f8a7684c00b53a4b8e8240ef6479e6605ca27578847065fdd4e",
+   "verdict": "reject",
+   "error": "LegNotInStep",
+   "error_number": 40,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "060_illegal_signer_meta.bin",
+   "name": "illegal_signer_meta",
+   "desc": "bit6 on a meta that is not the payer",
+   "len": 116,
+   "sha256": "a9348da0f0c306408628d247439117c7084efd7fef6c863fd1ef57c7ee1c8522",
+   "verdict": "reject",
+   "error": "IllegalSignerMeta",
+   "error_number": 12,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "061_rate_exponent_out_of_range.bin",
+   "name": "rate_exponent_out_of_range",
+   "desc": "an Amt32 word with exponent 39",
+   "len": 116,
+   "sha256": "78f0411af80fd2b8a6f15a2ada00e0a8890987e0e89cc44ce507bbfd985a4a1e",
+   "verdict": "reject",
+   "error": "RateExponentOutOfRange",
+   "error_number": 23,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "062_rate_decoding_to_zero.bin",
+   "name": "rate_decoding_to_zero",
+   "desc": "a zero rate_num: coverage bit 8, already at parse",
+   "len": 116,
+   "sha256": "d63004f6705d7642ccf3997094f2e73101e0f4609cafe2e0304f6bcc62798ef7",
+   "verdict": "reject",
+   "error": "Coverage(8)",
+   "error_number": 6468,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "063_unknown_predicate_opcode.bin",
+   "name": "unknown_predicate_opcode",
+   "desc": "op 4: no opcode is retired yet (3 is JIT since the JIT build)",
+   "len": 122,
+   "sha256": "119ec3cd8f0a2ca27be976687d97c96220a8bda4d95db2e8bea8e9127e55eeb5",
+   "verdict": "reject",
+   "error": "UnknownOpcode",
+   "error_number": 28,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "064_builtin_of_unknown_kind.bin",
+   "name": "builtin_of_unknown_kind",
+   "desc": "a builtin kind_slot of type 2",
+   "len": 205,
+   "sha256": "2b5fcde08de708a709f2c85817e687d10b8ba73985658a64a363910cbdfeaaeb",
+   "verdict": "reject",
+   "error": "UnknownOpcode",
+   "error_number": 28,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "065_builtin_with_a_different_rate.bin",
+   "name": "builtin_with_a_different_rate",
+   "desc": "a builtin converts: the rate's two words must be identical",
+   "len": 205,
+   "sha256": "f0e53c7652682279d11568f16fc4c4beaee109b50fea754c02e32e653ba7b0d8",
+   "verdict": "reject",
+   "error": "BuiltinStepInvalid",
+   "error_number": 41,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "066_unwrap_on_an_account_that_is_not_wsol.bin",
+   "name": "unwrap_on_an_account_that_is_not_wsol",
+   "desc": "UNWRAP_WSOL's account must be in U, of Tokenkeg, mint wSOL",
+   "len": 205,
+   "sha256": "82f46bcc5ff149dc9449a6c45286010a2e028191da8251153fd5b36716a9bf6b",
+   "verdict": "reject",
+   "error": "BuiltinStepInvalid",
+   "error_number": 41,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "067_builtin_with_the_wrong_program.bin",
+   "name": "builtin_with_the_wrong_program",
+   "desc": "a builtin's meta keys are the table's of §4.8",
+   "len": 205,
+   "sha256": "4e688a5115a14d905aed142693204376ea1875bd9c6e02eb316adf0a8e5049a9",
+   "verdict": "reject",
+   "error": "BuiltinStepInvalid",
+   "error_number": 41,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "068_fee_acct_ix_outside_the_accounts.bin",
+   "name": "fee_acct_ix_outside_the_accounts",
+   "desc": "the fee recipient is an index the instruction does not have",
+   "len": 120,
+   "sha256": "e7b65f77dd1795ed3f6b9bca1d986c9a59745c9c01323a6e2de933ed85dd0a2c",
+   "verdict": "reject",
+   "error": "AccountIndexOutOfRange",
+   "error_number": 29,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "069_fee_present_with_zero_bps.bin",
+   "name": "fee_present_with_zero_bps",
+   "desc": "FEE_PRESENT with fee_bps 0",
+   "len": 120,
+   "sha256": "6b8989ef93fc70ba1237edcb1af72d2c8a117dd003a9bc65b4f98d33819caf6e",
+   "verdict": "reject",
+   "error": "MalformedWire",
+   "error_number": 27,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "070_fee_over_the_config_cap.bin",
+   "name": "fee_over_the_config_cap",
+   "desc": "1001 bps against max_fee_bps 1000",
+   "len": 120,
+   "sha256": "db3ebf56ec6e1ed65b86f7106a9a961c89f0c8c7a0d024917145dc93d8809028",
+   "verdict": "reject",
+   "error": "FeeTooHigh",
+   "error_number": 32,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "071_slack_over_the_config_cap.bin",
+   "name": "slack_over_the_config_cap",
+   "desc": "10001 bps against max_slack_bps 10000",
+   "len": 116,
+   "sha256": "643cb231e9d949d5584ea90325775a60eabe96c7f1b3f5f5c4b6911062e49ec1",
+   "verdict": "reject",
+   "error": "SlackTooHigh",
+   "error_number": 33,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "072_fee_paid_to_the_debited_account.bin",
+   "name": "fee_paid_to_the_debited_account",
+   "desc": "the fee recipient is the account that pays it",
+   "len": 120,
+   "sha256": "8848d934ab2ab76b1c44b236da49d643953880153e27a6b5f6047c94fcc920eb",
+   "verdict": "reject",
+   "error": "FeeAccountInvalid",
+   "error_number": 34,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "073_fee_to_a_non_writable_account.bin",
+   "name": "fee_to_a_non_writable_account",
+   "desc": "the fee recipient must be writable in the instruction",
+   "len": 120,
+   "sha256": "eeb0010d4e9b40d4a3983b147cd9805f74114576cf28e21adebff32ef735f162",
+   "verdict": "reject",
+   "error": "FeeAccountInvalid",
+   "error_number": 34,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "074_ata_gate_on_the_payer.bin",
+   "name": "ata_gate_on_the_payer",
+   "desc": "the ATA gate goes only on a TOKEN or RECIPIENT entry",
+   "len": 116,
+   "sha256": "9ebab6eee5a06007f0064b4a5e6ebd779654034cf0cd26c22b7772cc365e60d3",
+   "verdict": "reject",
+   "error": "AtaGateMismatch",
+   "error_number": 21,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "075_claim_on_a_third_party_account.bin",
+   "name": "claim_on_a_third_party_account",
+   "desc": "a claim without RECIPIENT on an account that is not the payer's",
+   "len": 126,
+   "sha256": "214e06c90da65e7f20bba5f62ab30ccdde6e287a7b15def7ab6af01cbc3cb189",
+   "verdict": "reject",
+   "error": "ClaimOnForeignAccount",
+   "error_number": 7,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "076_recipient_without_a_floor.bin",
+   "name": "recipient_without_a_floor",
+   "desc": "RECIPIENT wants BOUNDARY, a gate and lo > 0",
+   "len": 149,
+   "sha256": "8a07b0846bf49c99513a06c14cfbb4d19c8f4a205e41d84ccced081becbd318d",
+   "verdict": "reject",
+   "error": "RecipientInvalid",
+   "error_number": 43,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "077_ata_gate_with_the_wrong_bump.bin",
+   "name": "ata_gate_with_the_wrong_bump",
+   "desc": "a bump that does not derive the account's key",
+   "len": 116,
+   "sha256": "5169b1d27968fb26096e26e0297449f435d22df340612a5646f1daa8d4240de7",
+   "verdict": "reject",
+   "error": "AtaGateMismatch",
+   "error_number": 21,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "078_gate_on_a_mint_with_a_denied_extension.bin",
+   "name": "gate_on_a_mint_with_a_denied_extension",
+   "desc": "NonTransferable (type 9) is in the canonical mask",
+   "len": 128,
+   "sha256": "090ae4c3b9fa7f7f9bb552e6ac55f1f211d4f50a3aafcc6a77849a072dca8fd2",
+   "verdict": "reject",
+   "error": "MintExtensionDenied",
+   "error_number": 19,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "079_fresh_boundary_on_a_funded_account.bin",
+   "name": "fresh_boundary_on_a_funded_account",
+   "desc": "FRESH on the source account, which already holds a balance",
+   "len": 116,
+   "sha256": "45d96637cb54316c97f25da0ecb4931987b1b2bc3763e35c4b734274ab54f242",
+   "verdict": "reject",
+   "error": "FreshNotEmpty",
+   "error_number": 36,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "080_leg_on_an_account_that_is_not_a_token_account.bin",
+   "name": "leg_on_an_account_that_is_not_a_token_account",
+   "desc": "the src_ix points at the mint, not at a token account",
+   "len": 116,
+   "sha256": "c8af5f60e732e907cdaa3d38e06419b690f0793faaec1110a59665595e03ee8e",
+   "verdict": "reject",
+   "error": "BadLegAccount",
+   "error_number": 39,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "081_slot_past_n_slots.bin",
+   "name": "slot_past_n_slots",
+   "desc": "slot 4 does not exist in a config of four rows",
+   "len": 116,
+   "sha256": "86a721b8261627bb2ae6c7e0f0b9e08b881c91d1262252b92c10841cf8255b96",
+   "verdict": "reject",
+   "error": "VenueSlotMismatch",
+   "error_number": 9,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "082_tombstoned_slot.bin",
+   "name": "tombstoned_slot",
+   "desc": "slot 1 was zeroed and is never reused",
+   "len": 116,
+   "sha256": "8150b988a3cf3af1f252aae8b45ffaff0361e6a70e37004351f8c3b5f4ec865e",
+   "verdict": "reject",
+   "error": "VenueTombstoned",
+   "error_number": 10,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "083_venue_with_intra_cpi_custody.bin",
+   "name": "venue_with_intra_cpi_custody",
+   "desc": "slot 2's row has the INTRA_CPI_CUSTODY bit",
+   "len": 116,
+   "sha256": "6f536529d19a09e04194b378c7fff78b9de798e84bb7091190ca5f9e5bed5a9f",
+   "verdict": "reject",
+   "error": "VenueNotAllowed",
+   "error_number": 37,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "084_wrong_program_in_meta_zero.bin",
+   "name": "wrong_program_in_meta_zero",
+   "desc": "meta 0 is not the row's program_id",
+   "len": 116,
+   "sha256": "75f699ea0d421045caf9814d57ee7c7b87068b8ff6321e78150903f7bf1cd12c",
+   "verdict": "reject",
+   "error": "VenueSlotMismatch",
+   "error_number": 9,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "085_wrong_patch_expect.bin",
+   "name": "wrong_patch_expect",
+   "desc": "an offset moved by one byte: no CPI starts",
+   "len": 116,
+   "sha256": "ea05df35a865e4f3e80bfd82e1f9127109cf1dff0f8e30f0df1abfee6910d98f",
+   "verdict": "reject",
+   "error": "LegPatch(0)",
+   "error_number": 6428,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "086_wrong_expect_in_xor.bin",
+   "name": "wrong_expect_in_xor",
+   "desc": "with XOR the expect is compared after the mask",
+   "len": 124,
+   "sha256": "a0bebf4a0369ed1b0338d72f76c8b1d5f4c859d633ddd47d9d1170b58fd66586",
+   "verdict": "reject",
+   "error": "LegPatch(0)",
+   "error_number": 6428,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "087_hop_min_out_without_a_rule.bin",
+   "name": "hop_min_out_without_a_rule",
+   "desc": "IGNORE_MIN_OUT is a stub variant without a floor rule: @9 is not a minimum",
+   "len": 127,
+   "sha256": "02f00d5c2e6e65306c8ff4d06d66b0cd15d5f3b21b1cce77ba72a2af19a33b38",
+   "verdict": "reject",
+   "error": "MinOutPatchNotAllowed",
+   "error_number": 8,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "088_impact_on_a_row_that_does_not_allow_it.bin",
+   "name": "impact_on_a_row_that_does_not_allow_it",
+   "desc": "max_impact_bps 0 on slot 3's row",
+   "len": 121,
+   "sha256": "85350f0a4039eaaf65abc732d76a36a513a5e646374fe800ed0184f705e1a4dd",
+   "verdict": "reject",
+   "error": "ImpactNotAllowed",
+   "error_number": 38,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "089_degenerate_price_limit.bin",
+   "name": "degenerate_price_limit",
+   "desc": "the value is not strictly between MIN+1 and MAX−1",
+   "len": 201,
+   "sha256": "a65ab864fff61ff5fc381eac7f0623899e4bebebd3c1e9d2b0b356ff34b42524",
+   "verdict": "reject",
+   "error": "LegPriceLimit(0)",
+   "error_number": 6364,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "090_coverage_without_an_output_floor.bin",
+   "name": "coverage_without_an_output_floor",
+   "desc": "without the destination claim bit 0 is missing",
+   "len": 104,
+   "sha256": "2a475f435e99245d47985483e4621f685b386d3d21860a9a355a5a16fe98cdc1",
+   "verdict": "reject",
+   "error": "Coverage(0)",
+   "error_number": 6460,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "091_coverage_without_an_input_cap.bin",
+   "name": "coverage_without_an_input_cap",
+   "desc": "without the source claim bit 1 is missing",
+   "len": 104,
+   "sha256": "1b32d364867ab1cd462f4f78de6c672f352a27552f6c72df9664905e4114813b",
+   "verdict": "reject",
+   "error": "Coverage(1)",
+   "error_number": 6461,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "092_coverage_without_an_output_gate.bin",
+   "name": "coverage_without_an_output_gate",
+   "desc": "a token boundary without an ATA gate: bit 2",
+   "len": 114,
+   "sha256": "bb2b289bb238c364c00913f01bfe428c48187becefc27ab423528ae69a4ae020",
+   "verdict": "reject",
+   "error": "Coverage(2)",
+   "error_number": 6462,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "093_coverage_without_an_input_gate.bin",
+   "name": "coverage_without_an_input_gate",
+   "desc": "the same on the input boundary: bit 3",
+   "len": 114,
+   "sha256": "f344e64df377f3310fe4ebc9659862ad7b0f6b4a367465a067d4f4a06fd21264",
+   "verdict": "reject",
+   "error": "Coverage(3)",
+   "error_number": 6463,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "094_coverage_without_payer_lamports.bin",
+   "name": "coverage_without_payer_lamports",
+   "desc": "a payer box open downwards: bit 4",
+   "len": 126,
+   "sha256": "bc5543663642cada6a518e68b2c9e497aae4db9e5e99451e76fbecbea31e65fe",
+   "verdict": "reject",
+   "error": "Coverage(4)",
+   "error_number": 6464,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "095_coverage_without_a_token_2022_gate.bin",
+   "name": "coverage_without_a_token_2022_gate",
+   "desc": "a Token-2022 boundary without a gate makes bit 7 required",
+   "len": 124,
+   "sha256": "6ee5730bb6dd1d6782dcc0d56feae92d7ec789a4fe98c7497fbcd155fec19b3d",
+   "verdict": "reject",
+   "error": "Coverage(7)",
+   "error_number": 6467,
+   "no_cpi": true,
+   "deltas": {}
+  },
+  {
+   "file": "096_venue_returns_less_than_the_slack.bin",
+   "name": "venue_returns_less_than_the_slack",
+   "desc": "GIVE_LESS by 10 % with 50 bps of slack",
+   "len": 116,
+   "sha256": "c0360ae96fc28ed3eddf6ae34a6a98e072d8e794c57d66aa8eeb94819805887f",
+   "verdict": "reject",
+   "error": "LegRate(0)",
+   "error_number": 6300,
+   "no_cpi": false,
+   "deltas": {}
+  },
+  {
+   "file": "097_hop_min_out_one_unit_under_the_minimum.bin",
+   "name": "hop_min_out_one_unit_under_the_minimum",
+   "desc": "the venue pays 1,492,499 and the minimum `swap` spliced in stops it",
+   "len": 127,
+   "sha256": "7da857c60d8ed4008bf8cc6365c1f42a923814635c89d25cd5944e9ce0a7c5ac",
+   "verdict": "venue",
+   "venue_code": 1464860673,
+   "deltas": {}
+  },
+  {
+   "file": "098_fee_on_output_with_a_gross_floor.bin",
+   "name": "fee_on_output_with_a_gross_floor",
+   "desc": "the destination claim is checked on the NET: the gross does not pass",
+   "len": 120,
+   "sha256": "eea696be13d1d61d9ad2f3a14ae490ed9d2c1fdcbb91fea9611566ca20ce0b1e",
+   "verdict": "reject",
+   "error": "ClaimBelowFloor",
+   "error_number": 14,
+   "no_cpi": false,
+   "deltas": {}
+  },
+  {
+   "file": "099_venue_returns_nothing.bin",
+   "name": "venue_returns_nothing",
+   "desc": "a zero actual_out is LegRate, not a rate to compare",
+   "len": 116,
+   "sha256": "1fc8dc67674ad9838af26f5b75591afc4382f5d1ab5163190dce32e86f18a45d",
+   "verdict": "reject",
+   "error": "LegRate(0)",
+   "error_number": 6300,
+   "no_cpi": false,
+   "deltas": {}
+  },
+  {
+   "file": "100_claim_floor_not_reached.bin",
+   "name": "claim_floor_not_reached",
+   "desc": "the destination asks one unit more than the venue gives",
+   "len": 116,
+   "sha256": "3a802b9e30e243ca0b6f1add2dda074c4c35f6495c1cac25c95f508a8e1d188c",
+   "verdict": "reject",
+   "error": "ClaimBelowFloor",
+   "error_number": 14,
+   "no_cpi": false,
+   "deltas": {}
+  },
+  {
+   "file": "101_claim_cap_exceeded.bin",
+   "name": "claim_cap_exceeded",
+   "desc": "the destination receives more than its box allows",
+   "len": 124,
+   "sha256": "b87d050b2d3114b2637bcf8d674a0e35e75dcd2c455fbac5ee8e04049098a4f0",
+   "verdict": "reject",
+   "error": "ClaimAboveCap",
+   "error_number": 15,
+   "no_cpi": false,
+   "deltas": {}
+  },
+  {
+   "file": "102_undeclared_delta_on_another_account.bin",
+   "name": "undeclared_delta_on_another_account",
+   "desc": "TOUCH_UNDECLARED drains a second account of the payer's",
+   "len": 117,
+   "sha256": "a6649174e82ece6a341c5666a7d79d1787a8d9b724dd351e28308d01cbb1a524",
+   "verdict": "reject",
+   "error": "UndeclaredUserDelta",
+   "error_number": 13,
+   "no_cpi": false,
+   "deltas": {}
+  },
+  {
+   "file": "103_venue_consumes_past_the_cap.bin",
+   "name": "venue_consumes_past_the_cap",
+   "desc": "CONSUME_MORE takes 1000 units more than the seed: the source breaks its lo",
+   "len": 116,
+   "sha256": "54298df946df57d9114f1401e269d4f49a904409f8d28fc097a0a79b27d8900f",
+   "verdict": "reject",
+   "error": "ClaimBelowFloor",
+   "error_number": 14,
+   "no_cpi": false,
+   "deltas": {}
+  },
+  {
+   "file": "104_venue_approves_a_delegate.bin",
+   "name": "venue_approves_a_delegate",
+   "desc": "an Approve on the source account changes its identity bytes",
+   "len": 116,
+   "sha256": "fbd336b3cb36070cdb744650a9b3f1dbc35f7fb8b53a67f4b526d763bdbe2ceb",
+   "verdict": "reject",
+   "error": "UserAccountIdentityChanged",
+   "error_number": 16,
+   "no_cpi": false,
+   "deltas": {}
+  },
+  {
+   "file": "105_venue_assigns_the_payer.bin",
+   "name": "venue_assigns_the_payer",
+   "desc": "a System Assign on the payer: the account left the program's hands",
+   "len": 116,
+   "sha256": "6b8681bf436deb00e2896185bf15ce2edc1115383afea2d8d6bb34303b599a57",
+   "verdict": "reject",
+   "error": "PayerAccountEscaped",
+   "error_number": 18,
+   "no_cpi": false,
+   "deltas": {}
+  },
+  {
+   "file": "106_venue_freezes_the_destination.bin",
+   "name": "venue_freezes_the_destination",
+   "desc": "the pool is the output mint's freeze authority and freezes it",
+   "len": 116,
+   "sha256": "944b8ef18f84e8d3a03555f23b08b87dcf90c2f8d9a8c7c492d5f7268947f3a6",
+   "verdict": "reject",
+   "error": "UserAccountFrozen",
+   "error_number": 17,
+   "no_cpi": false,
+   "deltas": {}
+  }
+ ]
+}

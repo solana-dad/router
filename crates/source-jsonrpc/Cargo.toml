@@ -1,0 +1,40 @@
+# dad-source-jsonrpc: any JSON-RPC endpoint as a reader. Accounts by
+# address, the keys a block wrote, a program's accounts by their bytes,
+# the latest blockhash and priority fees, each call spaced by one pacer
+# for the endpoint; what the endpoint offers beyond the baseline asked of
+# its discovery method. Network: HTTP/1.1, plain or over TLS.
+[package]
+name = "dad-source-jsonrpc"
+description = "Any Solana JSON-RPC endpoint as a reader: accounts with the slot of their own call, a block's written keys, a program's accounts by their bytes, the blockhash and priority fees, every call spaced by one pacer for the endpoint, and the abilities its discovery method names."
+version = "0.1.0"
+edition.workspace = true
+rust-version = "1.98"
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+# What a reader answers and the pacer's arithmetic: what is implemented.
+dad-source = { path = "../source" }
+# An address and an account, as the reads carry them.
+dad-venue = { path = "../venue" }
+# The answers, read into types of ours as they come: no tree of JSON
+# values, an account's bytes borrowed from the answer until they are
+# decoded, and each account's value kept as its text until it is read on
+# its own. Both are already the frame's, with the same features.
+serde = { version = "=1.0.229", default-features = false, features = ["std", "derive"] }
+serde_json = { version = "=1.0.151", default-features = false, features = ["std", "raw_value"] }
+# The runtime's sockets, timers and the places of the calls in flight: a
+# reading is a future of it, awaited on the runtime the binary runs. No
+# thread of its own, no macro.
+tokio = { version = "=1.54.1", default-features = false, features = ["net", "time", "io-util", "sync"] }
+# TLS for an `https://` endpoint, with ring, as the recorder's in
+# `replay/`.
+tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12"] }
+# The roots an endpoint's certificate is checked against, compiled in:
+# no system store is read.
+webpki-roots = "=1.0.11"
+
+[dev-dependencies]
+# A runtime for the tests that read from a node in a thread of theirs.
+tokio = { version = "=1.54.1", default-features = false, features = ["rt", "net", "time", "io-util", "sync"] }

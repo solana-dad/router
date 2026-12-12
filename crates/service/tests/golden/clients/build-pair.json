@@ -1,0 +1,1 @@
+{"userPublicKey":"{WALLET}","wrapAndUnwrapSol":true,"serialize":false,"inputMint":"{SOL}","outputMint":"{COIN}","amount":"1000000000","swapMode":"ExactIn","slippageBps":100,"maxHops":3,"allowSplit":false,"excludeDex":"Kit Curve","feeAccount":"{FEE}","feeBps":50,"tipWallet":"{TIP}","tipLamports":10000,"prioritizationFeeLamports":20000}

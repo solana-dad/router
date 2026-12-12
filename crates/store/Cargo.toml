@@ -1,0 +1,29 @@
+# dad-store: the accounts the router holds, by address, each with the slot
+# the chain wrote it at: one writer orders what comes in, every thread
+# reads. It knows no venue: a caller says what an account is to the
+# modules. Its only I/O is the snapshot's file.
+[package]
+name = "dad-store"
+description = "The accounts a router holds, by address, each with its slot: the order of what comes in, admission, balances, what is wanted, the head, the clock and rent, coverage after a gap, and what is forgotten to make room; its snapshot, saved to one file and loaded back. Rows in shards read with one lock at a time, and a slow model the store is held equal to."
+version = "0.1.0"
+edition.workspace = true
+rust-version = "1.98"
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+# The ledger of bytes: rows and their data are two of its parts.
+dad-budget = { path = "../budget" }
+# The cells the watched inputs are read from, and the slab of owners'
+# addresses, both read with no lock.
+dad-cells = { path = "../cells" }
+# What a feed writes and a reader reads: accounts, balances, slots, gaps.
+dad-source = { path = "../source" }
+# The sysvars' addresses, the token programs, and the rate of rent.
+dad-token = { path = "../token" }
+# An account, its address and what it is to a module, as the modules
+# speak them; the chain's clock.
+dad-venue = { path = "../venue" }
+# The SHA-256 a snapshot's headers are checked by, and its fingerprint.
+dad-wire = { path = "../wire", features = ["alloc"] }

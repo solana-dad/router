@@ -1,0 +1,132 @@
+# Hot-path median targets in microseconds, held by `micro --targets`: an operation's
+# median in its least disturbed of 45 rounds, so a shared host reads as a quiet one.
+# First-time derivations, network reads and exact-out by search are not hot work.
+
+# Pool quotes on followed state, by kind of curve.
+fluxbeam.quote.buy.worked                          1
+fluxbeam.quote.sell.worked                         1
+meteora-damm-v1.quote.buy.worked                   1
+meteora-damm-v1.quote.sell.worked                  1
+heaven.quote.buy.worked                            1
+heaven.quote.sell.worked                           1
+meteora-damm-v2.quote.buy.worked                   1
+meteora-damm-v2.quote.sell.worked                  1
+meteora-dbc.quote.buy.worked                       0.5
+meteora-dbc.quote.sell.worked                      0.5
+meteora-dlmm.quote.buy.worked                      2.4
+meteora-dlmm.quote.sell.worked                     2.4
+moonit.quote.buy.worked                            0.5
+moonit.quote.sell.worked                           0.5
+orca-whirlpool.quote.buy.worked                    2.4
+orca-whirlpool.quote.sell.worked                   2.4
+pumpfun.quote.buy.worked                           0.5
+pumpfun.quote.sell.worked                          0.5
+pumpswap.quote.buy.worked                          1
+pumpswap.quote.sell.worked                         1
+raydium-clmm.quote.buy.worked                      2.4
+raydium-clmm.quote.sell.worked                     2.4
+raydium-cpmm.quote.buy.worked                      1
+raydium-cpmm.quote.sell.worked                     1
+raydium-launchlab.quote.buy.worked                 0.5
+raydium-launchlab.quote.sell.worked                0.5
+raydium-v4.quote.buy.worked                        1
+raydium-v4.quote.sell.worked                       1
+
+# Other curve shapes and the concentrated walk (2 + 0.4 per turn).
+meteora-damm-v1.quote.stable.buy.worked            1
+meteora-damm-v1.quote.stable.sell.worked           1
+pumpfun.quote.buy_exact_out                        0.5
+meteora-damm-v2.quote.constant_product.buy         1
+meteora-damm-v2.quote.constant_product.sell        1
+meteora-damm-v2.quote.constant_product_dynamic.buy 1
+meteora-damm-v2.quote.constant_product_dynamic.sell 1
+meteora-damm-v2.quote.withheld                     1
+raydium-cpmm.quote.withheld                        1
+raydium-cpmm.quote.withheld_exact_out              1
+raydium-clmm.quote.1.followed                      2.4
+raydium-clmm.quote.10.followed                     6
+raydium-clmm.quote.50.followed                     22
+raydium-clmm.quote.most.followed                   282.4
+
+# Legs for a wallet whose addresses are already known.
+fluxbeam.leg.buy.warm                              5
+fluxbeam.leg.sell.warm                             5
+meteora-damm-v1.leg.buy.warm                       5
+meteora-damm-v1.leg.sell.warm                      5
+heaven.leg.buy.warm                                5
+heaven.leg.sell.warm                               5
+meteora-damm-v2.leg.buy.warm                       5
+meteora-damm-v2.leg.sell.warm                      5
+meteora-dbc.leg.buy.warm                           5
+meteora-dbc.leg.sell.warm                          5
+meteora-dlmm.leg.buy.warm                          5
+meteora-dlmm.leg.sell.warm                         5
+moonit.leg.buy.warm                                5
+moonit.leg.sell.warm                               5
+orca-whirlpool.leg.buy.warm                        5
+orca-whirlpool.leg.sell.warm                       5
+pumpfun.leg.buy.warm                               5
+pumpfun.leg.sell.warm                              5
+pumpfun.leg.buy_cashback.warm                      5
+pumpfun.leg.buy_token_quote.warm                   5
+pumpswap.leg.buy.warm                              5
+pumpswap.leg.sell.warm                             5
+raydium-clmm.leg.buy.warm                          5
+raydium-clmm.leg.sell.warm                         5
+raydium-clmm.leg.narrow.warm                       5
+raydium-cpmm.leg.buy.warm                          5
+raydium-cpmm.leg.sell.warm                         5
+raydium-cpmm.leg.withheld.warm                     5
+raydium-launchlab.leg.buy.warm                     5
+raydium-launchlab.leg.sell.warm                    5
+raydium-v4.leg.buy.warm                            5
+raydium-v4.leg.sell.warm                           5
+
+# Route search: warm memo hits, cold searches on resident pools, and splitting.
+search.quote.one-step.hub-pair.memo-hit            25
+search.quote.three-steps.memo-hit                  60
+search.quote.two-steps                             150
+search.quote.three-steps                           400
+search.quote.split                                 240
+
+# Unsigned v1 builds for a known wallet, and a request that builds a quoted route.
+fluxbeam.build.buy                                 25
+fluxbeam.build.sell                                25
+meteora-damm-v1.build.buy                          25
+meteora-damm-v1.build.sell                         25
+heaven.build.buy                                   25
+heaven.build.sell                                  25
+meteora-damm-v2.build.buy                          25
+meteora-damm-v2.build.sell                         25
+meteora-dbc.build.buy                              25
+meteora-dbc.build.sell                             25
+meteora-dlmm.build.buy                             25
+meteora-dlmm.build.sell                            25
+moonit.build.buy                                   25
+moonit.build.sell                                  25
+orca-whirlpool.build.buy                           25
+orca-whirlpool.build.sell                          25
+pumpfun.build.buy                                  25
+pumpfun.build.sell                                 25
+pumpfun.build.buy_cashback                         25
+pumpfun.build.buy_token_quote                      25
+pumpswap.build.buy                                 25
+pumpswap.build.sell                                25
+raydium-clmm.build.buy                             25
+raydium-clmm.build.sell                            25
+raydium-cpmm.build.buy                             25
+raydium-cpmm.build.sell                            25
+raydium-launchlab.build.buy                        25
+raydium-launchlab.build.sell                       25
+raydium-v4.build.buy                               25
+raydium-v4.build.sell                              25
+build.one-step                                     25
+build.two-steps                                    40
+build.three-steps                                  55
+build.pair                                         60
+request.build.hot                                  60
+
+# Warm quote requests, excluding socket I/O.
+request.quote.hot.memo-hit                         50
+request.served.one-step                            50
+request.served.two-steps                           50

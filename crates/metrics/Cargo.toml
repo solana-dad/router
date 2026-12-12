@@ -1,0 +1,14 @@
+# dad-metrics: counters, gauges and histograms any thread updates with
+# no lock, in families of a closed label set, and the text a scrape
+# reads. No dependency, no I/O.
+[package]
+name = "dad-metrics"
+description = "Counters, gauges and histograms in families of a closed label set, updated with no lock, and the text format a metrics scrape reads. No I/O."
+version = "0.1.0"
+edition.workspace = true
+rust-version = "1.98"
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]

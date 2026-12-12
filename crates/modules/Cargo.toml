@@ -1,0 +1,48 @@
+# dad-modules: the public modules of the repository, in one list: the one
+# place outside `venues/` that names them.
+[package]
+name = "dad-modules"
+description = "The public protocol modules of the repository, in one list a build starts its router with: the one place outside their folders that names them."
+version = "0.1.0"
+edition.workspace = true
+rust-version = "1.98"
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+# What a module is to the router.
+dad-router = { path = "../router" }
+# The modules, one a folder of `venues/`.
+dad-venue-archer = { path = "../../venues/archer" }
+dad-venue-byreal = { path = "../../venues/byreal" }
+dad-venue-deriverse = { path = "../../venues/deriverse" }
+dad-venue-fluxbeam = { path = "../../venues/fluxbeam" }
+dad-venue-heaven = { path = "../../venues/heaven" }
+dad-venue-manifest = { path = "../../venues/manifest" }
+dad-venue-meteora-damm-v1 = { path = "../../venues/meteora-damm-v1" }
+dad-venue-meteora-damm-v2 = { path = "../../venues/meteora-damm-v2" }
+dad-venue-meteora-dbc = { path = "../../venues/meteora-dbc" }
+dad-venue-meteora-dlmm = { path = "../../venues/meteora-dlmm" }
+dad-venue-moonit = { path = "../../venues/moonit" }
+dad-venue-orca-whirlpool = { path = "../../venues/orca-whirlpool" }
+dad-venue-pumpfun = { path = "../../venues/pumpfun" }
+dad-venue-pumpswap = { path = "../../venues/pumpswap" }
+dad-venue-raydium-clmm = { path = "../../venues/raydium-clmm" }
+dad-venue-raydium-cpmm = { path = "../../venues/raydium-cpmm" }
+dad-venue-raydium-launchlab = { path = "../../venues/raydium-launchlab" }
+dad-venue-raydium-v4 = { path = "../../venues/raydium-v4" }
+
+
+[dev-dependencies]
+# The row `/venues` writes of each module, held to the words clients read.
+dad-api = { path = "../api" }
+# The modules' decoders, held to be of one build.
+dad-decode = { path = "../decode" }
+# The self-check's reading of recorded trades, held to what each module
+# says of its swaps.
+dad-selfcheck = { path = "../selfcheck" }
+dad-source = { path = "../source" }
+dad-venue = { path = "../venue" }
+# A pool the tests bend on one side, to hold each module's sides.
+dad-testkit = { path = "../testkit" }

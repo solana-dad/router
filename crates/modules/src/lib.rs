@@ -1,0 +1,363 @@
+//! The repository's public protocol modules, in one list.
+//!
+//! A build starts its router with [`public`], then adds its own modules:
+//!
+//! ```no_run
+//! # fn mine() -> Vec<dad_router::Module> { Vec::new() }
+//! let modules: Vec<dad_router::Module> = dad_modules::public().into_iter().chain(mine()).collect();
+//! # let _ = modules;
+//! ```
+//!
+//! # Guarantees
+//!
+//! - This is the only crate outside `venues/` that names the modules. A module
+//!   added under `venues/` must add its line here; this crate's tests fail
+//!   until it does.
+//! - Every module listed today is stable.
+//!
+//! # Limits
+//!
+//! - A newly merged module is listed as `.experimental()`: it is off unless a
+//!   router's `profile.experimental` names it, until the maintainers make it
+//!   stable.
+
+#![forbid(unsafe_code)]
+#![doc(test(attr(forbid(unsafe_code))))]
+
+use dad_router::{Module, SideByte, SwapCalls};
+
+/// **Every public module**, in the order of their folders under `venues/`,
+/// each with its decoder where its folder has one: what the self-check
+/// reads the venue's fills with; and with what its swaps say to the
+/// check ([`SwapCalls`]): the side each pins, and those the module's quote
+/// does not price.
+pub fn public() -> Vec<Module> {
+    vec![
+        Module::new(&dad_venue_archer::MODULE)
+            .swap_calls(ARCHER_SWAP)
+            .experimental(),
+        Module::new(&dad_venue_byreal::MODULE)
+            .decoder(&dad_venue_byreal::decode::DECODER)
+            .swap_calls(BYREAL)
+            .experimental(),
+        Module::new(&dad_venue_deriverse::MODULE)
+            .swap_calls(DERIVERSE)
+            .experimental(),
+        Module::new(&dad_venue_fluxbeam::MODULE).swap_calls(TAGGED_SWAP),
+        Module::new(&dad_venue_heaven::MODULE).decoder(&dad_venue_heaven::decode::DECODER),
+        Module::new(&dad_venue_manifest::MODULE)
+            .swap_calls(MANIFEST_SWAP)
+            .experimental(),
+        Module::new(&dad_venue_meteora_damm_v1::MODULE)
+            .decoder(&dad_venue_meteora_damm_v1::decode::DECODER)
+            .swap_calls(ONE_SWAP),
+        Module::new(&dad_venue_meteora_damm_v2::MODULE)
+            .decoder(&dad_venue_meteora_damm_v2::decode::DECODER)
+            .swap_calls(SWAP_THEN_SWAP2[0]),
+        Module::new(&dad_venue_meteora_dbc::MODULE)
+            .decoder(&dad_venue_meteora_dbc::decode::DECODER)
+            .swap_calls(SWAP_THEN_SWAP2[1]),
+        Module::new(&dad_venue_meteora_dlmm::MODULE)
+            .decoder(&dad_venue_meteora_dlmm::decode::DECODER)
+            .swap_calls(BINS),
+        Module::new(&dad_venue_moonit::MODULE).decoder(&dad_venue_moonit::decode::DECODER),
+        Module::new(&dad_venue_orca_whirlpool::MODULE)
+            .decoder(&dad_venue_orca_whirlpool::decode::DECODER)
+            .swap_calls(WHIRLPOOLS),
+        Module::new(&dad_venue_pumpfun::MODULE)
+            .decoder(&dad_venue_pumpfun::decode::DECODER)
+            .swap_calls(CURVES),
+        Module::new(&dad_venue_pumpswap::MODULE)
+            .decoder(&dad_venue_pumpswap::decode::DECODER)
+            .swap_calls(CURVE_POOLS),
+        Module::new(&dad_venue_raydium_clmm::MODULE)
+            .decoder(&dad_venue_raydium_clmm::decode::DECODER)
+            .swap_calls(CONCENTRATED),
+        Module::new(&dad_venue_raydium_cpmm::MODULE)
+            .decoder(&dad_venue_raydium_cpmm::decode::DECODER)
+            .swap_calls(BASE_INPUT_OUTPUT),
+        Module::new(&dad_venue_raydium_launchlab::MODULE)
+            .decoder(&dad_venue_raydium_launchlab::decode::DECODER)
+            .swap_calls(BUYS_AND_SALES),
+        Module::new(&dad_venue_raydium_v4::MODULE)
+            .decoder(&dad_venue_raydium_v4::decode::DECODER)
+            .swap_calls(ONE_BYTE_SWAPS),
+    ]
+}
+
+/// No swap stated: what each list is not given.
+const NONE: SwapCalls = SwapCalls {
+    exact_in: &[],
+    exact_out: &[],
+    by_byte: &[],
+    unquoted: &[],
+    unquoted_routes: &[],
+};
+
+/// **A hybrid book and pool's `swap`**: it pins its input. The program
+/// takes no exact-out shape the module prices.
+const DERIVERSE: SwapCalls = SwapCalls {
+    exact_in: &[&dad_venue_deriverse::program::instruction::SWAP],
+    ..NONE
+};
+
+/// **The pools of a token-swap program**: `Swap`, told by its one-byte
+/// tag, pins its input.
+const TAGGED_SWAP: SwapCalls = SwapCalls {
+    exact_in: &[&dad_venue_fluxbeam::program::instruction::SWAP],
+    ..NONE
+};
+
+/// **An order book's `Swap` that names lots**, told by its one-byte tag:
+/// it pins its input.
+const ARCHER_SWAP: SwapCalls = SwapCalls {
+    exact_in: &[&dad_venue_archer::program::instruction::SWAP],
+    ..NONE
+};
+
+/// **An order book's `Swap` that names atoms**, told by its one-byte tag:
+/// it pins its input.
+const MANIFEST_SWAP: SwapCalls = SwapCalls {
+    exact_in: &[&dad_venue_manifest::program::instruction::SWAP],
+    ..NONE
+};
+
+/// **The first stable and constant-product pools**: `swap`, their one
+/// swap, pins its input.
+const ONE_SWAP: SwapCalls = SwapCalls {
+    exact_in: &[&dad_venue_meteora_damm_v1::program::instruction::SWAP],
+    ..NONE
+};
+
+/// **The pools of price bins**: `swap` and `swap2` pin the input,
+/// `swap_exact_out` and `swap_exact_out2` the output.
+const BINS: SwapCalls = {
+    use dad_venue_meteora_dlmm::program::instruction as i;
+    SwapCalls {
+        exact_in: &[&i::SWAP, &i::SWAP2],
+        exact_out: &[&i::SWAP_EXACT_OUT, &i::SWAP_EXACT_OUT2],
+        ..NONE
+    }
+};
+
+/// **The launch curves quoted in a token or SOL that move to pools of
+/// their own**: `buy_exact_in` and `sell_exact_in` pin the input,
+/// `buy_exact_out` and `sell_exact_out` the output.
+const BUYS_AND_SALES: SwapCalls = {
+    use dad_venue_raydium_launchlab::program::instruction as i;
+    SwapCalls {
+        exact_in: &[&i::BUY_EXACT_IN, &i::SELL_EXACT_IN],
+        exact_out: &[&i::BUY_EXACT_OUT, &i::SELL_EXACT_OUT],
+        ..NONE
+    }
+};
+
+/// **The pools whose swaps are told by one byte**: `swap_base_in` and
+/// `swap_base_in_v2` pin the input, `swap_base_out` and
+/// `swap_base_out_v2` the output.
+const ONE_BYTE_SWAPS: SwapCalls = {
+    use dad_venue_raydium_v4::program::instruction as i;
+    SwapCalls {
+        exact_in: &[&[i::SWAP_BASE_IN], &[i::SWAP_BASE_IN_V2]],
+        exact_out: &[&[i::SWAP_BASE_OUT], &[i::SWAP_BASE_OUT_V2]],
+        ..NONE
+    }
+};
+
+/// **The two venues whose `swap` pins its input**, and whose `swap2`
+/// says its side in its mode, the byte past its two amounts: 0 pins the
+/// input, 2 the output; a partial fill (1) pins neither, and is judged on
+/// the side its fill matches. The curves' `swap2_with_transfer_hook` is
+/// judged so too: its mode is not read.
+const SWAP_THEN_SWAP2: [SwapCalls; 2] = [
+    SwapCalls {
+        exact_in: &[&dad_venue_meteora_damm_v2::program::instruction::SWAP],
+        by_byte: &[SideByte {
+            call: &dad_venue_meteora_damm_v2::program::instruction::SWAP2,
+            at: 24,
+            exact_in: 0,
+            exact_out: 2,
+        }],
+        ..NONE
+    },
+    SwapCalls {
+        exact_in: &[&dad_venue_meteora_dbc::program::instruction::SWAP],
+        by_byte: &[SideByte {
+            call: &dad_venue_meteora_dbc::program::instruction::SWAP2,
+            at: 24,
+            exact_in: 0,
+            exact_out: 2,
+        }],
+        ..NONE
+    },
+];
+
+/// **The pools of ticks of the first concentrated program**: `swap` and
+/// `swap_v2` say which amount is pinned in one byte past their two
+/// amounts and their price limit, 1 where it is the input, 0 where it is
+/// the output.
+const WHIRLPOOLS: SwapCalls = {
+    use dad_venue_orca_whirlpool::program::instruction as i;
+    SwapCalls {
+        by_byte: &[
+            SideByte {
+                call: &i::SWAP,
+                at: 40,
+                exact_in: 1,
+                exact_out: 0,
+            },
+            SideByte {
+                call: &i::SWAP_V2,
+                at: 40,
+                exact_in: 1,
+                exact_out: 0,
+            },
+        ],
+        ..NONE
+    }
+};
+
+/// **The concentrated pools of the second program**: `swap` and
+/// `swap_v2` say whether their amount is the input in the byte past it,
+/// its threshold and the price limit, 1 where it is, 0 where it is the
+/// output.
+const BYREAL: SwapCalls = {
+    use dad_venue_byreal::program::instruction as i;
+    SwapCalls {
+        by_byte: &[
+            SideByte {
+                call: &i::SWAP,
+                at: 40,
+                exact_in: 1,
+                exact_out: 0,
+            },
+            SideByte {
+                call: &i::SWAP_V2,
+                at: 40,
+                exact_in: 1,
+                exact_out: 0,
+            },
+        ],
+        ..NONE
+    }
+};
+
+const CONCENTRATED: SwapCalls = {
+    use dad_venue_raydium_clmm::program::instruction as i;
+    SwapCalls {
+        by_byte: &[
+            SideByte {
+                call: &i::SWAP,
+                at: 40,
+                exact_in: 1,
+                exact_out: 0,
+            },
+            SideByte {
+                call: &i::SWAP_V2,
+                at: 40,
+                exact_in: 1,
+                exact_out: 0,
+            },
+        ],
+        ..NONE
+    }
+};
+
+/// **The launch curves**: a buy of an amount of quote and every sale pin
+/// the input, a buy of an amount of tokens the output; a curve hop of the
+/// pool program's route (`multi_hop_curve_swap`), and a trade the Mayhem
+/// program makes for its agent, are charged on rules the module does not
+/// quote.
+const CURVES: SwapCalls = {
+    use dad_venue_pumpfun::decode::discriminator as d;
+    use dad_venue_pumpfun::program::instruction as i;
+    SwapCalls {
+        exact_in: &[
+            &d::BUY_EXACT_SOL_IN,
+            &d::SELL,
+            &i::BUY_EXACT_QUOTE_IN_V2,
+            &i::SELL_V2,
+            &i::BUY_EXACT_QUOTE_IN_V3,
+            &i::SELL_V3,
+        ],
+        exact_out: &[&d::BUY, &i::BUY_V2, &i::BUY_V3],
+        by_byte: &[],
+        unquoted: &[&d::MULTI_HOP_CURVE_SWAP],
+        unquoted_routes: &[dad_venue_pumpfun::program::MAYHEM_PROGRAM],
+    }
+};
+
+/// **The curves' pools**: a buy of an amount of quote and every sale pin
+/// the input, a buy of an amount of base the output; the hops of the
+/// program's own route (`multi_hop_swap`) and a trade the Mayhem program
+/// makes for its agent are not judged, as on the curves.
+const CURVE_POOLS: SwapCalls = {
+    use dad_venue_pumpswap::decode::discriminator as d;
+    use dad_venue_pumpswap::program::instruction as i;
+    SwapCalls {
+        exact_in: &[
+            &i::BUY_EXACT_QUOTE_IN,
+            &i::SELL,
+            &i::BUY_EXACT_QUOTE_IN_V2,
+            &i::SELL_V2,
+        ],
+        exact_out: &[&i::BUY, &i::BUY_V2],
+        by_byte: &[],
+        unquoted: &[&d::MULTI_HOP_SWAP],
+        unquoted_routes: &[dad_venue_pumpfun::program::MAYHEM_PROGRAM],
+    }
+};
+
+/// **The constant-product pools of the last folder decoded**:
+/// `swap_base_input` pins the input, `swap_base_output` the output.
+const BASE_INPUT_OUTPUT: SwapCalls = SwapCalls {
+    exact_in: &[&dad_venue_raydium_cpmm::program::instruction::SWAP_BASE_INPUT],
+    exact_out: &[&dad_venue_raydium_cpmm::program::instruction::SWAP_BASE_OUTPUT],
+    ..NONE
+};
+
+#[cfg(test)]
+mod tests {
+    use super::public;
+
+    /// **Every public module states its swaps**: at least one, none twice,
+    /// each the start of an instruction's data. A module that states none
+    /// has no trade the self-check sees.
+    #[test]
+    fn every_public_module_states_its_swaps() {
+        for module in public() {
+            let venue = module.venue();
+            let swaps = venue.swaps();
+            let name = venue.info().name;
+            assert!(!swaps.is_empty(), "{name} states no swap");
+            for (at, swap) in swaps.iter().enumerate() {
+                assert!(!swap.is_empty(), "{name}: an empty swap");
+                assert!(
+                    !swaps[at + 1..].contains(swap),
+                    "{name}: a swap stated twice"
+                );
+            }
+        }
+    }
+
+    /// **The modules whose folders have a decoder are given it**, each
+    /// reading its venue's program, and all of them can be in one build.
+    #[test]
+    fn every_decoder_of_a_public_module_is_given_and_reads_its_program() {
+        let modules = public();
+        let decoded: Vec<&str> = modules
+            .iter()
+            .filter_map(|m| {
+                let d = m.decoded()?;
+                assert!(
+                    d.identity().programs.contains(&m.venue().info().program),
+                    "{} reads another program",
+                    d.identity().name
+                );
+                Some(m.venue().info().name)
+            })
+            .collect();
+        assert_eq!(decoded.len(), 14, "{decoded:?}");
+        assert!(dad_decode::Decoders::new(modules.iter().filter_map(|m| m.decoded())).is_ok());
+    }
+}

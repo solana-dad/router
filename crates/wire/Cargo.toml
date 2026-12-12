@@ -1,0 +1,26 @@
+# dad-wire: the wire of the `swap` program, shared by three sides: the
+# on-chain program (built for SBF, with no feature), the code that builds a
+# route's instruction, and a wallet that describes one before signing
+# (`describe`, on wasm32). Hence `no_std`, no dependency, and `rust-version`
+# at the SBF toolchain's Rust (1.89): one more dependency or a newer language
+# feature would break one of the three.
+[package]
+name = "dad-wire"
+description = "Wire, errors, config layout and describe() of the `swap` Solana program. no_std, zero dependencies."
+version = "0.1.0"
+edition.workspace = true
+rust-version = "1.89"
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[features]
+default = []
+# The encoder and `describe`: for builders and wallets, never for the program.
+alloc = []
+std = ["alloc"]
+
+[dependencies]
+
+[dev-dependencies]
+proptest = "1"

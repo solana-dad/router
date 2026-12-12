@@ -1,0 +1,12 @@
+# The on-chain program, and the test-only venue its proofs call, have
+# their own toolchain and release profile.
+[workspace]
+resolver = "2"
+members = ["swap", "stub-venue"]
+
+[profile.release]
+overflow-checks = true
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = true

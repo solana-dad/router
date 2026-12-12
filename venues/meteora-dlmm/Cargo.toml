@@ -1,0 +1,23 @@
+# dad-venue-meteora-dlmm: Meteora DLMM's pairs as a module. Everything the
+# rest of the code knows of the protocol is in this folder.
+[package]
+name = "dad-venue-meteora-dlmm"
+description = "Meteora DLMM as a protocol module: its pair, its bin arrays and their bitmaps, the walk of a swap bin by bin under a fee that grows with the bins crossed, the limit orders a bin sells after its liquidity, its swap instructions, and the row it needs in the swap program's config."
+version = "0.1.0"
+edition.workspace = true
+rust-version = "1.98"
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+dad-decode = { path = "../../crates/decode" }
+dad-num = { path = "../../crates/num" }
+dad-token = { path = "../../crates/token" }
+dad-venue = { path = "../../crates/venue" }
+
+[dev-dependencies]
+# SHA-256, to hash each discriminator again from its name.
+dad-wire = { path = "../../crates/wire", features = ["alloc"] }
+# The count of the addresses a thread derived: a quote is held to none.
+dad-token = { path = "../../crates/token", features = ["count"] }

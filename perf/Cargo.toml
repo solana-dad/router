@@ -1,0 +1,92 @@
+# What the pieces of the router cost: time, allocations, account reads and
+# address derivations of one call, measured on the accounts the proofs are
+# recorded on.
+#
+# A workspace of its own. It installs a counting allocator, the one place
+# of the repository that needs `unsafe`, and nothing that ships links it.
+# The allocator is a crate of its own, `count/`, so that this one forbids
+# `unsafe` code: nothing in a crate can lift a forbid.
+[package]
+name = "dad-perf"
+description = "What one call costs: opening a pool, a quote, a leg and the transaction around it, timed and counted on accounts recorded from the chain."
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.98"
+license = "Apache-2.0"
+repository = "https://github.com/solana-dad/router"
+publish = false
+
+# Its documentation is not run as tests: a doctest is a crate of its own,
+# which the library's forbid of `unsafe` code does not reach and clippy
+# does not build. The gate holds that.
+[lib]
+doctest = false
+
+[workspace]
+members = ["count"]
+# `cargo test` here runs the allocator's own tests too.
+default-members = [".", "count"]
+
+[dependencies]
+# The counting allocator, the workspace's only `unsafe` code: installed
+# for every binary and test that links this crate.
+dad-perf-count = { path = "count" }
+# With the count of the addresses a thread derives: what a call is held to.
+dad-token = { path = "../crates/token", features = ["count"] }
+dad-tx = { path = "../crates/tx" }
+# The trade decoder: what reading a transaction costs.
+dad-decode = { path = "../crates/decode" }
+# The wire's reading of a quote request and writing of its answer: what
+# a quote request costs beside its search.
+dad-api = { path = "../crates/api" }
+serde_json = "1"
+# The router and the service around it: a quote request as it is served,
+# its decoder, its record kept in the log's ring, its answer's bytes.
+dad-router = { path = "../crates/router" }
+dad-service = { path = "../crates/service" }
+# The search, and the made-up venues its market is made of: what a
+# search costs, on pools no module names.
+dad-search = { path = "../crates/search" }
+# The assembler: what a build of a route costs, on the same made-up
+# venues, and the `swap` program's config it is built against.
+dad-assembler = { path = "../crates/assembler" }
+dad-wire = { path = "../crates/wire" }
+dad-testkit = { path = "../crates/testkit" }
+# The feed of any Yellowstone endpoint: what reading its frames costs.
+dad-source-yellowstone = { path = "../crates/source-yellowstone" }
+# The store: what a write, a balance and a read cost, and what a row
+# holds; with the ledger it charges and the events it takes.
+dad-store = { path = "../crates/store" }
+dad-budget = { path = "../crates/budget" }
+# The index: what a republish, a state's load and a mint's lists cost,
+# with the directory it notes pools in and the loop it follows.
+dad-index = { path = "../crates/index" }
+dad-cold = { path = "../crates/cold" }
+# The self-check: what it adds to the writer's thread.
+dad-selfcheck = { path = "../crates/selfcheck" }
+dad-ingest = { path = "../crates/ingest" }
+dad-source = { path = "../crates/source" }
+dad-venue = { path = "../crates/venue" }
+dad-venue-meteora-damm-v1 = { path = "../venues/meteora-damm-v1" }
+dad-venue-archer = { path = "../venues/archer" }
+dad-venue-byreal = { path = "../venues/byreal" }
+dad-venue-deriverse = { path = "../venues/deriverse" }
+dad-venue-fluxbeam = { path = "../venues/fluxbeam" }
+dad-venue-heaven = { path = "../venues/heaven" }
+dad-venue-manifest = { path = "../venues/manifest" }
+dad-venue-meteora-damm-v2 = { path = "../venues/meteora-damm-v2" }
+dad-venue-meteora-dbc = { path = "../venues/meteora-dbc" }
+dad-venue-meteora-dlmm = { path = "../venues/meteora-dlmm" }
+dad-venue-moonit = { path = "../venues/moonit" }
+dad-venue-orca-whirlpool = { path = "../venues/orca-whirlpool", features = ["count"] }
+dad-venue-pumpfun = { path = "../venues/pumpfun" }
+dad-venue-pumpswap = { path = "../venues/pumpswap" }
+dad-venue-raydium-clmm = { path = "../venues/raydium-clmm", features = ["count"] }
+dad-venue-raydium-cpmm = { path = "../venues/raydium-cpmm" }
+dad-venue-raydium-launchlab = { path = "../venues/raydium-launchlab" }
+dad-venue-raydium-v4 = { path = "../venues/raydium-v4" }
+
+# The release's own, so that a time read here is of the same code.
+[profile.release]
+codegen-units = 1
+lto = "thin"

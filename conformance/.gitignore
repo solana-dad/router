@@ -1,0 +1,3 @@
+target/
+# Executables are fetched by the hash a case names, not kept here.
+programs/

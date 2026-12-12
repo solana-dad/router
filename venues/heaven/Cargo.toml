@@ -1,0 +1,23 @@
+# dad-venue-heaven: Heaven's launchpad pools as a module. Everything the
+# rest of the code knows of the protocol is in this folder.
+[package]
+name = "dad-venue-heaven"
+description = "Heaven as a protocol module: its pool, config and price-feed accounts, what a swap pays on the pool's two reserves at the fees its market cap in dollars chooses, counted as the program counts it, its buy and sale for standard and Pro pools, the pool of a coin, and the row it needs in the swap program's config."
+version = "0.1.0"
+edition.workspace = true
+rust-version = "1.98"
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+dad-decode = { path = "../../crates/decode" }
+dad-num = { path = "../../crates/num" }
+dad-token = { path = "../../crates/token" }
+dad-venue = { path = "../../crates/venue" }
+
+[dev-dependencies]
+# SHA-256, to hash each discriminator again from its name.
+dad-wire = { path = "../../crates/wire", features = ["alloc"] }
+# The count of the addresses a thread derived: a quote is held to none.
+dad-token = { path = "../../crates/token", features = ["count"] }

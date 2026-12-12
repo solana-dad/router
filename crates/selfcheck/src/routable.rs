@@ -1,0 +1,713 @@
+//! **Whether the router can route a trade the chain made** ([`look`]).
+//!
+//! Every trade, first ([`Sight::published`]): an account of the
+//! instruction is a pool the router publishes. One that trades is
+//! **routable**; one that does not says why (an account it reads not held,
+//! a stop, its module's refusal). An account not held that the pool
+//! first missed less than [`FETCH_SLOTS`] ago is **fetching**: the index
+//! asks for what a published pool misses, and a request waits for it. Nothing else is looked at for a trade
+//! out of the sample.
+//!
+//! A trade in the sample whose pool the router does not publish is
+//! looked at as a request would find it:
+//!
+//! 1. **an account the router holds that the venue says is a pool**: a
+//!    request finds it from a mint of the transaction's balances that
+//!    derives it, or from its own bytes where they name its pair; it is
+//!    opened from that and asked for its price both ways
+//!    ([`Pool::at_spot`]: never refused for an
+//!    amount), what it reads and the router does not hold read in one
+//!    more call, three at most. Routable, or why not. A pool that
+//!    opens but that no mint of the trade derives and whose bytes do not
+//!    name its pair is **missing**: no request for its coin finds it;
+//! 2. **an account not held** that the directory notes as a pool of a
+//!    mint of the trade that is not a hub: **forgotten** (the router held
+//!    it and let it go, or a discovery or this check noted it), which a
+//!    request reads again, and which no alarm counts;
+//! 3. **no account known**: the instruction's accounts not held are read
+//!    in one call, the venue finds the pool among them, and the same as
+//!    1 follows. A pool found this way and opened is **noted**, and its
+//!    account handed over as read: every pool the chain trades on becomes
+//!    known. One a mint of the trade derives is handed over and not noted:
+//!    any request finds it again from its coin, and the index notes no
+//!    such pool either;
+//! 4. nothing opens: **unknown_pool**.
+//!
+//! A read that fails is no answer: the trade is not looked at.
+
+use std::collections::BTreeMap;
+
+use dad_source::{PoolNote, Read};
+use dad_venue::info::VenueId;
+use dad_venue::{
+    Account, Accounts, Address, Candidate, Clock, Held, Mode, Pool, Query, Refusal, Registry, Role,
+    Venue, Walk,
+};
+
+use crate::sample::Trade;
+
+/// The most accounts of a trade read in one call.
+pub const READ_MOST: usize = 64;
+
+/// The calls one look makes for what a pool reads, beside the first.
+pub const MORE_READS: usize = 3;
+
+/// **Slots an account a published pool misses is being read in**: a trade
+/// on the pool within them of the slot it was first missed at is
+/// [`Outcome::Fetching`] (the index asks for it, and a request waits for
+/// the read); past them, [`Outcome::NotHeld`]. About a minute.
+pub const FETCH_SLOTS: u64 = 150;
+
+/// What a pool is asked its price for, each way: any amount but zero
+/// ([`Pool::at_spot`] is never refused for one).
+const SPOT: u64 = 1_000_000;
+
+/// **What a look at one trade found.**
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Outcome {
+    /// The router opens the pool and prices it.
+    Routable,
+    /// An account the pool reads is not held, and was not read.
+    NotHeld,
+    /// An account the published pool reads is not held, first missed
+    /// less than [`FETCH_SLOTS`] ago: being read. No alarm counts it.
+    Fetching,
+    /// The router held the pool and let it go: a request reads it again.
+    /// No alarm counts it.
+    Forgotten,
+    /// The pool opens, and no request for its coin finds it.
+    Missing,
+    /// The pool, or its quote, is refused, with the refusal's label.
+    Refused(&'static str),
+    /// No account of the instruction is a pool the venue opens.
+    UnknownPool,
+}
+
+impl Outcome {
+    /// Every label there is, in the order of the variants, a refusal's
+    /// each.
+    pub const LABELS: [&'static str; 12] = [
+        "routable",
+        "not_held",
+        "fetching",
+        "forgotten",
+        "missing",
+        "refused:absent",
+        "refused:not_the_pool",
+        "refused:inactive",
+        "refused:no_depth",
+        "refused:unsupported",
+        "refused:degenerate",
+        "unknown_pool",
+    ];
+
+    /// **The outcome a refusal is**: an account not held is `not_held`;
+    /// any other is refused with its label.
+    pub fn of(refusal: &Refusal) -> Outcome {
+        match refusal {
+            Refusal::NotHeld(_) => Outcome::NotHeld,
+            Refusal::Absent(_) => Outcome::Refused("refused:absent"),
+            Refusal::NotThePool => Outcome::Refused("refused:not_the_pool"),
+            Refusal::Inactive(_) => Outcome::Refused("refused:inactive"),
+            Refusal::NoDepth => Outcome::Refused("refused:no_depth"),
+            Refusal::Unsupported(_) => Outcome::Refused("refused:unsupported"),
+            Refusal::Degenerate(_) => Outcome::Refused("refused:degenerate"),
+        }
+    }
+
+    /// Its label, one of [`Outcome::LABELS`].
+    pub fn label(&self) -> &'static str {
+        match self {
+            Outcome::Routable => "routable",
+            Outcome::NotHeld => "not_held",
+            Outcome::Fetching => "fetching",
+            Outcome::Forgotten => "forgotten",
+            Outcome::Missing => "missing",
+            Outcome::Refused(label) => label,
+            Outcome::UnknownPool => "unknown_pool",
+        }
+    }
+
+    /// Whether the chain traded where the router does not route now: a
+    /// pool forgotten or an account being fetched too, which a request
+    /// reads and which the alarm keeps apart ([`Venues::looked`](crate::Venues::looked)).
+    pub fn unroutable(&self) -> bool {
+        *self != Outcome::Routable
+    }
+}
+
+/// **What the router lets the self-check see**, and the two things it
+/// lets it do: read from the node, note a pool.
+pub trait Sight {
+    /// **The pool the router publishes at `key`**, a pool of `venue`,
+    /// found from `mints` (those it may be of): `Ok` where it trades, the
+    /// refusal its status is where it does not (an account not held, a
+    /// stop, its module's refusal). `None` where it publishes no pool
+    /// there.
+    fn published(
+        &self,
+        venue: VenueId,
+        key: &Address,
+        mints: &[Address],
+    ) -> Option<Result<(), Refusal>>;
+
+    /// The accounts the router holds.
+    fn held(&self) -> &dyn Accounts;
+
+    /// Whether the directory notes `key` as a pool of one of `mints`.
+    fn noted(&self, key: &Address, mints: &[Address]) -> bool;
+
+    /// **Whether `key`, an account a published pool misses, is being
+    /// read**: first missed by a trade looked at less than
+    /// [`FETCH_SLOTS`] before `slot`. None is, unless the router says so.
+    fn fetching(&self, key: &Address, slot: u64) -> bool {
+        let _ = (key, slot);
+        false
+    }
+
+    /// `keys` read from the node in one call; `None` where the read
+    /// failed.
+    fn read(&self, keys: &[Address]) -> Option<Vec<Read>>;
+
+    /// Notes a pool found by reading, whose coin does not derive it.
+    fn note(&self, note: PoolNote);
+
+    /// Hands over the account of a pool found by reading, as it was read.
+    fn found(&self, account: Read);
+
+    /// The chain's clock; `None` where none is held.
+    fn clock(&self) -> Option<Clock>;
+}
+
+/// What the router holds, with what a look read over it.
+struct Over<'a> {
+    read: BTreeMap<Address, Option<Account>>,
+    under: &'a dyn Accounts,
+}
+
+impl Accounts for Over<'_> {
+    fn get(&self, key: &Address) -> Held {
+        match self.read.get(key) {
+            Some(Some(a)) => Held::Present(a.clone()),
+            Some(None) => Held::Absent,
+            None => self.under.get(key),
+        }
+    }
+}
+
+impl Over<'_> {
+    fn add(&mut self, reads: Vec<Read>) {
+        for r in reads {
+            self.read.insert(r.key, r.account);
+        }
+    }
+}
+
+/// **What a look at one trade found**: its outcome, and whether a pool
+/// the router publishes answered it (what every trade is looked at for),
+/// or the deeper look of the sample.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Looked {
+    pub outcome: Outcome,
+    pub published: bool,
+}
+
+/// **Looks at one trade** (see the [module](self)): `deep` for one in the
+/// sample. `None`: not looked at (out of the sample and not published,
+/// a read that failed, no clock).
+pub fn look(trade: &Trade, registry: &Registry, sight: &dyn Sight, deep: bool) -> Option<Looked> {
+    let venue = registry.by_id(trade.venue)?;
+    for key in &trade.accounts {
+        if let Some(published) = sight.published(trade.venue, key, &trade.mints) {
+            return Some(Looked {
+                outcome: match published {
+                    Ok(()) => Outcome::Routable,
+                    Err(Refusal::NotHeld(k)) if sight.fetching(&k, trade.slot) => Outcome::Fetching,
+                    Err(refusal) => Outcome::of(&refusal),
+                },
+                published: true,
+            });
+        }
+    }
+    deeper(venue, trade, sight, deep).map(|outcome| Looked {
+        outcome,
+        published: false,
+    })
+}
+
+/// The look of a trade whose pool the router does not publish.
+fn deeper(venue: &dyn Venue, trade: &Trade, sight: &dyn Sight, deep: bool) -> Option<Outcome> {
+    if !deep {
+        return None;
+    }
+    let held = sight.held();
+    let mut unheld = Vec::new();
+    for key in &trade.accounts {
+        match held.get(key) {
+            Held::Present(account) if is_pool(venue, &account) => {
+                let mut over = Over {
+                    read: BTreeMap::new(),
+                    under: held,
+                };
+                return opened(venue, *key, &account, trade, &mut over, sight).map(|o| o.0);
+            }
+            Held::NotHeld => unheld.push(*key),
+            Held::Present(_) | Held::Absent => {}
+        }
+    }
+    if unheld.iter().any(|k| sight.noted(k, &trade.mints)) {
+        return Some(Outcome::Forgotten);
+    }
+    if unheld.is_empty() {
+        return Some(Outcome::UnknownPool);
+    }
+    unheld.truncate(READ_MOST);
+    let reads = sight.read(&unheld)?;
+    let mut over = Over {
+        read: BTreeMap::new(),
+        under: held,
+    };
+    let slot = reads.iter().map(|r| r.slot).max().unwrap_or(trade.slot);
+    over.add(reads);
+    let found = unheld.iter().find_map(|key| match over.get(key) {
+        Held::Present(account) if is_pool(venue, &account) => Some((*key, account)),
+        _ => None,
+    });
+    let Some((key, account)) = found else {
+        return Some(Outcome::UnknownPool);
+    };
+    let (outcome, pool, derived) = opened(venue, key, &account, trade, &mut over, sight)?;
+    let read = Read {
+        key,
+        slot,
+        account: Some(account),
+    };
+    if derived {
+        // Found again from its coin by any request: handed over, never
+        // noted, as the index notes no pool its coin derives.
+        sight.found(read);
+        return Some(outcome);
+    }
+    if let Some(pool) = pool {
+        let pair = pool.pair();
+        let mut reads: Vec<Address> = Vec::new();
+        for input in [pair.base.mint, pair.quote.mint] {
+            for k in pool.reads(&input, Walk::default(), &over) {
+                if k != key && !reads.contains(&k) {
+                    reads.push(k);
+                }
+            }
+        }
+        sight.note(PoolNote::new(
+            key,
+            venue.info().id,
+            [pair.base.mint, pair.quote.mint],
+            reads,
+            slot,
+        ));
+        sight.found(read);
+    }
+    Some(outcome)
+}
+
+fn is_pool(venue: &dyn Venue, account: &Account) -> bool {
+    venue.info().role(&account.owner, &account.data) == Some(Role::Pool)
+}
+
+/// What [`opened`] found: the outcome, the pool where it opened, and
+/// whether a mint of the trade derives it.
+type Opened = (Outcome, Option<std::sync::Arc<dyn Pool>>, bool);
+
+/// **The pool at `key` opened as a request would find it**, and asked its
+/// price both ways: the outcome, the pool where it opened, and whether a
+/// mint of the trade derives it. `None`: a read failed, or no clock is
+/// held.
+fn opened(
+    venue: &dyn Venue,
+    key: Address,
+    account: &Account,
+    trade: &Trade,
+    over: &mut Over<'_>,
+    sight: &dyn Sight,
+) -> Option<Opened> {
+    let derived = trade
+        .mints
+        .iter()
+        .find(|m| venue.derive(m).iter().any(|c| c.pool == key));
+    let named = venue.names(Role::Pool, &account.data).is_some();
+    let candidate = match (derived, named) {
+        (Some(mint), _) => Candidate::of_mint(key, *mint),
+        (None, true) => Candidate::account(key),
+        (None, false) => {
+            // No request finds it: whether it is a pool at all.
+            let opens = trade
+                .mints
+                .iter()
+                .any(|m| venue.open(&Candidate::of_mint(key, *m), &*over).is_ok());
+            return Some((
+                if opens {
+                    Outcome::Missing
+                } else {
+                    match venue.open(&Candidate::account(key), &*over) {
+                        Ok(_) => Outcome::Missing,
+                        Err(refusal) => Outcome::of(&refusal),
+                    }
+                },
+                None,
+                false,
+            ));
+        }
+    };
+    let derived = derived.is_some();
+    let clock = sight.clock()?;
+    let mut reads_left = MORE_READS;
+    loop {
+        let pool = match venue.open(&candidate, &*over) {
+            Ok(pool) => pool,
+            Err(Refusal::NotHeld(missing)) if reads_left > 0 => {
+                reads_left -= 1;
+                read_into(over, sight, &[missing])?;
+                continue;
+            }
+            Err(refusal) => return Some((Outcome::of(&refusal), None, derived)),
+        };
+        // What its quotes read and the router does not hold, at once.
+        let pair = pool.pair();
+        let mut missing: Vec<Address> = Vec::new();
+        for input in [pair.base.mint, pair.quote.mint] {
+            for k in pool.reads(&input, Walk::default(), &*over) {
+                if matches!(over.get(&k), Held::NotHeld) && !missing.contains(&k) {
+                    missing.push(k);
+                }
+            }
+        }
+        if !missing.is_empty() && reads_left > 0 {
+            reads_left -= 1;
+            missing.truncate(READ_MOST);
+            read_into(over, sight, &missing)?;
+            continue;
+        }
+        let spot = |input: Address| {
+            pool.at_spot(&Query {
+                accounts: &*over,
+                clock: &clock,
+                input,
+                amount: SPOT,
+                mode: Mode::ExactIn,
+                walk: Walk::default(),
+            })
+        };
+        let priced = match spot(pair.base.mint) {
+            Ok(_) => Ok(()),
+            Err(first) => spot(pair.quote.mint).map(|_| ()).map_err(|_| first),
+        };
+        return match priced {
+            Ok(()) => Some((Outcome::Routable, Some(pool), derived)),
+            Err(Refusal::NotHeld(missing)) if reads_left > 0 => {
+                reads_left -= 1;
+                read_into(over, sight, &[missing])?;
+                continue;
+            }
+            Err(refusal) => Some((Outcome::of(&refusal), None, derived)),
+        };
+    }
+}
+
+/// `keys` read in one call, over what is held; `None` where the read
+/// failed or left one out.
+fn read_into(over: &mut Over<'_>, sight: &dyn Sight, keys: &[Address]) -> Option<()> {
+    let reads = sight.read(keys)?;
+    if !keys.iter().all(|k| reads.iter().any(|r| r.key == *k)) {
+        return None;
+    }
+    over.add(reads);
+    Some(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use std::cell::RefCell;
+
+    use dad_testkit::accounts::{address, Chain, Mint};
+    use dad_testkit::curve::CurveSpec;
+    use dad_testkit::vaults::VaultsSpec;
+    use dad_testkit::wrong::Wrong;
+    use dad_testkit::{KitVaults, KIT_CURVE, KIT_VAULTS, KIT_WALK};
+
+    const SOL: Address = address("routable sol");
+
+    /// A router that publishes `published`, holds `held`, notes `noted`,
+    /// and reads from `node`.
+    struct Seen {
+        published: Vec<(Address, Result<(), Refusal>)>,
+        held: Chain,
+        noted: Vec<Address>,
+        node: Chain,
+        fail: bool,
+        reads: RefCell<Vec<Vec<Address>>>,
+        notes: RefCell<Vec<PoolNote>>,
+        found: RefCell<Vec<Address>>,
+    }
+
+    impl Seen {
+        fn new() -> Seen {
+            Seen {
+                published: Vec::new(),
+                held: Chain::new(),
+                noted: Vec::new(),
+                node: Chain::new(),
+                fail: false,
+                reads: RefCell::new(Vec::new()),
+                notes: RefCell::new(Vec::new()),
+                found: RefCell::new(Vec::new()),
+            }
+        }
+    }
+
+    impl Sight for Seen {
+        fn published(
+            &self,
+            _venue: VenueId,
+            key: &Address,
+            _mints: &[Address],
+        ) -> Option<Result<(), Refusal>> {
+            self.published
+                .iter()
+                .find(|(k, _)| k == key)
+                .map(|(_, r)| r.clone())
+        }
+
+        fn held(&self) -> &dyn Accounts {
+            &self.held
+        }
+
+        fn noted(&self, key: &Address, _mints: &[Address]) -> bool {
+            self.noted.contains(key)
+        }
+
+        fn read(&self, keys: &[Address]) -> Option<Vec<Read>> {
+            self.reads.borrow_mut().push(keys.to_vec());
+            if self.fail {
+                return None;
+            }
+            Some(
+                keys.iter()
+                    .map(|k| Read {
+                        key: *k,
+                        slot: 50,
+                        account: match self.node.get(k) {
+                            Held::Present(a) => Some(a),
+                            _ => None,
+                        },
+                    })
+                    .collect(),
+            )
+        }
+
+        fn note(&self, note: PoolNote) {
+            self.notes.borrow_mut().push(note);
+        }
+
+        fn found(&self, account: Read) {
+            assert!(account.account.is_some());
+            self.found.borrow_mut().push(account.key);
+        }
+
+        fn clock(&self) -> Option<Clock> {
+            Some(dad_testkit::CLOCK)
+        }
+    }
+
+    /// The outcome of [`look`].
+    fn outcome(trade: &Trade, registry: &Registry, seen: &Seen, deep: bool) -> Option<Outcome> {
+        look(trade, registry, seen, deep).map(|l| l.outcome)
+    }
+
+    fn registry() -> Registry {
+        Registry::new([&KIT_CURVE as &dyn Venue, &KIT_VAULTS, &KIT_WALK]).unwrap()
+    }
+
+    fn trade(venue: VenueId, accounts: Vec<Address>, mints: Vec<Address>) -> Trade {
+        Trade {
+            venue,
+            slot: 40,
+            signature: [0; 8],
+            sampled: true,
+            accounts,
+            mints,
+        }
+    }
+
+    fn vaults(coin: Address) -> VaultsSpec {
+        VaultsSpec::new(address("routable pool"), coin, SOL, [1 << 30, 1 << 30])
+    }
+
+    /// **A pool the router publishes answers for every trade**, sampled
+    /// or not: trading, routable; its status, why not.
+    #[test]
+    fn a_published_pool_is_looked_at_on_every_trade() {
+        let registry = registry();
+        let mut seen = Seen::new();
+        let (a, b) = (address("published a"), address("published b"));
+        seen.published = vec![(a, Ok(())), (b, Err(Refusal::NotHeld(address("vault"))))];
+        let id = KIT_VAULTS.info().id;
+        let user = address("user");
+        assert_eq!(
+            outcome(&trade(id, vec![user, a], vec![]), &registry, &seen, false),
+            Some(Outcome::Routable)
+        );
+        assert_eq!(
+            outcome(&trade(id, vec![b], vec![]), &registry, &seen, false),
+            Some(Outcome::NotHeld)
+        );
+        assert_eq!(
+            outcome(&trade(id, vec![user], vec![]), &registry, &seen, false),
+            None,
+            "out of the sample, nothing else is looked at"
+        );
+        assert!(seen.reads.borrow().is_empty());
+        assert!(
+            look(&trade(id, vec![a], vec![]), &registry, &seen, true).is_some_and(|l| l.published)
+        );
+    }
+
+    /// **A curve held and opened by no one is routable from the coin of
+    /// the trade's balances**; with no coin of it in the trade, it does
+    /// not open, and says why.
+    #[test]
+    fn a_held_curve_is_found_from_the_trades_coin() {
+        let registry = registry();
+        let coin = address("held coin");
+        let curve = CurveSpec::new(coin);
+        let mut seen = Seen::new();
+        curve.put(&mut seen.held);
+        let id = KIT_CURVE.info().id;
+        let t = trade(id, vec![address("user"), curve.key()], vec![SOL, coin]);
+        assert_eq!(outcome(&t, &registry, &seen, true), Some(Outcome::Routable));
+        let other = trade(id, vec![curve.key()], vec![SOL, address("another")]);
+        assert_eq!(
+            outcome(&other, &registry, &seen, true),
+            Some(Outcome::Refused("refused:unsupported"))
+        );
+        assert!(seen.reads.borrow().is_empty(), "nothing read");
+        assert!(seen.notes.borrow().is_empty(), "nothing noted: it is held");
+    }
+
+    /// **A curve its coin derives, read for a trade of the sample, is
+    /// handed over and never noted**: any request finds it again from its
+    /// coin, and the index notes no pool its coin derives.
+    ///
+    /// Red (a derived pool noted): the directory would fill with curves,
+    /// and their trades read `forgotten` once the store let them go.
+    #[test]
+    fn a_derived_curve_read_for_a_trade_is_not_noted() {
+        let registry = registry();
+        let coin = address("derived coin");
+        let curve = CurveSpec::new(coin);
+        let mut seen = Seen::new();
+        curve.put(&mut seen.node);
+        let t = trade(
+            KIT_CURVE.info().id,
+            vec![address("user"), curve.key()],
+            vec![SOL, coin],
+        );
+        assert_eq!(
+            look(&t, &registry, &seen, true),
+            Some(Looked {
+                outcome: Outcome::Routable,
+                published: false,
+            })
+        );
+        assert!(seen.notes.borrow().is_empty(), "noted");
+        assert_eq!(*seen.found.borrow(), [curve.key()]);
+    }
+
+    /// **A pool that opens but that no request finds is missing**: a
+    /// venue whose module neither derives the pool from a mint nor reads
+    /// its pair in its bytes.
+    #[test]
+    fn a_pool_no_request_finds_is_missing() {
+        static NO_NAMES: KitVaults = KitVaults::twin(Wrong::NoNames);
+        let twin = Registry::new([&KIT_CURVE as &dyn Venue, &NO_NAMES]).unwrap();
+        let coin = address("unnamed coin");
+        let pool = vaults(coin);
+        let mut seen = Seen::new();
+        pool.put(&mut seen.held);
+        let t = trade(KIT_VAULTS.info().id, vec![pool.key], vec![coin, SOL]);
+        assert_eq!(outcome(&t, &twin, &seen, true), Some(Outcome::Missing));
+        assert_eq!(
+            outcome(&t, &registry(), &seen, true),
+            Some(Outcome::Routable)
+        );
+    }
+
+    /// **A pool never seen is read in one call, opened, and noted**; its
+    /// vaults, read in one call more.
+    #[test]
+    fn a_pool_never_seen_is_read_and_noted() {
+        let registry = registry();
+        let coin = address("unseen coin");
+        let pool = vaults(coin);
+        let mut seen = Seen::new();
+        pool.put(&mut seen.node);
+        let user = address("user");
+        let t = trade(
+            KIT_VAULTS.info().id,
+            vec![user, pool.key, pool.state.base_vault],
+            vec![coin, SOL],
+        );
+        assert_eq!(outcome(&t, &registry, &seen, true), Some(Outcome::Routable));
+        let reads = seen.reads.borrow().clone();
+        assert_eq!(reads[0], [user, pool.key, pool.state.base_vault]);
+        assert!(reads.len() <= 1 + MORE_READS, "{reads:?}");
+        assert_eq!(*seen.found.borrow(), [pool.key], "handed over");
+        let notes = seen.notes.borrow();
+        assert_eq!(notes.len(), 1);
+        assert_eq!(notes[0].pool, pool.key);
+        assert_eq!(notes[0].mints, [coin, SOL]);
+        assert!(notes[0].reads.contains(&pool.state.quote_vault));
+    }
+
+    /// **A pool let go is forgotten, read for no one; a pool the venue
+    /// refuses says why; nothing that opens is an unknown pool; a read
+    /// that fails is no answer.**
+    #[test]
+    fn forgotten_refused_unknown_and_a_failed_read() {
+        let registry = registry();
+        let coin = address("other coin");
+        let pool = vaults(coin);
+        let id = KIT_VAULTS.info().id;
+        let t = trade(id, vec![pool.key], vec![coin, SOL]);
+
+        let mut seen = Seen::new();
+        seen.noted = vec![pool.key];
+        assert_eq!(
+            outcome(&t, &registry, &seen, true),
+            Some(Outcome::Forgotten)
+        );
+        assert!(seen.reads.borrow().is_empty());
+
+        let mut seen = Seen::new();
+        pool.fee(10_000).put(&mut seen.held);
+        assert_eq!(
+            outcome(&t, &registry, &seen, true),
+            Some(Outcome::Refused("refused:degenerate"))
+        );
+
+        let mut seen = Seen::new();
+        seen.node.put(address("a stranger"), Mint::spl(6).account());
+        let stranger = trade(id, vec![address("a stranger")], vec![coin]);
+        assert_eq!(
+            outcome(&stranger, &registry, &seen, true),
+            Some(Outcome::UnknownPool)
+        );
+
+        let mut seen = Seen::new();
+        seen.fail = true;
+        assert_eq!(outcome(&t, &registry, &seen, true), None);
+        assert!(Outcome::NotHeld.unroutable() && !Outcome::Routable.unroutable());
+        assert!(Outcome::LABELS.contains(&Outcome::Refused("refused:inactive").label()));
+    }
+}

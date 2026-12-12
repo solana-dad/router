@@ -1,0 +1,23 @@
+# Every crate the made-up build (`seam/`) depends on directly, and why.
+# The gate holds this list as it holds the main workspace's. Nothing that
+# ships links this workspace: it is a build from outside the crates, made
+# up so that it can be public, and its tests prove that a build adds
+# modules and extras with no patch. Each crate of crates.io is pinned to
+# one version in `seam/Cargo.toml`.
+#
+# The workspace's own crate, `dad-seam`, is not listed, as the lane
+# leaves it out.
+
+dad-api         # the dialect's trait, and the codes its sentences are of
+dad-assembler   # the fee the build's policy sets
+dad-budget      # what the module's tap is in the ledger of bytes
+dad-cold        # the trait of the build's source of cold pools
+dad-modules     # the public modules, which the build registers first
+dad-router      # a module, its tap, the extras, as the library takes them
+dad-search      # what a quote was asked and answered: what the observer and the policy read
+dad-service     # the service that runs the build, as any build's binary does
+dad-source      # a pool's note, the reads a source answers with, a transaction seen
+dad-testkit     # tests only: made-up pools, mints, a chain, a feed, the deploy of the swap program
+dad-token       # a vault read as the token program reads it; a wallet's token account derived
+dad-venue       # the contract the build's module meets
+serde_json      # tests only: the service's answers, read as a client reads them

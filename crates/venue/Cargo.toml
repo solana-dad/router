@@ -1,0 +1,20 @@
+# dad-venue: the contract a protocol module meets. It names no venue and
+# does no I/O. Its dependencies are the types its signatures speak: an
+# address, an instruction, and the row of the `swap` program's config.
+[package]
+name = "dad-venue"
+description = "The contract a protocol module meets: identity, discovery, decode, quote, leg and on-chain row. No I/O."
+version = "0.1.0"
+edition.workspace = true
+rust-version = "1.98"
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+dad-wire = { path = "../wire" }
+# The concentrated-liquidity turn a `JIT` candidate of kernel 3 is priced
+# with, to find the range a pool's quote holds it to.
+dad-num = { path = "../num" }
+solana-address = { version = "~2.6.1", default-features = false, features = ["std", "copy"] }
+solana-instruction = { version = "~3.4", default-features = false, features = ["std"] }

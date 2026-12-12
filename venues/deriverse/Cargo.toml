@@ -1,0 +1,14 @@
+# dad-venue-deriverse: Deriverse's hybrid book, quoted as its swap prices.
+[package]
+name = "dad-venue-deriverse"
+description = "The Deriverse module: a hybrid order book and pool, quoted as the program fills a swap."
+version = "0.1.0"
+edition.workspace = true
+rust-version = "1.98"
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+dad-token = { path = "../../crates/token" }
+dad-venue = { path = "../../crates/venue" }

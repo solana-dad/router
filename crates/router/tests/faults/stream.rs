@@ -1,0 +1,765 @@
+//! **Faults of the stream**: closed, silent, a hole said or not, a slot
+//! the chain left, a drop on a provider that replays, a queue that stays
+//! full. Each on a made-up feed and, but the last, on a played provider.
+
+use std::collections::BTreeMap;
+use std::num::NonZeroU32;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use dad_api::Code;
+use dad_source::{Abilities, Event, Gap, GapCause, Read, SlotStatus, Why};
+use dad_source_replay::{Fault, Pace, Replay, Script};
+use dad_venue::{Account, Address};
+
+use super::node::hand;
+use super::*;
+use crate::ctx::Task;
+
+/// The pools written before and after a fault: 4 to 7.
+fn after(s: u64) -> Vec<u8> {
+    vec![(s % 4) as u8 + 4]
+}
+
+/// The pools written in a fault: 0 to 3, written by nothing after it.
+fn during(s: u64) -> Vec<u8> {
+    vec![(s % 4) as u8]
+}
+
+/// The made-up chain of a fault over `fault`: the genesis, ten slots,
+/// the fault's slots writing the pools 0 to 3, twenty slots after it.
+fn chain(fault: (u64, u64)) -> Vec<Event> {
+    let mut events = genesis();
+    events.extend(slots(FIRST + 1, fault.0 - 1, after));
+    events.extend(slots(fault.0, fault.1, during));
+    events.extend(slots(fault.1 + 1, fault.1 + 20, after));
+    events
+}
+
+/// The slots a fault takes.
+const FAULT: (u64, u64) = (FIRST + 11, FIRST + 20);
+
+/// Whether `code` was said at any look within `time`.
+fn said_within(router: &Router, code: Code, time: Duration) -> bool {
+    let until = Instant::now() + time;
+    let mut said = false;
+    while Instant::now() < until {
+        said |= says(router, code);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    said
+}
+
+/// The events of `events` of the slots `slots`, and the others.
+fn split(events: &[Event], slots: (u64, u64)) -> (Vec<Event>, Vec<Event>, Vec<Event>) {
+    let of = |e: &Event| match e {
+        Event::Account(w) => Some(w.slot),
+        Event::Transaction(t) => Some(t.slot),
+        Event::Slot(s) => Some(s.slot),
+        _ => None,
+    };
+    let (mut before, mut within, mut later) = (Vec::new(), Vec::new(), Vec::new());
+    for e in events {
+        match of(e) {
+            Some(s) if s < slots.0 => before.push(e.clone()),
+            Some(s) if s <= slots.1 => within.push(e.clone()),
+            Some(_) => later.push(e.clone()),
+            None => before.push(e.clone()),
+        }
+    }
+    (before, within, later)
+}
+
+/// A played provider of `events`, `step_us` apart, with `script`.
+fn played(
+    name: &str,
+    abilities: Abilities,
+    events: &[Event],
+    step_us: u64,
+    script: Script,
+) -> Router {
+    let replay = Replay::new(recording(
+        name,
+        abilities,
+        events,
+        step_us,
+        &BTreeMap::new(),
+    ))
+    .script(script)
+    .pace(Pace::Recorded {
+        speed: NonZeroU32::MIN,
+    });
+    let (feed, reader) = replay.start();
+    start(Box::new(feed), Arc::new(reader), settings())
+}
+
+/// **The stream closed for 20 s**: the writes the chain made meanwhile
+/// are read again from the node once the feed is back, and the feed is
+/// never silent, 20 s being under 60 (here 200 ms under 600). Red
+/// without the repairs' reads: the pools written while it was closed
+/// keep their old bytes.
+#[test]
+fn a_stream_closed_20_s_is_repaired_and_never_silent() {
+    let events = chain(FAULT);
+    let (before, lost, later) = split(&events, FAULT);
+    let (feed, hands) = hand(abilities());
+    let router = start(Box::new(feed), hands.node.clone(), settings());
+    hands.all(before);
+    assert!(within(5, || router.ready().ready()), "{:?}", router.ready());
+    hands.say(Event::Closed(Why::Ended));
+    for e in lost {
+        hands.lose(e);
+    }
+    assert!(!said_within(
+        &router,
+        Code::FeedSilent,
+        Duration::from_millis(200)
+    ));
+    hands.say(opened(2, None));
+    hands.all(later);
+    settles(&router, &hands.node, 10);
+    assert!(counter(&router, "dad_router_gaps_total{cause=\"detached\"}") >= 1);
+    router.stop();
+
+    // Played: the cut spans the fault's ten slots, 200 ms.
+    let chain = truth(&events);
+    let router = played(
+        "closed",
+        abilities(),
+        &events,
+        4_000,
+        Script::new().with(Fault::Cut {
+            after: FAULT.0 - 1,
+            resume: FAULT.1 + 1,
+        }),
+    );
+    let silent = said_within(&router, Code::FeedSilent, Duration::from_millis(900));
+    settles(&router, &chain, 10);
+    assert!(!silent);
+    router.stop();
+}
+
+/// **A feed cut while the chain goes on is red `store_behind` within a
+/// few slots, not at a minute** (with the feed cut, quotes were served
+/// on frozen prices for 60 s, until `feed_silent`). The feed quiet with the chain stopped, the node at the
+/// store's head: green. The stream closed, three slots made on the node
+/// alone, then seven more once the node was asked: `store_behind` before
+/// `feed_silent` (here 600 ms), and every quote refused; the feed back:
+/// green, and what the chain wrote meanwhile read again. Red without the
+/// rule: green until `feed_silent`.
+#[test]
+fn a_feed_cut_while_the_chain_goes_on_is_red_within_a_few_slots() {
+    let events = chain(FAULT);
+    let (before, lost, later) = split(&events, FAULT);
+    let (feed, hands) = hand(abilities());
+    let router = start(Box::new(feed), hands.node.clone(), settings());
+    hands.all(before);
+    assert!(within(5, || router.ready().ready()), "{:?}", router.ready());
+    assert!(!said_within(
+        &router,
+        Code::StoreBehind,
+        Duration::from_millis(400)
+    ));
+    hands.say(Event::Closed(Why::Ended));
+    let first_three = |e: &Event| match e {
+        Event::Account(w) => w.slot < FAULT.0 + 3,
+        Event::Transaction(t) => t.slot < FAULT.0 + 3,
+        Event::Slot(s) => s.slot < FAULT.0 + 3,
+        _ => true,
+    };
+    let (early, late): (Vec<Event>, Vec<Event>) = lost.into_iter().partition(first_three);
+    for e in early {
+        hands.lose(e);
+    }
+    let asked = hands.node.asked_of(&CLOCK_SYSVAR);
+    assert!(within(2, || hands.node.asked_of(&CLOCK_SYSVAR) > asked));
+    assert!(!says(&router, Code::StoreBehind), "3 slots behind");
+    for e in late {
+        hands.lose(e);
+    }
+    assert!(within(2, || says(&router, Code::StoreBehind)));
+    let reds = reds(&router.ready());
+    assert!(!reds.contains(&Code::FeedSilent), "{reds:?}");
+    assert!(!router.ready().ready());
+    hands.say(opened(2, None));
+    hands.all(later);
+    assert!(within(5, || !says(&router, Code::StoreBehind)));
+    settles(&router, &hands.node, 10);
+    router.stop();
+}
+
+/// **The socket silent for 90 s**: the session dies by itself after 15 s
+/// and connects again, still with no slot; at 60 s readiness is red
+/// `feed_silent`, not before (here 150, 600 and 900 ms); once slots come
+/// it is green, and what the chain wrote meanwhile is read again. Red
+/// without the rule: no red, or a red at once.
+#[test]
+fn a_feed_silent_90_s_is_red_from_60_s_and_green_once_slots_come() {
+    let events = chain(FAULT);
+    let (before, lost, later) = split(&events, FAULT);
+    let (feed, hands) = hand(abilities());
+    let router = start(Box::new(feed), hands.node.clone(), settings());
+    hands.all(before);
+    assert!(within(5, || router.ready().ready()), "{:?}", router.ready());
+    let quiet = Instant::now();
+    for e in lost {
+        hands.lose(e);
+    }
+    std::thread::sleep(Duration::from_millis(150));
+    hands.say(Event::Closed(Why::Silent));
+    hands.say(opened(2, None));
+    assert!(!said_within(
+        &router,
+        Code::FeedSilent,
+        Duration::from_millis(250)
+    ));
+    assert!(within(2, || says(&router, Code::FeedSilent)));
+    std::thread::sleep(Duration::from_millis(900).saturating_sub(quiet.elapsed()));
+    hands.all(later);
+    assert!(within(2, || !says(&router, Code::FeedSilent)));
+    settles(&router, &hands.node, 10);
+    router.stop();
+
+    // Played: 900 ms with nothing between the fault's slots and the next.
+    let mut paced = Vec::new();
+    let mut at = 0;
+    for e in &events {
+        let slot = match e {
+            Event::Slot(s) => Some(s.slot),
+            _ => None,
+        };
+        at += if slot == Some(FAULT.1 + 1) {
+            900_000
+        } else {
+            1_000
+        };
+        paced.push((at, e.clone()));
+    }
+    let chain = truth(&events);
+    let dir = folder("silent");
+    let mut w = dad_source_replay::Writer::create(
+        &dir,
+        &dad_source_replay::Header {
+            abilities: abilities(),
+        },
+    )
+    .expect("a recording");
+    for (at_us, event) in paced {
+        w.put(&dad_source_replay::Record::Event { at_us, event })
+            .expect("put");
+    }
+    let rec = dad_source_replay::Recording::open(&w.finish().expect("written")).expect("opens");
+    let (feed, reader) = Replay::new(rec)
+        .pace(Pace::Recorded {
+            speed: NonZeroU32::MIN,
+        })
+        .start();
+    let router = start(Box::new(feed), Arc::new(reader), settings());
+    assert!(within(5, || says(&router, Code::FeedSilent)));
+    assert!(within(5, || !says(&router, Code::FeedSilent)));
+    settles(&router, &chain, 10);
+    router.stop();
+}
+
+/// **A hole the stream announces** is repaired by its blocks: the keys
+/// the slots' transactions wrote, those held read again. Red without the
+/// repairs: the pools the hole wrote keep their old bytes; red where the
+/// writer is not told that the node gives blocks: read again instead.
+#[test]
+fn a_hole_the_stream_announces_is_repaired_by_its_blocks() {
+    let events = chain(FAULT);
+    let (before, lost, later) = split(&events, FAULT);
+    let (feed, hands) = hand(abilities());
+    let router = start(Box::new(feed), hands.node.clone(), settings());
+    hands.all(before);
+    // The first session's own hole repaired first, so that this one is a
+    // repair of its own.
+    settles(&router, &hands.node, 10);
+    for e in lost {
+        hands.lose(e);
+    }
+    hands.say(Event::Gap(Gap {
+        last: FAULT.0 - 1,
+        resume: FAULT.1 + 1,
+        cause: GapCause::Announced,
+    }));
+    hands.all(later);
+    settles(&router, &hands.node, 10);
+    assert_eq!(
+        counter(&router, "dad_router_repairs_total{how=\"blocks\"}"),
+        1
+    );
+    assert!(counter(&router, "dad_router_gaps_total{cause=\"announced\"}") >= 1);
+    router.stop();
+
+    let chain = truth(&events);
+    let router = played(
+        "announced",
+        abilities(),
+        &events,
+        200,
+        Script::new().with(Fault::Withhold {
+            first: FAULT.0,
+            last: FAULT.1,
+            notice: true,
+        }),
+    );
+    settles(&router, &chain, 10);
+    assert!(counter(&router, "dad_router_gaps_total{cause=\"announced\"}") >= 1);
+    router.stop();
+}
+
+/// **A whole slot withheld, with no notice**: the next slot's parent was
+/// never seen, a hole, repaired. Red without the repairs.
+#[test]
+fn a_slot_withheld_with_no_notice_is_a_hole_repaired() {
+    let silent = Abilities {
+        gap_notice: false,
+        ..abilities()
+    };
+    let one = (FAULT.0, FAULT.0);
+    let events = chain(one);
+    let (before, lost, later) = split(&events, one);
+    let (feed, hands) = hand(silent.clone());
+    let router = start(Box::new(feed), hands.node.clone(), settings());
+    hands.all(before);
+    for e in lost {
+        hands.lose(e);
+    }
+    hands.all(later);
+    settles(&router, &hands.node, 10);
+    assert!(counter(&router, "dad_router_gaps_total{cause=\"parent_missing\"}") >= 1);
+    router.stop();
+
+    let chain = truth(&events);
+    let router = played(
+        "withheld",
+        silent,
+        &events,
+        200,
+        Script::new().with(Fault::Withhold {
+            first: one.0,
+            last: one.1,
+            notice: false,
+        }),
+    );
+    settles(&router, &chain, 10);
+    assert!(counter(&router, "dad_router_gaps_total{cause=\"parent_missing\"}") >= 1);
+    router.stop();
+}
+
+/// The slot said dead, and the bytes it wrote of the pool 0.
+const DEAD: u64 = FIRST + 5;
+const FORKED: u64 = 9_999;
+
+/// The chain of a slot dead after its writes: the pool 0 written at
+/// [`DEAD`] with [`FORKED`], the slot processed, then said dead; the next
+/// slot's parent the one before it. The node holds the pool 0 as the
+/// chain has it, of the slot after.
+fn dead_chain() -> (Vec<Event>, Read) {
+    let mut events = genesis();
+    events.extend(slots(FIRST + 1, DEAD - 1, after));
+    events.push(write(pool(0), &curve(0, FORKED), DEAD));
+    events.push(transaction(DEAD, &[pool(0)]));
+    events.push(slot(DEAD, Some(DEAD - 1), SlotStatus::Processed));
+    let canonical = Read {
+        key: pool(0),
+        slot: DEAD + 1,
+        account: Some(curve(0, DEAD + 1)),
+    };
+    events.push(slot(DEAD, None, SlotStatus::Dead));
+    events.extend(slot_of(DEAD + 1, DEAD - 1, &[4]));
+    events.extend(slots(DEAD + 2, DEAD + 20, after));
+    (events, canonical)
+}
+
+/// **A slot dead after its writes**: what it wrote is read again, the
+/// chain's bytes replacing the dead fork's. Red without the reads: the
+/// pool keeps the dead slot's bytes.
+#[test]
+fn a_slot_dead_after_its_writes_is_read_again() {
+    let (events, canonical) = dead_chain();
+    let (feed, hands) = hand(abilities());
+    let router = start(Box::new(feed), hands.node.clone(), settings());
+    for e in &events {
+        if matches!(e, Event::Slot(s) if s.status == SlotStatus::Dead) {
+            hands.lose(write(
+                canonical.key,
+                canonical.account.as_ref().expect("held"),
+                canonical.slot,
+            ));
+        }
+        hands.chain(e.clone());
+    }
+    settles(&router, &hands.node, 10);
+    assert_eq!(held(&router, 0).map(|(v, _)| v), Some(DEAD + 1));
+    router.stop();
+
+    let dead_at = events
+        .iter()
+        .position(|e| matches!(e, Event::Slot(s) if s.status == SlotStatus::Dead))
+        .expect("a dead slot");
+    let mut seeds = BTreeMap::new();
+    seeds.insert(dead_at, canonical.clone());
+    let rec = recording("dead", abilities(), &events, 200, &seeds);
+    let (feed, reader) = Replay::new(rec)
+        .pace(Pace::Recorded {
+            speed: NonZeroU32::MIN,
+        })
+        .start();
+    let router = start(Box::new(feed), Arc::new(reader), settings());
+    let mut chain_events = events.clone();
+    chain_events.push(write(
+        canonical.key,
+        canonical.account.as_ref().expect("held"),
+        canonical.slot,
+    ));
+    settles(&router, &truth(&chain_events), 10);
+    assert_eq!(held(&router, 0).map(|(v, _)| v), Some(DEAD + 1));
+    router.stop();
+}
+
+/// **A drop on a provider that replays**: the next session replays from
+/// before the drop, and so there is no hole and nothing is read again.
+/// Red where a replay is not believed: the drop is a hole, and the node
+/// is asked for the pools.
+#[test]
+fn a_drop_on_a_provider_that_replays_is_no_hole() {
+    let replays = Abilities {
+        from_slot: Some(100),
+        ..abilities()
+    };
+    let events = chain(FAULT);
+    let (before, lost, later) = split(&events, FAULT);
+    let replayed: Vec<Event> = split(&events, (FAULT.0 - 5, FAULT.0 - 1)).1;
+    let (feed, hands) = hand(replays.clone());
+    let router = start(Box::new(feed), hands.node.clone(), settings());
+    hands.all(before);
+    settles(&router, &hands.node, 10);
+    let asked = |node: &super::node::Node| {
+        let pools = pools();
+        node.asked().iter().filter(|k| pools.contains(k)).count()
+    };
+    let before_drop = asked(&hands.node);
+    hands.say(Event::Closed(Why::Broken));
+    hands.say(opened(2, Some(FAULT.0 - 5)));
+    for e in replayed.iter().chain(&lost).chain(&later) {
+        hands.chain(e.clone());
+    }
+    settles(&router, &hands.node, 10);
+    assert_eq!(asked(&hands.node), before_drop, "no pool read again");
+    assert_eq!(
+        counter(&router, "dad_router_gaps_total{cause=\"detached\"}"),
+        0
+    );
+    router.stop();
+
+    // Played: the recording holds the drop and the session that replays.
+    let mut recorded: Vec<Event> = split(&events, FAULT).0;
+    recorded.push(Event::Closed(Why::Broken));
+    recorded.push(opened(2, Some(FAULT.0 - 5)));
+    recorded.extend(replayed.iter().chain(&lost).chain(&later).cloned());
+    let router = played("replays", replays, &recorded, 200, Script::new());
+    settles(&router, &truth(&recorded), 10);
+    assert_eq!(
+        counter(&router, "dad_router_gaps_total{cause=\"detached\"}"),
+        0
+    );
+    assert_eq!(counter(&router, "dad_router_repair_reads_total"), 0);
+    router.stop();
+}
+
+/// **A task that holds the writer** for a while on the write of the
+/// account `on.0` at the slot `on.1`, and on no other.
+struct Holding {
+    on: (Address, u64),
+    time: Duration,
+    held: Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl Task for Holding {
+    fn written(
+        &self,
+        _w: &mut dad_ingest::Writer<'_>,
+        _put: &dad_store::Put,
+        write: &dad_source::AccountWrite,
+    ) {
+        if (write.key, write.slot) == self.on
+            && !self.held.swap(true, std::sync::atomic::Ordering::AcqRel)
+        {
+            std::thread::sleep(self.time);
+        }
+    }
+}
+
+/// **The queue stays full**: the writer held 3 s, the feed pushes more
+/// than the queue holds; after 2 s full the queue cuts, with a hole the
+/// writer repairs once it goes on. Red without the repairs: the pools
+/// written while it cut keep their old bytes. (On a made-up feed alone:
+/// the queue is the router's, whatever the feed; a recording of the 64 MiB
+/// it takes to fill it adds nothing.)
+#[test]
+fn a_queue_full_for_2_s_cuts_with_a_hole_repaired() {
+    let events = chain(FAULT);
+    let (before, lost, later) = split(&events, FAULT);
+    let (feed, hands) = hand(abilities());
+    // The write the writer holds on: the pool 7 at the slot before the
+    // fault, which no slot of the chain writes.
+    let on = (pool(7), FAULT.0 - 1);
+    assert!(!events
+        .iter()
+        .any(|e| matches!(e, Event::Account(w) if (w.key, w.slot) == on)));
+    let held = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let router = begin(
+        kit(),
+        settings(),
+        vec![Box::new(feed)],
+        hands.node.clone(),
+        None,
+        Extras::default(),
+        Inside {
+            times: SHORT,
+            tasks: vec![Box::new(Holding {
+                on,
+                time: Duration::from_secs(3),
+                held: held.clone(),
+            })],
+            ..Inside::default()
+        },
+    )
+    .expect("starts");
+    hands.all(before);
+    assert!(within(5, || router.ready().ready()), "{:?}", router.ready());
+    // The writer holds on that write; 80 MiB of an account no venue
+    // claims fill the queue meanwhile.
+    hands.chain(write(on.0, &curve(7, on.1), on.1));
+    let big = Account {
+        data: vec![0u8; 1 << 20].into(),
+        owner: Address::new_from_array([0x77; 32]),
+        lamports: 1,
+    };
+    for i in 0..80u8 {
+        hands.chain(write(Address::new_from_array([i; 32]), &big, FAULT.0 - 1));
+    }
+    hands.all(lost);
+    std::thread::sleep(Duration::from_millis(3_500));
+    hands.all(later);
+    settles(&router, &hands.node, 15);
+    assert!(
+        held.load(std::sync::atomic::Ordering::Acquire),
+        "the writer was held"
+    );
+    assert!(counter(&router, "dad_router_gaps_total{cause=\"overflow\"}") >= 1);
+    router.stop();
+}
+
+/// **Only a slot keeps a feed from silent**: a feed that pushes accounts
+/// and a session's words every 10 ms, and no slot, for 1.2 s is red
+/// `feed_silent` from 600 ms while it pushes, as one that pushes nothing is (a provider's pings and
+/// writes say nothing of the chain's progress), and green at its next
+/// slot. Red where any event counts as a slot.
+#[test]
+fn only_a_slot_keeps_a_feed_from_silent() {
+    let (feed, hands) = hand(abilities());
+    let router = start(Box::new(feed), hands.node.clone(), settings());
+    hands.all(genesis());
+    hands.all(slots(FIRST + 1, FIRST + 5, after));
+    assert!(within(5, || router.ready().ready()), "{:?}", router.ready());
+    let busy = Instant::now();
+    let mut n = 0;
+    let mut red = false;
+    while busy.elapsed() < Duration::from_millis(1_200) {
+        hands.chain(write(pool(1), &curve(1, 10_000 + n), FIRST + 5));
+        if n == 20 {
+            hands.say(Event::Closed(Why::Ended));
+            hands.say(opened(2, None));
+        }
+        n += 1;
+        red |= says(&router, Code::FeedSilent);
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(
+        red,
+        "green while the feed pushed no slot: {:?}",
+        router.ready()
+    );
+    hands.all(slots(FIRST + 6, FIRST + 10, after));
+    assert!(within(2, || !says(&router, Code::FeedSilent)));
+    router.stop();
+}
+
+/// **A feed stated to stream transactions that streams none is warned
+/// of, on what the feed pushed and on nothing else.** A full profile
+/// with `feed.transactions = true`; the warning's time is 0.6 s here.
+/// The node's reads of a venue's accounts, landed by the writer for
+/// longer than that while the feed is quiet, warn of nothing: a read
+/// comes with no transaction on any feed. The feed then pushes a
+/// venue's accounts for longer than that with no transaction, and
+/// readiness warns `transactions_unseen` with the count; a transaction
+/// ends the warning, and one more account does not bring it back.
+#[test]
+fn a_feed_stated_to_stream_transactions_is_warned_of_on_what_it_pushed() {
+    let (feed, hands) = hand(abilities());
+    let mut stated = settings();
+    stated.feed.transactions = Some(true);
+    let router = start(Box::new(feed), hands.node.clone(), stated);
+    let warned = |router: &Router| {
+        let ready = router.ready();
+        let said = ready
+            .warnings
+            .iter()
+            .find(|w| w.code == dad_api::Warning::TransactionsUnseen);
+        said.map(|w| w.detail.clone())
+    };
+    hands.all(genesis());
+    assert!(within(10, || held(&router, 0).is_some()), "nothing held");
+    // The node's reads, for a second: landed, and no warning.
+    for round in 1..=10u64 {
+        let read = Read {
+            key: pool(0),
+            slot: FIRST + round,
+            account: Some(curve(0, 500 + round)),
+        };
+        router.post_reads(vec![read]);
+        std::thread::sleep(Duration::from_millis(100));
+        assert_eq!(warned(&router), None, "warned of the node's reads");
+    }
+    let landed = within(10, || held(&router, 0) == Some((510, FIRST + 10)));
+    assert!(landed, "{:?}", held(&router, 0));
+    assert_eq!(warned(&router), None, "warned of the node's reads");
+    // The feed's accounts, a round every 100 ms and no transaction, for a
+    // second and until warned: a router kept off its cores may see a
+    // second of them in less than its 0.6 s. Counted once each has
+    // landed: every one the feed pushed.
+    let mut round = 0u64;
+    while round < 10 || warned(&router).is_none() {
+        round += 1;
+        assert!(round <= 600, "never warned");
+        let slot = FIRST + 20 + round;
+        hands.chain(write(pool(1), &curve(1, slot), slot));
+        hands.chain(write(CLOCK_SYSVAR, &clock(slot), slot));
+        hands.chain(super::slot(slot, Some(slot - 1), SlotStatus::Processed));
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let last = FIRST + 20 + round;
+    let landed = within(AT_LAST.as_secs(), || held(&router, 1) == Some((last, last)));
+    assert!(landed, "{:?}", held(&router, 1));
+    let count = format!("the feed pushed {round} accounts");
+    let counted = within(AT_LAST.as_secs(), || {
+        warned(&router).is_some_and(|said| said.starts_with(&count))
+    });
+    assert!(counted, "{:?}, {round} pushed", warned(&router));
+    // A transaction: the feed streams them.
+    let after = last + 1;
+    hands.chain(transaction(after, &[pool(1)]));
+    let ended = within(AT_LAST.as_secs(), || warned(&router).is_none());
+    assert!(ended, "still warned");
+    // One account more, landed, does not bring it back.
+    hands.chain(write(pool(1), &curve(1, 77), after + 1));
+    let landed = within(AT_LAST.as_secs(), || {
+        held(&router, 1) == Some((77, after + 1))
+    });
+    assert!(landed, "{:?}", held(&router, 1));
+    assert_eq!(warned(&router), None, "one account is not a feed with none");
+    router.stop();
+}
+
+/// **An account the queue refuses and the feed pushes again is counted
+/// once.** A full profile with `feed.transactions = true`, and a sink of
+/// the router's on a queue that nothing drains and that holds one event:
+/// an account of a venue's program taken, then, the warning's time
+/// later, another refused five times as the feed pushes it again.
+/// Readiness warns `transactions_unseen` of the two accounts the feed
+/// pushed, not of each push. Red where each push is counted.
+#[test]
+fn an_account_the_queue_refuses_and_the_feed_pushes_again_is_counted_once() {
+    use dad_source::{Pushed, Sink};
+    let (feed, hands) = hand(abilities());
+    let mut stated = settings();
+    stated.feed.transactions = Some(true);
+    let router = start(Box::new(feed), hands.node.clone(), stated);
+    let (_queue, held) = dad_ingest::queue(1);
+    let mut sink = crate::threads::FeedSink {
+        queue: Arc::new(std::sync::Mutex::new(held)),
+        warm: router.ctx.warm.clone(),
+        ctx: router.ctx.clone(),
+        refused: false,
+    };
+    let taken = sink.push(write(pool(1), &curve(1, 1), FIRST));
+    assert_eq!(taken, Pushed::Taken);
+    std::thread::sleep(SHORT.unseen);
+    let mut again = write(pool(2), &curve(2, 2), FIRST + 1);
+    for _ in 0..5 {
+        match sink.push(again) {
+            Pushed::Full(back) => again = back,
+            Pushed::Taken => panic!("a queue that holds one event took two"),
+        }
+    }
+    let warned = || {
+        let ready = router.ready();
+        let said = ready
+            .warnings
+            .iter()
+            .find(|w| w.code == dad_api::Warning::TransactionsUnseen);
+        said.map(|w| w.detail.clone())
+    };
+    assert!(
+        within(AT_LAST.as_secs(), || warned().is_some()),
+        "never warned"
+    );
+    let said = warned().expect("warned");
+    assert!(said.starts_with("the feed pushed 2 accounts"), "{said}");
+    router.stop();
+}
+
+/// **Under the light profile no trade is measured against a stopped
+/// pool's state that is behind the gate.** A chosen coin's curve trades,
+/// then completes: the index keeps the state it last priced on, by its
+/// pair, for the guard to measure a trade of the pair against. The feed
+/// here says nothing of what it subscribed, so no key is followed: the
+/// profile's view gives that state while it is within eight slots of
+/// the head, and none once it is older, where the index still holds it.
+#[test]
+fn a_stopped_pools_last_state_behind_the_gate_is_no_reference() {
+    use dad_search::market::Market;
+    let (feed, hands) = hand(abilities());
+    let text = format!("[profile]\nkind = light\nmints = {}", coin(0));
+    let mut light = Settings::read(&text, Vec::<(String, String)>::new()).expect("settings");
+    light.snapshot.every_s = 0;
+    light.swap = settings().swap;
+    let router = start(Box::new(feed), hands.node.clone(), light);
+    // The two mints, which the node holds and no venue's feed writes.
+    let mint = |decimals| dad_testkit::accounts::Mint::spl(decimals).account();
+    hands.lose(write(coin(0), &mint(6), FIRST));
+    hands.lose(write(dad_token::address::WRAPPED_SOL_MINT, &mint(9), FIRST));
+    hands.all(genesis());
+    let ctx = &router.ctx;
+    let index = &*ctx.index;
+    let complete = CurveSpec {
+        coin: coin(0),
+        state: CurveState {
+            real_quote: FIRST,
+            complete: true,
+            ..CurveState::LAUNCH
+        },
+    };
+    assert!(within(10, || index.mint(&coin(0)).is_some()), "not held");
+    hands.chain(write(pool(0), &complete.account(), FIRST + 1));
+    hands.all(slots(FIRST + 1, FIRST + 1, |_| Vec::new()));
+    // The pair, by the hub the stopped state is kept against.
+    let kept = |index: &crate::Index| {
+        let coin = index.mint(&coin(0))?;
+        let hubs = index.hubs().iter();
+        hubs.map(|hub| (coin, *hub))
+            .find(|(coin, hub)| index.stopped(*coin, *hub).is_some())
+    };
+    assert!(within(10, || kept(index).is_some()), "no state kept");
+    let (a, b) = kept(index).expect("kept");
+    let view = || ctx.tasks.profile.view(ctx).expect("a light profile");
+    assert!(view().stopped(a, b).is_some(), "within 8 slots");
+    hands.all(slots(FIRST + 2, FIRST + 20, |_| Vec::new()));
+    assert!(within(10, || ctx.store.head() == FIRST + 20));
+    assert!(within(10, || view().stopped(a, b).is_none()));
+    assert!(index.stopped(a, b).is_some(), "the index holds it still");
+    router.stop();
+}

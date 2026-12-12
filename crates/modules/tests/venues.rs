@@ -1,0 +1,308 @@
+//! **`/venues` says of every public module what clients read of it**: its
+//! label, the spellings it lists, how it prices, where a quote reads its
+//! depth, how a pinned output is priced, on which sides its program pins
+//! one, and how a split through its pools is priced, word for word and in
+//! their order.
+//!
+//! Each module states, in its own `Info::words`, the words its kind and
+//! its inverse do not give and the spellings it lists where they are not
+//! its aliases; the row is written by the function `/venues` is answered
+//! with. Each spelling listed names its venue. The table is in the order
+//! of the folders of `venues/`, which `dad_modules::public` follows and
+//! `tests/labels.rs` holds against the folders.
+
+use dad_api::shapes::Oracle;
+use dad_api::venues::{self, Facts};
+use dad_api::English;
+
+/// One public module's row of `/venues`, as clients read it.
+struct Row {
+    folder: &'static str,
+    dex: &'static str,
+    aliases: &'static [&'static str],
+    /// `pricing`, `depth`, `exactOut`, `onchainExactOut`, `split`.
+    words: [&'static str; 5],
+}
+
+/// Each folder of `venues/`, and its row.
+const ROWS: [Row; 18] = [
+    Row {
+        folder: "archer",
+        dex: "Archer",
+        aliases: &[],
+        words: ["walk", "walk", "numeric", "none", "walk"],
+    },
+    Row {
+        folder: "byreal",
+        dex: "Byreal",
+        aliases: &["byreal"],
+        words: ["walk", "tick_walk", "closed_form", "both", "walk"],
+    },
+    Row {
+        folder: "deriverse",
+        dex: "Deriverse",
+        aliases: &[],
+        words: ["walk", "walk", "numeric", "none", "walk"],
+    },
+    Row {
+        folder: "fluxbeam",
+        dex: "FluxBeam",
+        aliases: &[],
+        words: [
+            "vault_cp",
+            "vault_balances",
+            "numeric",
+            "none",
+            "independent",
+        ],
+    },
+    Row {
+        folder: "heaven",
+        dex: "Heaven",
+        aliases: &[],
+        words: ["curve", "financials", "numeric", "none", "curve"],
+    },
+    Row {
+        folder: "manifest",
+        dex: "Manifest",
+        aliases: &[],
+        words: ["walk", "walk", "numeric", "none", "walk"],
+    },
+    Row {
+        folder: "meteora-damm-v1",
+        dex: "Meteora DAMM V1",
+        aliases: &[
+            "MeteoraDamm",
+            "MeteoraDAMM",
+            "dammv1",
+            "damm1",
+            "meteora-damm",
+            "Meteora",
+        ],
+        words: ["vault_cp", "financials", "numeric", "none", "shared_vault"],
+    },
+    Row {
+        folder: "meteora-damm-v2",
+        dex: "Meteora DAMM V2",
+        aliases: &["MeteoraDammV2", "dammv2", "damm2", "cpamm", "cp-amm"],
+        words: ["curve", "financials", "closed_form", "both", "independent"],
+    },
+    Row {
+        folder: "meteora-dbc",
+        dex: "Meteora DBC",
+        aliases: &[
+            "MeteoraDBC",
+            "dbc",
+            "meteora-dynamic-bonding-curve",
+            "MeteoraDynamicBondingCurve",
+        ],
+        words: ["curve", "financials", "closed_form", "both", "curve"],
+    },
+    Row {
+        folder: "meteora-dlmm",
+        dex: "Meteora DLMM",
+        aliases: &["MeteoraDLMM", "dlmm"],
+        words: ["walk", "bin_walk", "closed_form", "both", "walk"],
+    },
+    Row {
+        folder: "moonit",
+        dex: "Moonit",
+        aliases: &["Moonshot"],
+        words: ["curve", "financials", "closed_form", "both", "curve"],
+    },
+    Row {
+        folder: "orca-whirlpool",
+        dex: "Orca Whirlpool",
+        aliases: &["Orca", "OrcaWhirlpool", "whirlpool", "Orca V2", "OrcaV2"],
+        words: ["walk", "tick_walk", "closed_form", "both", "walk"],
+    },
+    Row {
+        folder: "pumpfun",
+        dex: "PumpFun",
+        aliases: &[
+            "Pumpfun",
+            "pump",
+            "pump.fun",
+            "PumpFunBc",
+            "pumpfun-bc",
+            "Pumpfun Bonding Curve",
+        ],
+        words: ["curve", "financials", "closed_form", "buy_only", "curve"],
+    },
+    Row {
+        folder: "pumpswap",
+        dex: "PumpSwap",
+        aliases: &[
+            "Pumpswap",
+            "pump-swap",
+            "pumpamm",
+            "pump-amm",
+            "Pumpfun AMM",
+            "Pump.fun Amm",
+        ],
+        words: [
+            "vault_cp",
+            "vault_balances",
+            "closed_form",
+            "buy_only",
+            "independent",
+        ],
+    },
+    Row {
+        folder: "raydium-clmm",
+        dex: "Raydium CLMM",
+        aliases: &["RaydiumCL", "RaydiumCLMM", "clmm"],
+        words: ["walk", "tick_walk", "closed_form", "both", "walk"],
+    },
+    Row {
+        folder: "raydium-cpmm",
+        dex: "Raydium CPMM",
+        aliases: &["RaydiumCPMM", "cpmm", "raydium-cp-swap", "raydiumcpswap"],
+        words: [
+            "vault_cp",
+            "vault_balances",
+            "closed_form",
+            "both",
+            "independent",
+        ],
+    },
+    Row {
+        folder: "raydium-launchlab",
+        dex: "RaydiumLaunchpad",
+        aliases: &[
+            "Raydium Launchpad",
+            "launchpad",
+            "launchlab",
+            "RaydiumLaunchLab",
+        ],
+        words: ["curve", "financials", "closed_form", "both", "curve"],
+    },
+    Row {
+        folder: "raydium-v4",
+        dex: "Raydium AMM V4",
+        aliases: &[
+            "RaydiumV4",
+            "RaydiumAMM",
+            "raydium-v4",
+            "v4",
+            "ammv4",
+            "Raydium",
+        ],
+        words: [
+            "vault_cp",
+            "vault_balances",
+            "closed_form",
+            "both",
+            "independent",
+        ],
+    },
+];
+
+/// What the router knows of a venue, which no word of the table reads.
+fn facts() -> Facts {
+    Facts {
+        wire_safe: true,
+        buildable: true,
+        servable: true,
+        declined: None,
+        max_age_slots: 300,
+        indexed_pools: 0,
+        oracle: Oracle {
+            verdict: "nodata".into(),
+            bars_since: String::new(),
+            model_bar_bps: 0,
+            over_bar_bps: 0,
+            drift_bar_bps: 0,
+            model_floor_units: 0,
+            fills: 0,
+            model_n: 0,
+            model_abs_max_bps: 0,
+            model_over_max_bps: 0,
+            drift_abs_max_bps: 0,
+            wire_breaches: 0,
+            breach: None,
+            violations: Vec::new(),
+        },
+        verified: None,
+        build: None,
+        routable: None,
+        pools: None,
+    }
+}
+
+#[test]
+fn every_public_module_is_listed_in_todays_words() {
+    let public = dad_modules::public();
+    assert_eq!(public.len(), ROWS.len());
+    let facts = facts();
+    for (module, today) in public.iter().zip(ROWS) {
+        let info = module.venue().info();
+        let row = venues::row(info, &facts, &English);
+        let folder = today.folder;
+        assert_eq!(row.dex, today.dex, "venues/{folder}");
+        assert_eq!(row.aliases, today.aliases, "venues/{folder}");
+        assert_eq!(
+            [
+                row.pricing.as_str(),
+                row.depth.as_str(),
+                row.exact_out.as_str(),
+                row.onchain_exact_out.as_str(),
+                row.split.as_str(),
+            ],
+            today.words,
+            "venues/{folder}"
+        );
+        // Every spelling listed names the venue.
+        for alias in today.aliases {
+            assert!(info.answers_to(alias), "venues/{folder}: {alias}");
+        }
+    }
+}
+
+/// **What the router answers on `/venues` before it is ready**, for each
+/// public venue in the order of its rows: its label, and whether its steps
+/// go inside a route (`wireSafe`, as its module states a row of the `swap`
+/// program's config). Every one is `buildable` and `servable`, declines
+/// nothing, holds no pool, and has no verdict.
+const BEFORE_READY: [(&str, bool); 18] = [
+    ("PumpFun", true),
+    ("PumpSwap", true),
+    ("Raydium AMM V4", true),
+    ("Raydium CPMM", true),
+    ("Raydium CLMM", true),
+    ("RaydiumLaunchpad", true),
+    ("Meteora DAMM V1", true),
+    ("Meteora DAMM V2", true),
+    ("Meteora DLMM", true),
+    ("Meteora DBC", true),
+    ("Orca Whirlpool", true),
+    ("Heaven", true),
+    ("Moonit", true),
+    ("FluxBeam", true),
+    ("Byreal", true),
+    ("Archer", true),
+    ("Manifest", true),
+    ("Deriverse", true),
+];
+
+/// **Before the router has started, `/venues` answers as it does while not
+/// ready**: every public venue in its row's order, `buildable` and
+/// `servable`, no `declined`, no pool, no verdict; `wireSafe` as its module
+/// states a row (red: every row unbuildable, unservable and declined "the
+/// router is starting").
+#[test]
+fn before_the_router_starts_venues_answer_as_before_it_was_ready() {
+    let public = dad_modules::public();
+    let venues: Vec<_> = public.iter().map(|m| m.venue()).collect();
+    let rows = dad_router::venues::starting_rows(&venues);
+    let body = venues::body(rows.iter().map(|(info, facts)| (*info, facts)), &English);
+    assert_eq!(body.venues.len(), BEFORE_READY.len());
+    for (row, (dex, wire_safe)) in body.venues.iter().zip(BEFORE_READY) {
+        assert_eq!(row.dex, dex);
+        assert!(row.buildable && row.servable, "{dex}");
+        assert_eq!(row.declined, None, "{dex}");
+        assert_eq!(row.indexed_pools, 0, "{dex}");
+        assert_eq!(row.oracle.verdict, "nodata", "{dex}");
+        assert_eq!(row.wire_safe, wire_safe, "{dex}");
+    }
+}

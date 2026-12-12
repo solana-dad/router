@@ -1,0 +1,77 @@
+// The recorded pools: a name, the pool's address and bytes, its coin vault
+// and its pc vault, each with its address and bytes, and the clock of the
+// slot they were read at: the slot, the seconds, the epoch.
+[
+    (
+        "coin-sol",
+        "EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx",
+        include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/pool-coin-sol.bin")) as &[u8],
+        ("7UYZ4vX13mmGiopayLZAduo8aie77yZ3o8FMzTeAX8uJ", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/vault-coin-sol-coin.bin")) as &[u8]),
+        ("7e9ExBAvDvuJP3GE6eKL5aSMi4RfXv3LkQaiNZBPmffR", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/vault-coin-sol-pc.bin")) as &[u8]),
+        (469290765, 1794651337, 1086),
+    ),
+    (
+        "fees-owed",
+        "HVNwzt7Pxfu76KHCMQPTLuTCLTm6WnQ1esLv4eizseSv",
+        include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/pool-fees-owed.bin")) as &[u8],
+        ("7KFdXKA5WkZBspxwqd9kSrDGTg9WhiX5TptUB3yRwEaE", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/vault-fees-owed-coin.bin")) as &[u8]),
+        ("GehmCo7EgzkB4xxyviW6xdUhm1Ed2nN98QcfcRWQCfA9", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/vault-fees-owed-pc.bin")) as &[u8]),
+        (469290624, 1794651305, 1086),
+    ),
+    (
+        "frozen-vault",
+        "2Ukcbvgw2CsP1CcqbyfjZZcdqpowQCxnkft8AqfFHdUz",
+        include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/pool-frozen-vault.bin")) as &[u8],
+        ("An82MU1p8KuQrxycvBo6sytGDEhEt3iFp6Xx4ac6egyL", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/vault-frozen-vault-coin.bin")) as &[u8]),
+        ("FsoiiJ6CvbGsehE2DeeQrMQxS85TD1cQrHNfzLYg5tKo", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/vault-frozen-vault-pc.bin")) as &[u8]),
+        (469290823, 1794651350, 1086),
+    ),
+    (
+        "huge-coin",
+        "XYByr3ixhVBgvBdy5WG6UAKrLWsSuzMNwhL498nxApJ",
+        include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/pool-huge-coin.bin")) as &[u8],
+        ("4814prcGynAR5DJo9rsbcwDHDSmrT6eLDovryw2kck6r", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/vault-huge-coin-coin.bin")) as &[u8]),
+        ("JB8cN4yVwBVMRtpVRFsbF9BCFcQUefxgM84hBtLkg8u", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/vault-huge-coin-pc.bin")) as &[u8]),
+        (469290997, 1794651387, 1086),
+    ),
+    (
+        "not-open",
+        "2gXeFuh4gBbBnFdnq99Lxt1jeULveb7oNjysr8gga4K2",
+        include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/pool-not-open.bin")) as &[u8],
+        ("CzADdCjpAdxg4dHCHZigx7usRjxGvyjqhwu2dYbk8jh1", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/vault-not-open-coin.bin")) as &[u8]),
+        ("GmodGk68YURbBPauQ3BDVHbr8zoWox9DzKr8R7WoYJrw", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/vault-not-open-pc.bin")) as &[u8]),
+        (469290878, 1794651362, 1086),
+    ),
+    (
+        "one-atom",
+        "cz6MXAapYosW9uM5LaJZxe7pTmz1vNuT1BhgVFNLt9W",
+        include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/pool-one-atom.bin")) as &[u8],
+        ("54RJHW6yjEaQxxc1ASX8Hb219aJUxcAfnnJGVDAC6oaz", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/vault-one-atom-coin.bin")) as &[u8]),
+        ("3GUk5pMpdJgH644f2atftFEfuP8fiBbnoaQnhj9J4W1U", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/vault-one-atom-pc.bin")) as &[u8]),
+        (469290940, 1794651375, 1086),
+    ),
+    (
+        "ray-sol",
+        "AVs9TA4nWDzfPJE9gGVNJMVhcQy3V9PGazuz33BfG2RA",
+        include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/pool-ray-sol.bin")) as &[u8],
+        ("Em6rHi68trYgBFyJ5261A2nhwuQWfLcirgzZZYoRcrkX", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/vault-ray-sol-coin.bin")) as &[u8]),
+        ("3mEFzHsJyu2Cpjrz6zPmTzP7uoLFj9SbbecGVzzkL1mJ", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/vault-ray-sol-pc.bin")) as &[u8]),
+        (469290700, 1794651323, 1086),
+    ),
+    (
+        "sol-usdc",
+        "58oQChx4yWmvKdwLLZzBi4ChoCc2fqCUWBkwMihLYQo2",
+        include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/pool-sol-usdc.bin")) as &[u8],
+        ("DQyrAcCrDXQ7NeoqGgDCZwBvWDcYmFCjSb9JtteuvPpz", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/vault-sol-usdc-coin.bin")) as &[u8]),
+        ("HLmqeL62xR1QoZ1HKKbXRrdN1p3phKpxRMb2VVopvBBz", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/vault-sol-usdc-pc.bin")) as &[u8]),
+        (469289436, 1794651051, 1086),
+    ),
+    (
+        "waiting",
+        "G25rSy17LAMCKbJhovPrKfSjKFbYoG5GaabTLRoBAbg8",
+        include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/pool-waiting.bin")) as &[u8],
+        ("BAEYXFEsZiXSVJ18AHGZFDqyMsswgqGic7iyq5jD5R1J", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/vault-waiting-coin.bin")) as &[u8]),
+        ("AAAQb8HowK6vzHvdLqrqHeMW9ci3ScebZZfjx7ohm6r4", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/vault-waiting-pc.bin")) as &[u8]),
+        (469291831, 1794651567, 1086),
+    ),
+]

@@ -1,0 +1,126 @@
+//! **The accounts many pools read**, each published in a cell of its own
+//! and read live by every state that holds it: a mint (whose cell is
+//! also what is known of the mint), a venue's config, a sysvar.
+//!
+//! A write of one never republishes the pools that read it: it is read
+//! again from the store at the next boundary and its cell replaced. Only
+//! where it comes or goes (held, absent, not held) are its readers
+//! opened again: a mint's listed pools, and the pools that hold another
+//! such account in their list ([`Shared::binders`]). The pools that miss
+//! it are found that way, with no bound on how many wait.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::mem::discriminant;
+use std::sync::Arc;
+
+use dad_search::market::{MintId, PoolId};
+use dad_store::{Got, Store};
+use dad_venue::{Accounts, Address, Held};
+
+use crate::moment::moves;
+use crate::state::{Live, Reads};
+
+/// What the live account of a read is.
+pub(crate) fn live_of(got: &Got) -> Live {
+    match got {
+        Got::Present(account, slot, _) => Live {
+            held: Held::Present(account.clone()),
+            slot: *slot,
+        },
+        Got::Absent(slot) => Live {
+            held: Held::Absent,
+            slot: *slot,
+        },
+        Got::NotHeld => Live::NOT_HELD,
+    }
+}
+
+/// **One account, as a source of accounts**: what a mint is read from.
+pub(crate) struct One<'a> {
+    pub(crate) key: &'a Address,
+    pub(crate) live: &'a Live,
+}
+
+impl Accounts for One<'_> {
+    fn get(&self, key: &Address) -> Held {
+        if key == self.key {
+            self.live.held.clone()
+        } else {
+            Held::NotHeld
+        }
+    }
+}
+
+/// **The writer's side of the live cells.**
+#[derive(Default)]
+pub(crate) struct Shared {
+    /// Each account's cell, by address.
+    pub(crate) ids: BTreeMap<Address, u32>,
+    /// Each cell's account, and the mint it is where it is one.
+    pub(crate) keys: Vec<(Address, Option<MintId>)>,
+    /// The pools that hold a live account that is not a mint of theirs.
+    pub(crate) binders: BTreeSet<(u32, PoolId)>,
+    /// The cells to read again at the next boundary.
+    pub(crate) touched: BTreeSet<u32>,
+}
+
+impl Shared {
+    /// **The cell of `key`**, made from `got` where it has none.
+    pub(crate) fn id(&mut self, reads: &Reads, key: Address, got: &Got) -> u32 {
+        if let Some(&id) = self.ids.get(&key) {
+            return id;
+        }
+        let id = self.keys.len() as u32;
+        self.ids.insert(key, id);
+        self.keys.push((key, None));
+        reads.live.reserve(id + 1);
+        if let Some(cell) = reads.live.get(id) {
+            cell.at.replace(Some(Arc::new(live_of(got))));
+        }
+        id
+    }
+
+    /// The account at `key` was written, or may have gone: its cell is
+    /// read again at the next boundary.
+    pub(crate) fn touch(&mut self, key: &Address) {
+        if let Some(&id) = self.ids.get(key) {
+            self.touched.insert(id);
+        }
+    }
+
+    /// **Reads every touched cell again** from `store`: each whose
+    /// account came or went, with the mint it is where it is one.
+    pub(crate) fn refresh(
+        &mut self,
+        reads: &Reads,
+        store: &Store,
+    ) -> Vec<(u32, Option<MintId>, bool)> {
+        let mut read = Vec::with_capacity(self.touched.len());
+        for id in std::mem::take(&mut self.touched) {
+            let Some(&(key, mint)) = self.keys.get(id as usize) else {
+                continue;
+            };
+            let Some(cell) = reads.live.get(id) else {
+                continue;
+            };
+            let now = live_of(&store.get(&key));
+            // Numbered before it is replaced ([`crate::moment`]).
+            let moves = cell.at.with(|was| moves(was, &now, mint.is_some()));
+            if let Some(moves) = moves {
+                reads.moves(id, moves);
+            }
+            let was = cell.at.replace(Some(Arc::new(now.clone())));
+            let came_or_went =
+                was.is_none_or(|was| discriminant(&was.held) != discriminant(&now.held));
+            read.push((id, mint, came_or_went));
+        }
+        read
+    }
+
+    /// The pools that hold the cell `id` and are not of its mint.
+    pub(crate) fn binders_of(&self, id: u32) -> impl Iterator<Item = PoolId> + '_ {
+        self.binders
+            .range((id, PoolId(0))..=(id, PoolId(u32::MAX)))
+            .map(|(_, pool)| *pool)
+    }
+}

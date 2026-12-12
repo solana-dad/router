@@ -1,0 +1,54 @@
+# A made-up build from outside the repository's crates: a module of its
+# own at a number kept for modules outside the repository, and extras of
+# its own (a source of cold pools, an observer, a policy, a dialect),
+# registered beside the public modules and run by the public service
+# with no patch to any of them. A workspace of its own, depending on the
+# public crates by path as any other build would by version.
+[package]
+name = "dad-seam"
+description = "A made-up build from outside the repository's crates: its own module, number 13, watched by a tap and reading an account of another program, and its own extras, run by the public service with no patch, beside the public modules or with none of them."
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.98"
+license = "Apache-2.0"
+repository = "https://github.com/solana-dad/router"
+publish = false
+
+[workspace]
+
+[[bin]]
+name = "dad-seam-router"
+path = "src/main.rs"
+
+[dependencies]
+# The contract the build's module meets.
+dad-venue = { path = "../crates/venue" }
+# The token programs: a vault read as its program reads it, a wallet's
+# token account derived.
+dad-token = { path = "../crates/token" }
+# A module, its tap and the extras, as the library takes them.
+dad-router = { path = "../crates/router" }
+# The service that runs them, as any build's binary does.
+dad-service = { path = "../crates/service" }
+# The public modules, which the build registers first.
+dad-modules = { path = "../crates/modules" }
+# The dialect's trait, and the codes its sentences are of.
+dad-api = { path = "../crates/api" }
+# What the build's tap is in the ledger of bytes.
+dad-budget = { path = "../crates/budget" }
+# The source of cold pools' trait.
+dad-cold = { path = "../crates/cold" }
+# A pool's note, the reads a source answers with, a transaction seen.
+dad-source = { path = "../crates/source" }
+# What a quote was asked and answered: what the observer and the policy
+# read.
+dad-search = { path = "../crates/search" }
+# The fee the policy sets.
+dad-assembler = { path = "../crates/assembler" }
+
+[dev-dependencies]
+# Made-up pools, mints, a chain, a feed and the deploy of the `swap`
+# program, for the build to be run on.
+dad-testkit = { path = "../crates/testkit" }
+# The answers of the service, read as a client reads them.
+serde_json = { version = "=1.0.151", default-features = false, features = ["std"] }

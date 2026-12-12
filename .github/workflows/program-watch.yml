@@ -1,0 +1,134 @@
+name: Program watch
+
+# docs/upgrade.md, "The watch": once an hour the maintainers' runner reads
+# the build each program the public modules were proved on runs. Where one
+# runs a build no module names, it opens the issue the watch writes and
+# runs the proof of the new build, whose verdict it adds to the issue.
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+# A proof outlasts the hour: the runs after it wait, one at most.
+concurrency:
+  group: program-watch
+  cancel-in-progress: false
+
+env:
+  CARGO_BUILD_JOBS: 2
+  CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_DEBUG: 0
+  CARGO_PROFILE_TEST_DEBUG: 0
+
+jobs:
+  watch:
+    name: Programs the modules were proved on
+    # While the repository is private, our runner (README, "Checks"); once
+    # it is public, GitHub's.
+    runs-on: ${{ fromJSON(github.event.repository.private && '["self-hosted", "linux", "x64", "router-private"]' || '["ubuntu-24.04"]') }}
+    timeout-minutes: 1440
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      # The node is the secret's where one is set, a public node's if not;
+      # the tools read it from the environment, never the command line.
+      - name: Read the build each program runs
+        id: watch
+        shell: bash
+        env:
+          DAD_PROGRAM_WATCH_RPC: ${{ secrets.DAD_PROGRAM_WATCH_RPC || 'https://api.mainnet-beta.solana.com' }}
+        run: |
+          # Kept between runs: the checkout cleans the tree every hour.
+          export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$HOME/.cache/dad-program-watch/target}"
+          set +e
+          cargo run --locked --release --quiet -p dad-program-watch > "$RUNNER_TEMP/watch.txt"
+          status=$?
+          set -e
+          cat "$RUNNER_TEMP/watch.txt"
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+          # 2: the node did not answer, or no module follows a program.
+          [[ $status == 0 || $status == 1 ]]
+
+      # One issue a build: a build an open issue names already is not
+      # written again, nor proved again.
+      - name: Open the issue
+        id: issue
+        if: steps.watch.outputs.status == '1'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          new=false
+          for build in $(grep -oE '\b[0-9a-f]{64}\b' "$RUNNER_TEMP/watch.txt" | sort -u); do
+            found=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "$build in:body" --json number --jq length)
+            [[ $found == 0 ]] && new=true
+          done
+          if [[ $new == true ]]; then
+            tail -n +3 "$RUNNER_TEMP/watch.txt" > "$RUNNER_TEMP/body.md"
+            url=$(gh issue create --repo "$GITHUB_REPOSITORY" --title "$(head -n 1 "$RUNNER_TEMP/watch.txt")" --body-file "$RUNNER_TEMP/body.md")
+            echo "url=$url" >> "$GITHUB_OUTPUT"
+          fi
+          echo "new=$new" >> "$GITHUB_OUTPUT"
+
+      - name: Install the pinned SBF toolchain
+        if: steps.issue.outputs.new == 'true' && runner.environment == 'github-hosted'
+        shell: bash
+        run: |
+          archive="$RUNNER_TEMP/platform-tools-linux-x86_64.tar.bz2"
+          curl --fail --location --retry 3 --output "$archive" \
+            https://github.com/anza-xyz/platform-tools/releases/download/v1.56/platform-tools-linux-x86_64.tar.bz2
+          echo "afdad6e0672942b00d69fc51ebde0d182c9b9ed21e078357fcedb50f921dae2d  $archive" | sha256sum --check
+          tools="$HOME/.cache/solana/v1.56/platform-tools"
+          mkdir -p "$tools"
+          tar -xjf "$archive" -C "$tools"
+          rm -- "$archive"
+          cargo fetch --locked --manifest-path program/Cargo.toml
+
+      # The proof's executables: the ones the cases name, and the `swap`
+      # program and the test-only venue built from the source, as the gate
+      # stages them. Then the proof, under the runner's wrapper (on a
+      # shared machine, a lock and a memory cap).
+      - name: Prove the new build
+        id: prove
+        if: steps.issue.outputs.new == 'true'
+        shell: bash
+        env:
+          DAD_CONFORMANCE_RPC: ${{ secrets.DAD_PROGRAM_WATCH_RPC || 'https://api.mainnet-beta.solana.com' }}
+        run: |
+          dir=${DAD_CONFORMANCE_PROGRAMS:-conformance/programs}
+          mkdir -p "$dir"
+          image=$(program/build.sh)
+          for elf in "$image" program/target/swap_stub_venue.so; do
+            read -r sha _ < <(sha256sum "$elf")
+            cp -- "$elf" "$dir/$sha.so"
+          done
+          cargo run --locked --quiet --manifest-path conformance/Cargo.toml --bin fetch
+          set +e
+          ${DAD_GATE_WRAPPER:-} env -u CARGO_TARGET_DIR DAD_PROVE_WORK="$RUNNER_TEMP/prove" \
+            cargo run --locked --release --quiet --manifest-path conformance/Cargo.toml --bin prove \
+            > "$RUNNER_TEMP/prove.txt"
+          echo "status=$?" >> "$GITHUB_OUTPUT"
+          cat "$RUNNER_TEMP/prove.txt"
+
+      - name: Add the verdict to the issue
+        if: always() && steps.issue.outputs.new == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATUS: ${{ steps.prove.outputs.status }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          {
+            echo "The proof of the new build ([run]($RUN)), status ${STATUS:-not run}: 0 \`equivalent\`, 1 \`differs\`, 3 \`undecided\`, 2 not proved."
+            echo
+            echo '```'
+            tail -c 60000 "$RUNNER_TEMP/prove.txt" 2>/dev/null || echo "no verdict"
+            echo '```'
+          } > "$RUNNER_TEMP/verdict.md"
+          gh issue comment "${{ steps.issue.outputs.url }}" --body-file "$RUNNER_TEMP/verdict.md"

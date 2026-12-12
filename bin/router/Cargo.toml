@@ -1,0 +1,33 @@
+# The router's binary: the service with the repository's public modules,
+# on mimalloc.
+[package]
+name = "dad-router-bin"
+description = "The router's binary: the service of dad-service with the repository's public modules, on the mimalloc allocator. Configured by one settings file and the environment; it takes no argument."
+version = "0.1.0"
+edition.workspace = true
+rust-version = "1.98"
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[[bin]]
+name = "dad-router"
+path = "src/main.rs"
+# Its page would be the library's name's: the library has it.
+doc = false
+
+[dependencies]
+# The service.
+dad-service = { path = "../../crates/service" }
+# The public modules, in one list.
+dad-modules = { path = "../../crates/modules" }
+# The allocator: the system's kept freed account and index buffers as
+# holes, many times the bytes held, where mimalloc gives them back.
+mimalloc = { version = "=0.1.52", default-features = false }
+
+[dev-dependencies]
+# The doubles of a provider its test runs the binary against: a gRPC
+# endpoint over HTTP/2 and a JSON-RPC one, on loopback.
+h2 = { version = "=0.4.20", default-features = false }
+http = { version = "=1.5.0", default-features = false, features = ["std"] }
+tokio = { version = "=1.54.1", default-features = false, features = ["rt", "net", "io-util", "time"] }

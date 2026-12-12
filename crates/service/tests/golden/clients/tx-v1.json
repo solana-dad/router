@@ -1,0 +1,1 @@
+{"payer":"{WALLET}","blockhash":"{HASH}","instructions":[{"programId":"11111111111111111111111111111111","accounts":[{"pubkey":"{WALLET}","isSigner":true,"isWritable":true},{"pubkey":"{TIP}","isSigner":false,"isWritable":true}],"data":"AgAAABAnAAAAAAAA"}],"config":{"computeUnitLimit":200000,"priorityFeeLamports":10000,"loadedAccountsDataSizeLimit":67108864}}

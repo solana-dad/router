@@ -1,0 +1,116 @@
+name: Checks
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_BUILD_JOBS: 2
+  CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_DEBUG: 0
+  CARGO_PROFILE_TEST_DEBUG: 0
+
+jobs:
+  gate:
+    name: Linux gate
+    # Only same-repository changes in a private repository use our runner.
+    # Keep private fork workflows disabled while any such runner is attached.
+    runs-on: ${{ fromJSON(github.event.repository.private && github.event.pull_request.head.repo.full_name == github.repository && '["self-hosted", "linux", "x64", "router-private"]' || '["ubuntu-24.04"]') }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Keep assigned registry numbers
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          LC_ALL: C
+        run: |
+          pins=crates/modules/tests/venue-ids.txt
+          git rev-parse --verify "$BASE^{commit}"
+          if git cat-file -e "$BASE:$pins"; then
+            old=$(git show "$BASE:$pins")
+            removed=$(comm -23 <(sort <<<"$old") <(sort "$pins"))
+            if [[ -n $removed ]]; then
+              printf 'Public registry assignments cannot be removed or changed:\n%s\n' "$removed" >&2
+              exit 1
+            fi
+          fi
+
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: cargo-deny@0.22.2,lychee@0.24.2,cargo-fuzz@0.13.2
+
+      - name: Dependency licences
+        shell: bash
+        run: |
+          for lock in $(git ls-files -- 'Cargo.lock' '*/Cargo.lock'); do
+            echo "=== $lock"
+            cargo deny --config "$PWD/checks/deny.toml" \
+              --manifest-path "${lock%Cargo.lock}Cargo.toml" \
+              --workspace --locked --all-features check licenses
+          done
+
+      - name: Documentation links and anchors
+        shell: bash
+        run: git ls-files -z -- '*.md' | xargs -0 lychee --include-fragments --no-progress
+
+      - name: Fuzz the wire decoders
+        working-directory: crates/wire
+        shell: bash
+        run: |
+          rustup toolchain install nightly --profile minimal --no-self-update
+          for target in parse roundtrip; do
+            cargo +nightly fuzz run --target x86_64-unknown-linux-gnu "$target" -- -seed=1 -runs=10000
+          done
+
+      - name: Install the pinned SBF toolchain
+        if: runner.environment == 'github-hosted'
+        shell: bash
+        run: |
+          archive="$RUNNER_TEMP/platform-tools-linux-x86_64.tar.bz2"
+          curl --fail --location --retry 3 --output "$archive" \
+            https://github.com/anza-xyz/platform-tools/releases/download/v1.56/platform-tools-linux-x86_64.tar.bz2
+          echo "afdad6e0672942b00d69fc51ebde0d182c9b9ed21e078357fcedb50f921dae2d  $archive" | sha256sum --check
+          tools="$HOME/.cache/solana/v1.56/platform-tools"
+          mkdir -p "$tools"
+          tar -xjf "$archive" -C "$tools"
+          rm -- "$archive"
+          cargo fetch --locked --manifest-path program/Cargo.toml
+
+      - name: Fetch proved program builds from the chain
+        if: runner.environment == 'github-hosted'
+        env:
+          DAD_CONFORMANCE_RPC: https://api.mainnet-beta.solana.com
+        run: cargo run --locked --manifest-path conformance/Cargo.toml --bin fetch
+
+      # On our runner, DAD_GATE_WRAPPER may name what the gate runs under
+      # (a lock and a memory cap on a shared machine); hosted runners set none.
+      - name: Build, lint, test and prove the modules
+        shell: bash
+        run: ${DAD_GATE_WRAPPER:-} env -u CARGO_TARGET_DIR -u DAD_CONFORMANCE_RPC checks/gate.sh
+
+  portable:
+    name: Pure crates (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Build the portable libraries and all protocol modules
+        shell: bash
+        run: |
+          cargo build --locked --lib --all-features \
+            -p dad-api -p dad-assembler -p dad-budget -p dad-cells -p dad-decode \
+            -p dad-frame -p dad-metrics -p dad-num -p dad-search -p dad-selfcheck \
+            -p dad-source -p dad-token -p dad-tx -p dad-venue -p dad-verify -p dad-wire \
+            -p 'dad-venue-*'

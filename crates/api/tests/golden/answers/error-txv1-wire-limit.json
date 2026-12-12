@@ -1,0 +1,1 @@
+{"error":"wire_limit","reason":"65 instructions naming 2 distinct keys: a v1 message carries at most 64 instructions and 64 keys — split them; nothing was truncated"}

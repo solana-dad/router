@@ -1,0 +1,46 @@
+# Every crate the perf workspace depends on directly, and why. The gate
+# holds this list as it holds the main workspace's.
+#
+# The workspace's own crates are not listed, as the lane leaves them out:
+# `dad-perf`, and `dad-perf-count` in `count/`, the counting allocator, a
+# crate apart so that `dad-perf` can forbid `unsafe` code and the
+# allocator alone allows it.
+
+dad-api                 # the wire's reading of a quote request and writing of its answer, measured beside the search
+dad-assembler           # the assembler, whose builds and shapes are counted and measured
+dad-budget              # the ledger a measured store charges
+dad-cold                # the directory a measured index notes its pools in
+dad-decode              # the trade decoder, whose reading of a transaction is measured
+dad-index               # the index, whose republish, state load and lists are measured
+dad-ingest              # the follower a measured index is told through
+dad-router              # the router a quote request is served by, measured as the service serves it
+dad-service             # the service's decoder of a query, its quote journal and its answer's bytes, measured on a served request
+dad-search              # the search, whose quotes are counted and measured
+dad-selfcheck           # the self-check, whose work on the writer's thread is counted and measured
+dad-source              # the events a measured store takes: an account's write, a balance
+dad-source-yellowstone  # the feed whose frames are read and measured
+dad-store               # the store, whose writes, balances, reads and rows are measured
+dad-testkit             # the made-up venues a search is measured on
+dad-token               # the addresses, and with its feature `count` how many a call derives
+dad-tx                  # the transaction around a leg: its instructions, message, budgets and bytes
+dad-venue               # the contract the measured calls are made through
+dad-venue-meteora-damm-v1  # a module that is measured
+dad-venue-archer       # a module that is measured
+dad-venue-byreal       # a module that is measured
+dad-venue-deriverse    # a module that is measured
+dad-venue-fluxbeam      # a module that is measured
+dad-venue-heaven        # a module that is measured
+dad-venue-manifest      # a module that is measured
+dad-venue-meteora-damm-v2  # a module that is measured
+dad-venue-meteora-dbc   # a module that is measured
+dad-venue-meteora-dlmm  # a module that is measured
+dad-venue-moonit        # a module that is measured
+dad-venue-orca-whirlpool  # a module that is measured
+dad-venue-pumpfun       # a module that is measured
+dad-venue-pumpswap      # a module that is measured
+dad-venue-raydium-clmm  # a module that is measured
+dad-venue-raydium-cpmm  # a module that is measured
+dad-venue-raydium-launchlab  # a module that is measured
+dad-venue-raydium-v4    # a module that is measured
+dad-wire                # the `swap` program's config a measured build is built against
+serde_json              # a quote's answer written to its bytes, as the service writes it

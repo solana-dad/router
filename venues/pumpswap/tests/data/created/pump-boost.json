@@ -1,0 +1,32 @@
+{
+ "signature": "h9xnNiehvmV4FWHiDtXGRFakdgFFbCkY36zPqJXpYELBm5csx7zG4c2MJbXvGqk7DxmF7pxbTTjqm5iy2Zkdz2x",
+ "slot": 452463505,
+ "pool": "8TKphAhrgz9EMG29Vepk1rAkDJfW69UFe4Yb1xadBhnR",
+ "createPoolAccounts": [
+  "8TKphAhrgz9EMG29Vepk1rAkDJfW69UFe4Yb1xadBhnR",
+  "ADyA8hdefvWN2dbGGWFotbzWxrAvLW83WG6QCVXvJKqw",
+  "DyQtcCSysFv23zSHwPeAtW6ERY2sHvuAbmoPD6TaudfA",
+  "J9SjRyY24ZNPgbQUQYQSv43i2QgVrNYek4scbFgSpump",
+  "So11111111111111111111111111111111111111112",
+  "5fcVmiVk95VMVrgyF9gdTSfKJNV6GoPXamEXZSEFjiz5",
+  "8V9gPr3xrvFZfTtXNo8wC6BF7iToKekoBPoNCXzCeCp7",
+  "Aq9rLkEDakcyjW7TWVqNiris6LpkwjGW6Yhbjvn58npb",
+  "8SqMyeH2WWimjw13me9AQAgjAoH9pqh7a2FGedM1fUYD",
+  "3EkCwzGUh2FtUfvu5xGVmTYNCtMKp5fm746GWk5WDoe3",
+  "5eRYFahcEMvPvZQTq4oVkci6yVfbuGNfsPUkVDQvuSfh",
+  "11111111111111111111111111111111",
+  "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+  "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+  "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+  "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
+  "GS4CU59F31iL7aR2Q8zVS8DRrcRnXX1yjQ66TqNVQnaR",
+  "pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA"
+ ],
+ "createPoolData": "e992d18ecf6840bc0000000801a92cbc000016fbd1c913000000aba394ee203886c6b18dd4a84b873f966d02fab539330b8f5cb3247c2a1933a7000000000000000000000000",
+ "poolSpace": 271,
+ "poolLamportsAfter": 2026920,
+ "baseVaultAfter": 206900000000000,
+ "quoteVaultAfter": 67405854788,
+ "baseDecimals": 6,
+ "quoteDecimals": 9
+}

@@ -1,0 +1,43 @@
+{
+  "contextSlot": 476936656,
+  "feeBps": 49,
+  "inAmount": "1000000000",
+  "inputMint": "mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So",
+  "otherAmountThreshold": "1017796809",
+  "outAmount": "1022911366",
+  "outputMint": "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn",
+  "priceImpactPct": "0.050426",
+  "routePlan": [
+    {
+      "percent": 100,
+      "swapInfo": {
+        "ammKey": "EGyhb2uLAsRUbRx9dNFBjMVYnFaASWMvD6RE1aEf2LxL",
+        "feeAmount": "2500000",
+        "feeMint": "mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So",
+        "inAmount": "1000000000",
+        "inputMint": "mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So",
+        "label": "RaydiumV4",
+        "outAmount": "1414001300",
+        "outputMint": "So11111111111111111111111111111111111111112",
+        "stateSlot": 476913357
+      }
+    },
+    {
+      "percent": 100,
+      "swapInfo": {
+        "ammKey": "6LndfqzFGmozELoAuabbr84f8noNwVrMrpZrbxwXrtf8",
+        "feeAmount": "3535004",
+        "feeMint": "So11111111111111111111111111111111111111112",
+        "inAmount": "1414001300",
+        "inputMint": "So11111111111111111111111111111111111111112",
+        "label": "RaydiumCpmm",
+        "outAmount": "1022911366",
+        "outputMint": "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn",
+        "stateSlot": 476344195
+      }
+    }
+  ],
+  "slippageBps": 50,
+  "swapMode": "ExactIn",
+  "timeTaken": 0.019362389
+}

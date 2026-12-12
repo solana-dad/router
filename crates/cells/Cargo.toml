@@ -1,0 +1,25 @@
+# dad-cells: the two shared places the router's state is read from without
+# a lock: a cell, one pointer to a value that never changes, and a slab,
+# places that never move. One dependency, the atomic pointer.
+[package]
+name = "dad-cells"
+description = "A cell readers load without waiting while one writer replaces its value, and a slab of places that never move. No I/O."
+version = "0.1.0"
+edition.workspace = true
+rust-version = "1.98"
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+# The pointer a cell is: readers load it with no lock and no wait, the
+# writer swaps it, and a reader that looks without a reference count
+# holds the writer back in nothing. The standard library has no atomic
+# reference-counted pointer, and none can be written without `unsafe`.
+# 1.9.5 and no older: 1.9.0 and 1.9.1 correct the orderings of a load,
+# and 1.9.5 a load that answered another cell's value once the address
+# of a freed one was reused, which millions of cells replaced all day
+# would meet. It brings rustversion, a procedural macro with a build
+# script that asks the compiler its version: both run at build time,
+# and nothing of them is linked.
+arc-swap = { version = "=1.9.5", default-features = false }

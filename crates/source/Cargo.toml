@@ -1,0 +1,20 @@
+# dad-source: what a provider says and gives, as types and traits: the
+# events a feed pushes, what a reader answers, what a provider can do,
+# what the router asks for, and the pacer's arithmetic. No I/O: the
+# crates that speak to a provider implement it.
+[package]
+name = "dad-source"
+description = "The seam to a Solana data provider: the events a feed pushes, what a reader answers, a provider's abilities, the subscription, and the pacer's arithmetic. No I/O."
+version = "0.1.0"
+edition.workspace = true
+rust-version = "1.98"
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+# An account's address and bytes, and a venue's number, as the modules
+# speak them.
+dad-venue = { path = "../venue" }
+# The cell the feed's word is read from with no lock.
+dad-cells = { path = "../cells" }

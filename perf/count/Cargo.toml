@@ -1,0 +1,14 @@
+# The counting allocator, alone: the one crate of the repository that
+# allows `unsafe` code. It is one file, `src/lib.rs`, with no dependency
+# and no build script, so that what it compiles is that file on every
+# machine; the gate fails on anything more. `dad-perf` links it, and
+# forbids `unsafe` code in everything else.
+[package]
+name = "dad-perf-count"
+description = "The counting allocator of the perf workspace: every allocation of the process, counted per thread, handed to the system allocator unchanged."
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.98"
+license = "Apache-2.0"
+repository = "https://github.com/solana-dad/router"
+publish = false

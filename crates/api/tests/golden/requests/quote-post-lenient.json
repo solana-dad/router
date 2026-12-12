@@ -1,0 +1,1 @@
+{"inputMint":"EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v","outputMint":"EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v","amount":5000000,"swapMode":"exactOut","slippageBps":"50","maxHops":"4","includeDex":["Kit Vaults","kit-walk"],"excludeDexes":"","asLegacyTransaction":false,"platformFeeBps":"0","futureField":{"ignored":true}}

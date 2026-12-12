@@ -1,0 +1,17 @@
+# Allowed SPDX terms for dependencies, including transitive and test dependencies.
+# Where a crate offers a choice, at least one of its choices must be allowed.
+[licenses]
+# Each workspace uses a different subset of the policy.
+unused-allowed-license = "allow"
+allow = [
+    "0BSD",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "CDLA-Permissive-2.0", # The root certificates in webpki-roots.
+    "ISC",
+    "MIT",
+    "NCSA", # The LLVM fuzzer runtime in libfuzzer-sys.
+    "Unicode-3.0",
+    "Zlib",
+]

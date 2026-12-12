@@ -1,0 +1,313 @@
+//! **Coverage**: how far back the store follows the chain without a hole,
+//! how far the repair of its holes went, and which accounts it holds may
+//! have missed a write.
+//!
+//! Two slots, each moving forward only:
+//!
+//! - `covered_since`, the end of the latest hole ([`Writer::gap`]): an
+//!   account last written before it may have missed a write in a hole;
+//! - `reread_done_to`, the end of the latest hole whose repair is done
+//!   ([`Writer::repaired`]): every account held below it was read again
+//!   at or past it, or shown not written in the hole (by the keys its
+//!   blocks wrote). Never past `covered_since`.
+//!
+//! **An account is unverified** ([`Store::unverified`]) while a repair
+//! runs (`reread_done_to < covered_since`) and its slot is below the
+//! hole's end, or where its slot is one the chain left (a dead slot, or
+//! one off the confirmed fork: [`Writer::dead`]), until it is read again
+//! or written. Kept, not served: age alone never makes an account
+//! unverified, and a repair that is done ends it for every account held,
+//! those it did not need to read included. A read below the hole's end
+//! leaves the account below it, unverified.
+//!
+//! A hole's end is a slot as the store takes a write of it: the writer
+//! gives no end more than [`crate::AHEAD`] past the head. Before the slot
+//! lane's first word there is no head, and nothing is clamped: a far slot
+//! then moves `covered_since` there, as it is a write's slot.
+//!
+//! The dead slots are few: a slot's writes are marked so until the
+//! writer has read them again ([`Writer::alive`]), at most [`DEAD`] at a
+//! time; past that the writer makes a hole of them instead.
+
+use std::ops::Range;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
+
+use dad_cells::Cell;
+use dad_source::Gap;
+use dad_venue::Address;
+
+use crate::api::{Coverage, RowId, Store, Writer};
+use crate::row::State;
+
+/// **The most slots marked dead at once** ([`Writer::dead`]): the slots
+/// the writer's journal holds.
+pub const DEAD: usize = 256;
+
+impl Coverage {
+    /// Whether a repair runs: a hole's end the repair did not reach.
+    pub fn repairing(&self) -> bool {
+        self.reread_done_to < self.covered_since
+    }
+
+    /// **Whether an account written at `slot` may have missed a write in a
+    /// hole**: a repair runs, and `slot` is below the hole's end.
+    pub fn unverified(&self, slot: u64) -> bool {
+        self.repairing() && slot < self.covered_since
+    }
+}
+
+/// The coverage as the store keeps it: the writer moves it, anyone reads.
+#[derive(Debug, Default)]
+pub(crate) struct Cover {
+    covered_since: AtomicU64,
+    reread_done_to: AtomicU64,
+    /// The dead slots whose writes are not read again yet, in order.
+    dead: Cell<Vec<u64>>,
+}
+
+impl Cover {
+    pub fn get(&self) -> Coverage {
+        Coverage {
+            covered_since: self.covered_since.load(Ordering::Acquire),
+            reread_done_to: self.reread_done_to.load(Ordering::Acquire),
+        }
+    }
+
+    pub fn gap(&self, g: &Gap) {
+        self.covered_since.fetch_max(g.resume, Ordering::AcqRel);
+    }
+
+    fn repaired(&self, to: u64) {
+        let to = to.min(self.covered_since.load(Ordering::Acquire));
+        self.reread_done_to.fetch_max(to, Ordering::AcqRel);
+    }
+
+    fn is_dead(&self, slot: u64) -> bool {
+        self.dead
+            .with(|dead| dead.is_some_and(|d| d.binary_search(&slot).is_ok()))
+    }
+
+    fn dead_slots(&self) -> Vec<u64> {
+        self.dead.with(|dead| dead.cloned().unwrap_or_default())
+    }
+
+    /// Marks `slot` dead; `false` where [`DEAD`] are already.
+    fn dead(&self, slot: u64) -> bool {
+        let mut dead = self.dead_slots();
+        match dead.binary_search(&slot) {
+            Ok(_) => true,
+            Err(_) if dead.len() >= DEAD => false,
+            Err(at) => {
+                dead.insert(at, slot);
+                self.dead.replace(Some(Arc::new(dead)));
+                true
+            }
+        }
+    }
+
+    fn alive(&self, slot: u64) {
+        let mut dead = self.dead_slots();
+        if let Ok(at) = dead.binary_search(&slot) {
+            dead.remove(at);
+            self.dead
+                .replace((!dead.is_empty()).then(|| Arc::new(dead)));
+        }
+    }
+}
+
+impl Store {
+    /// **Whether an account the store holds at `slot` is unverified**: it
+    /// may have missed a write in a hole a repair has not finished
+    /// ([`Coverage::unverified`]), or `slot` is one the chain left and its
+    /// writes are not read again yet ([`Writer::dead`]). Such an account is
+    /// kept and not served: what reads it reads it again first.
+    pub fn unverified(&self, slot: u64) -> bool {
+        self.cover.get().unverified(slot) || self.cover.is_dead(slot)
+    }
+
+    /// The slots the chain left whose writes are not read again yet, in
+    /// order.
+    pub fn dead_slots(&self) -> Vec<u64> {
+        self.cover.dead_slots()
+    }
+
+    /// **Whether any slot is marked dead**: one atomic load, so that a
+    /// reader on a hot path looks at each account's slot
+    /// ([`Store::unverified`]) only when one is.
+    pub fn has_dead(&self) -> bool {
+        self.cover.dead.with(|dead| dead.is_some())
+    }
+
+    /// **The key the row `at` holds, and its slot**, where it holds an
+    /// account or an absence.
+    pub fn row_of(&self, at: RowId) -> Option<(Address, u64)> {
+        let shard = self.shards.get(at.shard() as usize)?.read();
+        let row = shard.row(at.place())?;
+        matches!(row.state(), State::Present | State::Absent).then_some((row.key, row.slot))
+    }
+
+    /// **The keys of one shard held at a slot in `slots`** (an account or
+    /// an absence), into `out` in the shard's order: the walk of a repair,
+    /// one shard a call from `shard` on. The next shard to walk; `None`
+    /// once the last was.
+    pub fn held_in(&self, shard: u32, slots: Range<u64>, out: &mut Vec<Address>) -> Option<u32> {
+        let locked = self.shards.get(shard as usize)?;
+        {
+            let held = locked.read();
+            out.extend(
+                held.rows()
+                    .filter(|(_, row)| {
+                        matches!(row.state(), State::Present | State::Absent)
+                            && slots.contains(&row.slot)
+                    })
+                    .map(|(_, row)| row.key),
+            );
+        }
+        let next = shard + 1;
+        ((next as usize) < self.shards.len()).then_some(next)
+    }
+}
+
+impl Writer<'_> {
+    /// **The repair of the holes up to `to` is done**: the accounts held
+    /// below it were read again at or past it, or shown not written in
+    /// them. [`Coverage::reread_done_to`] moves to `to`, never past the
+    /// latest hole's end nor back.
+    pub fn repaired(&mut self, to: u64) {
+        self.store.cover.repaired(to);
+    }
+
+    /// **The chain left `slot`** (dead, or off the confirmed fork): what the
+    /// store holds of it is unverified until [`Writer::alive`]. `false`
+    /// where [`DEAD`] slots are marked already: nothing is marked, and the
+    /// caller makes a hole of it instead.
+    pub fn dead(&mut self, slot: u64) -> bool {
+        self.store.cover.dead(slot)
+    }
+
+    /// What the store held of the dead `slot` was read again, or is held no
+    /// more: its accounts are as verified as any other.
+    pub fn alive(&mut self, slot: u64) {
+        self.store.cover.alive(slot);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use dad_source::{Gap, GapCause};
+    use dad_venue::Role;
+
+    use crate::api::kit::{key, store, write};
+    use crate::{Coverage, Origin, Put};
+
+    fn gap(last: u64, resume: u64) -> Gap {
+        Gap {
+            last,
+            resume,
+            cause: GapCause::Detached,
+        }
+    }
+
+    /// **Coverage moves forward only**: a hole's end, and the repair's; an
+    /// earlier hole moves neither, a repair never passes the hole's end.
+    #[test]
+    fn coverage_moves_forward_only() {
+        let (store, _) = store();
+        let mut w = store.writer().unwrap();
+        let seen = |store: &crate::Store| {
+            let c = store.coverage();
+            (c.covered_since, c.reread_done_to)
+        };
+        w.gap(&gap(10, 20));
+        assert_eq!(seen(&store), (20, 0));
+        w.gap(&gap(3, 5));
+        assert_eq!(seen(&store), (20, 0), "an earlier hole moves nothing");
+        w.repaired(25);
+        assert_eq!(seen(&store), (20, 20), "never past the hole's end");
+        w.repaired(10);
+        assert_eq!(seen(&store), (20, 20), "never back");
+        w.gap(&gap(30, 40));
+        assert_eq!(seen(&store), (40, 20));
+        w.repaired(40);
+        assert_eq!(seen(&store), (40, 40));
+    }
+
+    /// **Unverified while the repair runs, below the hole's end**; once it
+    /// is done, every account held is as it was: those it never read
+    /// included, as age alone never makes one unverified.
+    #[test]
+    fn an_account_below_the_hole_is_unverified_until_the_repair_is_done() {
+        let (store, _) = store();
+        let mut w = store.writer().unwrap();
+        assert!(!store.unverified(5), "no hole: nothing unverified");
+        w.gap(&gap(10, 20));
+        assert!(store.unverified(5) && store.unverified(19));
+        assert!(!store.unverified(20), "written at the hole's end");
+        w.repaired(20);
+        assert!(!store.unverified(5), "the repair is done");
+        assert_eq!(
+            Coverage {
+                covered_since: 20,
+                reread_done_to: 20
+            },
+            store.coverage()
+        );
+    }
+
+    /// **A dead slot's writes are unverified until read again**, alone:
+    /// the slots beside it are not; [`super::DEAD`] at most at once.
+    #[test]
+    fn a_dead_slots_writes_are_unverified_until_read_again() {
+        let (store, _) = store();
+        let mut w = store.writer().unwrap();
+        assert!(!store.has_dead());
+        assert!(w.dead(101));
+        assert!(w.dead(100));
+        assert!(store.has_dead());
+        assert_eq!(store.dead_slots(), [100, 101]);
+        assert!(store.unverified(101) && !store.unverified(102) && !store.unverified(99));
+        w.alive(101);
+        assert!(!store.unverified(101) && store.unverified(100));
+        w.alive(100);
+        assert!(store.dead_slots().is_empty() && !store.has_dead());
+        for slot in 0..super::DEAD as u64 {
+            assert!(w.dead(slot));
+        }
+        assert!(!w.dead(10_000), "full: the caller makes a hole of it");
+        assert!(!store.unverified(10_000));
+    }
+
+    /// **A row's key and slot**, and a repair's walk: the keys held at the
+    /// slots asked, an absence among them, shard by shard to the last.
+    #[test]
+    fn a_walk_gives_the_keys_held_at_the_slots_asked() {
+        let (store, _) = store();
+        let mut w = store.writer().unwrap();
+        for n in 1..=40u8 {
+            let put = w.put(
+                write(key(n), u64::from(n), &[n]),
+                Some(Role::Pool),
+                Origin::Feed,
+            );
+            if n == 7 {
+                let Put::New(at) = put else { panic!("{put:?}") };
+                assert_eq!(store.row_of(at), Some((key(7), 7)));
+            }
+        }
+        w.absent(&key(3), 30);
+        let mut out = Vec::new();
+        let mut next = Some(0);
+        let mut calls = 0;
+        while let Some(shard) = next {
+            next = store.held_in(shard, 10..31, &mut out);
+            calls += 1;
+        }
+        assert_eq!(calls, 16, "one shard a call");
+        out.sort();
+        let mut want: Vec<_> = (10..=30u8).map(key).collect();
+        want.push(key(3));
+        want.sort();
+        assert_eq!(out, want);
+    }
+}

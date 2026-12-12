@@ -1,0 +1,21 @@
+# A test-only venue for the `swap` program's proofs (the frozen corpus of
+# `conformance/tests/swap_corpus.rs`). It is never given a row in a real
+# deploy's config.
+[package]
+name = "swap-stub-venue"
+description = "A deterministic test-only venue for the `swap` program's proofs, chosen by the first byte of its data. Never given a row in a real deploy's config."
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.89"
+publish = false
+license = "Apache-2.0"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+pinocchio = { version = "=0.11.2", default-features = false, features = ["cpi"] }
+
+[lints.rust.unexpected_cfgs]
+level = "warn"
+check-cfg = ['cfg(target_os, values("solana"))']

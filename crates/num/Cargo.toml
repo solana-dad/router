@@ -1,0 +1,15 @@
+# dad-num: integers past a u128, for the arithmetic every protocol module
+# rounds from. No dependency, `no_std`.
+[package]
+name = "dad-num"
+description = "A 256-bit integer with an exact division, and a·b/d on u128 operands, rounded the way a program rounds. no_std, zero dependencies."
+version = "0.1.0"
+edition.workspace = true
+# 1.89: the `swap` program compiles it (its `JIT` kernel 3), with the SBF
+# tools' compiler.
+rust-version = "1.89"
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]

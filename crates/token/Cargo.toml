@@ -1,0 +1,30 @@
+# dad-token: what every module needs of the chain that is not its venue's:
+# the two token programs' layouts and rules, the associated token account,
+# rent, and the addresses of the chain itself.
+[package]
+name = "dad-token"
+description = "SPL Token and Token-2022 for swap modules: mint and account layouts, the transfer fee, the associated token account, rent. No I/O."
+version = "0.1.0"
+edition.workspace = true
+rust-version = "1.98"
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[features]
+default = []
+# Counts the addresses a thread derives, for a test or a benchmark that
+# holds a path to a number of them. Off, nothing is counted. On, no answer
+# changes: a module's tests turn it on, and so does a build of the whole
+# workspace's tests together.
+count = []
+
+[dependencies]
+dad-venue = { path = "../venue" }
+# The one derivation of a program address, computed with no dependency.
+dad-wire = { path = "../wire", features = ["alloc"] }
+
+[dev-dependencies]
+# The reference the derivation is held to. Tests only: its curve arithmetic
+# never reaches what a build links.
+solana-address = { version = "~2.6.1", default-features = false, features = ["std", "copy", "curve25519"] }

@@ -1,0 +1,23 @@
+# Every crate the replay workspace (`replay/`) depends on directly, and
+# why. The gate holds this list as it holds the main workspace's. Nothing
+# that ships links this workspace: it records a provider and serves a
+# recording back on loopback, for the tests, the benches and the harness.
+# Each crate of crates.io is pinned to one version in `replay/Cargo.toml`.
+#
+# The workspace's own crate, `dad-replay`, is not listed, as the lane
+# leaves it out.
+
+dad-search              # the search the oracle judges, and the market it reads
+dad-source              # the reads a recording's seed holds
+dad-source-jsonrpc      # tests only: the JSON-RPC reader, proved against the double
+dad-source-replay       # the format a recording is written in, and the player of its events
+dad-source-yellowstone  # tests only: the feed whose frames and sessions are proved here
+dad-testkit             # made-up pools, for the markets the oracle is run on
+dad-token               # a token account read as its program reads it: a vault in a store's digest
+dad-venue               # an address and an account, as a store's digest reads them
+dad-wire                # SHA-256 with no dependency: a store's digest
+tokio                   # the runtime under the gRPC stack, and the sockets of the JSON-RPC sides
+tokio-rustls            # TLS for the recorder's JSON-RPC calls, with ring, as the gRPC stack's
+tonic                   # the gRPC client the recorder subscribes with, the server the double serves from
+webpki-roots            # the roots a provider's certificate is checked against, no system store read
+yellowstone-grpc-proto  # the published Yellowstone types: the request subscribed with, the pings answered

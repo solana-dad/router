@@ -1,0 +1,20 @@
+# dad-source-replay: a provider played from a recording. A feed and a
+# reader that answer as a provider did, the faults a test asks of them,
+# and the format a recording is written in. Files, no network.
+[package]
+name = "dad-source-replay"
+description = "A provider played from a recording: a feed and a reader that answer as it did, the faults a test asks of them, and the recording's format, named by its hash. Files, no network."
+version = "0.1.0"
+edition.workspace = true
+rust-version = "1.98"
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+# The events a feed pushes and what a reader answers: what is played.
+dad-source = { path = "../source" }
+# An address and an account, as the events and the reads carry them.
+dad-venue = { path = "../venue" }
+# SHA-256, with no dependency: a recording is named by its hash.
+dad-wire = { path = "../wire", features = ["alloc"] }

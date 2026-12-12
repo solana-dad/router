@@ -1,0 +1,670 @@
+//! **A mint's neighbours, deepest first**: the mints it has a pool with,
+//! each as deep as the most any of its pools with the mint holds of the
+//! mint, in the vault the pool's account names for it (none named:
+//! nothing); ties in the order of the neighbours' addresses, as bytes.
+//! Every neighbour is answered: a busy mint's list is kept whole.
+//!
+//! - **An ordinary mint** (at most [`BUSY`] pools) is answered when it is
+//!   asked, from its list and each pool's depth as its state was
+//!   published, in a buffer on the stack: nothing is allocated.
+//! - **A busy mint**'s list is kept by the writer: worked out again at a
+//!   boundary where one of its pools changed, at most once in
+//!   [`NEAR_SLOTS`] slots, or at the first boundary after
+//!   [`crate::Index::settle`]. It is kept in a book ([`NearBook`]): each
+//!   pool of the mint with its neighbour and depth, each neighbour with its
+//!   pools and how deep it is, and the neighbours in order. A pool whose
+//!   state or lists changed is noted in the book ([`Graph::near_touch`])
+//!   and looked at again when the list is next worked out, so that the
+//!   writer's work is the pools that changed and not the mint's every
+//!   pool: a hub's list of a few hundred thousand pools, read whole every
+//!   four slots, held the writer, and every read a request waited for,
+//!   for 100 to 200 ms. The book is made whole from the mint's list the
+//!   first time, and again where [`crate::Index::settle`] asks; the list
+//!   is the same either way.
+
+use std::cmp::{Ordering, Reverse};
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+
+use dad_search::market::{Ladder, Middles, MintId, PoolId, Rate, Spot, Status, BUSY};
+use dad_venue::Address;
+
+use crate::api::Index;
+use crate::apply::Graph;
+
+/// The fewest slots between two lists of a busy mint's neighbours the
+/// writer works out.
+pub const NEAR_SLOTS: u64 = 4;
+
+/// **What the writer did for the busy mints' rates** since the start
+/// ([`Index::rates_work`]): the work `IndexSettings::rates` adds to each
+/// boundary, none where the index keeps no rates.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct RatesWork {
+    /// Pools of a busy mint read again for its rates: their spots, depths
+    /// and ladders.
+    pub pools: u64,
+    /// Rates of a neighbour worked out again from each of its pools.
+    pub rates: u64,
+    /// Middles of two busy mints worked out again ([`Middles::of`]).
+    pub middles: u64,
+    /// States whose ladders were worked out, by the rates or a search
+    /// (`PoolState::ladders`): a state's once, the first time it is read.
+    pub ladders: u64,
+}
+
+/// The counts of [`RatesWork`], the writer's alone to raise.
+#[derive(Default)]
+pub(crate) struct RatesCounters {
+    pools: std::sync::atomic::AtomicU64,
+    rates: std::sync::atomic::AtomicU64,
+    middles: std::sync::atomic::AtomicU64,
+}
+
+impl RatesCounters {
+    fn add(counter: &std::sync::atomic::AtomicU64, n: u64) {
+        if n > 0 {
+            counter.fetch_add(n, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+}
+
+/// The order of two neighbours: the deeper first, then by address.
+fn deeper(index: &Index, a: (MintId, u64), b: (MintId, u64)) -> Ordering {
+    b.1.cmp(&a.1)
+        .then_with(|| index.mint_key(a.0).cmp(&index.mint_key(b.0)))
+}
+
+impl Index {
+    /// **What the writer did for the busy mints' rates** since the start
+    /// ([`RatesWork`]).
+    pub fn rates_work(&self) -> RatesWork {
+        let load = |c: &std::sync::atomic::AtomicU64| c.load(std::sync::atomic::Ordering::Relaxed);
+        RatesWork {
+            pools: load(&self.rates_work.pools),
+            rates: load(&self.rates_work.rates),
+            middles: load(&self.rates_work.middles),
+            ladders: load(&self.reads.ladders),
+        }
+    }
+
+    /// **The neighbours of `mint`**, written into `out` (see the
+    /// [module](self)): how many.
+    /// **Every neighbour of `mint`**, as [`Index::neighbours`] holds them,
+    /// in their numbers' order where it is not busy: no pool's depth read.
+    pub(crate) fn neighbours_any(&self, mint: MintId, out: &mut [MintId]) -> usize {
+        let Some(row) = self.mints.get(mint.0) else {
+            return 0;
+        };
+        let busy = row.list.with(|list| list.is_some_and(|list| list.busy));
+        if busy {
+            return self.neighbours(mint, out);
+        }
+        let mut found = [MintId(0); BUSY];
+        let mut n = 0;
+        row.list.with(|list| {
+            for edge in list.map_or(&[][..], |list| &list.edges[..]) {
+                if n == BUSY {
+                    break;
+                }
+                found[n] = edge.other;
+                n += 1;
+            }
+        });
+        let found = &mut found[..n];
+        found.sort_unstable();
+        let mut kept = 0;
+        for at in 0..found.len() {
+            if kept == 0 || found[kept - 1] != found[at] {
+                found[kept] = found[at];
+                kept += 1;
+            }
+        }
+        let n = kept.min(out.len());
+        out[..n].copy_from_slice(&found[..n]);
+        n
+    }
+
+    pub(crate) fn neighbours(&self, mint: MintId, out: &mut [MintId]) -> usize {
+        let Some(row) = self.mints.get(mint.0) else {
+            return 0;
+        };
+        let busy = row.list.with(|list| list.is_some_and(|list| list.busy));
+        if busy {
+            return row.near.with(|near| {
+                let near = near.map_or(&[][..], |near| &near[..]);
+                let n = near.len().min(out.len());
+                out[..n].copy_from_slice(&near[..n]);
+                n
+            });
+        }
+        let mut found = [(MintId(0), 0u64); BUSY];
+        let mut n = 0;
+        row.list.with(|list| {
+            for edge in list.map_or(&[][..], |list| &list.edges[..]) {
+                if n == BUSY {
+                    break;
+                }
+                let depth = self
+                    .pools
+                    .get(crate::cell::place(edge.pool))
+                    .map_or(0, |cell| cell.depth_of(mint, crate::cell::life(edge.pool)));
+                found[n] = (edge.other, depth);
+                n += 1;
+            }
+        });
+        let found = &mut found[..n];
+        // The deepest pool to each neighbour.
+        found.sort_unstable_by(|a, b| a.0.cmp(&b.0).then(b.1.cmp(&a.1)));
+        let mut kept = 0;
+        for at in 0..found.len() {
+            if kept == 0 || found[kept - 1].0 != found[at].0 {
+                found[kept] = found[at];
+                kept += 1;
+            }
+        }
+        let found = &mut found[..kept];
+        found.sort_unstable_by(|a, b| deeper(self, *a, *b));
+        let n = found.len().min(out.len());
+        for (place, (other, _)) in out.iter_mut().zip(found.iter()) {
+            *place = *other;
+        }
+        n
+    }
+}
+
+/// **A busy mint's neighbours as last worked out** (see the
+/// [module](self)).
+#[derive(Default)]
+pub(crate) struct NearBook {
+    /// Each pool of the mint counted: its neighbour, and what it holds of
+    /// the mint.
+    pub(crate) pools: BTreeMap<PoolId, (MintId, u64)>,
+    /// Each neighbour: as deep as its deepest pool, its address, its
+    /// pools.
+    pub(crate) others: BTreeMap<MintId, (u64, Address, Vec<PoolId>)>,
+    /// The neighbours, the deeper first, then by address, then by number.
+    order: BTreeSet<(Reverse<u64>, Address, MintId)>,
+    /// The pools to look at again: their state or their lists changed.
+    pending: BTreeSet<PoolId>,
+    /// The same for what each neighbour's pools pay ([`Graph::keep_rates`]),
+    /// looked at the first boundary of each slot.
+    rate_pending: BTreeSet<PoolId>,
+    /// Each pool counted for the rates: its neighbour, its spots out and
+    /// back, what it holds of the mint and of the neighbour, and its
+    /// ladders with the side out.
+    rate_pools: BTreeMap<PoolId, (MintId, Spot, Spot, u64, u64, Laddered)>,
+    /// Each neighbour's pools counted for the rates.
+    rate_others: BTreeMap<MintId, Vec<PoolId>>,
+    /// Each neighbour's rate, and whether one changed since last published.
+    rates: BTreeMap<MintId, Rate>,
+    rates_moved: bool,
+    /// The head at which the rates were last published.
+    rates_at: Option<u64>,
+    /// The pools counted as paying nothing for a refusal of now that no
+    /// publish of theirs would end (no clock or no state held yet, a mint
+    /// not held, which they read live): looked at again once a slot. A
+    /// pool refused on its own state (no depth, an account it misses) is
+    /// looked at again when its state is published again.
+    rate_recheck: BTreeSet<PoolId>,
+    /// The head at which they were last looked at again.
+    rechecked_at: Option<u64>,
+}
+
+/// **What a busy mint's book is counted at**, in the part of the pools,
+/// each pool and each neighbour of it: twice what a map's node holds of an
+/// entry at most, half full, and a pool's place in its neighbour's list;
+/// a neighbour's entry in the order the same.
+pub const NEAR_POOL_BYTES: u64 =
+    (2 * std::mem::size_of::<(PoolId, (MintId, u64))>() + std::mem::size_of::<PoolId>()) as u64;
+pub const NEAR_OTHER_BYTES: u64 = (2 * std::mem::size_of::<(MintId, (u64, Address, Vec<PoolId>))>()
+    + 2 * std::mem::size_of::<(Reverse<u64>, Address, MintId)>())
+    as u64;
+
+/// A pool's ladders ([`Ladder`]) and which of the two is its side out.
+type Laddered = Option<(std::sync::Arc<[Ladder; 2]>, u8)>;
+
+/// **What a busy mint's rates are counted at**, each pool counted for them
+/// and each neighbour: twice what a map's node holds of an entry, as
+/// [`NEAR_POOL_BYTES`]; a neighbour its pools' list and its rate, in its
+/// map and in the list published.
+pub const RATE_POOL_BYTES: u64 =
+    (2 * std::mem::size_of::<(PoolId, (MintId, Spot, Spot, u64, u64, Laddered))>()
+        + std::mem::size_of::<PoolId>()) as u64;
+pub const RATE_OTHER_BYTES: u64 = (2 * std::mem::size_of::<(MintId, Vec<PoolId>)>()
+    + 3 * std::mem::size_of::<(MintId, Rate)>()) as u64;
+
+impl NearBook {
+    /// What it is counted at ([`NEAR_POOL_BYTES`], [`NEAR_OTHER_BYTES`],
+    /// and what its rates hold: [`NearBook::rate_bytes`]).
+    pub(crate) fn bytes(&self) -> u64 {
+        self.pools.len() as u64 * NEAR_POOL_BYTES
+            + self.others.len() as u64 * NEAR_OTHER_BYTES
+            + self.rate_bytes()
+    }
+
+    /// **What its rates are counted at**: each pool and each neighbour
+    /// counted for them, as the near book's, and each neighbour's rate
+    /// twice, in its map and in the list published.
+    pub(crate) fn rate_bytes(&self) -> u64 {
+        self.rate_pools.len() as u64 * RATE_POOL_BYTES
+            + self.rate_others.len() as u64 * RATE_OTHER_BYTES
+    }
+
+    /// The pool `pool` out of the book, where it was in it.
+    fn take(&mut self, pool: PoolId) {
+        let Some((other, depth)) = self.pools.remove(&pool) else {
+            return;
+        };
+        let Some((best, key, pools)) = self.others.get_mut(&other) else {
+            return;
+        };
+        pools.retain(|p| *p != pool);
+        let was = (Reverse(*best), *key, other);
+        if pools.is_empty() {
+            self.order.remove(&was);
+            self.others.remove(&other);
+            return;
+        }
+        if depth == *best {
+            let now = pools
+                .iter()
+                .filter_map(|p| self.pools.get(p).map(|(_, d)| *d))
+                .max()
+                .unwrap_or(0);
+            if now != *best {
+                *best = now;
+                self.order.remove(&was);
+                self.order.insert((Reverse(now), *key, other));
+            }
+        }
+    }
+
+    /// The pool `pool` into the book: of the neighbour `other` (whose
+    /// address is `key`), `depth` deep.
+    fn put(&mut self, pool: PoolId, other: MintId, key: Address, depth: u64) {
+        self.pools.insert(pool, (other, depth));
+        match self.others.get_mut(&other) {
+            Some((best, key, pools)) => {
+                pools.push(pool);
+                if depth > *best {
+                    self.order.remove(&(Reverse(*best), *key, other));
+                    *best = depth;
+                    self.order.insert((Reverse(depth), *key, other));
+                }
+            }
+            None => {
+                self.others.insert(other, (depth, key, vec![pool]));
+                self.order.insert((Reverse(depth), key, other));
+            }
+        }
+    }
+
+    /// The pools `pools` to look at again.
+    pub(crate) fn touch(&mut self, pools: impl Iterator<Item = PoolId>) {
+        for pool in pools {
+            self.pending.insert(pool);
+            self.rate_pending.insert(pool);
+        }
+    }
+
+    /// **The rates of `old`, kept in this book made whole again**: what it
+    /// counted, and the pools to look at again, those that changed since
+    /// and every pool of the mint it does not count yet (`pending`, the
+    /// mint's pools, filled first). A settle makes the neighbours whole; a
+    /// pool's rates read again only where its state moved.
+    fn carry_rates(&mut self, old: NearBook) {
+        let fresh: Vec<PoolId> = (self.pending.iter())
+            .filter(|pool| !old.rate_pools.contains_key(pool))
+            .copied()
+            .collect();
+        self.rate_pending = old.rate_pending;
+        self.rate_pending.extend(fresh);
+        self.rate_pools = old.rate_pools;
+        self.rate_others = old.rate_others;
+        self.rates = old.rates;
+        self.rates_moved = old.rates_moved;
+        self.rates_at = old.rates_at;
+        self.rate_recheck = old.rate_recheck;
+        self.rechecked_at = old.rechecked_at;
+    }
+
+    /// The rate of the neighbour `other` worked out again from its pools.
+    fn rate_again(&mut self, other: MintId) {
+        let Some(pools) = self.rate_others.get(&other) else {
+            self.rates.remove(&other);
+            return;
+        };
+        let mut rate = Rate::empty(other);
+        for pool in pools {
+            if let Some((_, out, back, deep_mint, deep_other, ladders)) = self.rate_pools.get(pool)
+            {
+                let (out_ladder, back_ladder) = match ladders {
+                    Some((ladder, side)) => (ladder[*side as usize], ladder[1 - *side as usize]),
+                    None => (Ladder::NONE, Ladder::NONE),
+                };
+                rate.join_laddered(
+                    (*out, &out_ladder),
+                    (*back, &back_ladder),
+                    *deep_mint,
+                    *deep_other,
+                );
+            }
+        }
+        self.rates.insert(other, rate);
+    }
+
+    /// The neighbours in order.
+    fn list(&self) -> Vec<MintId> {
+        self.order.iter().map(|(_, _, m)| *m).collect()
+    }
+}
+
+impl Graph {
+    /// **The pool `pool` of `mints` changed** (its state, or the lists it
+    /// is in): looked at again in the book of each busy one when its list
+    /// is next worked out.
+    pub(crate) fn near_touch(&mut self, pool: PoolId, mints: &[MintId]) {
+        for mint in mints {
+            if let Some(book) = self.books.get_mut(mint) {
+                book.touch(std::iter::once(pool));
+            }
+        }
+    }
+
+    /// What the books are counted at ([`NearBook::bytes`]).
+    pub(crate) fn near_bytes(&self) -> u64 {
+        self.books.values().map(NearBook::bytes).sum::<u64>() + self.middles_bytes()
+    }
+
+    /// The neighbour of the mint `id` through `pool`, and what `pool`
+    /// holds of `id`, where `pool` is in its list: `None` where not.
+    fn near_of(&self, index: &Index, id: MintId, pool: PoolId) -> Option<(MintId, u64)> {
+        let listed = self.pools.get(pool.0 as usize)?.listed?;
+        if !listed.contains(&id) {
+            return None;
+        }
+        let depth = index.pools.get(pool.0).map_or(0, |cell| {
+            cell.depth_of(id, cell.life.load(std::sync::atomic::Ordering::Relaxed))
+        });
+        Some((self.across(pool, id), depth))
+    }
+
+    /// **Keeps the neighbours of each busy mint** whose pools changed, at
+    /// most once in [`NEAR_SLOTS`] slots, every one where `settle` asks:
+    /// from its book, the pools that changed looked at again; the book
+    /// made whole from the mint's list where it has none or `settle` asks.
+    /// Whether a book changed.
+    pub(crate) fn keep_near(&mut self, index: &Index, head: u64, settle: bool) -> bool {
+        let mut kept = false;
+        for id in std::mem::take(&mut self.near) {
+            let mint = &self.mints[id.0 as usize];
+            if !mint.busy {
+                kept |= self.books.remove(&id).is_some();
+                if let Some(row) = index.mints.get(id.0) {
+                    row.rates.replace(None);
+                }
+                continue;
+            }
+            let due = mint
+                .near_at
+                .is_none_or(|was| head >= was.saturating_add(NEAR_SLOTS));
+            if !(due || settle) {
+                self.near.insert(id);
+                continue;
+            }
+            let mut book = match self.books.remove(&id) {
+                Some(book) if !settle => book,
+                old => {
+                    let members = self.mints[id.0 as usize].members.iter().copied();
+                    let mut book = NearBook::default();
+                    match old {
+                        // Made whole again: the neighbours from every pool,
+                        // the rates kept, read again for the pools that
+                        // changed since and those they do not count yet.
+                        Some(old) => {
+                            book.pending.extend(members);
+                            book.carry_rates(old);
+                        }
+                        None => book.touch(members),
+                    }
+                    book
+                }
+            };
+            for pool in std::mem::take(&mut book.pending) {
+                book.take(pool);
+                if let Some((other, depth)) = self.near_of(index, id, pool) {
+                    book.put(pool, other, index.mint_key(other), depth);
+                }
+            }
+            if let Some(row) = index.mints.get(id.0) {
+                row.near.replace(Some(Arc::new(book.list())));
+            }
+            self.books.insert(id, book);
+            self.mints[id.0 as usize].near_at = Some(head);
+            kept = true;
+        }
+        kept
+    }
+
+    /// **Keeps what each busy mint's pools with each neighbour pay**: the
+    /// pools whose state or lists changed since looked at again at the
+    /// first boundary of a slot, and the rates published there where one
+    /// moved, at most once a slot (at each boundary where `settle` asks):
+    /// a list is copied whole, and a busy feed has many boundaries a slot
+    /// ([`Market::rates`]). The pools a later boundary of the slot changes
+    /// wait for the next slot's first: a pool written at each is read
+    /// once, not once a boundary, which held the writer. Only where
+    /// the index keeps them (`IndexSettings::rates`). What a
+    /// search reads of them is of the last slot's states at most. A mint's
+    /// book is made by [`Graph::keep_near`]; until then it has none.
+    ///
+    /// [`Market::rates`]: dad_search::market::Market::rates
+    pub(crate) fn keep_rates(&mut self, index: &Index, head: u64, settle: bool) {
+        if !self.rates {
+            return;
+        }
+        // A book is looked at once a slot, at its first boundary, which
+        // publishes what it finds: a pool written at every boundary of a
+        // slot is read once, with what its last write left.
+        let ids: Vec<MintId> = self
+            .books
+            .iter()
+            .filter(|(_, book)| {
+                (settle || book.rates_at.is_none_or(|at| head > at))
+                    && (!book.rate_pending.is_empty()
+                        || book.rates_moved
+                        || !book.rate_recheck.is_empty())
+            })
+            .map(|(id, _)| *id)
+            .collect();
+        let mut republished: BTreeSet<MintId> = BTreeSet::new();
+        for id in ids {
+            let Some(mut book) = self.books.remove(&id) else {
+                continue;
+            };
+            if !book.rate_recheck.is_empty() && book.rechecked_at.is_none_or(|at| head > at) {
+                let again: Vec<PoolId> = book.rate_recheck.iter().copied().collect();
+                book.rate_pending.extend(again);
+                book.rechecked_at = Some(head);
+            }
+            let mut moved: BTreeSet<MintId> = BTreeSet::new();
+            let pending = std::mem::take(&mut book.rate_pending);
+            RatesCounters::add(&index.rates_work.pools, pending.len() as u64);
+            for pool in pending {
+                if let Some((other, ..)) = book.rate_pools.remove(&pool) {
+                    if let Some(pools) = book.rate_others.get_mut(&other) {
+                        pools.retain(|p| *p != pool);
+                        if pools.is_empty() {
+                            book.rate_others.remove(&other);
+                        }
+                    }
+                    moved.insert(other);
+                }
+                if let Some((other, deep_mint)) = self.near_of(index, id, pool) {
+                    let clock = dad_search::market::Market::clock(index);
+                    let (out, back, deep_other, refused, ladders) = index.pools.get(pool.0).map_or(
+                        (Spot::NONE, Spot::NONE, 0, false, None),
+                        |cell| {
+                            let life = cell.life.load(std::sync::atomic::Ordering::Relaxed);
+                            let (mut out, mut back) =
+                                (cell.spot_of(id, life), cell.spot_of(other, life));
+                            // No spot published (a state published before the
+                            // clock was held, or refused then): worked out
+                            // now, on that state; refused now, it pays
+                            // nothing until it is looked at again.
+                            let mut refused = false;
+                            // Looked at again once a slot only where nothing
+                            // republishes it when it could pay: no clock or
+                            // no state held yet, or a mint of it not held,
+                            // which it reads live. Any other refusal is its
+                            // state's, and its next publish brings it back.
+                            let mut again = false;
+                            if !(out.known() && back.known()) {
+                                match (cell.load(), clock.as_ref()) {
+                                    (Some(state), Some(clock)) => {
+                                        // Missing an account other than its
+                                        // mints, a request reads it and the
+                                        // pool may pay: not known till then.
+                                        // Missing a mint, no quote of it
+                                        // prices till the mint is read: it
+                                        // pays nothing, and is looked at
+                                        // again.
+                                        let (missing, mint_missing) = match state.status {
+                                            Status::Missing(key) => {
+                                                let mint = key == index.mint_key(id)
+                                                    || key == index.mint_key(other);
+                                                (!mint, mint)
+                                            }
+                                            _ => (false, false),
+                                        };
+                                        for (spot, mint) in [(&mut out, id), (&mut back, other)] {
+                                            if !spot.known() {
+                                                *spot = state.spot_now(
+                                                    index.mint_key(mint),
+                                                    clock,
+                                                    true,
+                                                );
+                                                if !spot.known() {
+                                                    if !missing {
+                                                        *spot = Spot::NOTHING;
+                                                    }
+                                                    refused = true;
+                                                    again |= mint_missing;
+                                                }
+                                            }
+                                        }
+                                    }
+                                    // Nothing to work it out on yet (no clock
+                                    // held, or no state): counted as paying
+                                    // anything, and looked at again.
+                                    _ => {
+                                        refused = true;
+                                        again = true;
+                                    }
+                                }
+                            }
+                            // Its ladders, where its state carries them.
+                            let ladders = cell.load().and_then(|state| {
+                                let side = u8::from(state.mints[0] != id);
+                                state.ladders().cloned().map(|ladder| (ladder, side))
+                            });
+                            (
+                                out,
+                                back,
+                                cell.depth_of(other, life),
+                                refused && again,
+                                ladders,
+                            )
+                        },
+                    );
+                    if refused {
+                        book.rate_recheck.insert(pool);
+                    } else {
+                        book.rate_recheck.remove(&pool);
+                    }
+                    book.rate_pools
+                        .insert(pool, (other, out, back, deep_mint, deep_other, ladders));
+                    book.rate_others.entry(other).or_default().push(pool);
+                    moved.insert(other);
+                }
+            }
+            RatesCounters::add(&index.rates_work.rates, moved.len() as u64);
+            for other in moved {
+                book.rate_again(other);
+                book.rates_moved = true;
+            }
+            if book.rates_moved && (settle || book.rates_at.is_none_or(|at| head > at)) {
+                if let Some(row) = index.mints.get(id.0) {
+                    row.rates
+                        .replace(Some(Arc::new(dad_search::market::Rates::of(
+                            book.rates.values().copied().collect(),
+                        ))));
+                }
+                book.rates_moved = false;
+                book.rates_at = Some(head);
+                republished.insert(id);
+            }
+            self.books.insert(id, book);
+        }
+        self.keep_middles(index, &republished);
+    }
+
+    /// **The middles of each two busy mints that keep rates**
+    /// ([`Middles`]), after the rates of a boundary: each pair of a mint
+    /// whose rates were published again worked out again on the rates
+    /// published, a pair one of whose mints keeps none now let go, and the
+    /// map published where any moved, with the rates of the same boundary.
+    pub(crate) fn keep_middles(&mut self, index: &Index, republished: &BTreeSet<MintId>) {
+        let rates_of = |id: MintId| index.mints.get(id.0).and_then(|row| row.rates.load());
+        let before = self.middles.len();
+        self.middles
+            .retain(|(a, b), _| self.books.contains_key(a) && self.books.contains_key(b));
+        let mut moved = self.middles.len() != before;
+        for &id in republished {
+            let Some(rates) = rates_of(id) else { continue };
+            for &other in self.books.keys() {
+                if other == id {
+                    continue;
+                }
+                let Some(other_rates) = rates_of(other) else {
+                    continue;
+                };
+                let (low, high) = if id < other {
+                    (rates.clone(), other_rates)
+                } else {
+                    (other_rates, rates.clone())
+                };
+                let middles = Middles::of(low, high);
+                RatesCounters::add(&index.rates_work.middles, 1);
+                let at = (id.min(other), id.max(other));
+                if middles.places.is_empty() {
+                    moved |= self.middles.remove(&at).is_some();
+                } else {
+                    self.middles.insert(at, Arc::new(middles));
+                    moved = true;
+                }
+            }
+        }
+        if moved {
+            index.middles.replace(Some(Arc::new(self.middles.clone())));
+        }
+    }
+
+    /// What the middles of the busy mints are counted at: each pair's
+    /// places, and its entry in the map, kept and published.
+    pub(crate) fn middles_bytes(&self) -> u64 {
+        self.middles
+            .values()
+            .map(|m| m.bytes() + 2 * MIDDLES_ENTRY_BYTES)
+            .sum()
+    }
+}
+
+/// **The middles of each two busy mints**, the smaller number first.
+pub(crate) type MiddleBooks = BTreeMap<(MintId, MintId), Arc<Middles>>;
+
+/// What a pair's entry in the map of middles is counted at, in each of
+/// the two maps: twice what a map's node holds of it.
+const MIDDLES_ENTRY_BYTES: u64 = (2 * std::mem::size_of::<((MintId, MintId), Arc<Middles>)>()
+    + std::mem::size_of::<Middles>()) as u64;

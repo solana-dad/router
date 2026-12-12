@@ -1,0 +1,964 @@
+//! **What each call allocates, reads and derives, exactly.**
+//!
+//! Time is a machine's and cannot be asserted where other work runs.
+//! These four numbers are the code's: the same on every run and under
+//! either profile, however fast or busy the machine is, for the toolchain
+//! the repository pins and a 64-bit target (the standard library decides
+//! how a list grows and how wide a pointer is). They are most of what a
+//! call's time is made of: a derived address costs more than the
+//! arithmetic of a quote, an allocation more than a read. A change that
+//! adds one to a call fails here, and says where.
+//!
+//! All four are counted where they happen: the allocations and their
+//! bytes by the allocator, the reads on the accounts a call is handed,
+//! the derivations in `dad_token::pda`. None is a number somebody read
+//! off the source.
+//!
+//! The table is every operation of [`dad_perf::ops`]. A number that
+//! changes is changed here on purpose, with the reason in the commit: a
+//! lower one is a gain to keep, a higher one a cost somebody decided to
+//! pay.
+
+#![forbid(unsafe_code)]
+
+use std::path::Path;
+
+use dad_perf::chain::Chain;
+use dad_perf::ops::{self, Counts, Op, MODULE_OPS};
+use dad_venue_raydium_clmm::accounts::TickArray;
+
+/// The operation, its allocations, their bytes, the accounts it reads,
+/// the addresses it derives.
+static HELD: [(&str, u64, u64, u64, u64); 524] = [
+    ("pda.find", 0, 0, 0, 1),
+    ("pda.create", 0, 0, 0, 1),
+    ("account.read", 0, 0, 1, 0),
+    ("registry.derive", 8, 2340, 0, 20),
+    ("registry.successors", 2, 1300, 0, 20),
+    ("archer.open", 1, 32424, 4, 1),
+    ("archer.reopen", 1, 32424, 4, 1),
+    ("archer.reads", 1, 160, 0, 0),
+    ("archer.quote.buy", 0, 0, 5, 0),
+    ("archer.quote.buy.opened", 0, 0, 5, 0),
+    ("archer.leg.buy.warm", 4, 815, 3, 0),
+    ("archer.leg.buy", 4, 815, 3, 2),
+    ("archer.quote.sell", 0, 0, 5, 0),
+    ("archer.quote.sell.opened", 0, 0, 5, 0),
+    ("archer.leg.sell.warm", 4, 815, 3, 0),
+    ("archer.leg.sell", 4, 815, 3, 2),
+    ("archer.row", 0, 0, 0, 0),
+    ("archer.at_spot.buy", 0, 0, 5, 0),
+    ("archer.at_spot.sell", 0, 0, 5, 0),
+    ("archer.work_out", 0, 0, 5, 0),
+    ("archer.quote.buy.worked", 0, 0, 0, 0),
+    ("archer.at_spot.buy.worked", 0, 0, 0, 0),
+    ("archer.quote.sell.worked", 0, 0, 0, 0),
+    ("archer.at_spot.sell.worked", 0, 0, 0, 0),
+    ("archer.shape.buy", 21, 3667, 17, 0),
+    ("archer.build.buy", 17, 4045, 17, 0),
+    ("archer.build.new-wallet", 17, 4045, 17, 2),
+    ("archer.shape.sell", 26, 4422, 17, 0),
+    ("archer.build.sell", 21, 4160, 17, 0),
+    ("byreal.open", 2, 4824, 3, 1),
+    ("byreal.reopen", 8, 2760, 7, 0),
+    ("byreal.reads", 3, 704, 3, 0),
+    ("byreal.quote.buy", 0, 0, 2, 0),
+    ("byreal.quote.buy.opened", 0, 0, 2, 1),
+    ("byreal.leg.buy.warm", 5, 1321, 3, 0),
+    ("byreal.leg.buy", 5, 1321, 3, 2),
+    ("byreal.quote.sell", 0, 0, 3, 0),
+    ("byreal.quote.sell.opened", 0, 0, 3, 2),
+    ("byreal.leg.sell.warm", 5, 1321, 3, 0),
+    ("byreal.leg.sell", 5, 1321, 3, 2),
+    ("byreal.row", 0, 0, 0, 0),
+    ("byreal.at_spot.buy", 0, 0, 2, 0),
+    ("byreal.at_spot.sell", 0, 0, 3, 0),
+    ("byreal.work_out", 5, 1856, 8, 0),
+    ("byreal.quote.buy.worked", 0, 0, 0, 0),
+    ("byreal.at_spot.buy.worked", 0, 0, 0, 0),
+    ("byreal.quote.sell.worked", 0, 0, 0, 0),
+    ("byreal.at_spot.sell.worked", 0, 0, 0, 0),
+    ("byreal.shape.buy", 26, 7007, 36, 0),
+    ("byreal.build.buy", 22, 7385, 36, 0),
+    ("byreal.build.new-wallet", 22, 7385, 36, 2),
+    ("byreal.shape.sell", 31, 7762, 36, 0),
+    ("byreal.build.sell", 26, 7500, 36, 0),
+    ("deriverse.open", 1, 608, 6, 9),
+    ("deriverse.reopen", 1, 608, 6, 9),
+    ("deriverse.reads", 1, 96, 0, 0),
+    ("deriverse.quote.buy", 0, 0, 4, 0),
+    ("deriverse.quote.buy.opened", 0, 0, 4, 0),
+    ("deriverse.leg.buy.warm", 3, 764, 0, 0),
+    ("deriverse.leg.buy", 3, 764, 0, 2),
+    ("deriverse.quote.sell", 0, 0, 4, 0),
+    ("deriverse.quote.sell.opened", 0, 0, 4, 0),
+    ("deriverse.leg.sell.warm", 3, 764, 0, 0),
+    ("deriverse.leg.sell", 3, 764, 0, 2),
+    ("deriverse.row", 0, 0, 0, 0),
+    ("deriverse.at_spot.buy", 0, 0, 4, 0),
+    ("deriverse.at_spot.sell", 0, 0, 4, 0),
+    ("deriverse.work_out", 0, 0, 4, 0),
+    ("deriverse.quote.buy.worked", 0, 0, 0, 0),
+    ("deriverse.at_spot.buy.worked", 0, 0, 0, 0),
+    ("deriverse.quote.sell.worked", 0, 0, 0, 0),
+    ("deriverse.at_spot.sell.worked", 0, 0, 0, 0),
+    ("deriverse.shape.buy", 24, 6433, 31, 0),
+    ("deriverse.build.buy", 20, 6811, 31, 0),
+    ("deriverse.build.new-wallet", 20, 6811, 31, 2),
+    ("deriverse.shape.sell", 29, 7188, 31, 0),
+    ("deriverse.build.sell", 24, 6926, 31, 0),
+    ("fluxbeam.open", 1, 680, 3, 1),
+    ("fluxbeam.reopen", 1, 680, 3, 0),
+    ("fluxbeam.reads", 1, 128, 0, 0),
+    ("fluxbeam.quote.buy", 0, 0, 3, 0),
+    ("fluxbeam.quote.buy.opened", 0, 0, 3, 0),
+    ("fluxbeam.leg.buy.warm", 3, 749, 3, 0),
+    ("fluxbeam.leg.buy", 3, 749, 3, 2),
+    ("fluxbeam.quote.sell", 0, 0, 3, 0),
+    ("fluxbeam.quote.sell.opened", 0, 0, 3, 0),
+    ("fluxbeam.leg.sell.warm", 3, 749, 3, 0),
+    ("fluxbeam.leg.sell", 3, 749, 3, 2),
+    ("fluxbeam.row", 0, 0, 0, 0),
+    ("fluxbeam.at_spot.buy", 0, 0, 3, 0),
+    ("fluxbeam.small_trade_bound.buy", 0, 0, 3, 0),
+    ("fluxbeam.at_spot.sell", 0, 0, 3, 0),
+    ("fluxbeam.small_trade_bound.sell", 0, 0, 3, 0),
+    ("fluxbeam.work_out", 0, 0, 3, 0),
+    ("fluxbeam.quote.buy.worked", 0, 0, 0, 0),
+    ("fluxbeam.at_spot.buy.worked", 0, 0, 0, 0),
+    ("fluxbeam.small_trade_bound.buy.worked", 0, 0, 0, 0),
+    ("fluxbeam.quote.sell.worked", 0, 0, 0, 0),
+    ("fluxbeam.at_spot.sell.worked", 0, 0, 0, 0),
+    ("fluxbeam.small_trade_bound.sell.worked", 0, 0, 0, 0),
+    ("fluxbeam.shape.buy", 29, 7158, 33, 0),
+    ("fluxbeam.build.buy", 24, 6896, 33, 0),
+    ("fluxbeam.build.new-wallet", 24, 6896, 33, 2),
+    ("fluxbeam.shape.sell", 19, 3535, 19, 0),
+    ("fluxbeam.build.sell", 15, 3913, 19, 0),
+    ("manifest.open", 1, 280, 3, 0),
+    ("manifest.reopen", 1, 280, 3, 0),
+    ("manifest.reads", 0, 0, 0, 0),
+    ("manifest.quote.buy", 0, 0, 1, 0),
+    ("manifest.quote.buy.opened", 0, 0, 1, 0),
+    ("manifest.leg.buy.warm", 3, 547, 0, 0),
+    ("manifest.leg.buy", 3, 547, 1, 2),
+    ("manifest.quote.sell", 0, 0, 1, 0),
+    ("manifest.quote.sell.opened", 0, 0, 1, 0),
+    ("manifest.leg.sell.warm", 3, 547, 0, 0),
+    ("manifest.leg.sell", 3, 547, 1, 2),
+    ("manifest.row", 0, 0, 0, 0),
+    ("manifest.at_spot.buy", 0, 0, 1, 0),
+    ("manifest.at_spot.sell", 0, 0, 1, 0),
+    ("manifest.work_out", 0, 0, 1, 0),
+    ("manifest.quote.buy.worked", 0, 0, 0, 0),
+    ("manifest.at_spot.buy.worked", 0, 0, 0, 0),
+    ("manifest.quote.sell.worked", 0, 0, 0, 0),
+    ("manifest.at_spot.sell.worked", 0, 0, 0, 0),
+    ("manifest.shape.buy", 24, 6179, 21, 0),
+    ("manifest.build.buy", 20, 6557, 21, 0),
+    ("manifest.build.new-wallet", 20, 6557, 21, 2),
+    ("manifest.shape.sell", 29, 6934, 21, 0),
+    ("manifest.build.sell", 24, 6672, 21, 0),
+    ("meteora-damm-v1.open", 1, 928, 3, 0),
+    ("meteora-damm-v1.reopen", 1, 928, 3, 0),
+    ("meteora-damm-v1.reads", 1, 288, 0, 0),
+    ("meteora-damm-v1.quote.buy", 0, 0, 7, 0),
+    ("meteora-damm-v1.quote.buy.opened", 0, 0, 7, 0),
+    ("meteora-damm-v1.leg.buy.warm", 3, 790, 0, 0),
+    ("meteora-damm-v1.leg.buy", 3, 790, 0, 2),
+    ("meteora-damm-v1.quote.sell", 0, 0, 7, 0),
+    ("meteora-damm-v1.quote.sell.opened", 0, 0, 7, 0),
+    ("meteora-damm-v1.leg.sell.warm", 3, 790, 0, 0),
+    ("meteora-damm-v1.leg.sell", 3, 790, 0, 2),
+    ("meteora-damm-v1.row", 0, 0, 0, 0),
+    ("meteora-damm-v1.at_spot.buy", 0, 0, 7, 0),
+    ("meteora-damm-v1.at_spot.sell", 0, 0, 7, 0),
+    ("meteora-damm-v1.small_trade_bound.buy", 0, 0, 7, 0),
+    ("meteora-damm-v1.small_trade_bound.sell", 0, 0, 7, 0),
+    ("meteora-damm-v1.work_out", 1, 464, 8, 0),
+    ("meteora-damm-v1.quote.buy.worked", 0, 0, 0, 0),
+    ("meteora-damm-v1.at_spot.buy.worked", 0, 0, 0, 0),
+    ("meteora-damm-v1.small_trade_bound.buy.worked", 0, 0, 0, 0),
+    ("meteora-damm-v1.quote.sell.worked", 0, 0, 0, 0),
+    ("meteora-damm-v1.at_spot.sell.worked", 0, 0, 0, 0),
+    ("meteora-damm-v1.small_trade_bound.sell.worked", 0, 0, 0, 0),
+    ("meteora-damm-v1.quote.stable.buy.worked", 0, 0, 0, 0),
+    ("meteora-damm-v1.quote.stable.buy", 0, 0, 7, 0),
+    ("meteora-damm-v1.at_spot.stable.buy", 0, 0, 7, 0),
+    ("meteora-damm-v1.quote.stable.sell.worked", 0, 0, 0, 0),
+    ("meteora-damm-v1.quote.stable.sell", 0, 0, 7, 0),
+    ("meteora-damm-v1.at_spot.stable.sell", 0, 0, 7, 0),
+    ("heaven.open", 1, 840, 1, 0),
+    ("heaven.reopen", 1, 840, 1, 0),
+    ("heaven.reads", 1, 128, 0, 0),
+    ("heaven.quote.buy", 0, 0, 4, 0),
+    ("heaven.quote.buy.opened", 0, 0, 4, 0),
+    ("heaven.leg.buy.warm", 3, 828, 2, 0),
+    ("heaven.leg.buy", 3, 828, 2, 2),
+    ("heaven.quote.sell", 0, 0, 4, 0),
+    ("heaven.quote.sell.opened", 0, 0, 4, 0),
+    ("heaven.leg.sell.warm", 3, 828, 2, 0),
+    ("heaven.leg.sell", 3, 828, 2, 2),
+    ("heaven.row", 0, 0, 0, 0),
+    ("heaven.at_spot.buy", 0, 0, 4, 0),
+    ("heaven.at_spot.sell", 0, 0, 4, 0),
+    ("heaven.small_trade_bound.buy", 0, 0, 4, 0),
+    ("heaven.small_trade_bound.sell", 0, 0, 4, 0),
+    ("heaven.work_out", 1, 256, 8, 0),
+    ("heaven.quote.buy.worked", 0, 0, 0, 0),
+    ("heaven.at_spot.buy.worked", 0, 0, 0, 0),
+    ("heaven.small_trade_bound.buy.worked", 0, 0, 0, 0),
+    ("heaven.quote.sell.worked", 0, 0, 0, 0),
+    ("heaven.at_spot.sell.worked", 0, 0, 0, 0),
+    ("heaven.small_trade_bound.sell.worked", 0, 0, 0, 0),
+    ("meteora-damm-v2.open", 1, 752, 3, 0),
+    ("meteora-damm-v2.reopen", 1, 752, 3, 0),
+    ("meteora-damm-v2.reads", 1, 64, 0, 0),
+    ("meteora-damm-v2.quote.buy", 0, 0, 0, 0),
+    ("meteora-damm-v2.quote.buy.opened", 0, 0, 0, 0),
+    ("meteora-damm-v2.leg.buy.warm", 3, 757, 0, 0),
+    ("meteora-damm-v2.leg.buy", 3, 757, 0, 2),
+    ("meteora-damm-v2.quote.sell", 0, 0, 0, 0),
+    ("meteora-damm-v2.quote.sell.opened", 0, 0, 0, 0),
+    ("meteora-damm-v2.leg.sell.warm", 3, 757, 0, 0),
+    ("meteora-damm-v2.leg.sell", 3, 757, 0, 2),
+    ("meteora-damm-v2.row", 0, 0, 0, 0),
+    ("meteora-damm-v2.at_spot.buy", 0, 0, 0, 0),
+    ("meteora-damm-v2.at_spot.sell", 0, 0, 0, 0),
+    ("meteora-damm-v2.work_out", 0, 0, 0, 0),
+    ("meteora-damm-v2.quote.buy.worked", 0, 0, 0, 0),
+    ("meteora-damm-v2.at_spot.buy.worked", 0, 0, 0, 0),
+    ("meteora-damm-v2.quote.sell.worked", 0, 0, 0, 0),
+    ("meteora-damm-v2.at_spot.sell.worked", 0, 0, 0, 0),
+    ("meteora-damm-v2.successors", 1, 910, 0, 14),
+    ("meteora-damm-v2.quote.constant_product.buy", 0, 0, 0, 0),
+    ("meteora-damm-v2.quote.constant_product.sell", 0, 0, 0, 0),
+    (
+        "meteora-damm-v2.quote.constant_product_dynamic.buy",
+        0,
+        0,
+        0,
+        0,
+    ),
+    (
+        "meteora-damm-v2.quote.constant_product_dynamic.sell",
+        0,
+        0,
+        0,
+        0,
+    ),
+    ("meteora-damm-v2.quote.product", 0, 0, 0, 0),
+    ("meteora-damm-v2.at_spot.product", 0, 0, 0, 0),
+    ("meteora-damm-v2.quote.withheld", 0, 0, 1, 0),
+    ("meteora-damm-v2.at_spot.withheld", 0, 0, 1, 0),
+    ("meteora-dbc.open", 1, 1456, 4, 0),
+    ("meteora-dbc.reopen", 1, 1456, 4, 0),
+    ("meteora-dbc.reads", 1, 128, 0, 0),
+    ("meteora-dbc.quote.buy", 0, 0, 0, 0),
+    ("meteora-dbc.quote.buy.opened", 0, 0, 0, 0),
+    ("meteora-dbc.leg.buy.warm", 3, 825, 0, 0),
+    ("meteora-dbc.leg.buy", 3, 825, 0, 2),
+    ("meteora-dbc.quote.sell", 0, 0, 0, 0),
+    ("meteora-dbc.quote.sell.opened", 0, 0, 0, 0),
+    ("meteora-dbc.leg.sell.warm", 3, 825, 0, 0),
+    ("meteora-dbc.leg.sell", 3, 825, 0, 2),
+    ("meteora-dbc.row", 0, 0, 0, 0),
+    ("meteora-dbc.at_spot.buy", 0, 0, 0, 0),
+    ("meteora-dbc.at_spot.sell", 0, 0, 0, 0),
+    ("meteora-dbc.work_out", 0, 0, 1, 0),
+    ("meteora-dbc.quote.buy.worked", 0, 0, 0, 0),
+    ("meteora-dbc.at_spot.buy.worked", 0, 0, 0, 0),
+    ("meteora-dbc.quote.sell.worked", 0, 0, 0, 0),
+    ("meteora-dbc.at_spot.sell.worked", 0, 0, 0, 0),
+    ("meteora-dlmm.open", 2, 1864, 1, 1),
+    ("meteora-dlmm.reopen", 1, 1072, 1, 0),
+    ("meteora-dlmm.reads", 1, 384, 0, 0),
+    ("meteora-dlmm.quote.buy", 0, 0, 1, 0),
+    ("meteora-dlmm.quote.buy.opened", 0, 0, 1, 1),
+    ("meteora-dlmm.leg.buy.warm", 3, 1134, 10, 0),
+    ("meteora-dlmm.leg.buy", 3, 1134, 10, 2),
+    ("meteora-dlmm.quote.sell", 0, 0, 1, 0),
+    ("meteora-dlmm.quote.sell.opened", 0, 0, 1, 1),
+    ("meteora-dlmm.leg.sell.warm", 3, 1134, 10, 0),
+    ("meteora-dlmm.leg.sell", 3, 1134, 10, 2),
+    ("meteora-dlmm.row", 0, 0, 0, 0),
+    ("meteora-dlmm.at_spot.buy", 0, 0, 1, 0),
+    ("meteora-dlmm.at_spot.sell", 0, 0, 1, 0),
+    ("meteora-dlmm.work_out", 4, 8432, 16, 0),
+    ("meteora-dlmm.quote.buy.worked", 0, 0, 0, 0),
+    ("meteora-dlmm.at_spot.buy.worked", 0, 0, 0, 0),
+    ("meteora-dlmm.quote.sell.worked", 0, 0, 0, 0),
+    ("meteora-dlmm.at_spot.sell.worked", 0, 0, 0, 0),
+    ("moonit.open", 1, 496, 2, 0),
+    ("moonit.reopen", 1, 496, 2, 0),
+    ("moonit.reads", 1, 32, 0, 0),
+    ("moonit.quote.buy", 0, 0, 1, 0),
+    ("moonit.quote.buy.opened", 0, 0, 1, 0),
+    ("moonit.leg.buy.warm", 3, 535, 1, 0),
+    ("moonit.leg.buy", 3, 535, 1, 2),
+    ("moonit.quote.sell", 0, 0, 1, 0),
+    ("moonit.quote.sell.opened", 0, 0, 1, 0),
+    ("moonit.leg.sell.warm", 3, 535, 1, 0),
+    ("moonit.leg.sell", 3, 535, 1, 2),
+    ("moonit.row", 0, 0, 0, 0),
+    ("moonit.at_spot.buy", 0, 0, 1, 0),
+    ("moonit.at_spot.sell", 0, 0, 1, 0),
+    ("moonit.small_trade_bound.buy", 0, 0, 1, 0),
+    ("moonit.small_trade_bound.sell", 0, 0, 1, 0),
+    ("moonit.work_out", 0, 0, 1, 0),
+    ("moonit.quote.buy.worked", 0, 0, 0, 0),
+    ("moonit.at_spot.buy.worked", 0, 0, 0, 0),
+    ("moonit.small_trade_bound.buy.worked", 0, 0, 0, 0),
+    ("moonit.quote.sell.worked", 0, 0, 0, 0),
+    ("moonit.at_spot.sell.worked", 0, 0, 0, 0),
+    ("moonit.small_trade_bound.sell.worked", 0, 0, 0, 0),
+    ("orca-whirlpool.open", 2, 1544, 3, 1),
+    ("orca-whirlpool.reopen", 12, 22296, 8, 0),
+    ("orca-whirlpool.reads", 1, 192, 0, 0),
+    ("orca-whirlpool.quote.buy", 0, 0, 1, 0),
+    ("orca-whirlpool.quote.buy.opened", 0, 0, 1, 1),
+    ("orca-whirlpool.leg.buy.warm", 3, 673, 3, 0),
+    ("orca-whirlpool.leg.buy", 3, 673, 3, 2),
+    ("orca-whirlpool.quote.sell", 0, 0, 1, 0),
+    ("orca-whirlpool.quote.sell.opened", 0, 0, 1, 1),
+    ("orca-whirlpool.leg.sell.warm", 3, 673, 3, 0),
+    ("orca-whirlpool.leg.sell", 3, 673, 3, 2),
+    ("orca-whirlpool.row", 0, 0, 0, 0),
+    ("orca-whirlpool.at_spot.buy", 0, 0, 1, 0),
+    ("orca-whirlpool.at_spot.sell", 0, 0, 1, 0),
+    ("orca-whirlpool.work_out", 3, 2512, 6, 0),
+    ("orca-whirlpool.quote.buy.worked", 0, 0, 0, 0),
+    ("orca-whirlpool.at_spot.buy.worked", 0, 0, 0, 0),
+    ("orca-whirlpool.quote.sell.worked", 0, 0, 0, 0),
+    ("orca-whirlpool.at_spot.sell.worked", 0, 0, 0, 0),
+    ("orca-whirlpool.quote.buy.followed", 0, 0, 1, 0),
+    ("orca-whirlpool.quote.sell.followed", 0, 0, 1, 0),
+    ("orca-whirlpool.reopen.followed", 2, 992, 8, 0),
+    ("pumpfun.open", 1, 864, 2, 3),
+    ("pumpfun.reopen", 1, 864, 2, 0),
+    ("pumpfun.reads", 2, 192, 0, 0),
+    ("pumpfun.quote.buy", 0, 0, 1, 0),
+    ("pumpfun.quote.buy.opened", 0, 0, 1, 0),
+    ("pumpfun.leg.buy.warm", 8, 1406, 4, 0),
+    ("pumpfun.leg.buy", 8, 1406, 4, 4),
+    ("pumpfun.quote.sell", 0, 0, 1, 0),
+    ("pumpfun.quote.sell.opened", 0, 0, 1, 0),
+    ("pumpfun.leg.sell.warm", 8, 1406, 4, 0),
+    ("pumpfun.leg.sell", 8, 1406, 4, 4),
+    ("pumpfun.row", 0, 0, 0, 0),
+    ("pumpfun.at_spot.buy", 0, 0, 1, 0),
+    ("pumpfun.at_spot.sell", 0, 0, 1, 0),
+    ("pumpfun.work_out", 2, 384, 3, 0),
+    ("pumpfun.quote.buy.worked", 0, 0, 0, 0),
+    ("pumpfun.at_spot.buy.worked", 0, 0, 0, 0),
+    ("pumpfun.quote.sell.worked", 0, 0, 0, 0),
+    ("pumpfun.at_spot.sell.worked", 0, 0, 0, 0),
+    ("pumpfun.derive", 1, 65, 0, 1),
+    ("pumpfun.quote.buy_exact_out", 0, 0, 1, 0),
+    ("pumpfun.quote_after.buy", 1, 864, 1, 0),
+    ("tx.pumpfun.instructions", 13, 2078, 0, 1),
+    ("tx.pumpfun.compile", 15, 3216, 0, 0),
+    ("tx.pumpfun.budgets", 1, 1056, 0, 0),
+    ("tx.pumpfun.v0", 6, 3993, 0, 0),
+    ("tx.pumpfun.v1", 5, 3348, 0, 0),
+    ("tx.pumpfun.base64", 1, 1032, 0, 0),
+    ("build.pumpfun", 22, 8181, 4, 5),
+    ("pumpfun.leg.buy_cashback.warm", 9, 2766, 4, 0),
+    ("pumpfun.leg.buy_cashback", 9, 2766, 4, 6),
+    ("pumpfun.leg.buy_token_quote.warm", 9, 1918, 4, 0),
+    ("pumpfun.leg.buy_token_quote", 9, 1918, 4, 4),
+    ("pumpfun.shape.buy_cashback", 27, 8059, 56, 0),
+    ("pumpfun.build.buy_cashback", 26, 10690, 56, 0),
+    ("pumpfun.shape.buy_token_quote", 32, 8225, 41, 0),
+    ("pumpfun.build.buy_token_quote", 25, 7758, 40, 0),
+    ("pumpswap.open", 1, 880, 4, 2),
+    ("pumpswap.reopen", 1, 880, 4, 0),
+    ("pumpswap.reads", 1, 224, 0, 0),
+    ("pumpswap.quote.buy", 0, 0, 5, 0),
+    ("pumpswap.quote.buy.opened", 0, 0, 5, 0),
+    ("pumpswap.leg.buy.warm", 6, 2037, 3, 0),
+    ("pumpswap.leg.buy", 6, 2037, 3, 3),
+    ("pumpswap.quote.sell", 0, 0, 5, 0),
+    ("pumpswap.quote.sell.opened", 0, 0, 5, 0),
+    ("pumpswap.leg.sell.warm", 6, 2037, 3, 0),
+    ("pumpswap.leg.sell", 6, 2037, 3, 3),
+    ("pumpswap.row", 0, 0, 0, 0),
+    ("pumpswap.at_spot.buy", 0, 0, 5, 0),
+    ("pumpswap.at_spot.sell", 0, 0, 5, 0),
+    ("pumpswap.work_out", 0, 0, 5, 0),
+    ("pumpswap.quote.buy.worked", 0, 0, 0, 0),
+    ("pumpswap.at_spot.buy.worked", 0, 0, 0, 0),
+    ("pumpswap.quote.sell.worked", 0, 0, 0, 0),
+    ("pumpswap.at_spot.sell.worked", 0, 0, 0, 0),
+    ("raydium-clmm.open", 2, 4824, 3, 1),
+    ("raydium-clmm.reopen", 80, 155816, 43, 0),
+    ("raydium-clmm.reads", 7, 7296, 21, 0),
+    ("raydium-clmm.quote.buy", 0, 0, 3, 0),
+    ("raydium-clmm.quote.buy.opened", 0, 0, 3, 1),
+    ("raydium-clmm.leg.buy.warm", 8, 8333, 21, 0),
+    ("raydium-clmm.leg.buy", 8, 8333, 21, 2),
+    ("raydium-clmm.quote.sell", 0, 0, 3, 0),
+    ("raydium-clmm.quote.sell.opened", 0, 0, 3, 1),
+    ("raydium-clmm.leg.sell.warm", 8, 8333, 21, 0),
+    ("raydium-clmm.leg.sell", 8, 8333, 21, 2),
+    ("raydium-clmm.row", 0, 0, 0, 0),
+    ("raydium-clmm.at_spot.buy", 0, 0, 3, 0),
+    ("raydium-clmm.at_spot.sell", 0, 0, 3, 0),
+    ("raydium-clmm.work_out", 3, 3008, 45, 0),
+    ("raydium-clmm.quote.buy.worked", 0, 0, 0, 0),
+    ("raydium-clmm.at_spot.buy.worked", 0, 0, 0, 0),
+    ("raydium-clmm.quote.sell.worked", 0, 0, 0, 0),
+    ("raydium-clmm.at_spot.sell.worked", 0, 0, 0, 0),
+    ("raydium-clmm.quote.1", 0, 0, 3, 0),
+    ("raydium-clmm.quote.1.followed", 0, 0, 3, 0),
+    ("raydium-clmm.quote.10", 0, 0, 3, 0),
+    ("raydium-clmm.quote.10.followed", 0, 0, 3, 0),
+    ("raydium-clmm.quote.50", 0, 0, 4, 0),
+    ("raydium-clmm.quote.50.followed", 0, 0, 4, 0),
+    ("raydium-clmm.quote.most", 0, 0, 21, 0),
+    ("raydium-clmm.quote.most.followed", 0, 0, 21, 0),
+    ("raydium-clmm.derive.array", 0, 0, 0, 1),
+    ("raydium-clmm.quote.1.opened", 0, 0, 3, 1),
+    ("raydium-clmm.quote.1.reopened", 0, 0, 3, 0),
+    ("raydium-clmm.leg.narrow.warm", 5, 1321, 3, 0),
+    ("raydium-clmm.leg.narrow", 5, 1321, 3, 2),
+    ("raydium-clmm.reopen.followed", 2, 1632, 43, 0),
+    ("tx.raydium-clmm.instructions", 13, 2054, 0, 2),
+    ("tx.raydium-clmm.compile", 14, 3225, 0, 0),
+    ("tx.raydium-clmm.budgets", 1, 1024, 0, 0),
+    ("tx.raydium-clmm.v0", 6, 4024, 0, 0),
+    ("tx.raydium-clmm.v1", 5, 3379, 0, 0),
+    ("tx.raydium-clmm.base64", 1, 1084, 0, 0),
+    ("build.raydium-clmm", 19, 8123, 3, 4),
+    ("raydium-cpmm.open", 1, 728, 1, 0),
+    ("raydium-cpmm.reopen", 1, 728, 1, 0),
+    ("raydium-cpmm.reads", 2, 160, 0, 0),
+    ("raydium-cpmm.quote.buy", 0, 0, 3, 0),
+    ("raydium-cpmm.quote.buy.opened", 0, 0, 3, 0),
+    ("raydium-cpmm.leg.buy.warm", 3, 722, 0, 0),
+    ("raydium-cpmm.leg.buy", 3, 722, 0, 2),
+    ("raydium-cpmm.quote.sell", 0, 0, 3, 0),
+    ("raydium-cpmm.quote.sell.opened", 0, 0, 3, 0),
+    ("raydium-cpmm.leg.sell.warm", 3, 722, 0, 0),
+    ("raydium-cpmm.leg.sell", 3, 722, 0, 2),
+    ("raydium-cpmm.row", 0, 0, 0, 0),
+    ("raydium-cpmm.at_spot.buy", 0, 0, 3, 0),
+    ("raydium-cpmm.at_spot.sell", 0, 0, 3, 0),
+    ("raydium-cpmm.work_out", 0, 0, 4, 0),
+    ("raydium-cpmm.quote.buy.worked", 0, 0, 0, 0),
+    ("raydium-cpmm.at_spot.buy.worked", 0, 0, 0, 0),
+    ("raydium-cpmm.quote.sell.worked", 0, 0, 0, 0),
+    ("raydium-cpmm.at_spot.sell.worked", 0, 0, 0, 0),
+    ("raydium-cpmm.quote.buy_exact_out", 0, 0, 3, 0),
+    ("raydium-cpmm.successors", 1, 390, 0, 6),
+    ("tx.raydium-cpmm.instructions", 13, 1935, 0, 2),
+    ("tx.raydium-cpmm.compile", 14, 2846, 0, 0),
+    ("tx.raydium-cpmm.budgets", 1, 928, 0, 0),
+    ("tx.raydium-cpmm.v0", 6, 3662, 0, 0),
+    ("tx.raydium-cpmm.v1", 5, 3017, 0, 0),
+    ("tx.raydium-cpmm.base64", 1, 888, 0, 0),
+    ("build.raydium-cpmm", 17, 6751, 0, 4),
+    ("raydium-cpmm.open.withheld", 1, 728, 3, 0),
+    ("raydium-cpmm.quote.withheld", 0, 0, 5, 0),
+    ("raydium-cpmm.quote.withheld_exact_out", 0, 0, 5, 0),
+    ("raydium-cpmm.leg.withheld.warm", 3, 722, 0, 0),
+    ("raydium-cpmm.leg.withheld", 3, 722, 0, 2),
+    ("raydium-launchlab.open", 1, 792, 5, 2),
+    ("raydium-launchlab.reopen", 1, 792, 5, 0),
+    ("raydium-launchlab.reads", 1, 224, 0, 0),
+    ("raydium-launchlab.quote.buy", 0, 0, 2, 0),
+    ("raydium-launchlab.quote.buy.opened", 0, 0, 2, 0),
+    ("raydium-launchlab.leg.buy.warm", 3, 900, 4, 0),
+    ("raydium-launchlab.leg.buy", 3, 900, 4, 2),
+    ("raydium-launchlab.quote.sell", 0, 0, 2, 0),
+    ("raydium-launchlab.quote.sell.opened", 0, 0, 2, 0),
+    ("raydium-launchlab.leg.sell.warm", 3, 900, 4, 0),
+    ("raydium-launchlab.leg.sell", 3, 900, 4, 2),
+    ("raydium-launchlab.row", 0, 0, 0, 0),
+    ("raydium-launchlab.at_spot.buy", 0, 0, 2, 0),
+    ("raydium-launchlab.at_spot.sell", 0, 0, 2, 0),
+    ("raydium-launchlab.work_out", 0, 0, 2, 0),
+    ("raydium-launchlab.quote.buy.worked", 0, 0, 0, 0),
+    ("raydium-launchlab.at_spot.buy.worked", 0, 0, 0, 0),
+    ("raydium-launchlab.quote.sell.worked", 0, 0, 0, 0),
+    ("raydium-launchlab.at_spot.sell.worked", 0, 0, 0, 0),
+    ("raydium-v4.open", 1, 496, 1, 0),
+    ("raydium-v4.reopen", 1, 496, 1, 0),
+    ("raydium-v4.reads", 1, 64, 0, 0),
+    ("raydium-v4.quote.buy", 0, 0, 2, 0),
+    ("raydium-v4.quote.buy.opened", 0, 0, 2, 0),
+    ("raydium-v4.leg.buy.warm", 3, 545, 0, 0),
+    ("raydium-v4.leg.buy", 3, 545, 0, 2),
+    ("raydium-v4.quote.sell", 0, 0, 2, 0),
+    ("raydium-v4.quote.sell.opened", 0, 0, 2, 0),
+    ("raydium-v4.leg.sell.warm", 3, 545, 0, 0),
+    ("raydium-v4.leg.sell", 3, 545, 0, 2),
+    ("raydium-v4.row", 0, 0, 0, 0),
+    ("raydium-v4.at_spot.buy", 0, 0, 2, 0),
+    ("raydium-v4.at_spot.sell", 0, 0, 2, 0),
+    ("raydium-v4.work_out", 0, 0, 2, 0),
+    ("raydium-v4.quote.buy.worked", 0, 0, 0, 0),
+    ("raydium-v4.at_spot.buy.worked", 0, 0, 0, 0),
+    ("raydium-v4.quote.sell.worked", 0, 0, 0, 0),
+    ("raydium-v4.at_spot.sell.worked", 0, 0, 0, 0),
+    // The route of one step on each module's pool: its shape, its build
+    // for a wallet the thread built for, the buy's for a new wallet.
+    ("meteora-damm-v1.shape.buy", 29, 7199, 34, 0),
+    ("meteora-damm-v1.build.buy", 24, 6937, 34, 0),
+    ("meteora-damm-v1.build.new-wallet", 24, 6937, 34, 2),
+    ("meteora-damm-v1.shape.sell", 24, 6444, 34, 0),
+    ("meteora-damm-v1.build.sell", 20, 6822, 34, 0),
+    ("heaven.shape.buy", 29, 7256, 33, 0),
+    ("heaven.build.buy", 24, 6994, 33, 0),
+    ("heaven.build.new-wallet", 24, 6994, 33, 2),
+    ("heaven.shape.sell", 24, 6501, 33, 0),
+    ("heaven.build.sell", 20, 6879, 33, 0),
+    ("meteora-damm-v2.shape.buy", 21, 5996, 28, 0),
+    ("meteora-damm-v2.build.buy", 17, 6374, 28, 0),
+    ("meteora-damm-v2.build.new-wallet", 17, 6374, 28, 2),
+    ("meteora-damm-v2.shape.sell", 21, 5996, 28, 0),
+    ("meteora-damm-v2.build.sell", 17, 6374, 28, 0),
+    ("meteora-dbc.shape.buy", 29, 7246, 30, 0),
+    ("meteora-dbc.build.buy", 24, 6984, 30, 0),
+    ("meteora-dbc.build.new-wallet", 24, 6984, 30, 2),
+    ("meteora-dbc.shape.sell", 24, 6491, 30, 0),
+    ("meteora-dbc.build.sell", 20, 6869, 30, 0),
+    ("meteora-dlmm.shape.buy", 24, 6835, 58, 0),
+    ("meteora-dlmm.build.buy", 21, 9261, 58, 0),
+    ("meteora-dlmm.build.new-wallet", 21, 9261, 58, 2),
+    ("meteora-dlmm.shape.sell", 29, 7590, 58, 0),
+    ("meteora-dlmm.build.sell", 25, 9376, 58, 0),
+    ("moonit.shape.buy", 19, 5553, 23, 0),
+    ("moonit.build.buy", 17, 6136, 23, 0),
+    ("moonit.build.new-wallet", 17, 6136, 23, 1),
+    ("moonit.shape.sell", 19, 5553, 23, 0),
+    ("moonit.build.sell", 17, 6136, 23, 0),
+    ("orca-whirlpool.shape.buy", 24, 6340, 30, 0),
+    ("orca-whirlpool.build.buy", 20, 6718, 30, 0),
+    ("orca-whirlpool.build.new-wallet", 20, 6718, 30, 2),
+    ("orca-whirlpool.shape.sell", 29, 7095, 30, 0),
+    ("orca-whirlpool.build.sell", 24, 6833, 30, 0),
+    ("pumpfun.shape.buy", 26, 6659, 38, 0),
+    ("pumpfun.build.buy", 24, 7242, 38, 0),
+    ("pumpfun.build.new-wallet", 24, 7242, 38, 4),
+    ("pumpfun.shape.sell", 26, 6651, 38, 0),
+    ("pumpfun.build.sell", 24, 7234, 38, 0),
+    ("pumpswap.shape.buy", 34, 8677, 38, 0),
+    ("pumpswap.build.buy", 30, 9055, 38, 0),
+    ("pumpswap.build.new-wallet", 30, 9055, 38, 3),
+    ("pumpswap.shape.sell", 30, 8562, 38, 0),
+    ("pumpswap.build.sell", 25, 8300, 38, 0),
+    ("raydium-clmm.shape.buy", 29, 14091, 90, 0),
+    ("raydium-clmm.build.buy", 26, 16517, 90, 0),
+    ("raydium-clmm.build.new-wallet", 26, 16517, 90, 2),
+    ("raydium-clmm.shape.sell", 34, 14846, 90, 0),
+    ("raydium-clmm.build.sell", 30, 16632, 90, 0),
+    ("raydium-cpmm.shape.buy", 24, 6379, 28, 0),
+    ("raydium-cpmm.build.buy", 20, 6757, 28, 0),
+    ("raydium-cpmm.build.new-wallet", 20, 6757, 28, 2),
+    ("raydium-cpmm.shape.sell", 29, 7134, 28, 0),
+    ("raydium-cpmm.build.sell", 24, 6872, 28, 0),
+    ("raydium-launchlab.shape.buy", 21, 6162, 40, 0),
+    ("raydium-launchlab.build.buy", 17, 6540, 40, 0),
+    ("raydium-launchlab.build.new-wallet", 17, 6540, 40, 2),
+    ("raydium-launchlab.shape.sell", 21, 6162, 40, 0),
+    ("raydium-launchlab.build.sell", 17, 6540, 40, 0),
+    ("raydium-v4.shape.buy", 24, 6175, 21, 0),
+    ("raydium-v4.build.buy", 20, 6553, 21, 0),
+    ("raydium-v4.build.new-wallet", 20, 6553, 21, 2),
+    ("raydium-v4.shape.sell", 29, 6930, 21, 0),
+    ("raydium-v4.build.sell", 24, 6668, 21, 0),
+];
+
+fn held(counts: &Counts) -> (u64, u64, u64, u64) {
+    (
+        counts.allocations,
+        counts.bytes,
+        counts.reads,
+        counts.derivations,
+    )
+}
+
+/// The operation named `name`.
+fn op<'a>(ops: &'a mut [Op], name: &str) -> &'a mut Op {
+    ops.iter_mut()
+        .find(|op| op.name == name)
+        .unwrap_or_else(|| panic!("no operation is named {name}"))
+}
+
+/// **Every operation costs what the table says**, and the table names
+/// every operation and no other. Every difference is listed, not the
+/// first one: a change that moves several numbers shows them together.
+#[test]
+fn every_call_allocates_reads_and_derives_what_is_held() {
+    let mut ops = ops::all().unwrap();
+    let mut wrong = Vec::new();
+    for op in &mut ops {
+        let (allocations, bytes, reads, derivations) = held(&op.counts());
+        match HELD.iter().find(|row| row.0 == op.name) {
+            Some(row)
+                if (row.1, row.2, row.3, row.4) == (allocations, bytes, reads, derivations) => {}
+            Some(row) => wrong.push(format!(
+                "{}: {allocations} allocations of {bytes} bytes, {reads} reads, {derivations} \
+                 derivations; held to {} of {}, {}, {} ({})",
+                op.name, row.1, row.2, row.3, row.4, op.what
+            )),
+            None => wrong.push(format!(
+                "not in the table: (\"{}\", {allocations}, {bytes}, {reads}, {derivations}),",
+                op.name
+            )),
+        }
+    }
+    for row in HELD {
+        if !ops.iter().any(|op| op.name == row.0) {
+            wrong.push(format!("{}: in the table, and no such operation", row.0));
+        }
+    }
+    assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
+}
+
+/// A name is one operation: a budget or a row kept under it is nobody
+/// else's.
+#[test]
+fn every_operation_has_a_name_of_its_own() {
+    let ops = ops::all().unwrap();
+    let mut names: Vec<&str> = ops.iter().map(|op| op.name.as_str()).collect();
+    names.sort_unstable();
+    let all = names.len();
+    names.dedup();
+    assert_eq!(names.len(), all);
+    assert_eq!(all, HELD.len());
+}
+
+/// **A count is the call's, not the moment's**: counted again, and on a
+/// list of operations built again, it is the same.
+#[test]
+fn a_count_is_the_same_every_time() {
+    let mut first = ops::all().unwrap();
+    let mut second = ops::all().unwrap();
+    for (a, b) in first.iter_mut().zip(&mut second) {
+        assert_eq!(a.name, b.name);
+        let counts = a.counts();
+        assert_eq!(a.counts(), counts, "{}: counted twice", a.name);
+        assert_eq!(b.counts(), counts, "{}: built twice", b.name);
+    }
+}
+
+/// **Every module of the workspace has its counts.** The modules are the
+/// folders of `venues/` but `_template`, the module to copy; each is one the operations are made for, and has
+/// every operation a module is measured on. A module added without them
+/// fails here, and the failure says which file to edit; one removed
+/// leaves no row behind.
+#[test]
+fn every_module_of_the_workspace_has_its_counts() {
+    let venues = Path::new(env!("CARGO_MANIFEST_DIR")).join("../venues");
+    let mut folders: Vec<String> = std::fs::read_dir(&venues)
+        .unwrap()
+        .map(|entry| entry.unwrap())
+        .filter(|entry| entry.path().join("Cargo.toml").is_file())
+        .map(|entry| entry.file_name().into_string().unwrap())
+        .filter(|name| !name.starts_with('_'))
+        .collect();
+    folders.sort();
+    assert!(folders.len() >= 2, "{folders:?}");
+    let mut measured: Vec<&str> = ops::modules().iter().map(|module| module.name).collect();
+    measured.sort_unstable();
+    assert_eq!(
+        measured, folders,
+        "the modules that are measured, and the folders of venues/. A module is measured once it \
+         is listed in `modules()` of perf/src/ops.rs (its folder's name, its `MODULE`, a recorded \
+         case of conformance/cases) and is a dependency in perf/Cargo.toml; its rows then go \
+         into `HELD` of perf/tests/counts.rs"
+    );
+
+    let ops = ops::all().unwrap();
+    let mut missing = Vec::new();
+    for folder in &folders {
+        for what in MODULE_OPS {
+            let name = format!("{folder}.{what}");
+            assert!(ops.iter().any(|op| op.name == name), "{name}: not measured");
+            if !HELD.iter().any(|row| row.0 == name) {
+                missing.push(name);
+            }
+        }
+    }
+    assert!(
+        missing.is_empty(),
+        "no row in `HELD` of perf/tests/counts.rs for: {}. The test \
+         `every_call_allocates_reads_and_derives_what_is_held` prints each missing row as a \
+         line to paste there",
+        missing.join(", ")
+    );
+}
+
+/// **A quote allocates nothing**, whatever its row says: on a pool that
+/// is followed, on one just opened, on one opened again. Pricing the pool
+/// a swap leaves behind hands back that pool, which is one allocation and
+/// not a quote's.
+#[test]
+fn a_quote_allocates_nothing() {
+    let mut quotes = 0;
+    for op in &mut ops::all().unwrap() {
+        if op.name.contains(".quote.") {
+            quotes += 1;
+            let counts = op.counts();
+            assert_eq!((counts.allocations, counts.bytes), (0, 0), "{}", op.name);
+        }
+    }
+    assert!(quotes >= 15, "{quotes} quotes were looked at");
+}
+
+/// **What an amount is worth at a pool's spot rate costs no more than its
+/// quote**: the call allocates nothing and derives no address, and reads
+/// no account the quote of the same amount and direction does not read,
+/// on every module. Each account it reads, it reads no more times than
+/// the quote does.
+#[test]
+fn a_spot_answer_costs_no_more_than_its_quote() {
+    let mut ops = ops::all().unwrap();
+    let mut looked_at = 0;
+    for module in ops::modules() {
+        for side in ["buy", "sell"] {
+            let (spot, read) = op(&mut ops, &format!("{}.at_spot.{side}", module.name)).counted();
+            assert_eq!(
+                (spot.allocations, spot.bytes, spot.derivations),
+                (0, 0, 0),
+                "{}: {side}",
+                module.name
+            );
+            let (quote, mut quote_read) =
+                op(&mut ops, &format!("{}.quote.{side}", module.name)).counted();
+            assert!(spot.reads <= quote.reads, "{}: {side}", module.name);
+            for key in read {
+                let at = quote_read.iter().position(|quoted| *quoted == key);
+                let at = at.unwrap_or_else(|| {
+                    panic!(
+                        "{}: the spot answer of a {side} reads {key}, and its quote does not",
+                        module.name
+                    )
+                });
+                quote_read.swap_remove(at);
+            }
+            looked_at += 1;
+        }
+    }
+    assert_eq!(looked_at, 36);
+    // And on the kinds of pool a module's own case is not.
+    for kind in ["product", "withheld"] {
+        let (spot, read) = op(&mut ops, &format!("meteora-damm-v2.at_spot.{kind}")).counted();
+        assert_eq!(
+            (spot.allocations, spot.bytes, spot.derivations),
+            (0, 0, 0),
+            "{kind}"
+        );
+        let (quote, mut quote_read) =
+            op(&mut ops, &format!("meteora-damm-v2.quote.{kind}")).counted();
+        assert!(spot.reads <= quote.reads, "{kind}");
+        for key in read {
+            let at = quote_read.iter().position(|quoted| *quoted == key);
+            let at = at.unwrap_or_else(|| {
+                panic!("{kind}: the spot answer reads {key}, and its quote does not")
+            });
+            quote_read.swap_remove(at);
+        }
+    }
+}
+
+/// **A pool's small-trade bound costs no more than its spot answer**, on
+/// every module that declares one (`ops::DECLARES_A_BOUND`): the call
+/// allocates nothing, derives no address, and reads no account the spot
+/// answer of the same amount does not read, and each no more times. A
+/// bound worked beside the answer reads them once with it.
+#[test]
+fn a_bound_costs_no_more_than_its_spot_answer() {
+    let mut ops = ops::all().unwrap();
+    let mut looked_at = 0;
+    for name in ops::DECLARES_A_BOUND {
+        for side in ["buy", "sell"] {
+            let (bound, read) = op(&mut ops, &format!("{name}.small_trade_bound.{side}")).counted();
+            assert_eq!(
+                (bound.allocations, bound.bytes, bound.derivations),
+                (0, 0, 0),
+                "{name}: {side}"
+            );
+            let (_, mut spot_read) = op(&mut ops, &format!("{name}.at_spot.{side}")).counted();
+            for key in read {
+                let at = spot_read.iter().position(|spot| *spot == key);
+                let at = at.unwrap_or_else(|| {
+                    panic!("{name}: the bound of a {side} reads {key} more than its spot answer")
+                });
+                spot_read.remove(at);
+            }
+            looked_at += 1;
+        }
+    }
+    assert_eq!(looked_at, 8);
+}
+
+/// **A quote of a pool that is followed derives no address**: every quote
+/// but the first of a pool just opened, on every module. The count is
+/// `dad_token::pda`'s own, and the test first sees it move.
+#[test]
+fn a_quote_of_a_pool_that_is_followed_derives_nothing() {
+    let mut ops = ops::all().unwrap();
+    assert_eq!(op(&mut ops, "pda.find").counts().derivations, 1);
+    assert_eq!(op(&mut ops, "pda.create").counts().derivations, 1);
+    let mut quotes = 0;
+    for op in &mut ops {
+        if op.name.contains(".quote.") && !op.name.ends_with(".opened") {
+            quotes += 1;
+            assert_eq!(op.counts().derivations, 0, "{}", op.name);
+        }
+    }
+    assert!(quotes >= 10, "{quotes} quotes were looked at");
+}
+
+/// **What a pool derived is derived once.** The first quote of a pool
+/// just opened derives the address of each tick array it reads, once
+/// each: as many addresses as arrays, counted on both sides. The same
+/// quote again derives none, and neither does the first quote of the pool
+/// opened again at a write, which reads the same accounts.
+#[test]
+fn a_walk_derives_each_array_once_and_a_pool_opened_again_none() {
+    let chain = Chain::recorded("raydium-clmm-sol-usdc").unwrap();
+    let arrays = |read: &[dad_venue::Address]| {
+        read.iter()
+            .filter(|key| {
+                chain
+                    .held(key)
+                    .is_some_and(|account| TickArray::decode(&account.data).is_some())
+            })
+            .count() as u64
+    };
+    let mut ops = ops::all().unwrap();
+    let (opened, read_opened) = op(&mut ops, "raydium-clmm.quote.1.opened").counted();
+    assert!(arrays(&read_opened) >= 1);
+    assert_eq!(opened.derivations, arrays(&read_opened));
+
+    let (again, read_again) = op(&mut ops, "raydium-clmm.quote.1").counted();
+    assert_eq!(again.derivations, 0);
+    assert_eq!(read_again, read_opened);
+
+    let (reopened, read_reopened) = op(&mut ops, "raydium-clmm.quote.1.reopened").counted();
+    assert_eq!(reopened.derivations, 0);
+    assert_eq!(read_reopened, read_opened);
+
+    // Opening the pool again derives nothing either: its bitmap
+    // extension's address came with it. Opening it from its account
+    // derives that one.
+    assert_eq!(op(&mut ops, "raydium-clmm.reopen").counts().derivations, 0);
+    assert_eq!(op(&mut ops, "raydium-clmm.open").counts().derivations, 1);
+
+    // The longest walk the case holds reads more than ten arrays, and
+    // derives none of them once it has walked them.
+    let (most, read_most) = op(&mut ops, "raydium-clmm.quote.most").counted();
+    assert!(arrays(&read_most) > 10);
+    assert_eq!(most.derivations, 0);
+}
+
+/// **A quote of a pool that is followed reads no place of its tick arrays
+/// from their bytes**: its walks read what the pool worked out of them
+/// when it was opened again, on every operation of a pool followed, a
+/// walk of one turn to the longest the case holds, a buy and a sale. The
+/// count is each module's own (`count::places_read`), and it moves: the
+/// same walks of the pool as it was first opened, which worked nothing
+/// out, read the bytes: 46 to 1,131 places of the dense pool's arrays,
+/// one place of the Whirlpool's, whose price sits on a tick.
+#[test]
+fn a_quote_of_a_pool_that_is_followed_reads_no_place_of_its_arrays() {
+    use dad_venue_orca_whirlpool::count::places_read as whirlpool;
+    use dad_venue_raydium_clmm::count::places_read as clmm;
+    let mut ops = ops::all().unwrap();
+    let mut read = |name: &str| {
+        let op = op(&mut ops, name);
+        op.call();
+        let before = clmm() + whirlpool();
+        op.call();
+        clmm() + whirlpool() - before
+    };
+    let mut seen = Vec::new();
+    for name in [
+        "raydium-clmm.quote.1",
+        "raydium-clmm.quote.10",
+        "raydium-clmm.quote.50",
+        "raydium-clmm.quote.most",
+        "orca-whirlpool.quote.buy",
+        "orca-whirlpool.quote.sell",
+    ] {
+        seen.push((read(name), read(&format!("{name}.followed"))));
+    }
+    assert_eq!(
+        seen,
+        [(46, 0), (55, 0), (95, 0), (1_131, 0), (1, 0), (1, 0)]
+    );
+}
+
+/// **A pool worked out reads nothing, allocates nothing and derives
+/// nothing**: every quote, spot answer and small-trade bound of every
+/// module's pool, on accounts that answer the moment it was worked out of.
+/// The same calls on the pool that worked nothing out read what the table
+/// says. And working a pool out derives nothing.
+#[test]
+fn a_pool_worked_out_reads_nothing() {
+    let mut ops = ops::all().unwrap();
+    let mut looked_at = 0;
+    for op in &mut ops {
+        if op.name.ends_with(".worked") {
+            looked_at += 1;
+            let counts = op.counts();
+            assert_eq!(held(&counts), (0, 0, 0, 0), "{}", op.name);
+        }
+    }
+    assert_eq!(looked_at, 18 * 4 + 8 + 2);
+    let mut read = 0;
+    for module in ops::modules() {
+        for side in ["buy", "sell"] {
+            let name = format!("{}.quote.{side}", module.name);
+            read += u64::from(op(&mut ops, &name).counts().reads > 0);
+        }
+        let (counts, _) = op(&mut ops, &format!("{}.work_out", module.name)).counted();
+        assert_eq!(counts.derivations, 0, "{}", module.name);
+    }
+    assert!(read >= 22, "{read} quotes read an account");
+}
+
+/// **A route on a pool that is followed derives no address**, on every
+/// module and every kind of pool measured: its shape, as a search asks it
+/// of a route it serves, and its build for a wallet the thread built
+/// for. What a leg names of its pool is the pool's state's, and what it
+/// names of its wallets (their token accounts, what a program keeps of a
+/// wallet) the thread remembers. A build for a wallet the thread never
+/// built for derives the wallet's addresses, each once: its row says how
+/// many.
+#[test]
+fn a_route_on_a_pool_that_is_followed_derives_nothing() {
+    let mut ops = ops::all().unwrap();
+    let (mut shapes, mut builds) = (0, 0);
+    for op in &mut ops {
+        let followed = op.name.contains(".shape.")
+            || (op.name.contains(".build.") && !op.name.ends_with(".new-wallet"));
+        if followed {
+            if op.name.contains(".shape.") {
+                shapes += 1;
+            } else {
+                builds += 1;
+            }
+            assert_eq!(op.counts().derivations, 0, "{}", op.name);
+        }
+    }
+    // Each module's two sides, and two more kinds of curve.
+    assert_eq!((shapes, builds), (38, 38));
+}
+
+/// **Opening a pool again never derives more than opening it**: a module
+/// that carries its addresses over derives less, one that carries nothing
+/// derives the same.
+#[test]
+fn a_pool_opened_again_derives_no_more_than_one_opened() {
+    let mut ops = ops::all().unwrap();
+    for module in ops::modules() {
+        let open = op(&mut ops, &format!("{}.open", module.name)).counts();
+        let reopen = op(&mut ops, &format!("{}.reopen", module.name)).counts();
+        assert!(reopen.derivations <= open.derivations, "{}", module.name);
+    }
+}

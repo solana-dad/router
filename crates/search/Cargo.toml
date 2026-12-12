@@ -1,0 +1,36 @@
+# dad-search: the search for the routes of a swap, on the pools a market
+# holds. No I/O: the market is read through a trait, and the pools are
+# priced by their modules through the contract. It names no venue and reads
+# no chain.
+[package]
+name = "dad-search"
+description = "The search for the routes of a swap: the market it reads (a pool's state, a mint's pools in a fixed order, the ranks of a busy pair) and an in-memory one, what it is asked and what it answers, whether an amount is worth splitting between two routes, and the fee and impact limits a trade is held to. No I/O."
+version = "0.1.0"
+edition.workspace = true
+rust-version = "1.98"
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[features]
+# The route and shape memos, which keep their entries as parts of the
+# ledger of bytes, in cells a writer replaces.
+cache = ["dep:dad-budget", "dep:dad-cells"]
+
+[dependencies]
+# One exact division: a 128-bit number times ten thousand, over another.
+dad-num = { path = "../num" }
+# A mint's token program, decimals, transfer fee and guards, from its bytes.
+dad-token = { path = "../token" }
+# What the wallet spends on an exact-out route as it is built, and the
+# arrays a leg walks in a route of so many steps: the assembler's rules.
+dad-tx = { path = "../tx" }
+# The contract: a pool, its quote and its refusals, the accounts it reads.
+dad-venue = { path = "../venue" }
+# The ledger of bytes and the cells, for the memos (`cache`).
+dad-budget = { path = "../budget", optional = true }
+dad-cells = { path = "../cells", optional = true }
+
+[dev-dependencies]
+# Made-up venues and pools: no test here names a venue.
+dad-testkit = { path = "../testkit" }

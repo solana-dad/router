@@ -1,0 +1,632 @@
+//! **What each public module says of its swaps, held to recorded trades**:
+//! the self-check reads each trade of the launch curves, of the pool
+//! program, of the pools whose swaps are told by one byte, of the
+//! constant-product pools that log their swaps, of the pools of price bins,
+//! of the concentrated-liquidity pools and of the rest of the decoded
+//! venues as a feed carries it, with the
+//! modules' decoders, and each fill comes with the side its call pinned or
+//! why the module's quote does not price it.
+
+use std::path::Path;
+
+use dad_decode::{Decoders, Scratch, TxBuf};
+use dad_selfcheck::accuracy::Source;
+use dad_selfcheck::{accuracy, Abstain, Fill};
+use dad_source::{BalanceWrite, IxSeen, TxSeen};
+use dad_venue::{Address, Mode, Venue};
+use dad_venue_pumpfun::program::MAYHEM_PROGRAM;
+
+/// **The transaction recorded as `name` in the tests of the module of
+/// `folder`**, or in the conformance corpus where it names other modules.
+fn recorded(folder: &str, name: &str) -> TxBuf {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let file = format!("{name}.dadtx");
+    let local = root
+        .join("../../venues")
+        .join(folder)
+        .join("tests/data/tx")
+        .join(&file);
+    let path = if local.is_file() {
+        local
+    } else {
+        root.join("../../conformance/transactions")
+            .join(folder)
+            .join(file)
+    };
+    let bytes = std::fs::read(path).expect("a recorded transaction");
+    TxBuf::named(name, &bytes).expect("a file named by its hash")
+}
+
+/// **`buf` as a feed carries it**: its keys, its calls and, where
+/// `balances`, the token balances it left; no logs.
+fn seen(buf: &TxBuf, balances: bool) -> TxSeen {
+    let view = buf.view();
+    let tx = view.tx();
+    TxSeen {
+        signature: *tx.signature,
+        slot: tx.slot,
+        index: tx.index,
+        ok: tx.ok,
+        keys: tx.keys.to_vec(),
+        writable: vec![false; tx.keys.len()],
+        instructions: tx
+            .calls
+            .iter()
+            .map(|c| IxSeen {
+                program: c.program,
+                accounts: c.accounts.to_vec(),
+                data: c.data.to_vec(),
+                outer: c.outer,
+                inner: c.inner,
+                stack_height: c.height.map(u32::from),
+            })
+            .collect(),
+        balances: if balances {
+            tx.tokens
+                .unwrap_or(&[])
+                .iter()
+                .map(|t| BalanceWrite {
+                    account: tx.keys[usize::from(t.account)],
+                    mint: t.mint,
+                    wallet: t.owner.unwrap_or_default(),
+                    token_program: t.program.unwrap_or_default(),
+                    amount: t.after.unwrap_or(0),
+                    before: t.before,
+                    slot: tx.slot,
+                    tx_index: tx.index,
+                })
+                .collect()
+        } else {
+            Vec::new()
+        },
+    }
+}
+
+/// **The fills of `buf`, read as the feed carried it (`seen`)**, on each
+/// pool the public modules' decoders read of the whole transaction, each
+/// with the module's word on its swaps: `(the venue's name, the fill)`.
+fn fills_of(buf: &TxBuf, seen: &TxSeen) -> Vec<(&'static str, Fill)> {
+    let view = buf.view();
+    let tx = view.tx();
+    let modules = dad_modules::public();
+    let decoders = Decoders::new(modules.iter().filter_map(|m| m.decoded())).expect("one build");
+    let mut scratch = Scratch::default();
+    let pools: Vec<(Address, Address)> = decoders
+        .decode(&tx, &mut scratch)
+        .legs()
+        .iter()
+        .filter_map(|l| Some((l.program, l.pool?)))
+        .collect();
+    let mut out = Vec::new();
+    for (program, pool) in pools {
+        let module = modules
+            .iter()
+            .find(|m| m.venue().info().program == program)
+            .expect("a public module's leg");
+        let calls = module.swap_calls_of();
+        for fill in accuracy::decoded(&decoders, &mut scratch, seen, &pool, &calls) {
+            if !out.iter().any(|(_, f)| *f == fill) {
+                out.push((module.venue().info().name, fill));
+            }
+        }
+    }
+    out
+}
+
+/// **The fills of the transaction recorded as `name` in the tests of the
+/// module of `folder`**, read as a feed carries it (its keys, calls and
+/// token balances, no logs), on each pool the public modules' decoders
+/// read, each with the module's word on its swaps: `(the venue's name,
+/// the fill)`; and the programs of its top-level instructions.
+fn fills(folder: &str, name: &str) -> (Vec<(&'static str, Fill)>, Vec<Address>) {
+    let buf = recorded(folder, name);
+    let seen = seen(&buf, true);
+    let top = seen
+        .instructions
+        .iter()
+        .filter(|ix| ix.inner.is_none())
+        .filter_map(|ix| seen.keys.get(usize::from(ix.program)).copied())
+        .collect();
+    (fills_of(&buf, &seen), top)
+}
+
+/// The names of the launch curves' venue and of their pools'.
+fn curves() -> &'static str {
+    dad_venue_pumpfun::MODULE.info().name
+}
+
+fn pools() -> &'static str {
+    dad_venue_pumpswap::MODULE.info().name
+}
+
+/// **A trade the Mayhem program makes for its agent is not judged**
+/// (`unquoted_route`): it is charged on a rule of its own. A buy of an
+/// amount of tokens, called by the wallet itself, pins the output.
+#[test]
+fn a_trade_the_mayhem_program_makes_is_not_judged() {
+    for name in [
+        "7e0edd75a2baba06a090a4839c81a8b4bc54f2cd77758c6aa018145e5597c09f",
+        "c431f338cf8520a6f77c951fd81f4a5078044504918ffd1eacd8bccbb890b3dc",
+        "508fb7b38e75ef742c47d855d26590767bf0b1b228e89d7fd38f1b993f9a8932",
+    ] {
+        let (fills, top) = fills("pumpfun", name);
+        assert!(
+            top.contains(&MAYHEM_PROGRAM),
+            "{name}: not the Mayhem program's"
+        );
+        assert_eq!(fills.len(), 1, "{name}: {fills:?}");
+        assert_eq!(fills[0].0, curves());
+        assert_eq!(fills[0].1.unquoted, Some(Abstain::UnquotedRoute), "{name}");
+    }
+    // `buy_v3`, the wallet's own call.
+    let (fills, _) = fills(
+        "pumpfun",
+        "c40509a68199d1f03a168a59dca46fbb136d2f0ecf21e3517ce598187a097873",
+    );
+    assert_eq!(fills.len(), 1, "{fills:?}");
+    assert_eq!(
+        (fills[0].1.side, fills[0].1.unquoted),
+        (Some(Mode::ExactOut), None)
+    );
+}
+
+/// **A hop of the pool program's route is not judged** (`unquoted_call`),
+/// on the launch curve the route crosses (`multi_hop_curve_swap`, which
+/// the pool program alone calls) and on the pool (`multi_hop_swap`).
+#[test]
+fn a_hop_of_the_pool_programs_route_is_not_judged() {
+    for name in [
+        "731fd6ad3f1c93559b1b76fc7dc5ce82b28bb439a21691ff468283dd5087d46f",
+        "04207b4cf6108c583f1f416e4d88bdd29c73d8d754c0392465c30d92c0341c52",
+    ] {
+        let (fills, _) = fills("pumpswap", name);
+        let venues: Vec<&str> = fills.iter().map(|(v, _)| *v).collect();
+        assert!(venues.contains(&curves()), "{name}: {venues:?}");
+        assert!(venues.contains(&pools()), "{name}: {venues:?}");
+        for (venue, fill) in &fills {
+            assert_eq!(
+                fill.unquoted,
+                Some(Abstain::UnquotedCall),
+                "{name}: {venue}"
+            );
+        }
+    }
+}
+
+/// The name of the venue of the pools whose swaps are told by one byte.
+fn one_byte_pools() -> &'static str {
+    dad_venue_raydium_v4::MODULE.info().name
+}
+
+/// **A swap of the pools whose swaps are told by one byte is read by the
+/// module's decoder from what a feed carries**, its calls and the token
+/// balances (its swaps name the pool's vaults, and only the balances say
+/// their mints), and judged on the side its call pins: each form, at the
+/// top level and in a router's call, as the program moved it. The
+/// router's sale is one the balances of the fee payer do not read
+/// (`no_fill`): the wallet the router names is not the payer. A feed
+/// without the balances gives no fill. Seen red on the view handed no
+/// balances.
+#[test]
+fn a_one_byte_swap_is_read_from_the_calls_and_the_balances() {
+    for (name, side, amounts) in [
+        (
+            "019cda46c951d5e79ff50e6e5549d588e765954ea6f850216b2949f69b791ba2",
+            Mode::ExactIn,
+            (317_026_996_138, 223_605),
+        ),
+        (
+            "54162d93628b063ef1f7745aeb7fc86ff2114b03f0b29b687eeec0c37e8a26f5",
+            Mode::ExactOut,
+            (867_744_726, 3_248_000_000),
+        ),
+        (
+            "07440fe86d054ea6b590ecfd0ded7fca9de03f0ece0fe9a4d902eb2af405514e",
+            Mode::ExactIn,
+            (14_456_018_426, 25_410_539),
+        ),
+        (
+            "0140cc6a5e61b7ab980cd4637a2b5ee7831920d9b4ad685d012864dc36618c69",
+            Mode::ExactOut,
+            (5_263_633_486, 33_039_653),
+        ),
+        (
+            "0670723988b6b4bededcef83781744ef1239e6ebb8dcb9d5f99ebeb1d0f94cf5",
+            Mode::ExactIn,
+            (61_678_298_977, 2_615_786_126),
+        ),
+    ] {
+        let (fills, _) = fills("raydium-v4", name);
+        let [(venue, fill)] = &fills[..] else {
+            panic!("{name}: one fill, {fills:?}");
+        };
+        assert_eq!(*venue, one_byte_pools(), "{name}");
+        assert_eq!(
+            (fill.source, fill.side, fill.unquoted),
+            (Source::Decoder, Some(side), None),
+            "{name}"
+        );
+        assert_eq!((fill.amount_in, fill.amount_out), amounts, "{name}");
+        let buf = recorded("raydium-v4", name);
+        assert_eq!(
+            fills_of(&buf, &seen(&buf, false)),
+            [],
+            "{name}: no balances"
+        );
+    }
+    // The router's sale, as the balances of the fee payer read it.
+    let name = "0670723988b6b4bededcef83781744ef1239e6ebb8dcb9d5f99ebeb1d0f94cf5";
+    let (fills, _) = fills("raydium-v4", name);
+    let fill = &fills[0].1;
+    let buf = recorded("raydium-v4", name);
+    let seen = seen(&buf, true);
+    let program = dad_venue_raydium_v4::MODULE.info().program;
+    let vaults: Vec<Address> = seen
+        .balances
+        .iter()
+        .filter(|b| b.wallet == dad_venue_raydium_v4::program::AUTHORITY)
+        .map(|b| b.account)
+        .collect();
+    assert_eq!(
+        accuracy::from_balances(
+            &seen,
+            &fill.pool,
+            &program,
+            [fill.input, fill.output],
+            &vaults,
+            1
+        ),
+        Err(Abstain::NoFill)
+    );
+}
+
+/// **Two swaps of one pool in one route are two fills**, each the side
+/// its call pins: what the self-check reads of a pool traded twice.
+#[test]
+fn two_one_byte_swaps_on_one_pool_are_two_fills() {
+    let (fills, _) = fills(
+        "raydium-v4",
+        "3746f123e9a138004c3d7f2c57c3accee536be4f71668c09d326e88e2d3b4072",
+    );
+    let ours: Vec<(u64, u64)> = fills
+        .iter()
+        .filter(|(v, _)| *v == one_byte_pools())
+        .map(|(_, f)| (f.amount_in, f.amount_out))
+        .collect();
+    assert_eq!(ours, [(190_000, 2_526_060), (18_810_000, 250_079_364)]);
+}
+
+/// The name of the venue of the constant-product pools that log their
+/// swaps.
+fn logged_pools() -> &'static str {
+    dad_venue_raydium_cpmm::MODULE.info().name
+}
+
+/// **A swap of the constant-product pools that log their swaps is read by
+/// the module's decoder from what a feed carries**: its calls and
+/// the token balances, no logs, so from its two transfers; each judged on
+/// the side its call pins, at the top level and in another program's
+/// call, as the program moved it. The output of a coin that withholds a
+/// fee is what reached the trader, as the balances say: without them no
+/// fill, while a swap whose output withholds nothing still has its own.
+/// Two swaps of one pool are two fills. Seen red on the decoder giving
+/// no leg without the logs, on its output read as the vault sent it, and
+/// on the view handed no balances.
+#[test]
+fn a_logged_swap_is_read_from_the_calls_and_the_balances() {
+    let sol = dad_decode::walk::NATIVE_MINT;
+    for (name, want, without) in [
+        // `swap_base_input`, at the top level.
+        (
+            "0c898d24c508c3184583484ae3ed698366f9447b869258f2422471303457750e",
+            vec![(Mode::ExactIn, 1_144_353, 8_657_567_403)],
+            1,
+        ),
+        // `swap_base_output`, a buy that pins the coins it takes.
+        (
+            "1eebbb0612e5c5f6b082890c22d8cbc0ce9cb9d9bb52eed5026f9111674661dd",
+            vec![(Mode::ExactOut, 107_140_745, 21_025_476_818)],
+            1,
+        ),
+        // In another program's call, a coin that withholds a fee bought.
+        (
+            "03cabe77d4303142695e4e646a37ae3207b9025112d8ac7381b72bae79ba8b39",
+            vec![(Mode::ExactIn, 85_832_658, 12_584_296_900)],
+            0,
+        ),
+        // Bought and sold back on one pool: 145,605,821 sent, 4,368,175
+        // held back.
+        (
+            "41ae280b1a8d2d3a59607351ea6de87bcce260b728cf71a30ea168317c7b735a",
+            vec![
+                (Mode::ExactIn, 100_000, 141_237_646),
+                (Mode::ExactIn, 72_812_370, 48_214),
+            ],
+            1,
+        ),
+    ] {
+        let (fills, _) = fills("raydium-cpmm", name);
+        let got: Vec<_> = fills
+            .iter()
+            .map(|(venue, f)| {
+                assert_eq!(*venue, logged_pools(), "{name}");
+                assert_eq!((f.source, f.unquoted), (Source::Decoder, None), "{name}");
+                (f.side.expect("a side"), f.amount_in, f.amount_out)
+            })
+            .collect();
+        assert_eq!(got, want, "{name}");
+        assert_eq!(fills[0].1.input, sol, "{name}: a buy first");
+        let buf = recorded("raydium-cpmm", name);
+        assert_eq!(
+            fills_of(&buf, &seen(&buf, false)).len(),
+            without,
+            "{name}: no balances"
+        );
+    }
+}
+
+/// The names of the venues of the pools of price bins and of the
+/// concentrated-liquidity pools.
+fn bins() -> &'static str {
+    dad_venue_meteora_dlmm::MODULE.info().name
+}
+
+fn concentrated() -> &'static str {
+    dad_venue_raydium_clmm::MODULE.info().name
+}
+
+/// A recorded swap's name, its fills `(side, in, out)`, and how many it
+/// has without the balances.
+type Case<'a> = (&'a str, Vec<(Option<Mode>, u64, u64)>, usize);
+
+/// `(name, [(side, in, out)], fills without the balances)` of recorded
+/// swaps of `folder`, held to the fills the self-check reads of each as a
+/// feed carries it, every one the decoder's and of `venue`.
+fn held(folder: &str, venue: &str, cases: &[Case<'_>]) {
+    for (name, want, without) in cases {
+        let (fills, _) = fills(folder, name);
+        let got: Vec<_> = fills
+            .iter()
+            .map(|(v, f)| {
+                assert_eq!(*v, venue, "{name}");
+                assert_eq!((f.source, f.unquoted), (Source::Decoder, None), "{name}");
+                (f.side, f.amount_in, f.amount_out)
+            })
+            .collect();
+        assert_eq!(&got, want, "{name}");
+        let buf = recorded(folder, name);
+        assert_eq!(
+            fills_of(&buf, &seen(&buf, false)).len(),
+            *without,
+            "{name}: no balances"
+        );
+    }
+}
+
+/// **A swap of the pools of price bins is read by the module's decoder
+/// from what a feed carries**: its calls (its events are calls) and the
+/// token balances; each judged on the side its call pins, `swap2` its
+/// input and `swap_exact_out2` its output, a host's fee paid into the
+/// trader's own account no smaller input. The output of a coin that
+/// withholds a fee is what reached the trader (228,120,256 sent, 456,241
+/// held back), as the balances say: without them no fill, while a swap
+/// whose output withholds nothing still has its own. Seen red on the
+/// module given no decoder (its fills read from the payer's balances
+/// alone) and on the view handed no balances.
+#[test]
+fn a_swap_of_the_pools_of_bins_is_read_from_the_calls_and_the_balances() {
+    held(
+        "meteora-dlmm",
+        bins(),
+        &[
+            (
+                "0cff6d83563b2076c6211819cbce37dd26cd1a98e04e055f4870af7e3ccdcf1d",
+                vec![(Some(Mode::ExactIn), 3_891, 6_289)],
+                1,
+            ),
+            (
+                "7bc878ad9516d5efc3cb68ca24da7767ecf53b5929a373374813937f6d618a05",
+                vec![(Some(Mode::ExactOut), 3_140_131, 91_512_723)],
+                1,
+            ),
+            (
+                "252874760e8705a54bb170dfda8a65ddc31e36a1789454b7571d608699622621",
+                vec![(Some(Mode::ExactIn), 22_602_005_668, 1_033_673_058)],
+                1,
+            ),
+            (
+                "9a3e00ec0f2b4c18ea7e3bfa8cd2b820f0b6057f76ca8418cd3fa75dcdc3045c",
+                vec![(Some(Mode::ExactIn), 159_398_173, 228_120_256 - 456_241)],
+                0,
+            ),
+        ],
+    );
+}
+
+/// **A swap of the concentrated-liquidity pools is read by the module's
+/// decoder from what a feed carries**: its calls and the token balances,
+/// no logs, so from its two transfers; its side is in its data past its
+/// amounts, in the input flag the module says where to read, and each is
+/// judged on that side (all exact-in here). `swap_v2` at the top level, `swap`
+/// under another program's call (its mints its vaults', as the balances
+/// say), a route split over two pools of one pair (two fills), the sale
+/// of a coin that withholds a fee, and the buy of one whose output is
+/// what reached the trader. Without the balances `swap`, and a swap
+/// whose output's withholding only they say, give none. Seen red on the
+/// module given no decoder.
+#[test]
+fn a_swap_of_the_concentrated_pools_is_read_from_the_calls_and_the_balances() {
+    held(
+        "raydium-clmm",
+        concentrated(),
+        &[
+            (
+                "8d173f2eef505ac184a6f21469aaec6099dccd6e9e4bb3a7b95b9f25adae2b14",
+                vec![(Some(Mode::ExactIn), 80_030_000, 6_558_430)],
+                0,
+            ),
+            (
+                "452e6995550b5e784299255e096e7864af77bd5729f1f9387db2409ffedb2ae4",
+                vec![(Some(Mode::ExactIn), 236_264_552, 233_146_591_276)],
+                0,
+            ),
+            (
+                "43d7f43f49a01163ee0b5144d99b3b60fdaa47060b7cf99ffcc65c26dab4ce5f",
+                vec![
+                    (Some(Mode::ExactIn), 98_150, 508),
+                    (Some(Mode::ExactIn), 574_576, 2_980),
+                ],
+                0,
+            ),
+            (
+                "def075191ef386dbf1ebdd5dd88b36674483e197c154f13d86433f466f3688c2",
+                vec![(Some(Mode::ExactIn), 137_530_243, 1_885_537_605)],
+                1,
+            ),
+            (
+                "c163500c627122aadca3235a915d67c17a5b4033e0afa311cd68b2f6143e9766",
+                vec![(Some(Mode::ExactIn), 100_000, 217_406_098_278_902)],
+                0,
+            ),
+        ],
+    );
+}
+
+/// **A swap of the launch curves quoted in a token, of the pools of
+/// vaults' shares and of the pools of a market cap's fees is read by its
+/// module's decoder** from what a feed carries, its calls and the token
+/// balances, and judged on the side its call pins where the module states
+/// its swaps: a buy and a sale with the input pinned, a buy with the
+/// output pinned, a buy of a coin and with a quote that withhold; a swap
+/// at the top level and one that pays a host; a Pro pool's sale and buy,
+/// whose sides the module does not state. Until these decoders were
+/// given, the fill was read from the fee payer's balances alone.
+#[test]
+fn a_swap_of_three_more_venues_is_read_by_its_decoder() {
+    use dad_venue_heaven::MODULE as HEAVEN;
+    use dad_venue_meteora_damm_v1::MODULE as SHARES;
+    use dad_venue_raydium_launchlab::MODULE as CURVES;
+    for (folder, venue, name, side, amounts) in [
+        (
+            "raydium-launchlab",
+            CURVES.info().name,
+            "88329419db3c22c667e110ce7ad0b9f82d62cf5508866c813be8552a3fd8449b",
+            Some(Mode::ExactIn),
+            (99_990_000, 2_495_282_483_118),
+        ),
+        (
+            "raydium-launchlab",
+            CURVES.info().name,
+            "8594f8748e201e4a644468b7a9e3ede63659c2ffdc5e703e24a124fad8703fad",
+            Some(Mode::ExactIn),
+            (12_808_929_914_500, 435_263_408),
+        ),
+        (
+            "raydium-launchlab",
+            CURVES.info().name,
+            "0bcf189edff99a5e4f3b512d6483554ea69e4006541486a453c14812f9c7fc57",
+            Some(Mode::ExactOut),
+            (9_961_506, 3_155_396_096_107),
+        ),
+        (
+            "raydium-launchlab",
+            CURVES.info().name,
+            "dfb6a0597438ab4e50f0b1207207ff62e9551a59623c2e56f975ccc2da7f231c",
+            Some(Mode::ExactIn),
+            (21_170_694, 13_938_293_695_181),
+        ),
+        (
+            "meteora-damm-v1",
+            SHARES.info().name,
+            "8ee61ca5845ffd1639e636c4dde67acea2f854ba681da51caa7d8a5547c85459",
+            Some(Mode::ExactIn),
+            (7_205_000_000, 118_827_330),
+        ),
+        (
+            "meteora-damm-v1",
+            SHARES.info().name,
+            "c8c35965f978df54c2f89f4cdd2dde9244f1d9a49b84475d8f1bcd4d415f00cd",
+            Some(Mode::ExactIn),
+            (5_411_748, 72_575_669),
+        ),
+        (
+            "heaven",
+            HEAVEN.info().name,
+            "2d06fa602233bcc8418d27b54cc9d5945395dd27697a2fc8bc85386e655ca27d",
+            None,
+            (544_301_901_871, 898_390),
+        ),
+        (
+            "heaven",
+            HEAVEN.info().name,
+            "52e6142117f7e6609d376f1abbd1e9af9cdf91cda40f6c4e45239ca9d144608b",
+            None,
+            (100_000_000, 499_248_873_309),
+        ),
+    ] {
+        // Its venue's: a route's hop of another venue has its own.
+        let (fills, _) = fills(folder, name);
+        let mine: Vec<&Fill> = fills
+            .iter()
+            .filter(|(v, _)| *v == venue)
+            .map(|(_, f)| f)
+            .collect();
+        let [fill] = mine[..] else {
+            panic!("{name}: one fill, {fills:?}");
+        };
+        assert_eq!(
+            (fill.source, fill.side, fill.unquoted),
+            (Source::Decoder, side, None),
+            "{name}"
+        );
+        assert_eq!((fill.amount_in, fill.amount_out), amounts, "{name}");
+    }
+}
+
+/// **A swap of the whirlpools and a buy of the launch curves without logs
+/// are read by their modules' decoders** from what a feed carries: a
+/// whirlpool's `swap` and `swap_v2` from their two transfers, their mints
+/// the vaults' as the balances say (without the balances, none); a curve's
+/// buy from the lamports its trader sent the curve and the two fee
+/// wallets and the coins the curve sent back, which need no balance. A
+/// curve's sale, whose lamports leave the curve's own account with no
+/// transfer, gives none. A whirlpool's side is its input flag, which the
+/// module says where to read (both exact-in here); the curves' module
+/// states no side. Seen red on the modules given no decoder.
+#[test]
+fn a_swap_of_the_whirlpools_and_a_buy_of_the_curves_are_read_by_their_decoders() {
+    held(
+        "orca-whirlpool",
+        dad_venue_orca_whirlpool::MODULE.info().name,
+        &[
+            (
+                "20cc7e4b014926b0aaef23859ef9ea6f141e57edfad8c17db4075654139e7ce2",
+                vec![(Some(Mode::ExactIn), 297_000_000, 109_342_987)],
+                0,
+            ),
+            (
+                "f92eece1be32f4402a1651fc27604a0bacaf65883243eecf000756f626353f5d",
+                vec![(Some(Mode::ExactIn), 70_000_000, 294_660_632)],
+                0,
+            ),
+        ],
+    );
+    held(
+        "moonit",
+        dad_venue_moonit::MODULE.info().name,
+        &[
+            (
+                "54ef44277b6c31dc25de52b712a87f70d277c0dee7ee4c8c02b9b3cd4b911467",
+                vec![(None, 10_000_000, 353_022_594_456_592)],
+                1,
+            ),
+            (
+                "8fe6b4182e7f5f5ce5514d209a57e94159c46d4fbb31bedb1a3ea75a72e8fc30",
+                vec![(None, 998_000, 3_115_551_903_293)],
+                1,
+            ),
+        ],
+    );
+    let sale = "7c1809700f2246cd7d1b8ef43ccb3573605d607bdafca947cbaf74ab5e471cd7";
+    assert_eq!(fills("moonit", sale).0, []);
+}

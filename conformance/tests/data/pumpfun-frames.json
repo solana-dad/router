@@ -1,0 +1,65 @@
+{
+  "frames": [
+    {
+      "baseMint": "2tCchaz1y7eaMdUHiXae4yaMyvpo72353NsHYWvXpump",
+      "chainTime": 1796145863,
+      "clockAgeSlots": 0,
+      "closure": {
+        "baseDecimals": 6,
+        "baseTokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+        "creator": "3s8xnKC6SnLXVaRuufHyN3CeEPNcGiaKbkNryeFwz6A1",
+        "isCashback": false,
+        "isMayhemMode": false,
+        "mint": "2tCchaz1y7eaMdUHiXae4yaMyvpo72353NsHYWvXpump",
+        "quoteDecimals": 9,
+        "quoteMint": "So11111111111111111111111111111111111111112",
+        "quoteTokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+      },
+      "closureHash": "547b6b83cbe9b388",
+      "exact": true,
+      "fees": {
+        "cashbackBps": 0,
+        "creatorAmount": "14098",
+        "creatorBps": 30,
+        "protocolAmount": "44644",
+        "protocolBps": 95
+      },
+      "ix": [
+        2,
+        0
+      ],
+      "kind": "swap",
+      "pool": "BDrViUaEJJd5C8S5jV6aBpo54p26GvpsEvzB6sJxNek6",
+      "pos": [
+        476248673,
+        325,
+        3
+      ],
+      "pre": {
+        "realQuoteReserves": "120446396",
+        "realTokenReserves": "788809286171270",
+        "virtualQuoteReserves": "30120446396",
+        "virtualTokenReserves": "1068709286171270"
+      },
+      "quoteMint": "So11111111111111111111111111111111111111112",
+      "signature": "4s9FKvbiq4SE9UerU4MMoas6Dq9n4qozjcga6GCFAxBHgDp2s3Vy25APcopg5uokVTX4m2QJbSmaHB3unpAExSw7",
+      "state": {
+        "baseVault": "995876048064811",
+        "complete": false,
+        "realQuoteReserves": "115747121",
+        "realTokenReserves": "788976048064811",
+        "virtualQuoteReserves": "30115747121",
+        "virtualTokenReserves": "1068876048064811"
+      },
+      "trade": {
+        "inAmount": "166761893541",
+        "inputMint": "2tCchaz1y7eaMdUHiXae4yaMyvpo72353NsHYWvXpump",
+        "outAmount": "4699275",
+        "outputMint": "So11111111111111111111111111111111111111112",
+        "swapMode": "ExactIn"
+      },
+      "v": 2,
+      "venue": "PumpFunBc"
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+# Every crate a manifest of this workspace depends on directly, and why.
+# The gate fails on a dependency that is not listed here, and on a line that
+# nothing uses any more. A new dependency is a maintainer's decision: prefer
+# a few lines of our own to one more crate.
+
+arc-swap    # dad-cells: the atomic pointer a cell is; readers load it with no lock or wait
+proptest    # tests only: property tests of the wire parser and of the encoder
+rust_decimal        # a module whose program rounds a linear curve's inverse in 28-place decimal arithmetic
+solana-address      # the contract's signatures: an account's address
+solana-instruction  # the contract's signatures: the instruction a leg is built as
+serde               # the pool frame is a wire format: its field names and order are derived; a JSON-RPC answer is read into types
+serde_json          # the pool frame travels as JSON, and a part nobody types is kept as its text; a JSON-RPC answer is JSON, and a gRPC endpoint says its version as JSON; the service writes `/ready`'s body; the program watch reads a node's answers; the router's tests write requests as clients do
+h2                  # dad-source-yellowstone: HTTP/2, which gRPC is carried on; the frames on it are read by our own code; the service's and the binary's tests: a gRPC endpoint on loopback
+http                # dad-source-yellowstone: the request h2 is asked with; the service's and the binary's tests: the answers of their gRPC endpoint
+tokio               # dad-source-jsonrpc and dad-source-yellowstone: the runtime's sockets and timers a network source runs on (the feed on one thread of its own); dad-service: the runtime it serves on, its listeners and signals
+tokio-rustls        # dad-source-jsonrpc and dad-source-yellowstone: TLS for an https endpoint, with ring
+webpki-roots        # dad-source-jsonrpc and dad-source-yellowstone: the roots an endpoint's certificate is checked against, no system store read
+mimalloc            # the binary: the allocator, which gives back the buffers of replaced accounts and states that the system's kept as holes

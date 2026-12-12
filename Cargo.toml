@@ -1,0 +1,66 @@
+[workspace]
+resolver = "2"
+members = [
+    "bin/router",
+    "checks/program-watch",
+    "program/admin",
+    "crates/api",
+    "crates/assembler",
+    "crates/budget",
+    "crates/cells",
+    "crates/cold",
+    "crates/decode",
+    "crates/frame",
+    "crates/index",
+    "crates/ingest",
+    "crates/metrics",
+    "crates/modules",
+    "crates/num",
+    "crates/router",
+    "crates/search",
+    "crates/selfcheck",
+    "crates/service",
+    "crates/source",
+    "crates/source-jsonrpc",
+    "crates/source-replay",
+    "crates/source-yellowstone",
+    "crates/store",
+    "crates/testkit",
+    "crates/token",
+    "crates/tx",
+    "crates/venue",
+    "crates/verify",
+    "crates/wire",
+    "venues/_template",
+    "venues/archer",
+    "venues/byreal",
+    "venues/deriverse",
+    "venues/fluxbeam",
+    "venues/meteora-damm-v1",
+    "venues/heaven",
+    "venues/meteora-damm-v2",
+    "venues/meteora-dbc",
+    "venues/manifest",
+    "venues/meteora-dlmm",
+    "venues/moonit",
+    "venues/orca-whirlpool",
+    "venues/pumpfun",
+    "venues/pumpswap",
+    "venues/raydium-clmm",
+    "venues/raydium-cpmm",
+    "venues/raydium-launchlab",
+    "venues/raydium-v4",
+]
+# The fuzz targets need a nightly toolchain and are a workspace of their own.
+exclude = ["crates/wire/fuzz"]
+
+[workspace.package]
+edition = "2021"
+license = "Apache-2.0"
+repository = "https://github.com/solana-dad/router"
+
+# One unit and link-time optimization: a quote crosses the search, the index
+# and its modules' crates at every price.
+[profile.release]
+codegen-units = 1
+lto = "thin"

@@ -1,0 +1,38 @@
+# dad-index: the pools the router follows, each one state of one moment,
+# and the graph of the mints they join: the follower of the writer's loop,
+# and the market a search reads. No I/O.
+[package]
+name = "dad-index"
+description = "The pools a router follows, each published write by write as one state of one moment, and the graph of their mints: the follower of the writer's loop and the market a search reads, held equal to a model that opens every pool again at every boundary."
+version = "0.1.0"
+edition.workspace = true
+rust-version = "1.98"
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+# The ledger of bytes: pools and their states are parts of it.
+dad-budget = { path = "../budget" }
+# The cell a reader loads the index from with no lock, and the slab of
+# the pools' use stamps.
+dad-cells = { path = "../cells" }
+# The directory a pool is noted in.
+dad-cold = { path = "../cold" }
+# What the index counts: reads outside a state's list, by venue, and
+# what a write takes to be seen.
+dad-metrics = { path = "../metrics" }
+# The loop the index follows.
+dad-ingest = { path = "../ingest" }
+# The market the index is to a search, and its order.
+dad-search = { path = "../search" }
+# The store the index reads.
+dad-store = { path = "../store" }
+# A neighbour's depth: what a pool's vault holds.
+dad-token = { path = "../token" }
+# The modules, through the contract.
+dad-venue = { path = "../venue" }
+
+[dev-dependencies]
+# Made-up venues and pools: no test here names a venue.
+dad-testkit = { path = "../testkit" }

@@ -1,0 +1,28 @@
+# dad-program-watch: the watch a maintainer's runner calls every hour. It
+# reads, on a node, the build each program the public modules were proved
+# on runs, and writes the text of an issue for every program that runs a
+# build no module's list names. Its list is the modules' own.
+[package]
+name = "dad-program-watch"
+description = "The hourly watch of the programs the public modules were proved on: each program's build read on a node, from the modules' own lists, and the text of an issue for every program that runs a build no module names."
+version = "0.1.0"
+edition.workspace = true
+rust-version = "1.98"
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+# The public modules, whose lists of builds are what is watched.
+dad-modules = { path = "../../crates/modules" }
+# What a module says of its programs: their addresses and builds.
+dad-venue = { path = "../../crates/venue" }
+# Which programs a venue is held to, where their code is, how it is
+# hashed, and the `swap` program's builds.
+dad-verify = { path = "../../crates/verify" }
+# A node's answers are JSON.
+serde_json = { version = "=1.0.151", default-features = false, features = ["std"] }
+
+[dev-dependencies]
+# Made-up venues and made-up executables.
+dad-testkit = { path = "../../crates/testkit" }

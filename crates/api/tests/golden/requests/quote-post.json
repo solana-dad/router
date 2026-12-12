@@ -1,0 +1,1 @@
+{"inputMint":"So11111111111111111111111111111111111111112","outputMint":"FVHSU2zLjLTF9qq9MHhV1FWiZpvQPtZiv9Yx3UyTKi78","amount":"1000000000","swapMode":"ExactIn","slippageBps":100,"maxHops":3,"allowSplit":true,"excludeDex":"Kit Curve,kit-walk","platformFeeBps":50,"feeOnInput":true,"reserveKeys":2,"onlyDirectRoutes":false,"forJitoBundle":false}

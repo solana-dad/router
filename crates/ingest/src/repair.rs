@@ -1,0 +1,895 @@
+//! **Repairs**: what the loop asks to be read, planned by the writer,
+//! read in the background, applied by the writer.
+//!
+//! Three kinds, read in this order:
+//!
+//! - the writes of a slot the chain left ([`Repair::Dead`]): the rows the
+//!   journal holds of it that still hold it, or, where it no longer holds
+//!   the slot, every account the store holds at it (a walk);
+//! - lost writes ([`Repair::Lost`], [`crate::lost`]);
+//! - a hole ([`Repair::Hole`]), cheapest first. A session that replays
+//!   from before the hole has none (the journal). **By blocks**
+//!   ([`How::Blocks`]) where the provider gives them and the hole is
+//!   [`BLOCK_SLOTS`] slots at most, once its last slot is confirmed (or
+//!   [`SETTLED`] slots behind the head): the keys each slot's successful
+//!   transactions wrote, those the store holds below the hole's end read
+//!   again. A block the node fails to give [`BLOCK_TRIES`] times, or a
+//!   second hole that makes the whole longer than that, and the repair
+//!   reads again instead. **By reading again** ([`How::Reread`]) what the
+//!   store holds below the hole's end: what the follower names first
+//!   ([`crate::Follower::first`]: fresh pools, hubs first, then what they
+//!   read), then the rest, freshest first by [`BANDS`] of slots, each a
+//!   walk of the store a shard at a time.
+//!
+//! An account read below the hole's end does not close it: it is asked
+//! again. Nor does one written in a hole and held since, read at a slot
+//! below the hole's end by any other read (a fetch, a snapshot): it is
+//! read again too. Once every block is read, every key it named and every
+//! account walked is read at or past the end, the repair is done
+//! ([`dad_store::Writer::repaired`]): every account the store holds is
+//! verified, those no block named included.
+//!
+//! **The background** takes [`Job`]s ([`Repairs::next`]), [`IN_FLIGHT`]
+//! out at a time, each a block or [`KEYS`] accounts at most, reads them
+//! on [`Lane::Background`], and answers through the job itself
+//! ([`Job::read`], [`Job::block`], [`Job::failed`]), which posts the
+//! answer to the loop. A job is out until the loop applies its answer:
+//! the accounts read wait in the inbox, counted nowhere, while a busy
+//! feed holds the inbox to a slice a boundary, and no more than
+//! [`IN_FLIGHT`] jobs' worth of them wait at once. A job that failed is asked again at once; one
+//! dropped unanswered (its task cancelled) goes back as well. A repair
+//! whose backlog made no progress for [`STALLED`] is stalled
+//! ([`Report::stalled`]).
+
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::fmt;
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
+
+use dad_source::{Gap, Lane, Read, ReadError, Stop};
+use dad_store::{Address, Got, Store, Writer};
+
+use crate::api::{Ask, Follower, How, Report};
+use crate::inbox::Poster;
+use crate::journal::Fate;
+use crate::lost::Lost;
+
+/// **The jobs out at once**: ready, taken, or answered and waiting for
+/// the loop to apply the answer.
+pub const IN_FLIGHT: usize = 8;
+/// **The accounts one job reads at most**: one call.
+pub const KEYS: usize = 100;
+/// **The longest hole repaired by its blocks**, in slots.
+pub const BLOCK_SLOTS: u64 = 600;
+/// **How many times a block is asked** before the repair reads again.
+pub const BLOCK_TRIES: u32 = 3;
+/// **How far behind the head a hole's last slot is settled** where the
+/// provider says no slot confirmed.
+pub const SETTLED: u64 = 64;
+/// **A repair stalled**: a backlog with no progress for this long.
+pub const STALLED: Duration = Duration::from_secs(300);
+/// **The bands a reread walks, freshest first**: what was written within
+/// 1,024 slots of the hole's end, then within 16,384, then the rest.
+pub const BANDS: [u64; 3] = [1_024, 16_384, u64::MAX];
+
+/// **What a job is for.**
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Repair {
+    /// The writes of a slot the chain left.
+    Dead,
+    /// A write that never reached the store.
+    Lost,
+    /// A hole.
+    Hole,
+}
+
+/// **What a job asks to be read.**
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Asked<'a> {
+    /// These accounts ([`dad_source::Reader::accounts`]).
+    Accounts(&'a [Address]),
+    /// The keys a slot's successful transactions wrote
+    /// ([`dad_source::Reader::block_writes`]).
+    Block(u64),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Wanted {
+    Keys(Vec<Address>),
+    Block(u64),
+}
+
+/// **The answer to a job**, posted to the loop ([`Ask::Answer`]).
+pub struct Answer {
+    job: u64,
+    answered: Answered,
+}
+
+impl Answer {
+    pub(crate) fn parts(self) -> (u64, Answered) {
+        (self.job, self.answered)
+    }
+}
+
+pub(crate) enum Answered {
+    Reads(Vec<Read>),
+    Block(Option<Vec<Address>>),
+    Failed(ReadError),
+}
+
+impl fmt::Debug for Answer {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let what = match &self.answered {
+            Answered::Reads(reads) => format!("{} reads", reads.len()),
+            Answered::Block(keys) => format!("{:?} keys", keys.as_ref().map(Vec::len)),
+            Answered::Failed(e) => format!("failed: {e}"),
+        };
+        write!(f, "job {}: {what}", self.job)
+    }
+}
+
+/// The desk between the loop and the background.
+#[derive(Debug, Default)]
+pub(crate) struct Desk {
+    state: Mutex<DeskState>,
+    wake: Condvar,
+}
+
+#[derive(Debug, Default)]
+struct DeskState {
+    ready: VecDeque<(u64, Wanted, Repair)>,
+    out: usize,
+    returned: Vec<u64>,
+    report: Report,
+    progress_at: Option<Instant>,
+    backlog_since: Option<Instant>,
+}
+
+impl Desk {
+    fn state(&self) -> MutexGuard<'_, DeskState> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn give(&self, id: u64, wanted: Wanted, repair: Repair) {
+        self.state().ready.push_back((id, wanted, repair));
+        self.wake.notify_one();
+    }
+
+    /// Jobs ready and out.
+    fn load(&self) -> usize {
+        let state = self.state();
+        state.ready.len() + state.out
+    }
+
+    fn returned(&self) -> Vec<u64> {
+        std::mem::take(&mut self.state().returned)
+    }
+
+    fn take(state: &mut DeskState) -> Option<(u64, Wanted, Repair)> {
+        let job = state.ready.pop_front()?;
+        state.out += 1;
+        Some(job)
+    }
+}
+
+/// **The background's side of the loop's repairs** ([`crate::Inbox::repairs`]):
+/// the jobs to read, and what the loop counted.
+#[derive(Clone)]
+pub struct Repairs {
+    desk: Arc<Desk>,
+    poster: Poster,
+}
+
+impl Repairs {
+    pub(crate) fn new(desk: Arc<Desk>, poster: Poster) -> Repairs {
+        Repairs { desk, poster }
+    }
+
+    fn job(&self, (id, wanted, repair): (u64, Wanted, Repair)) -> Job {
+        Job {
+            id,
+            wanted,
+            repair,
+            desk: self.desk.clone(),
+            poster: self.poster.clone(),
+            answered: false,
+        }
+    }
+
+    /// The next job, where one is ready.
+    pub fn try_next(&self) -> Option<Job> {
+        let job = Desk::take(&mut self.desk.state())?;
+        Some(self.job(job))
+    }
+
+    /// **The next job**, waiting for one `wait` at most; `None` at the end
+    /// of it, or once `stop` says stop. **It blocks the calling thread**:
+    /// call it from a thread that may wait (a blocking one), never from an
+    /// async worker, which takes [`Repairs::try_next`] instead.
+    pub fn next(&self, stop: &Stop, wait: Duration) -> Option<Job> {
+        let until = Instant::now() + wait;
+        let mut state = self.desk.state();
+        loop {
+            if stop.is_stopped() {
+                return None;
+            }
+            if let Some(job) = Desk::take(&mut state) {
+                drop(state);
+                return Some(self.job(job));
+            }
+            let now = Instant::now();
+            if now >= until {
+                return None;
+            }
+            // Woken by a job given, or every 50 ms to look at the stop.
+            let nap = (until - now).min(Duration::from_millis(50));
+            state = self
+                .desk
+                .wake
+                .wait_timeout(state, nap)
+                .unwrap_or_else(PoisonError::into_inner)
+                .0;
+        }
+    }
+
+    /// **What the loop counted**, as of its last look, with how long a
+    /// repair's backlog has made no progress now.
+    pub fn report(&self) -> Report {
+        let state = self.desk.state();
+        let mut report = state.report.clone();
+        report.stalled = match (report.backlog, state.backlog_since) {
+            (0, _) | (_, None) => Duration::ZERO,
+            (_, Some(since)) => {
+                let from = state.progress_at.map_or(since, |p| p.max(since));
+                from.elapsed()
+            }
+        };
+        report
+    }
+}
+
+/// **One read the loop asks for**: answered through itself. Dropped
+/// unanswered, it goes back to the loop, to be asked again.
+pub struct Job {
+    id: u64,
+    wanted: Wanted,
+    repair: Repair,
+    desk: Arc<Desk>,
+    poster: Poster,
+    answered: bool,
+}
+
+impl fmt::Debug for Job {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Job")
+            .field("id", &self.id)
+            .field("repair", &self.repair)
+            .field("asked", &self.asked())
+            .finish()
+    }
+}
+
+impl Job {
+    /// What to read.
+    pub fn asked(&self) -> Asked<'_> {
+        match &self.wanted {
+            Wanted::Keys(keys) => Asked::Accounts(keys),
+            Wanted::Block(slot) => Asked::Block(*slot),
+        }
+    }
+
+    pub fn repair(&self) -> Repair {
+        self.repair
+    }
+
+    /// The lane it is read on: work nobody waits on.
+    pub fn lane(&self) -> Lane {
+        Lane::Background
+    }
+
+    /// The accounts asked, read, each with the slot of its own read.
+    pub fn read(mut self, reads: Vec<Read>) {
+        self.answer(Answered::Reads(reads));
+    }
+
+    /// The keys the slot asked wrote; `None`: the slot was skipped.
+    pub fn block(mut self, keys: Option<Vec<Address>>) {
+        self.answer(Answered::Block(keys));
+    }
+
+    /// The read failed: it is asked again.
+    pub fn failed(mut self, e: ReadError) {
+        self.answer(Answered::Failed(e));
+    }
+
+    /// Posts the answer: the job stays out until the loop applies it
+    /// ([`Plan::answered`]).
+    fn answer(&mut self, answered: Answered) {
+        self.answered = true;
+        self.poster.post(Ask::Answer(Answer {
+            job: self.id,
+            answered,
+        }));
+    }
+}
+
+impl Drop for Job {
+    fn drop(&mut self) {
+        if self.answered {
+            return;
+        }
+        {
+            let mut state = self.desk.state();
+            state.out = state.out.saturating_sub(1);
+            state.returned.push(self.id);
+        }
+        self.poster.0.bell().ring();
+    }
+}
+
+/// A hole being repaired.
+#[derive(Debug)]
+struct Hole {
+    /// The hole's end: `covered_since` when last moved.
+    end: u64,
+    /// The lowest last whole slot of its holes.
+    low: u64,
+    how: How,
+    /// Blocks to read, and the times each failed.
+    slots: BTreeSet<u64>,
+    tries: BTreeMap<u64, u32>,
+    /// The band and the shard to walk next; `None` once walked.
+    walk: Option<(usize, u32)>,
+    /// The follower's first list taken.
+    first: bool,
+    keys: VecDeque<Address>,
+    queued: BTreeSet<Address>,
+}
+
+impl Hole {
+    fn queue(&mut self, key: Address) {
+        if self.queued.insert(key) {
+            self.keys.push_back(key);
+        }
+    }
+}
+
+/// A slot the chain left, being read again.
+#[derive(Debug, Default)]
+struct Dead {
+    keys: VecDeque<Address>,
+    walk: Option<u32>,
+}
+
+/// A job given out: what it asks, what for, and the dead slot it reads.
+#[derive(Debug, Clone)]
+struct Sent {
+    wanted: Wanted,
+    repair: Repair,
+    slot: u64,
+}
+
+/// **The writer's plan of what to read.**
+pub(crate) struct Plan {
+    desk: Arc<Desk>,
+    next_id: u64,
+    sent: BTreeMap<u64, Sent>,
+    hole: Option<Hole>,
+    dead: BTreeMap<u64, Dead>,
+    pub lost: Lost,
+    pub report: Report,
+    blocks: bool,
+    progress_at: Option<Instant>,
+    backlog_since: Option<Instant>,
+}
+
+impl Plan {
+    pub fn new(desk: Arc<Desk>, blocks: bool) -> Plan {
+        Plan {
+            desk,
+            next_id: 0,
+            sent: BTreeMap::new(),
+            hole: None,
+            dead: BTreeMap::new(),
+            lost: Lost::default(),
+            report: Report::default(),
+            blocks,
+            progress_at: None,
+            backlog_since: None,
+        }
+    }
+
+    /// **A hole, noted in the store** (its end is `covered_since` now):
+    /// planned, or added to the repair under way. `reread`: by reading
+    /// again, whatever the provider gives.
+    pub fn hole(&mut self, g: &Gap, store: &Store, reread: bool) {
+        let end = store.coverage().covered_since.max(g.resume);
+        let low = self.hole.as_ref().map_or(g.last, |h| h.low.min(g.last));
+        // A hole from slot 0 is one with nothing known before it: read
+        // again.
+        let blocks = self.blocks && !reread && low != 0 && end.saturating_sub(low) <= BLOCK_SLOTS;
+        match &mut self.hole {
+            None => {
+                self.hole = Some(Hole {
+                    end,
+                    low,
+                    how: if blocks { How::Blocks } else { How::Reread },
+                    slots: if blocks {
+                        g.slots().collect()
+                    } else {
+                        BTreeSet::new()
+                    },
+                    tries: BTreeMap::new(),
+                    walk: (!blocks).then_some((0, 0)),
+                    first: blocks,
+                    keys: VecDeque::new(),
+                    queued: BTreeSet::new(),
+                });
+            }
+            Some(hole) => {
+                hole.end = hole.end.max(end);
+                hole.low = low;
+                match (hole.how, blocks) {
+                    (How::Blocks, true) => hole.slots.extend(g.slots()),
+                    (How::Blocks, false) => {
+                        self.report.blocks_given_up += 1;
+                        Plan::reread(hole);
+                    }
+                    // What was walked is walked again, to the new end.
+                    (How::Reread, _) => Plan::reread(hole),
+                }
+            }
+        }
+    }
+
+    /// The hole is repaired by reading again what is held below its end.
+    fn reread(hole: &mut Hole) {
+        hole.how = How::Reread;
+        hole.slots.clear();
+        hole.walk = Some((0, 0));
+        hole.first = false;
+    }
+
+    /// **A slot the chain left**: the rows of it the store still holds at
+    /// it, or a walk of the store where the journal held it no more.
+    /// Whether something is to be read.
+    pub fn dead(&mut self, slot: u64, fate: Fate, store: &Store) -> bool {
+        let mut dead = Dead::default();
+        match fate {
+            Fate::Rows(rows) => {
+                for at in rows {
+                    if let Some((key, held)) = store.row_of(at) {
+                        if held == slot && !dead.keys.contains(&key) {
+                            dead.keys.push_back(key);
+                        }
+                    }
+                }
+            }
+            Fate::Gone => {
+                dead.walk = Some(0);
+                self.report.dead_unjournaled += 1;
+            }
+            Fate::Nothing => {}
+        }
+        if dead.keys.is_empty() && dead.walk.is_none() {
+            return false;
+        }
+        self.dead.insert(slot, dead);
+        true
+    }
+
+    /// An account was put below the hole's end by a read the repair did
+    /// not ask for: it is read again.
+    pub fn put_below(&mut self, key: Address, slot: u64) {
+        if let Some(hole) = self.hole.as_mut() {
+            if slot < hole.end {
+                hole.queue(key);
+            }
+        }
+    }
+
+    fn give(&mut self, wanted: Wanted, repair: Repair, slot: u64) {
+        let id = self.next_id;
+        self.next_id += 1;
+        self.sent.insert(
+            id,
+            Sent {
+                wanted: wanted.clone(),
+                repair,
+                slot,
+            },
+        );
+        self.desk.give(id, wanted, repair);
+    }
+
+    fn out(&self, repair: Repair) -> bool {
+        self.sent.values().any(|sent| sent.repair == repair)
+    }
+
+    /// **Gives the background what is next**, [`IN_FLIGHT`] jobs out at
+    /// most, and ends what is done.
+    pub fn refill<F: Follower>(&mut self, w: &mut Writer<'_>, f: &mut F, confirmed: u64) {
+        for id in self.desk.returned() {
+            self.report.returned += 1;
+            self.again(id, false);
+        }
+        let store = w.store();
+        let head = store.head();
+        while self.desk.load() < IN_FLIGHT {
+            if let Some((slot, keys)) = self.next_dead(store) {
+                self.give(Wanted::Keys(keys), Repair::Dead, slot);
+                continue;
+            }
+            let lost = self.lost.next(head, store, KEYS, &mut self.report);
+            if !lost.is_empty() {
+                self.give(Wanted::Keys(lost), Repair::Lost, 0);
+                continue;
+            }
+            match self.next_hole(store, f, head, confirmed) {
+                Some(wanted) => self.give(wanted, Repair::Hole, 0),
+                None => break,
+            }
+        }
+        self.end(w);
+    }
+
+    fn next_dead(&mut self, store: &Store) -> Option<(u64, Vec<Address>)> {
+        for (slot, dead) in self.dead.iter_mut() {
+            let mut keys = Vec::new();
+            loop {
+                while keys.len() < KEYS {
+                    let Some(key) = dead.keys.pop_front() else {
+                        break;
+                    };
+                    // Written over, or held no more: nothing to read.
+                    if let Got::Present(_, held, _) | Got::Absent(held) = store.get(&key) {
+                        if held <= *slot {
+                            keys.push(key);
+                        }
+                    }
+                }
+                match dead.walk {
+                    Some(shard) if keys.len() < KEYS && dead.keys.is_empty() => {
+                        let mut found = Vec::new();
+                        dead.walk = store.held_in(shard, *slot..slot + 1, &mut found);
+                        dead.keys.extend(found);
+                    }
+                    _ => break,
+                }
+            }
+            if !keys.is_empty() {
+                return Some((*slot, keys));
+            }
+        }
+        None
+    }
+
+    fn next_hole<F: Follower>(
+        &mut self,
+        store: &Store,
+        f: &mut F,
+        head: u64,
+        confirmed: u64,
+    ) -> Option<Wanted> {
+        let hole = self.hole.as_mut()?;
+        let settled = confirmed >= hole.end || head >= hole.end.saturating_add(SETTLED);
+        if hole.how == How::Blocks && settled {
+            if let Some(slot) = hole.slots.pop_first() {
+                return Some(Wanted::Block(slot));
+            }
+        }
+        if !hole.first {
+            hole.first = true;
+            let mut first = Vec::new();
+            f.first(store, hole.end, &mut first);
+            for key in first {
+                hole.queue(key);
+            }
+        }
+        let mut keys = Vec::new();
+        loop {
+            while keys.len() < KEYS {
+                let Some(key) = hole.keys.pop_front() else {
+                    break;
+                };
+                hole.queued.remove(&key);
+                if let Got::Present(_, held, _) | Got::Absent(held) = store.get(&key) {
+                    if held < hole.end {
+                        keys.push(key);
+                    }
+                }
+            }
+            match hole.walk {
+                Some((band, shard)) if keys.len() < KEYS && hole.keys.is_empty() => {
+                    let high = match band {
+                        0 => hole.end,
+                        _ => hole.end.saturating_sub(BANDS[band - 1]),
+                    };
+                    let low = hole.end.saturating_sub(BANDS[band]);
+                    let mut found = Vec::new();
+                    hole.walk = match store.held_in(shard, low..high, &mut found) {
+                        Some(next) => Some((band, next)),
+                        None if band + 1 < BANDS.len() => Some((band + 1, 0)),
+                        None => None,
+                    };
+                    for key in found {
+                        hole.queue(key);
+                    }
+                }
+                _ => break,
+            }
+        }
+        (!keys.is_empty()).then_some(Wanted::Keys(keys))
+    }
+
+    /// Ends the repairs with nothing left to read or waiting for an answer.
+    fn end(&mut self, w: &mut Writer<'_>) {
+        let done: Vec<u64> = self
+            .dead
+            .iter()
+            .filter(|(_, d)| d.keys.is_empty() && d.walk.is_none())
+            .map(|(slot, _)| *slot)
+            .collect();
+        if !done.is_empty() && !self.out(Repair::Dead) {
+            for slot in done {
+                self.dead.remove(&slot);
+                w.alive(slot);
+            }
+        }
+        let hole_done = self.hole.as_ref().is_some_and(|h| {
+            h.slots.is_empty() && h.walk.is_none() && h.first && h.keys.is_empty()
+        });
+        if hole_done && !self.out(Repair::Hole) {
+            if let Some(hole) = self.hole.take() {
+                w.repaired(hole.end);
+                match hole.how {
+                    How::Blocks => self.report.repaired_by_blocks += 1,
+                    How::Reread => self.report.repaired_by_reread += 1,
+                }
+                self.progress_at = Some(Instant::now());
+            }
+        }
+    }
+
+    /// A job's answer, its reads already put into the store: the job is
+    /// no longer out.
+    pub fn answered(&mut self, job: u64, answered: Answered, store: &Store) {
+        {
+            let mut state = self.desk.state();
+            state.out = state.out.saturating_sub(1);
+        }
+        let Some(sent) = self.sent.get(&job).cloned() else {
+            return;
+        };
+        let head = store.head();
+        match (answered, &sent.wanted) {
+            (Answered::Reads(reads), Wanted::Keys(keys)) => {
+                self.sent.remove(&job);
+                let mut unread: Vec<Address> = keys
+                    .iter()
+                    .filter(|k| !reads.iter().any(|r| r.key == **k))
+                    .copied()
+                    .collect();
+                for read in &reads {
+                    match sent.repair {
+                        Repair::Lost => {
+                            self.lost.read(&read.key, read.slot, head, &mut self.report);
+                        }
+                        // A dead slot's write is replaced by a read of a
+                        // later slot only.
+                        Repair::Dead if read.slot > sent.slot => {
+                            self.progress_at = Some(Instant::now());
+                        }
+                        Repair::Dead => unread.push(read.key),
+                        Repair::Hole => self.hole_read(read, store),
+                    }
+                }
+                if !unread.is_empty() {
+                    self.requeue(sent.repair, sent.slot, unread);
+                }
+            }
+            (Answered::Block(keys), Wanted::Block(slot)) => {
+                self.sent.remove(&job);
+                self.report.blocks_read += 1;
+                self.progress_at = Some(Instant::now());
+                if let (Some(hole), Some(keys)) = (self.hole.as_mut(), keys) {
+                    hole.tries.remove(slot);
+                    for key in keys {
+                        if let Got::Present(_, held, _) | Got::Absent(held) = store.get(&key) {
+                            if held < hole.end {
+                                hole.queue(key);
+                            }
+                        }
+                    }
+                }
+            }
+            // Failed, or an answer of the wrong kind: asked again.
+            (Answered::Failed(_), _) | (_, _) => {
+                self.report.failed += 1;
+                self.again(job, true);
+            }
+        }
+    }
+
+    fn hole_read(&mut self, read: &Read, store: &Store) {
+        let Some(hole) = self.hole.as_mut() else {
+            return;
+        };
+        if read.slot >= hole.end {
+            self.report.reads += 1;
+            self.progress_at = Some(Instant::now());
+            return;
+        }
+        // Below the hole's end: no answer, unless the feed wrote it since.
+        if let Got::Present(_, held, _) | Got::Absent(held) = store.get(&read.key) {
+            if held < hole.end {
+                self.report.reads_below += 1;
+                hole.queue(read.key);
+            }
+        }
+    }
+
+    fn requeue(&mut self, repair: Repair, slot: u64, keys: Vec<Address>) {
+        match repair {
+            Repair::Lost => self.lost.failed(&keys),
+            Repair::Hole => {
+                if let Some(hole) = self.hole.as_mut() {
+                    for key in keys {
+                        hole.queue(key);
+                    }
+                }
+            }
+            Repair::Dead => {
+                if let Some(dead) = self.dead.get_mut(&slot) {
+                    dead.keys.extend(keys);
+                }
+            }
+        }
+    }
+
+    /// The job `id` is asked again: failed (`tried`), or dropped.
+    fn again(&mut self, id: u64, tried: bool) {
+        let Some(sent) = self.sent.remove(&id) else {
+            return;
+        };
+        match sent.wanted {
+            Wanted::Keys(keys) => self.requeue(sent.repair, sent.slot, keys),
+            Wanted::Block(slot) => {
+                let Some(hole) = self.hole.as_mut() else {
+                    return;
+                };
+                if hole.how != How::Blocks {
+                    return;
+                }
+                let tries = hole.tries.entry(slot).or_insert(0);
+                if tried {
+                    *tries += 1;
+                }
+                if *tries >= BLOCK_TRIES {
+                    // A block the node does not give: the repair reads
+                    // again what is held.
+                    self.report.blocks_given_up += 1;
+                    Plan::reread(hole);
+                } else {
+                    hole.slots.insert(slot);
+                }
+            }
+        }
+    }
+
+    /// What waits to be read: keys, blocks, lost accounts.
+    fn backlog(&self) -> u64 {
+        let hole = self.hole.as_ref().map_or(0, |h| {
+            h.keys.len() + h.slots.len() + usize::from(h.walk.is_some()) + usize::from(!h.first)
+        });
+        let dead: usize = self
+            .dead
+            .values()
+            .map(|d| d.keys.len() + usize::from(d.walk.is_some()))
+            .sum();
+        (hole + dead + self.lost.backlog() + self.sent.len()) as u64
+    }
+
+    /// **Shows the background what the loop counted.**
+    pub fn publish(&mut self) {
+        let backlog = self.backlog();
+        self.report.backlog = backlog;
+        if backlog == 0 {
+            self.backlog_since = None;
+        } else if self.backlog_since.is_none() {
+            self.backlog_since = Some(Instant::now());
+        }
+        let mut state = self.desk.state();
+        state.report = self.report.clone();
+        state.progress_at = self.progress_at;
+        state.backlog_since = self.backlog_since;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use dad_budget::Ledger;
+    use dad_source::{AccountWrite, Gap, GapCause, WriteOrder};
+    use dad_store::{Got, Origin, Role, Store, PARTS};
+
+    use super::*;
+    use crate::api::inbox;
+    use crate::model::Recorder;
+
+    const OWNER: Address = Address::new_from_array([0xEE; 32]);
+
+    /// **A job is out until the loop applies its answer.** A reread of
+    /// 2,000 accounts held below a hole's end: the loop gives
+    /// [`IN_FLIGHT`] jobs, the background answers each, and the answers
+    /// wait in the inbox. Looked at again before it applies them, as a
+    /// busy feed has it, the loop gives no other job; each answer it
+    /// applies gives one. Red: the job no longer out once answered (the
+    /// look gives eight more, the inbox holding sixteen jobs' accounts,
+    /// and so on, at every look, while the feed keeps the inbox waiting).
+    #[test]
+    fn a_job_is_out_until_its_answer_is_applied() {
+        let (ledger, _) = Ledger::new(None, &PARTS).unwrap();
+        let store = Store::new(Arc::new(ledger), &[OWNER], 4);
+        let mut w = store.writer().unwrap();
+        w.slot(&dad_source::SlotSeen {
+            slot: 10,
+            parent: None,
+            status: dad_source::SlotStatus::Processed,
+        });
+        for n in 0..2_000u32 {
+            let mut key = [0u8; 32];
+            key[..4].copy_from_slice(&n.to_le_bytes());
+            let write = AccountWrite {
+                key: Address::new_from_array(key),
+                owner: OWNER,
+                lamports: 1,
+                data: vec![1; 8].into(),
+                slot: 10,
+                order: WriteOrder::UNKNOWN,
+                cause: None,
+            };
+            assert!(w.put(write, Some(Role::Other), Origin::Feed).changed());
+        }
+        let (inbox, _) = inbox();
+        let repairs = inbox.repairs();
+        let mut plan = Plan::new(inbox.desk.clone(), false);
+        let mut f = Recorder::new();
+        let gap = Gap {
+            last: 20,
+            resume: 30,
+            cause: GapCause::ParentMissing,
+        };
+        plan.hole(&gap, w.store(), true);
+        plan.refill(&mut w, &mut f, 0);
+        let mut taken = 0;
+        while let Some(job) = repairs.try_next() {
+            taken += 1;
+            job.read(Vec::new());
+        }
+        assert_eq!(taken, IN_FLIGHT);
+        // Looked at again, the answers not applied: nothing more to read.
+        plan.refill(&mut w, &mut f, 0);
+        assert!(
+            repairs.try_next().is_none(),
+            "a job given past the answers waiting"
+        );
+        assert_eq!(inbox.desk.load(), IN_FLIGHT);
+        // Each answer applied frees its place.
+        let mut applied = 0;
+        while let Ok(Ask::Answer(answer)) = inbox.shared.take() {
+            let (job, answered) = answer.parts();
+            plan.answered(job, answered, w.store());
+            applied += 1;
+        }
+        assert_eq!(applied, IN_FLIGHT);
+        assert_eq!(inbox.desk.load(), 0);
+        plan.refill(&mut w, &mut f, 0);
+        assert_eq!(inbox.desk.load(), IN_FLIGHT);
+        assert!(matches!(
+            w.store().get(&Address::new_from_array([0; 32])),
+            Got::Present(..)
+        ));
+    }
+}

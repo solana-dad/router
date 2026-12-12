@@ -1,0 +1,135 @@
+# The direction of dependencies between the repository's crates: each
+# crate of the main workspace may depend on the crates of ours its line
+# names, and on no other. The gate fails on a crate of the workspace that
+# no line names, and on a dependency of ours that its lines do not let.
+# A line of a crate that does not exist yet holds it from its first
+# commit on.
+#
+#   <crate> -> <crates...>       what it links: its dependencies and build
+#                                dependencies, every feature, every platform
+#   <crate> dev -> <crates...>   what its tests may link beside those
+#
+# A word with a slash is the folder of a crate, from the top of the
+# repository (`venues/*`: every module); a word without one is a crate's
+# name. `*` stands for any characters. Crates of crates.io are held by the
+# lists of dependencies, not here.
+#
+# Why the layers: the search and the assembler never see the store, the
+# index or a source; the store never sees a venue's module; the cold pools
+# and the self-check never see the index; only the network sources and the
+# shell run an async runtime; the wire's crate is below the router, so
+# another program can speak it with that crate alone. The public modules
+# are linked in one place, `dad-modules`.
+
+# The contract and its pieces.
+dad-wire        ->
+dad-num         ->
+dad-venue       -> dad-wire, dad-num
+dad-token       -> dad-venue, dad-wire
+dad-frame       -> dad-venue, dad-wire
+dad-tx          -> dad-frame, dad-token, dad-venue
+venues/*        -> dad-venue, dad-token, dad-num, dad-frame
+venues/* dev    -> dad-wire
+# The trade decoder's contract is below every crate of ours: a program
+# reads transactions with it alone. A module's decoder is a face of its
+# folder.
+dad-decode      ->
+venues/*        -> dad-decode
+# A program built from another's source is a module over that module's
+# crate: the walk, the quote, the leg and the decoder are its, given what
+# the build reads differently.
+venues/byreal   -> dad-venue-raydium-clmm
+
+# Layer 0.
+dad-cells       ->
+dad-budget      ->
+dad-metrics     ->
+
+# Layer 1. The search may link the cells and the ledger, for its feature
+# `cache`: the lane lets them whatever its features are.
+dad-source      -> dad-venue, dad-cells
+dad-store       -> dad-venue, dad-token, dad-cells, dad-budget, dad-source
+# A snapshot's headers are checked by the wire's SHA-256, and its
+# fingerprint made with it.
+dad-store       -> dad-wire
+dad-cold        -> dad-source, dad-venue, dad-budget
+dad-search      -> dad-venue, dad-num, dad-token, dad-tx, dad-cells, dad-budget
+dad-verify      -> dad-venue, dad-wire
+dad-assembler   -> dad-venue, dad-token, dad-tx, dad-wire, dad-search, dad-num
+
+# Layer 2.
+dad-ingest      -> dad-store, dad-source, dad-budget, dad-token
+dad-selfcheck   -> dad-source, dad-venue, dad-budget
+# A fill is read from a transaction by a module's decoder.
+dad-selfcheck   -> dad-decode
+dad-index       -> dad-store, dad-ingest, dad-search, dad-cold, dad-venue, dad-cells, dad-budget
+# A neighbour's depth is what a pool's vault holds, a token account read
+# as the token programs lay it out, as the search reads a mint.
+dad-index       -> dad-token
+# What it counts (reads outside a state's list, a write's time to be
+# seen) is the metrics crate's counters and histograms.
+dad-index       -> dad-metrics
+dad-api         -> dad-search, dad-assembler, dad-tx, dad-wire, dad-venue
+# A build's cleanup is the token programs' close of an account.
+dad-api         -> dad-token
+# A network source names an account by `dad-venue`'s types, as
+# `dad-source`'s events and reads do: under `dad-source` already.
+dad-source-yellowstone -> dad-source, dad-venue
+dad-source-jsonrpc     -> dad-source, dad-venue
+dad-source-websocket   -> dad-source
+# The player names an account by `dad-venue`'s types, as `dad-source`'s
+# events do, and a recording by `dad-wire`'s SHA-256: both are under
+# `dad-source` already, so it sees nothing a source does not.
+dad-source-replay      -> dad-source, dad-venue, dad-wire
+
+# Layer 3: the library, which links layers 0 to 2 and the contract, but
+# not the network sources.
+dad-router      -> dad-wire, dad-num, dad-venue, dad-token, dad-frame, dad-tx,
+dad-router      -> dad-cells, dad-budget, dad-metrics,
+dad-router      -> dad-source, dad-store, dad-cold, dad-search, dad-verify, dad-assembler,
+dad-router      -> dad-ingest, dad-selfcheck, dad-index, dad-api, dad-source-replay
+# A module's decoder is a face of its module.
+dad-router      -> dad-decode
+
+# Layer 4: the shell, and the one place outside `venues/` that names the
+# public modules.
+dad-service     -> dad-router, dad-api, dad-metrics
+dad-service     -> dad-source-yellowstone, dad-source-jsonrpc, dad-source-websocket
+# The sources it builds are handed to the router through their seam, and
+# name an account by `dad-venue`'s types; the log's ring is a part of the
+# router's ledger of bytes.
+dad-service     -> dad-source, dad-venue, dad-budget
+# A quote's record, which the log writes as its line, is the search's
+# answer.
+dad-service     -> dad-search
+dad-modules     -> dad-router, venues/*
+dad-modules dev -> dad-api, dad-decode
+# The modules' word on their swaps, held on recorded trades as the
+# self-check reads them.
+dad-modules dev -> dad-selfcheck, dad-source, dad-venue
+
+# Layer 5: the binary.
+bin/router      -> dad-service, dad-modules
+
+# The watch a maintainer's runner calls: the public modules' lists of
+# builds, read on a node through the guard's own rules.
+checks/program-watch     -> dad-modules, dad-venue, dad-verify
+checks/program-watch dev -> dad-testkit
+
+# The `swap` program's admin tool: a public module's row, from the
+# module's own declaration, and the instructions that write it.
+dad-swap-admin  -> dad-modules, dad-venue, dad-wire
+
+# For tests: made-up venues, pools and feeds, and the recordings a feed is
+# played from, which the tests of the crates in `crates/` and `bin/` may
+# link; the modules' may not, as they are proved on their programs. A
+# `dev` line names no crate: each crate still needs a line of its own.
+dad-testkit     -> dad-venue, dad-token, dad-source
+# A made-up deploy of the `swap` program: its config's layout and the
+# addresses derived from the program.
+dad-testkit     -> dad-wire
+crates/* dev    -> dad-testkit, dad-source-replay
+# The light profile's tests take a subscription as the Yellowstone feed
+# fits it to a provider: the fit's ranking, not a made-up one.
+dad-router dev  -> dad-source-yellowstone
+bin/*    dev    -> dad-testkit, dad-source-replay

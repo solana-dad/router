@@ -1,0 +1,169 @@
+//! The loop's face: its follower, what other threads post, and what the
+//! loop reports.
+
+use std::time::Duration;
+
+use dad_source::{AccountWrite, GapCause, Read, TxSeen};
+use dad_store::{Address, Evicted, Freed, Put, Role, Store, Writer};
+
+use crate::repair::Answer;
+
+// The loop's parts, as the face's tests name them.
+#[cfg(test)]
+pub(crate) use crate::{inbox::inbox, inbox::Poster, queue::queue, queue::QUEUE_BYTES, run::run};
+
+/// **The most rows one sweep lets go**, between two events.
+pub const SWEEP_ROWS: u32 = 4_096;
+
+/// **Who follows the store**: the index. The loop tells it, on the
+/// writer's thread, of every change, in order.
+pub trait Follower {
+    /// **What an account is to the modules**: its role for the venue that
+    /// claims it, `None` where none does. Asked before the account is put:
+    /// the store needs a row already held for an account no venue claims,
+    /// except a Token-2022 mint written by the feed.
+    fn role(&self, write: &AccountWrite) -> Option<Role>;
+
+    /// An account was put, and what the put did ([`Put::Unwanted`] and
+    /// [`Put::Older`] included). A write of no lamports is the account's
+    /// absence.
+    fn written(&mut self, w: &mut Writer<'_>, put: &Put, write: &AccountWrite);
+
+    /// A transaction, after its balances were put.
+    fn transaction(&mut self, w: &mut Writer<'_>, tx: &TxSeen);
+
+    /// **A boundary**: what was written since the last one is of one
+    /// moment, and may be published.
+    fn boundary(&mut self, w: &mut Writer<'_>);
+
+    /// **The store is about to forget `victim`** to make room: what the
+    /// follower freed of its own. It reads the store, and does not write
+    /// it: the store is the writer's for the sweep's length.
+    fn forget(&mut self, store: &Store, victim: Evicted) -> Freed;
+
+    /// **What to read first after a hole**, of what the store holds below
+    /// the slot `below`, in order: the pools fresh within 1,024 slots, the
+    /// hubs' first, then the accounts they read. A repair reads these, then
+    /// the rest of what is held below the hole's end, freshest first by
+    /// bands of slots ([`crate::repair::BANDS`]). None by default.
+    fn first(&mut self, store: &Store, below: u64, out: &mut Vec<Address>) {
+        let _ = (store, below, out);
+    }
+}
+
+/// **Work done on the writer's thread** ([`Ask::Opened`]), with the writer
+/// and the follower.
+pub type Work = Box<dyn FnOnce(&mut Writer<'_>, &mut dyn Follower) + Send>;
+
+/// **What another thread posts to the loop**, applied between two events,
+/// and at once when the queue is empty.
+pub enum Ask {
+    /// Accounts read from the node, each at the slot of its read; one that
+    /// is not on chain is its absence, but below the end of the last hole
+    /// in the feed as the read is applied, where it is not put.
+    Read(Vec<Read>),
+    /// Work done on the writer's thread, with the writer and the follower:
+    /// a pool a request opened, installed once.
+    Opened(Work),
+    /// The answer to a job of the loop's repairs
+    /// ([`crate::Job`]): posted by the job itself.
+    Answer(Answer),
+}
+
+impl std::fmt::Debug for Ask {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Ask::Read(reads) => f.debug_tuple("Read").field(&reads.len()).finish(),
+            Ask::Opened(_) => f.write_str("Opened"),
+            Ask::Answer(a) => f.debug_tuple("Answer").field(a).finish(),
+        }
+    }
+}
+
+/// **How the loop ended.**
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Stopped {
+    /// Told to stop; else the feed's side of the queue closed and the
+    /// loop took what it held. Either way, what the inbox held as it ended
+    /// was applied.
+    pub told: bool,
+    /// The events it applied.
+    pub events: u64,
+    /// The asks it applied.
+    pub asks: u64,
+    /// The boundaries it told.
+    pub boundaries: u64,
+}
+
+/// **How a hole is repaired.**
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum How {
+    /// By its blocks: the keys the successful transactions of its slots
+    /// wrote, those held read again.
+    Blocks,
+    /// By reading again what is held below its end.
+    Reread,
+}
+
+/// **What the loop counted**, for the router's series and readiness
+/// ([`crate::Repairs::report`]). Counts only grow.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Report {
+    /// Holes, by cause, in the order of [`GapCause::ALL`]; a hole said
+    /// twice (by the feed and by the slot lane) is counted once.
+    pub gaps: [u64; 5],
+    /// Repairs done, by blocks and by reading again.
+    pub repaired_by_blocks: u64,
+    pub repaired_by_reread: u64,
+    /// Repairs by blocks that read again instead: a block the node failed
+    /// to give [`crate::repair::BLOCK_TRIES`] times, or a second hole that
+    /// made the whole too long.
+    pub blocks_given_up: u64,
+    /// The slots whose blocks were read for a repair.
+    pub blocks_read: u64,
+    /// Accounts read for a repair at or past the hole's end, and below
+    /// it (asked again).
+    pub reads: u64,
+    pub reads_below: u64,
+    /// Jobs that failed, and jobs dropped unanswered: both asked again.
+    pub failed: u64,
+    pub returned: u64,
+    /// What waits to be read for a repair (keys, and blocks), now.
+    pub backlog: u64,
+    /// How long a repair with a backlog has made no progress, now: past
+    /// [`crate::repair::STALLED`], the repair is stalled.
+    pub stalled: Duration,
+    /// Slots the chain left (said dead, or off the confirmed fork), their
+    /// writes read again; those the journal no longer held, read again by
+    /// a walk of the store.
+    pub dead_slots: u64,
+    pub forks: u64,
+    pub dead_unjournaled: u64,
+    /// Lost writes: writes expected, expectations forgotten as the queue
+    /// was full, judged present, judged missing (read alone), not judged
+    /// (the account not held), reads of them asked, and of those found
+    /// at or past the write.
+    pub lost_expected: u64,
+    pub lost_forgotten: u64,
+    pub lost_covered: u64,
+    pub lost_missed: u64,
+    pub lost_unjudged: u64,
+    pub lost_asked: u64,
+    pub lost_read: u64,
+    /// Events the loop dropped: a standby's, never merged; those left in
+    /// a feed's queue when it stopped being of record; and how many times
+    /// the standby became the feed of record.
+    pub dropped_standby: u64,
+    pub dropped_switched: u64,
+    pub switches: u64,
+}
+
+impl Report {
+    /// The holes of `cause` counted.
+    pub fn gaps_of(&self, cause: GapCause) -> u64 {
+        GapCause::ALL
+            .iter()
+            .position(|c| *c == cause)
+            .map_or(0, |at| self.gaps[at])
+    }
+}

@@ -1,0 +1,477 @@
+//! **Whether the router is ready**, as stable codes.
+//!
+//! Readiness is a gate: while anything is red every quote and build is
+//! answered 503; a reader of `/ready` reads 200 for green and 503 for red
+//! ([`dad_api::ReadyView::status`]), and the body lists each red with its
+//! code beside its sentence, then each warning. One task keeps the verdict
+//! in a cell, every [`EVERY`] and at once when something it reads changes;
+//! [`Router::ready`] loads it with no lock. The verdict a start returns
+//! with is already the first: a router never says green before it looked.
+//! A verdict older than [`STALE`] verdicts' time is not believed: the task
+//! that keeps it is not running, and readiness reads red.
+//!
+//! The reds this file reads, in this order:
+//!
+//! | Code | Red while |
+//! |---|---|
+//! | `store_cold` | no account the feed pushed was applied since the start (a read from the node, or a snapshot's record, does not count) |
+//! | `store_unread` | what the store held at the start (a snapshot's records) is not read again yet: the repair of the first hole is not done |
+//! | `memory_cap_too_small` | the store forgets what was written or used less than [`CUTOFF_LEAST`] slots ago ([`dad_store::Store::cutoff`]) |
+//! | `cannot_admit:<part>` | a part of the ledger counted a refusal (a module's tap included) |
+//! | `internal` | a task of the router, or work it gave a blocking thread, panicked; or the verdict is stale |
+//!
+//! then each task's own, in the order of the tasks. Warnings read here:
+//! `memory_unlimited` (no limit is set), `memory_accounted_only` (no figure
+//! of the kernel was fed, and the limit is held on what is counted alone),
+//! `bound_near:<part>` (at least 90 % of a finite bound), and
+//! `unclaimed:<venue>` (writes dropped under its program).
+//!
+//! **The kernel's figure** of what the process holds is read every
+//! [`RESIDENT_EVERY`] from its words (`/proc/self/status`, on blocking work)
+//! and fed to the ledger, which from 90 % of the limit on lowers the state
+//! tier's bound to what the figure leaves room for; where the kernel says
+//! nothing, the warning stays.
+
+use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
+
+use dad_api::shapes::Memory;
+use dad_api::{Code, ReadyView, Said, Warning};
+use dad_budget::{Tier, ROOM_PERCENT};
+use dad_cells::Cell;
+use dad_metrics::Report;
+use dad_source::AccountWrite;
+use dad_store::CUTOFF_LEAST;
+use dad_venue::Address;
+
+use crate::ctx::Ctx;
+use crate::threads::{Either, Signal};
+use crate::Router;
+
+/// How often the verdict is kept when nothing wakes it sooner.
+pub const EVERY: Duration = Duration::from_millis(250);
+
+/// A verdict older than this many times [`EVERY`] reads red.
+pub const STALE: u32 = 4;
+
+/// The most accounts the feed pushed that readiness remembers while none
+/// was applied: past them, each pushed forgets the oldest.
+pub const WARMING: usize = 4_096;
+
+/// How often the kernel's figure of what the process holds is read.
+pub const RESIDENT_EVERY: Duration = Duration::from_secs(1);
+
+/// Where the kernel says what the process holds.
+const STATUS: &str = "/proc/self/status";
+
+/// **Whether the feed wrote the store**: the accounts the feed pushed to
+/// the writer's queue until one of them is applied, and whether one was.
+/// Any of them warms the store, so that one the writer's loop drops before
+/// its follower sees it leaves no red behind.
+#[derive(Default)]
+pub(crate) struct Warm {
+    pushed: Mutex<VecDeque<(Address, u64)>>,
+    taken: AtomicBool,
+    applied: AtomicBool,
+}
+
+impl Warm {
+    /// The feed pushes an account, `key` at `slot`: noted before the queue
+    /// has it, so that the writer, which may apply it at once, finds it
+    /// noted. The [`WARMING`] latest are kept.
+    pub fn take(&self, key: Address, slot: u64) {
+        let mut pushed = self.pushed.lock().unwrap_or_else(PoisonError::into_inner);
+        if pushed.len() == WARMING {
+            pushed.pop_front();
+        }
+        pushed.push_back((key, slot));
+        self.taken.store(true, Ordering::Release);
+    }
+
+    /// The writer applied `w`: whether it is an account the feed pushed,
+    /// the first applied. The writer applies what the feed pushed with the
+    /// key and slot the feed gave (or one of the same bytes, read from the
+    /// node at that slot).
+    pub fn written(&self, w: &AccountWrite) -> bool {
+        if self.is_warm() || !self.taken.load(Ordering::Acquire) {
+            return false;
+        }
+        let mut pushed = self.pushed.lock().unwrap_or_else(PoisonError::into_inner);
+        if pushed.contains(&(w.key, w.slot)) && !self.applied.swap(true, Ordering::AcqRel) {
+            pushed.clear();
+            return true;
+        }
+        false
+    }
+
+    pub fn is_warm(&self) -> bool {
+        self.applied.load(Ordering::Acquire)
+    }
+}
+
+/// **The verdict, when it was kept, and what wakes the task that keeps
+/// it.**
+pub(crate) struct Readiness {
+    view: Cell<ReadyView>,
+    born: Instant,
+    /// When the last verdict was kept, in milliseconds since `born`.
+    kept: AtomicU64,
+    /// How often the verdict is kept: [`EVERY`], but in a test.
+    every: Duration,
+    pub signal: Arc<Signal>,
+}
+
+impl Readiness {
+    pub fn new(every: Duration) -> Readiness {
+        Readiness {
+            view: Cell::new(None),
+            born: Instant::now(),
+            kept: AtomicU64::new(0),
+            every,
+            signal: Arc::new(Signal::default()),
+        }
+    }
+
+    fn keep(&self, view: ReadyView) {
+        self.view.replace(Some(Arc::new(view)));
+        self.kept.store(self.now(), Ordering::Release);
+    }
+
+    fn now(&self) -> u64 {
+        u64::try_from(self.born.elapsed().as_millis()).unwrap_or(u64::MAX)
+    }
+
+    /// How old the last verdict is, where that is past [`STALE`] times
+    /// the interval.
+    fn stale(&self) -> Option<u64> {
+        let age = self.now().saturating_sub(self.kept.load(Ordering::Acquire));
+        let most = u64::try_from(self.every.saturating_mul(STALE).as_millis()).unwrap_or(u64::MAX);
+        (age > most).then_some(age)
+    }
+}
+
+/// **Whether what the store held at the start is still unverified**: a
+/// repair runs and none was done since the start. Every account a
+/// snapshot loaded is below the first hole's end, so until its repair is
+/// done every pool it holds is behind the gate (`reread_gate`) and a quote
+/// is answered on the few pools the feed wrote since: the router is not
+/// ready. Asked only where a load put accounts in the store: a cold start
+/// holds nothing to read again. A hole later in its life, once a repair
+/// was done, is not this: the pools it leaves unverified are refused by
+/// name, the others served.
+pub(crate) fn held_at_start_unread(c: dad_store::Coverage) -> bool {
+    c.repairing() && c.reread_done_to == 0
+}
+
+fn said<C>(code: C, name: Option<&str>, detail: String) -> Said<C> {
+    Said {
+        code,
+        name: name.map(str::to_string),
+        detail,
+    }
+}
+
+/// **The verdict as it stands**: the reds and warnings of this file, then
+/// each task's.
+pub(crate) fn verdict(ctx: &Ctx) -> ReadyView {
+    let mut view = ReadyView::default();
+    if !ctx.warm.is_warm() {
+        view.reds.push(said(Code::StoreCold, None, String::new()));
+    } else if ctx.tasks.snapshot.held_at_start() && held_at_start_unread(ctx.store.coverage()) {
+        view.reds.push(said(Code::StoreUnread, None, String::new()));
+    }
+    view.reds.extend(too_small(ctx.store.cutoff()));
+    for tapped in &ctx.taps {
+        tapped.sync(&ctx.ledger);
+    }
+    let report = ctx.ledger.report();
+    for part in report.parts.iter().filter(|p| p.refused > 0) {
+        view.reds.push(said(
+            Code::CannotAdmit,
+            Some(part.name),
+            format!("{} refused", part.refused),
+        ));
+    }
+    let panics = ctx.panics.load(Ordering::Relaxed);
+    if panics > 0 {
+        view.reds.push(said(
+            Code::Internal,
+            None,
+            format!("{panics} tasks of the router panicked"),
+        ));
+    }
+    let m = report.memory;
+    view.memory = Some(Memory {
+        limit_bytes: m.limit,
+        budget_bytes: m.budget,
+        state_bound_bytes: (m.state_bound != u64::MAX).then_some(m.state_bound),
+        state_bytes: m.state_bytes,
+        resident_bytes: m.resident,
+        cut_bytes: m.cut,
+    });
+    if m.limit.is_none() {
+        view.warnings
+            .push(said(Warning::MemoryUnlimited, None, String::new()));
+    }
+    if m.resident.is_none() {
+        view.warnings
+            .push(said(Warning::MemoryAccountedOnly, None, String::new()));
+    }
+    for part in report.parts.iter().filter(|p| p.tier != Tier::State) {
+        view.warnings
+            .extend(near(part.name, part.bytes, part.bound));
+    }
+    view.warnings
+        .extend(near(Tier::State.name(), m.state_bytes, m.state_bound));
+    for (owner, dropped) in ctx.store.known_drops() {
+        if let Some(venue) = ctx.registry.by_program(&owner) {
+            view.warnings.push(said(
+                Warning::Unclaimed,
+                Some(venue.info().name),
+                format!("dropped writes since start: {dropped}"),
+            ));
+        }
+    }
+    for task in ctx.tasks.each() {
+        task.said(ctx, &mut view);
+    }
+    view
+}
+
+/// Warn on occupancy, not on a cumulative count: it clears when room is
+/// made. The state tier has one shared bound, not a bound for each part.
+fn near(name: &str, bytes: u64, bound: u64) -> Option<Said<Warning>> {
+    (bound != u64::MAX
+        && bytes > 0
+        && u128::from(bytes) * 100 >= u128::from(bound) * u128::from(ROOM_PERCENT))
+    .then(|| {
+        said(
+            Warning::BoundNear,
+            Some(name),
+            format!("{bytes} of {bound} bytes"),
+        )
+    })
+}
+
+/// **The limit too small**: red while the store forgets what was written or
+/// used less than [`CUTOFF_LEAST`] slots ago, its `cutoff`; not while it
+/// never had to forget, nor once it forgot nothing that fresh.
+fn too_small(cutoff: Option<u64>) -> Option<Said<Code>> {
+    let slots = cutoff.filter(|slots| *slots < CUTOFF_LEAST)?;
+    Some(said(
+        Code::MemoryCapTooSmall,
+        None,
+        format!("the store forgets what was written or used {slots} slots ago"),
+    ))
+}
+
+/// **Feeds the kernel's figure to the ledger**, every [`RESIDENT_EVERY`],
+/// read on blocking work: nothing where the kernel says nothing.
+fn resident(ctx: &Arc<Ctx>) {
+    let (task, timer) = (ctx.clone(), ctx.threads.timer());
+    ctx.threads.task(async move {
+        let ctx = task;
+        loop {
+            let status = ctx
+                .threads
+                .blocking(|| std::fs::read_to_string(STATUS).ok())
+                .await;
+            if let Some(bytes) = status
+                .flatten()
+                .as_deref()
+                .and_then(dad_store::resident_bytes)
+            {
+                ctx.ledger.resident(bytes);
+            }
+            if ctx.stop.is_stopped() {
+                return;
+            }
+            timer.sleep(RESIDENT_EVERY).await;
+        }
+    });
+}
+
+/// Keeps the first verdict, and starts the task that keeps the others and
+/// the one that feeds the kernel's figure.
+pub(crate) fn start(ctx: &Arc<Ctx>) {
+    resident(ctx);
+    ctx.ready.keep(verdict(ctx));
+    let (task, timer) = (ctx.clone(), ctx.threads.timer());
+    ctx.threads.task(async move {
+        let ctx = task;
+        loop {
+            let seen = ctx.ready.signal.seen();
+            ctx.ready.keep(verdict(&ctx));
+            if ctx.stop.is_stopped() {
+                return;
+            }
+            Either(timer.sleep(ctx.ready.every), ctx.ready.signal.after(seen)).await;
+        }
+    });
+}
+
+impl Router {
+    /// **Whether the router is ready**, as the last verdict says; red
+    /// `internal` where that verdict is stale, its task not running.
+    pub fn ready(&self) -> Arc<ReadyView> {
+        let ready = &self.ctx.ready;
+        let view = ready.view.load();
+        match (view, ready.stale()) {
+            (Some(view), None) => view,
+            (view, age) => {
+                let mut red = view.map(|v| (*v).clone()).unwrap_or_default();
+                red.reds.push(said(
+                    Code::Internal,
+                    None,
+                    format!(
+                        "readiness was last kept {} ms ago: the task that keeps it is not running",
+                        age.unwrap_or(0)
+                    ),
+                ));
+                Arc::new(red)
+            }
+        }
+    }
+
+    /// **What the router counts**, for a scrape: every part of the ledger
+    /// (`part_entries`, `part_bytes`, `part_bound_bytes`,
+    /// `part_evicted_total`, `part_evicted_bytes_total`, `part_refused_total`,
+    /// `part_oldest_slots`, each by `part`), the memory, readiness, then each
+    /// task's own.
+    pub fn report(&self, out: &mut dyn Report) {
+        let report = self.ctx.ledger.report();
+        let gauge = |n: u64| i64::try_from(n).unwrap_or(i64::MAX);
+        for p in &report.parts {
+            let labels = [("part", p.name)];
+            out.gauge(
+                "part_entries",
+                "Entries a part holds.",
+                &labels,
+                gauge(p.entries),
+            );
+            out.gauge(
+                "part_bytes",
+                "Bytes a part holds, as counted.",
+                &labels,
+                gauge(p.bytes),
+            );
+            out.gauge(
+                "part_bound_bytes",
+                "Bytes a part may hold; -1: no bound.",
+                &labels,
+                if p.bound == u64::MAX {
+                    -1
+                } else {
+                    gauge(p.bound)
+                },
+            );
+            out.counter(
+                "part_evicted_total",
+                "Entries a part forgot to make room.",
+                &labels,
+                p.evicted,
+            );
+            out.counter(
+                "part_evicted_bytes_total",
+                "Bytes a part forgot to make room.",
+                &labels,
+                p.evicted_bytes,
+            );
+            out.counter(
+                "part_refused_total",
+                "Entries a part could not admit.",
+                &labels,
+                p.refused,
+            );
+            out.gauge(
+                "part_oldest_slots",
+                "The age in slots of the least fresh entry of a part; -1: never said.",
+                &labels,
+                p.oldest_slots.map_or(-1, gauge),
+            );
+        }
+        let m = report.memory;
+        out.gauge(
+            "memory_limit_bytes",
+            "The limit set; 0: none.",
+            &[],
+            gauge(m.limit.unwrap_or(0)),
+        );
+        out.gauge(
+            "memory_budget_bytes",
+            "The bytes the parts share.",
+            &[],
+            gauge(m.budget),
+        );
+        out.gauge(
+            "memory_state_bytes",
+            "The bytes of the accounts and pool states.",
+            &[],
+            gauge(m.state_bytes),
+        );
+        let view = self.ready();
+        out.gauge(
+            "ready",
+            "1 ready, 0 not: every quote and build is answered 503.",
+            &[],
+            i64::from(view.ready()),
+        );
+        out.counter(
+            "task_panics_total",
+            "Tasks of the router, and work given to its blocking threads, that panicked.",
+            &[],
+            self.ctx.panics.load(Ordering::Relaxed),
+        );
+        for task in self.ctx.tasks.each() {
+            task.report(&self.ctx, out);
+        }
+        self.ctx.calls.report(out);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use dad_api::Code;
+    use dad_store::Coverage;
+
+    use super::{held_at_start_unread, too_small};
+
+    /// **What the store held at the start is red until the first repair
+    /// is done**, and a hole later in the router's life is not red.
+    #[test]
+    fn what_was_held_at_the_start_is_red_until_its_repair_is_done_and_a_later_hole_is_not() {
+        let at = |reread_done_to, covered_since| Coverage {
+            covered_since,
+            reread_done_to,
+        };
+        // A snapshot loaded: its hole noted, no repair done.
+        assert!(held_at_start_unread(at(0, 478_134_277)));
+        // Its repair done.
+        assert!(!held_at_start_unread(at(478_134_277, 478_134_277)));
+        // A hole later on, under repair: the pools it leaves unverified
+        // are refused by name, the router stays ready.
+        assert!(!held_at_start_unread(at(478_134_277, 478_135_000)));
+        // Nothing held, no hole.
+        assert!(!held_at_start_unread(at(0, 0)));
+    }
+
+    /// **`memory_cap_too_small` both ways**: red under 150 slots, not at
+    /// 150, nor while the store never had to forget.
+    #[test]
+    fn a_cutoff_under_150_slots_is_red_and_one_at_150_is_not() {
+        let red = too_small(Some(149)).expect("red");
+        assert_eq!(
+            (red.code, red.name, red.detail.as_str()),
+            (
+                Code::MemoryCapTooSmall,
+                None,
+                "the store forgets what was written or used 149 slots ago"
+            )
+        );
+        assert!(too_small(Some(0)).is_some());
+        assert!(too_small(Some(150)).is_none());
+        assert!(too_small(None).is_none());
+    }
+}

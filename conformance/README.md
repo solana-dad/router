@@ -1,0 +1,783 @@
+# Conformance: proving the protocol modules
+
+A module says what a swap pays and builds the instruction that makes it.
+This workspace checks that claim against the venue's real program: it loads
+the executable mainnet runs into an in-process SVM (LiteSVM), together with
+a pool's accounts recorded from the chain at one slot. The module opens the
+pool, quotes and builds; the program runs what was built with no slippage
+allowed; and the module is held to what the program did.
+
+It is a separate workspace because it links a validator runtime, which
+nothing that ships should.
+
+## Setting up the executables
+
+Program executables are not in the repository. From the repository root,
+fetch the builds the cases name from mainnet:
+
+```sh
+DAD_CONFORMANCE_RPC=<the URL of a mainnet node> cargo run --locked \
+    --manifest-path conformance/Cargo.toml --bin fetch
+```
+
+This puts them in `conformance/programs/` and fails if a deploy no longer
+matches its case. Then install the [pinned SBF tools](../program/README.md#build)
+and run `checks/gate.sh` with `DAD_CONFORMANCE_RPC` unset: the gate builds
+the current `swap` executable and the test-only venue, then runs the proofs
+offline. To run only the route proofs, see
+[the swap program's offline proofs](../program/README.md#offline-proofs).
+
+The tools (`fetch`, `record`, `prove`, `simulate`, and `dad`, described in
+[the tool's page](../docs/tools.md)) talk to the node through `curl`.
+
+## What every swap is held to
+
+Every swap a proof runs is checked on five points (`proof::holds`, in
+`src/proof.rs` and `src/bench.rs`):
+
+1. **Nothing else moved.** Only the payer and the trader signed and both
+   are still plain wallets. Of the trader's token accounts, only the leg's
+   source lost tokens (no more than the swap takes) and only its
+   destination gained any; none changed owner, was closed, or got a new
+   delegate or close authority. A payer who is not the trader is untouched
+   except for the fee and what the leg declares.
+2. **The leg tells the truth** about where the swap takes from and pays
+   into, and under which token programs.
+3. **No hidden lamports.** The payer lost only the fee, the swap's amounts,
+   the rent of accounts the transaction created, and the rent the leg
+   declares. A trader who is not the payer gave and received the swap's
+   amounts and nothing else.
+4. **Compute is declared.** The transaction burnt no more than `dad-tx`
+   declares from the leg's number and each token-account creation; each
+   creation burnt what is declared for it; and a leg declares no more than
+   three times what it burnt.
+5. **Every program is known.** Each program the transaction names has an
+   image declared by its module or by `dad-tx`.
+
+`tests/bench.rs` makes each clause fail on purpose, so the check is shown to
+catch what it claims. A few swaps are held to all points but the fourth,
+on purpose (walks longer than `dad-tx` allows, trades sent without a token
+account their leg names, and one instruction family written into a leg of
+the other); a swap the proof expects the program to
+refuse is held to none.
+
+## What every module is proved on
+
+Each module has a test file under `tests/`, run on each of its recorded
+cases:
+
+- **Quotes are paid to the atom**, each way the venue trades, over a ladder
+  of sizes; where the program can pin the output, a pinned swap takes what
+  the module quoted.
+- **The leg's limit is the request's.** The same swap asked one atom more
+  than it pays (or, pinned, allowed one atom less than it takes) is refused
+  by the venue's program with its own limit error. A minimum of zero is the
+  request's where the program accepts it; otherwise the venue's section says
+  what the leg writes.
+- **The input is where the leg says**: another amount written at
+  `amount_in_at` is the amount traded, and its quote is paid.
+- **What the module refuses, the program refuses**, with the program's own
+  error (or the token program's, for a frozen vault, a paused mint or a
+  balance overflow).
+- **Another wallet** receives the output where the module builds such a
+  leg; **another payer** pays the fee and token accounts while the trader
+  moves only the swap's amounts.
+- **The quote's fee** matches what the program charged, as far as the venue
+  shows it.
+- **The compute limit** holds for every module at once (`tests/compute.rs`).
+- **The builds** in the cases are the ones the module's `proved` list
+  names, deployed no later than the cases' slots, and their images are as
+  long on chain as declared.
+- **The case is complete**: every account a swap reads or names was
+  recorded, or recorded as absent.
+
+Each proof counts what it ran and the counts are pinned, so a re-recorded
+case or a changed ladder is noticed. Proofs walk cases one at a time
+(`proof::each_recorded`), so memory stays at one bench per test thread.
+What each call costs is measured on the same cases in `perf/`.
+
+## The compute rule
+
+`dad-tx` declares a transaction's compute from its legs' numbers plus a
+fifth, and refuses a transaction that would exceed the per-transaction
+maximum. A leg's number is its module's model, not a ceiling; the proofs
+count the legs that burnt more than they declared and find none. The fifth
+pays for what no number declares: compute-budget instructions, a Token-2022
+mint heavier than any recorded one, and a copy of the chain that is behind.
+Token-account creations are not in the fifth: `dad-tx` counts each one,
+from what is at the account's address (present, absent, or holding
+lamports only), at the highest cost measured for that case.
+
+Not proved: mints with extensions other than those written in the tests,
+and the same numbers on other builds of the token programs or the
+associated token program.
+
+## The modules
+
+Each section names the module's test file and cases, what it proves beyond
+the list above, what it does not prove, the recorded cases and the program
+builds proved. The module's own documentation (`venues/<name>/src/lib.rs`)
+explains the pricing.
+
+### Pump.fun
+
+`tests/pumpfun.rs`, on twelve curves, two of them written (the table below).
+
+Also proved: the creation-slot tax, and the 175 units every trade burns while its rate is above zero, at any slot, declared by every leg; the account lengths a curve has had (up to today's 206 bytes); the rent the program charges the trader or another payer; the buyback wallet the program picks; trades read back by the decoder; the buy that empties a curve and continues on the migrated pool; the token accounts the second instruction family creates by itself.
+
+Not proved: curves with no creator, or paying cashback on a mayhem or token-quoted curve (none of 973 recent mainnet curves did; these are written states); older account lengths other than those listed in the test; a trade in a coin's creation slot on chain (the chain's tax has been 100 basis points since 04-12 and every case is recorded with it; the case of a trade in the creation slot is written, at 250).
+
+| Case | Recorded at slot | What it is for |
+|---|---|---|
+| `pumpfun-sol` | 477,781,575 | a curve quoted in SOL, of 166 bytes: its next trade grows it to 206 |
+| `pumpfun-sol-206` | 477,782,193 | a curve quoted in SOL created since the creation-slot tax, of 206 bytes |
+| `pumpfun-creation-slot` | 477,782,193 | written: `pumpfun-sol-206` with the tax of the program's `Global` written to 250 basis points and the curve's slot of creation to the case's, a trade in the coin's creation slot that pays the tax (`case.txt` says which bytes) |
+| `pumpfun-sol-late` | 477,782,626 | a curve quoted in SOL, a quarter of its tokens left, holding fees for sweeping |
+| `pumpfun-cashback` | 477,773,734 | written: a coin that pays cashback, the second family of instructions: a curve quoted in SOL with its flag written, no such curve trading at the slot (`case.txt`) |
+| `pumpfun-mayhem` | 477,774,368 | a mayhem coin |
+| `pumpfun-mayhem-empty` | 477,774,689 | a mayhem coin on a curve that holds one lamport of its quote |
+| `pumpfun-usdc-mayhem` | 477,776,863 | a mayhem coin quoted in USDC, on a curve that holds two atoms of it |
+| `pumpfun-token-quote` | 477,775,938 | a curve quoted in a token, with a creator rate of its own |
+| `pumpfun-token-quote-own-rate` | 477,783,068 | another, of a coin that pays its holders, quoted under Token-2022 as the next |
+| `pumpfun-token-quote-empty` | 477,776,229 | another, that holds nine atoms of its quote |
+| `pumpfun-complete` | 477,774,054 | a curve that sold its last token |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---|---|
+| Pump.fun | 477,469,970 | `9278b7bc2876e3507b0e9b6aa5cde07063a2fa05da68f6de29a6eba61d684447` |
+| Pump.fun's fee program | 471,854,409 | `a2f8ffec6c018fd5d006041753c59fc47c29dfd572759264045b6fa03b8a2957` |
+
+### PumpSwap
+
+`tests/pumpswap.rs`, on fourteen pools.
+
+Also proved: both instruction families; the fee tiers of the fee program at their thresholds; Token-2022 transfer fees at the edges of an epoch; the volume account and pool rent another payer sends; the buyback wallet the program picks; a vault at the maximum balance.
+
+Not proved: a migrated pool quoted in Token-2022 wrapped SOL (not priced); a migrated coin under the token program; a cashback coin quoted in a Token-2022 mint; a mint with a transfer hook or that does not transfer (refused in the module's own tests); a cashback pool with no coin creator (not opened).
+
+| Case | Recorded at slot | What it is for |
+|---|---|---|
+| `pumpswap-sol` | 477,779,958 | a pool a curve's migration made, quoted in SOL: priced on its vault and a virtual reserve, the vault holding fees not swept yet |
+| `pumpswap-sol-thin-vault` | 477,780,589 | another, whose vault holds less than half its virtual reserve |
+| `pumpswap-usdc` | 477,781,229 | a migrated pool quoted in USDC |
+| `pumpswap-token-quote` | 477,780,917 | a migrated pool quoted in a token, both mints under Token-2022, with a creator rate of its own |
+| `pumpswap-mayhem` | 477,779,051 | a mayhem coin |
+| `pumpswap-cashback` | 477,777,189 | a coin that pays cashback: the first family of instructions |
+| `pumpswap-cashback-token-quote` | 477,778,100 | another, quoted in a token |
+| `pumpswap-cashback-short` | 477,777,785 | another, in an earlier layout of 261 bytes |
+| `pumpswap-cashback-mayhem-short` | 477,777,490 | a mayhem coin that pays cashback, in a layout of 245 bytes |
+| `pumpswap-flat` | 477,778,429 | a pool no migration made, USDC against wrapped SOL, with no coin creator and a virtual reserve below zero |
+| `pumpswap-sol-base` | 477,780,272 | a pool with wrapped SOL as its base, holding three lamports of it |
+| `pumpswap-short` | 477,779,660 | a pool in the first layout, 211 bytes, and not its creator's first |
+| `pumpswap-one-atom` | 477,779,343 | a pool in the first layout that holds one atom of its base |
+| `pumpswap-huge-quote` | 477,778,730 | a pool whose quote vault, under Token-2022, is near the most a balance can be |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---|---|
+| PumpSwap | 477,469,907 | `74db8c466746205890d3b5a2d46ef39139b1b1dcce92162d311d04fce295c2d7` |
+
+Its swaps call Pump.fun's fee program too, the build above.
+
+### Raydium CLMM
+
+`tests/raydium_clmm.rs`, on five pools.
+
+Also proved: the bitmap extension (present, absent, foreign, wrong length) and walks into it; the dynamic fee, at its maximum and with the output pinned; limit orders; Token-2022 transfer fees; a leg longer than one packet.
+
+Not proved: on a dynamic-fee pool: negative ticks, an empty range between two positions, limit orders of 2^62 atoms or more, a clock behind the pool's last fee update, and an accumulator past 32 bits. The module's own tests cover each without the program.
+
+| Case | Recorded at slot | What it is for |
+|---|---|---|
+| `raydium-clmm-sol-usdc` | 469,096,861 | a dense pool: a tick spacing of 1, thirty-nine tick arrays |
+| `raydium-clmm-dynamic-fee` | 469,095,972 | a dynamic fee, the fee taken from token 1 |
+| `raydium-clmm-fee-on-token-0` | 469,096,839 | the fee taken from token 0 |
+| `raydium-clmm-token-2022` | 469,096,976 | a mint under Token-2022 against one under the token program |
+| `raydium-clmm-transfer-fee` | 477,276,175 | a mint under Token-2022 that withholds 3% of every transfer, against USDC |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---|---|
+| Raydium CLMM | 459,932,378 | `5409ba8fb81f957149f1a3d203140ce65d62acf45695ffe0ac9bfaf7f6d95cc2` |
+
+### Raydium CPMM
+
+`tests/raydium_cpmm.rs`, on twenty-six pools.
+
+Also proved: what the program reports of a swap, against the quote; the config's rates and the creator fee side; pool status and opening time; frozen vaults; Token-2022 mints that withhold or stop transfers; a pool followed swap by swap; the spot answer.
+
+Not proved: ten of the program's twenty-five configs have no recorded pool (their rates are among the written ones); disabled or not-yet-open pools and paused or hooked mints are written states only; a pool at a creator-signed address; fee counts past an amount and reserves near the maximum on both sides (module tests only); compute of mints with extensions beyond the fifteen written.
+
+| Case | Recorded at slot | What it is for |
+|---|---|---|
+| `raydium-cpmm-sol-usdc` | 470,551,796 | wrapped SOL against USDC, a trade fee of 3,000 per million, no creator's fee |
+| `raydium-cpmm-trade-50` | 470,554,616 | a trade fee of 50 per million |
+| `raydium-cpmm-trade-300` | 470,554,964 | of 300 |
+| `raydium-cpmm-trade-2500` | 470,555,215 | of 2,500 |
+| `raydium-cpmm-trade-5000` | 470,555,714 | of 5,000 |
+| `raydium-cpmm-trade-7000` | 470,556,069 | of 7,000 |
+| `raydium-cpmm-trade-10000` | 470,556,291 | of 10,000, wrapped SOL against a plain coin |
+| `raydium-cpmm-trade-15000` | 470,556,498 | of 15,000 |
+| `raydium-cpmm-trade-20000-creator` | 470,556,705 | of 20,000, with a creator's fee of 500 taken in token 0 |
+| `raydium-cpmm-trade-25000-thin` | 470,556,953 | of 25,000, on a pool that prices on 1,342 and 105 atoms |
+| `raydium-cpmm-trade-40000` | 470,557,170 | of 40,000 |
+| `raydium-cpmm-creator-off` | 470,557,402 | a config with a creator's rate, on a pool that takes none |
+| `raydium-cpmm-creator-token-0` | 470,557,626 | a creator's fee taken in token 0, wrapped SOL, with fees owed |
+| `raydium-cpmm-creator-token-1` | 470,557,836 | a creator's fee taken in token 1, wrapped SOL |
+| `raydium-cpmm-creator-both` | 470,558,041 | a creator's fee taken in whichever token goes in; the pool owes all three fees in both tokens |
+| `raydium-cpmm-creator-21053` | 470,558,270 | the highest creator's rate of the configs, 21,053 per million |
+| `raydium-cpmm-creator-new` | 470,558,489 | a pool opened minutes before its slot |
+| `raydium-cpmm-token-2022` | 470,558,741 | a mint under Token-2022 that withholds nothing, against one under the token program |
+| `raydium-cpmm-transfer-fee` | 470,558,954 | a mint that withholds 3% of every transfer, against one under the token program |
+| `raydium-cpmm-transfer-fee-both` | 470,559,089 | two mints that withhold 3% each |
+| `raydium-cpmm-guarded-mint` | 470,559,229 | a mint of ten extensions, a transfer fee that changed at an earlier epoch and a pause switch and a hook that are off among them, against one that withholds 1% |
+| `raydium-cpmm-guarded-thin` | 470,559,366 | a mint of eight extensions and no transfer fee, of which the pool holds five million atoms, against one that withholds 3% |
+| `raydium-cpmm-token-2022-both` | 470,559,505 | two mints under Token-2022 that withhold nothing, one of eight extensions |
+| `raydium-cpmm-fees-owed` | 470,559,635 | a pool that owes all but 2,881 and 4 atoms of what its vaults hold |
+| `raydium-cpmm-one-atom` | 470,559,764 | a pool that prices on 13,610 atoms and one |
+| `raydium-cpmm-hundred-atoms` | 470,559,892 | a pool of 105 atoms a side that owes nothing |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---|---|
+| Raydium CPMM | 463,522,946 | `2d9e1c76fd3f760542b19067f3eafaef5febb66bcbfe86bb09f5c7c7b16591de` |
+
+### Meteora DAMM v2
+
+`tests/meteora_damm_v2.rs`, on sixteen pools.
+
+Also proved: time-, slot- and price-scheduled fees and the dynamic fee; constant-product pools at the edge of tracking nothing; every point where the program's arithmetic stops a swap; the rate limiter; Token-2022 transfer fees; pools of the first layout.
+
+Not proved: a swap giving token b inside the rate limiter's window (not priced); a frozen vault (the quote reads no vault and keeps its number; the program refuses with `AccountFrozen`); the program's partial-fill swap (never built); the state a swap leaves; disabled, not-yet-open and first-layout pools are written states; mints with a transfer hook; unknown pool kinds (not opened).
+
+| Case | Recorded at slot | What it is for |
+|---|---|---|
+| `meteora-damm-v2-both-token` | 469,231,985 | the fee taken from the output of a swap, a flat 0.12% |
+| `meteora-damm-v2-only-b` | 469,232,667 | the fee taken in token b, a flat 1.01% |
+| `meteora-damm-v2-compounding` | 469,232,733 | a pool priced on a constant product that puts a share of its fee back into what it tracks, opened by slot |
+| `meteora-damm-v2-compounding-dynamic` | 469,232,792 | another, with a dynamic fee |
+| `meteora-damm-v2-compounding-price-schedule` | 469,232,851 | another, with an exponential schedule in price |
+| `meteora-damm-v2-high-fee` | 469,231,942 | a flat 50%, and a vault of token b that holds more than three times what the pool tracks |
+| `meteora-damm-v2-dynamic-fee` | 469,232,905 | a flat 50% and a dynamic fee, its accumulator above zero |
+| `meteora-damm-v2-fee-99` | 469,233,012 | a flat 99%, token a under Token-2022 |
+| `meteora-damm-v2-transfer-fee` | 469,232,956 | token a is a mint that withholds a transfer fee |
+| `meteora-damm-v2-schedule-exponential-slot` | 469,233,066 | an exponential schedule counted in slots, on a pool whose fee stops at 50% |
+| `meteora-damm-v2-schedule-exponential-time` | 469,233,129 | an exponential schedule counted in seconds |
+| `meteora-damm-v2-schedule-linear-slot` | 469,233,196 | a linear schedule counted in slots |
+| `meteora-damm-v2-schedule-linear-time` | 469,233,256 | a linear schedule counted in seconds, no dynamic fee |
+| `meteora-damm-v2-price-schedule` | 469,233,311 | a linear schedule in price, the fee in token b |
+| `meteora-damm-v2-price-schedule-both-token` | 469,233,367 | a linear schedule in price, the fee from the output, token a under Token-2022 |
+| `meteora-damm-v2-rate-limiter` | 469,233,431 | the rate limiter, a dynamic fee, and a mint that withholds a transfer fee |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---|---|
+| Meteora DAMM v2 | 457,080,014 | `ca7a32627e284798de74eab2c8c3fe5c904c02b282f93a3314d5ad5bc92e5a67` |
+
+### Meteora DBC
+
+`tests/meteora_dbc.rs`, on eighteen curves: fourteen that trade and four that migrated.
+
+Also proved: partial fills and the buy that completes a curve; referrals; scheduled and dynamic fees; the rate limiter; withholding coins; the pool a complete curve migrates into; the spot answer.
+
+Not proved: curves quoted in a Token-2022 mint (none found); rate-limiter and withholding coins on chain-made curves (written states); a curve complete but not yet migrated (completed on the bench); legs in the rate-limiter window behind another program; migration under fee options no recorded curve used; the first swap at the lowest fee in the creating transaction; mints with more than nine extensions.
+
+| Case | Recorded at slot | What it is for |
+|---|---|---|
+| `meteora-dbc-sol` | 470,551,491 | quoted in wrapped SOL, a flat 2%, the fee in the quote, one segment, counted in slots |
+| `meteora-dbc-usdc` | 470,553,663 | quoted in USDC, a flat 0.5%, all of the trading fee the creator's, two segments |
+| `meteora-dbc-output-token` | 470,553,020 | a coin under Token-2022, the fee taken from what a swap pays out, 77% of the way to its migration |
+| `meteora-dbc-near-threshold` | 470,553,985 | the same kind, 1% short of its migration |
+| `meteora-dbc-sixteen-segments` | 470,554,018 | sixteen segments, the most the program writes; the creator's share 47% |
+| `meteora-dbc-four-segments` | 470,556,964 | quoted in a token of eight decimals, four segments, a linear schedule that has run out, the creator's share 75% |
+| `meteora-dbc-token-2022` | 470,554,579 | a coin under Token-2022 with 2.9 kB of metadata, the fee in the quote |
+| `meteora-dbc-vesting` | 470,554,915 | a config that locks coins for the creator after the migration, counted in seconds |
+| `meteora-dbc-schedule-linear-slot` | 470,555,435 | quoted in USDC, a linear schedule counted in slots, from 90%; the curve tracks one atom of the quote |
+| `meteora-dbc-schedule-linear-time` | 470,555,742 | a linear schedule counted in seconds, from 99% |
+| `meteora-dbc-schedule-exponential-slot` | 470,556,064 | an exponential schedule counted in slots, from 5% |
+| `meteora-dbc-schedule-exponential-time` | 470,556,387 | an exponential schedule counted in seconds, from 97% |
+| `meteora-dbc-dynamic-fee` | 470,556,710 | a dynamic fee over an exponential schedule, three segments, its accumulator above zero |
+| `meteora-dbc-dynamic-fee-token-quote` | 470,557,295 | a dynamic fee over a flat 1%, quoted in a token, its last swap 56 seconds before |
+| `meteora-dbc-migrated` | 470,563,083 | migrated to DAMM v2 under the config whose fees the curve's config writes, a coin under Token-2022; with the pool it migrated into, the seven DAMM v2 configs, and a curve whose coin calls a program on transfer with its config |
+| `meteora-dbc-migrated-fixed-fee` | 470,563,289 | migrated to DAMM v2 under a config of a fixed fee (option 4), with the pool it migrated into |
+| `meteora-dbc-migrated-token-quote` | 470,563,479 | migrated to DAMM v2 under a config of a fixed fee (option 1), quoted in a token, with the pool it migrated into |
+| `meteora-dbc-migrated-damm-v1` | 470,563,683 | migrated to Meteora's first constant-product program, with the pool it migrated into and that program's six configs |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---|---|
+| Meteora DBC | 457,502,600 | `c9f45da65b0c87ca76c1ed5ad0d1ef2ead7c3392e8e41f194d50296820a22bb9` |
+
+### Moonit
+
+`tests/moonit.rs`, on nine curves: four constant products (from one that has sold nothing to one a few SOL from its threshold), one past its threshold, two lines (one of an account of 337 bytes), a flat curve and an anti-snipe one.
+
+Also proved: the thresholds where curves complete, found on the program by halving; what the module does not price on a line; a migrated curve; the program's slippage widening; a missing or pre-funded token account; curves of other decimals or supply (not opened).
+
+Not proved: a line's buys and its sales with SOL pinned (not priced); what the two bytes the program reads at offset 82 are for.
+
+### Raydium V4
+
+`tests/raydium_v4.rs`, on nine pools.
+
+Also proved: what a swap writes to the pool account; the fees owed out of the vaults; pool status, frozen vaults, other nonces and mints; a pool followed swap by swap; the largest input a vault can take.
+
+Not proved: the first swap form, which names the order book (not built); a pool with its order book open (none on chain; written, the second form trades it on its vaults); the state a swap leaves; refusals on states no chain reaches (a clock before 1970, a nonce past one byte, an input past a vault's maximum).
+
+| Case | Recorded at slot | What it is for |
+|---|---|---|
+| `raydium-v4-sol-usdc` | 469,289,436 | a deep pool, SOL its coin and USDC its pc |
+| `raydium-v4-ray-sol` | 469,290,700 | SOL its pc, made beside a market of the first order-book program |
+| `raydium-v4-coin-sol` | 469,290,765 | a coin of six decimals against SOL |
+| `raydium-v4-fees-owed` | 469,290,624 | a pool that owes fees out of both its vaults |
+| `raydium-v4-waiting` | 469,291,831 | a pool that opened and still waits for its first trade |
+| `raydium-v4-huge-coin` | 469,290,997 | another, whose coin vault holds nine hundred quadrillion atoms |
+| `raydium-v4-not-open` | 469,290,878 | a pool that opens a year after its slot |
+| `raydium-v4-frozen-vault` | 469,290,823 | a pool whose coin vault its coin's issuer froze |
+| `raydium-v4-one-atom` | 469,290,940 | a pool of one atom a side |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---|---|
+| Raydium AMM v4 | 445,763,204 | `3849aece6fee86df0090d2824396f29220b5948da34d2ab5c7167655684a6467` |
+
+### Orca Whirlpool
+
+`tests/orca_whirlpool.rs`, on ten pools.
+
+Also proved: the end of the price scale; the arrays a leg names; the oracle and the adaptive fee over a sequence of swaps; Token-2022 transfer fees; the spot price.
+
+Not proved: a pool whose two mints both withhold; compute parts outside the measured grid (seventeen ticks from −443,000 to 443,000, liquidity 10⁴ to 10³², rewards on a grid of operands); a destination requiring a memo; an oracle with a low bump.
+
+| Case | Recorded at slot | What it is for |
+|---|---|---|
+| `orca-whirlpool-sol-usdc` | 470,553,726 | a deep pool, a tick spacing of 4 |
+| `orca-whirlpool-stable` | 470,554,215 | USDC against USDT, a tick spacing of 1 |
+| `orca-whirlpool-splash` | 470,554,380 | a tick spacing of 32,896: two arrays span the whole scale |
+| `orca-whirlpool-adaptive` | 470,554,530 | an adaptive fee under zero on the tick scale |
+| `orca-whirlpool-token-2022` | 470,554,744 | a mint under Token-2022 with extensions it does not use, an adaptive fee |
+| `orca-whirlpool-transfer-fee` | 470,555,076 | a mint that withholds on a transfer, an adaptive fee over zero |
+| `orca-whirlpool-transfer-fee-epoch` | 470,555,273 | another mint that withholds, under a newer schedule than its first |
+| `orca-whirlpool-absent-arrays` | 470,555,455 | a price in an array the chain does not have |
+| `orca-whirlpool-dynamic-arrays` | 470,555,685 | tick arrays of the dynamic layout |
+| `orca-whirlpool-thin` | 470,555,918 | little liquidity, a wide spacing, an adaptive fee over zero |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---|---|
+| Orca Whirlpool | 457,152,296 | `94da79f11a6c57646c7483cbee37dbb135d91dbe4c2a6200e3ef24f4ca776273` |
+
+### Raydium LaunchLab
+
+`tests/raydium_launchlab.rs`, on eleven curves: nine that trade and two that migrated. Every proof that trades runs on each of the nine as recorded and after a pinned buy of a third of what it has left, eighteen states, so that every curve has coins to buy back.
+
+Also proved: the largest swap each way and the partial fill past it; the curve a swap leaves; curves of other kinds; the pool a migration creates; deriving a coin's curve in wrapped SOL; fee vaults created by a swap.
+
+Not proved: a curve migrating into AMM v4 (none found); a curve complete but not yet migrated (completed on the bench); fixed-price and linear curves (no config on chain); a swap naming a sharer (never built); a quote mint with a transfer hook; mints with more than ten extensions; a leg one call deeper inside a route.
+
+| Case | Recorded at slot | What it is for |
+|---|---|---|
+| `raydium-launchlab-sol` | 478,934,990 | quoted in wrapped SOL, the platform's fee 0.75% and the creator's 0.05%, both fee vaults at addresses of a low bump |
+| `raydium-launchlab-sol-token-2022` | 478,935,055 | a coin under Token-2022, the platform's fee 5% and no creator's |
+| `raydium-launchlab-transfer-fee` | 478,935,179 | a coin that withholds on every transfer, no fee of the platform's or the creator's |
+| `raydium-launchlab-transfer-fee-creator` | 478,935,242 | the same kind of coin, the platform's fee 3% and the creator's 0.5% |
+| `raydium-launchlab-creator-fee` | 478,934,817 | quoted in wrapped SOL, the platform's fee 1% and the creator's 0.5% |
+| `raydium-launchlab-usd1` | 478,935,306 | quoted in USD1, partway to its target |
+| `raydium-launchlab-bonk` | 478,934,755 | quoted in a coin of the token program of five decimals |
+| `raydium-launchlab-xstock` | 478,935,369 | quoted in a stock token of Token-2022 that can be paused, a coin under Token-2022 |
+| `raydium-launchlab-taxed-quote` | 478,935,117 | quoted in a stock token of Token-2022 that withholds on every transfer, a coin that withholds too |
+| `raydium-launchlab-migrated` | 478,934,879 | migrated into CPMM, quoted in wrapped SOL; with its vaults, the pool it migrated into and that pool's config |
+| `raydium-launchlab-migrated-xstock` | 478,934,933 | migrated into CPMM, quoted in a stock token of Token-2022; with the same |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---|---|
+| Raydium LaunchLab | 478,594,274 | `52826c5b1a4a0a4cde83c080db37d82f02728eaa593a550a0c63f00d2abf79d9` |
+
+### Meteora DLMM
+
+`tests/meteora_dlmm.rs`, on fifteen pairs.
+
+Also proved: the arrays a leg names and the extra array before the active one; pairs that do not trade; the variable fee over a sequence of swaps; limit orders; Token-2022 transfer fees; the spot price.
+
+Not proved: a launch pair; a pair whose two mints both withhold; bin order layers at extreme amounts beyond those written. Compute rests on parts measured on the states above.
+
+| Case | Recorded at slot | What it is for |
+|---|---|---|
+| `meteora-dlmm-sol-usdc` | 470,633,903 | the deepest SOL/USDC pair, a step of 4 |
+| `meteora-dlmm-stable` | 470,634,100 | USDC against USDT, a step of 1 |
+| `meteora-dlmm-wide` | 470,634,264 | a step of 400, a first bin of a few atoms |
+| `meteora-dlmm-holes` | 470,634,427 | empty arrays around the price both ways, orders, the fee in Y |
+| `meteora-dlmm-far` | 470,634,587 | the next liquidity 53 arrays up and 29 down |
+| `meteora-dlmm-extension` | 470,634,751 | priced past the pair's bitmap, a mint under Token-2022 |
+| `meteora-dlmm-extension-over` | 470,634,911 | arrays past the bitmap over it |
+| `meteora-dlmm-token-2022` | 470,635,073 | a mint under Token-2022 with extensions it does not use |
+| `meteora-dlmm-transfer-fee` | 470,635,239 | a mint that withholds 3 % |
+| `meteora-dlmm-transfer-fee-orders` | 470,635,417 | a mint that withholds 1 %, orders started on a bin |
+| `meteora-dlmm-volatile` | 470,635,687 | the variable fee's accumulator at its most |
+| `meteora-dlmm-thin` | 470,635,952 | a pair a small swap empties |
+| `meteora-dlmm-fee-in-y` | 470,636,114 | the fee taken in token Y |
+| `meteora-dlmm-limit-orders` | 470,636,274 | open orders in bins under the price |
+| `meteora-dlmm-not-open` | 470,636,940 | a pair made with its creator's key, not open |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---|---|
+| Meteora DLMM | 423,977,638 | `7a03a1465ca5f2ed1331188adb8feb024d6663b78f00f1f3f5346909946083b5` |
+
+### Meteora DAMM v1
+
+`tests/meteora_damm_v1.rs`, on seven pools, against the pools' program and the vault program a swap calls. A depeg pool's cached price had expired at the slot of both recorded ones: their proofs set the clock a hundred seconds after the cache, and its expiry is held apart.
+
+Also proved: the minimum written one atom higher; a leg inside a route; vault locked profit; a depeg pool's cached price; compute on unbalanced stable pools and on fuller vaults; the pool a migration creates.
+
+Not proved: a depeg pool's refresh from its stake pool (not priced); a pool of Lido's stake pool; vault strategies holding more than its token account; a partner's or host's share of the protocol fee; a stable loop settling between 22 and 256 turns (no state found).
+
+| Case | Recorded at slot | What it is for |
+|---|---|---|
+| `meteora-damm-v1-sol-usdc` | 470,629,848 | a constant product of USDC and SOL, a fee of 0.25% a fifth of it the protocol's, an account of 1,387 bytes |
+| `meteora-damm-v1-stable` | 470,630,215 | a stable pool of USDT and USDC at an amplification of 100 |
+| `meteora-damm-v1-stable-high-amp` | 470,631,458 | a stable pool of USDC and USDT at an amplification of 8,000 |
+| `meteora-damm-v1-depeg-spl-stake` | 470,630,441 | a stable pool of SOL and a share of an SPL stake pool at the price it caches |
+| `meteora-damm-v1-depeg-marinade` | 470,630,774 | a stable pool of SOL and Marinade's share at the price it caches |
+| `meteora-damm-v1-migrated` | 470,631,004 | the pool a launch curve migrated into, recorded from its coin |
+| `meteora-damm-v1-thin` | 470,631,227 | a thin pool: a hundredth of a SOL |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---|---|
+| Meteora DAMM v1 | 468,782,174 | `ea4e658199aba1f7d02d9db0e8ade226f99e618f96ffd66f4b7901dbafb97f58` |
+| Meteora's vault program | 457,247,303 | `a3c23d248fa6c4b26a84e2194e53d3a5d6a74d10c878eba10a23589c7b18fdcb` |
+
+### Heaven
+
+`tests/heaven.rs`, 26 proofs on five pools. The program asks the feed program, a program of its own in each case, for SOL's price on every swap.
+
+Also proved: the swap program's row rules; standard and Pro pools; configs that cap holdings; the SOL a sale may take; the market cap and fee groups; withholding coins.
+
+Not proved: a Pro pool's sale inside a route (it keeps its own minimum); how a capped config limits a buy (not quoted); a coin with a transfer hook or paused (none exists).
+
+| Case | Recorded at slot | What it is for |
+|---|---|---|
+| `heaven-deep` | 470,658,573 | the second config, 1,165 SOL, past the first tier, a coin with a transfer fee |
+| `heaven-thin` | 470,658,772 | the first config, nothing but its virtual SOL and a lamport |
+| `heaven-sol` | 470,658,978 | the first config, some three thousand dollars of market cap |
+| `heaven-second-config` | 470,659,177 | the second config, its first tier |
+| `heaven-pro` | 470,659,381 | a Pro pool, its fees its own |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---|---|
+| Heaven | 410,580,266 | `0e18c5af66c10c7f8ccadfa915203303895c0fd977f11f8e57b44331cb0720f1` |
+| The feed program | 158,871,428 | `0134979e75058f0bad2bf43bac60d3e3cd287af020d0a6c975f6a69dc26288e3` |
+
+### Manifest
+
+`tests/manifest.rs`, on the SOL/USDC market. A sell of 1 SOL, a sell of 3 SOL
+that takes two orders, and a buy of 10 USDC pay the quote to the atom, and
+one atom more is refused (custom error 8). On a market of a Token-2022 coin,
+each way pays its quote; the swap names the coin's mint, and the same swap
+without it is refused (`IncorrectAccount`, custom error 17). An amount past
+what a book holds is not quoted: the program would take only what it
+matched, and the `swap` program holds a leg to spend its input to the atom
+(`ClaimAboveCap` otherwise). Through the `swap` program: the SOL/USDC
+market in `route_legs.rs`, the Token-2022 market's two ways alone in its
+own test there (it grows the market by a block at the trader's rent, which
+the leg declares), and a split over the two SOL/USDC markets both ways in
+`route_split.rs`.
+
+Not proved: exact output (the program has the shape; the module does not
+quote it); a fill that reaches a global order (the walk stops there, as the
+swap does when the global accounts are absent); a mint with a transfer fee
+(not quoted).
+
+| Case | Slot | What it holds |
+|---|---:|---|
+| `manifest-sol-usdc` | 478,808,628 | the live SOL/USDC book |
+| `manifest-sol-usdc-2` | 479,448,704 | a second SOL/USDC book, for the split |
+| `manifest-t22-sol` | 479,453,406 | a Token-2022 coin against SOL, one free block |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---:|---|
+| Manifest | 468,598,282 | `138cbf98383b7070afb2841b2e29cd86867cbbd99a5f899674c6a5385d0d36c8` |
+| Manifest | 479,472,220 | `0c4fa80e3c9b4a30a24681647ad63f8ae7b491e7531f0bec9ee175678b227168` |
+
+The cases run on the build of 479,472,220, on the states recorded under the
+one before: `prove` found the two builds trade alike on every case, proof
+and route leg, and on the cases recorded again on the new build, their
+compute apart (at most 473 units a swap), which `compute.rs` pins.
+
+
+### FluxBeam
+
+`tests/fluxbeam.rs`, on eleven pools: two deep ones, SOL against a coin of Token-2022 whose transfer fee was 2% and is now nothing, and against one that withholds 8%; one that withholds 3.5% up to a cap; SOL against a coin of the token program, and against one of Token-2022 with no extension that taxes; a pool whose owner takes 99% of every swap; a thin one; two coins and no SOL, one withholding 1%; a pool all of the token program, its pool mint too, whose fee account is closed; an atom of SOL against nothing, its fee account closed too; and a pool of a constant price.
+
+Also proved: a closed fee account (the program skips the owner's fee); Token-2022 transfer fees; a frozen vault; constant-price pools (opened, never priced). A leg the program would not take whole (it takes back the least input that keeps its product) names no place for its input, since a route of the `swap` program holds its source to all of it (`ClaimAboveCap`): alone it goes as its own instruction, in a route of several steps it is declined; `route_legs.rs` lands SOL to the coin and a coin bought after another leg through the `swap` program, and the coin to SOL alone.
+
+Not proved: curves other than constant product (not priced); exact output (no instruction); a host account taking part of the owner's fee (never named). No trade decoder.
+
+| Case | Slot | What it holds |
+|---|---:|---|
+| `fluxbeam-deep` | 476,521,658 | deep SOL pair, with a transfer fee that falls from 2% to zero |
+| `fluxbeam-transfer-fee` | 476,521,733 | deep SOL pair, 8% transfer fee on the coin |
+| `fluxbeam-transfer-fee-low-cap` | 476,521,804 | 3.5% transfer fee that reaches its cap on larger swaps |
+| `fluxbeam-spl-token` | 476,521,876 | SOL against an SPL Token coin |
+| `fluxbeam-token-2022` | 476,521,955 | SOL against a Token-2022 coin with no transfer fee |
+| `fluxbeam-owner-fee` | 476,522,040 | 99% owner fee |
+| `fluxbeam-thin` | 476,522,109 | thin SOL pair |
+| `fluxbeam-nearly-empty` | 476,522,182 | one atom of SOL, empty other vault, closed fee account |
+| `fluxbeam-no-sol` | 476,522,248 | two coins other than SOL, one with a 1% transfer fee |
+| `fluxbeam-constant-price` | 476,522,315 | constant-price curve opened for discovery but not priced |
+| `fluxbeam-spl-pool-mint` | 476,522,510 | SPL Token on both sides and on the pool mint, closed fee account |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---:|---|
+| FluxBeam | 207,458,738 | `8065afdd131ae8a09e2493c6a03fcd1c5ae7a6fb799dc48bd3ab19de05bf134f` |
+
+### Archer
+
+`tests/archer.rs`, on the SOL/USDC market. A sell of 1 SOL and a buy of
+10 USDC pay the quote to the atom, and one atom more is refused
+(`SlippageToleranceExceeded`).
+
+Not proved: exact output (no instruction); a taker fee other than zero on
+this market (the formula is held in the crate, and the recorded market
+charges none). The leg names no place for its input: a route of the
+`swap` program writes atoms where the program reads lots (custom 1 on the
+input, 703 on the floor), and a swap leaves atoms below a lot with the
+trader. A single step goes alone, with its lots, row or not
+(`route_legs.rs`: both ways land with a row; a route of two steps through
+it is declined).
+
+| Case | Slot | What it holds |
+|---|---:|---|
+| `archer-sol-usdc` | 478,786,216 | the live SOL/USDC book, one maker, no taker fee |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---:|---|
+| Archer | 473,788,104 | `3cfd1894c28e0124cd5045f4c85f909d0ff065e7b598eac40f12c60e8712353a` |
+
+### Byreal
+
+`tests/byreal.rs`, on two pools. Both hold dynamic tick arrays, which the module reads as the ticks they hold.
+
+Also proved: a pool's own fee when its account sets one and the config's fee when it does not; the fee taken from the input on both sides; exact output both ways; another wallet named to pay; a pool whose swaps are off, refused by the module and by the program; a pool whose dynamic fee is on (bit 4 of byte 1,096), refused by the module and by `swap_v2` (`SwapDynamicFeeEnabled`, custom error 6048).
+
+Not proved: a pool on the decay fee (bit 0 of byte 1,096), which the module does not quote while the program still trades it; `swap_v3_dyn`, the swap that adds the Pyth fee; a pool whose tick arrays are the fixed layout (none of the recorded pools has one; the unit tests walk that layout).
+
+| Case | Recorded at slot | What it is for |
+|---|---:|---|
+| `byreal-sol-usd1` | 478,701,272 | SOL against USD1, deep, the pool's own fee, token 1 named as the quote |
+| `byreal-thin` | 478,701,358 | a thin pool of a coin against USDC, the config's fee |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---:|---|
+| Byreal | 473,252,785 | `22f2309b6211d98d982d76cae4b0295d6afe119523de58f4d86a3a35854aa135` |
+
+### Deriverse
+
+`tests/deriverse.rs`, on the SOL/USDC instrument. A sell of 1 SOL and a buy of 10 USDC pay the module's quote to the atom, and the program refuses the same swap asked for one atom more (custom error 320).
+
+Not proved: an exact-out leg, which the module does not quote; the spot page, because a small trade fills on the pool inside the spread at a better price than the book a large trade walks.
+
+| Case | Recorded at slot | What it is for |
+|---|---:|---|
+| `deriverse-sol-usdc` | 478,820,783 | SOL against USDC, the pool and the resting book |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---:|---|
+| Deriverse | 475,835,000 | `3caf34bb0f320703b087a104537df75e16dba6489cc987f72186b7a69c78a8d2` |
+
+## A route through the `swap` program
+
+`tests/route.rs` runs what `dad-assembler` builds for a route, unchanged, on
+recorded pools placed on one bench (SOL/USDC on a Meteora DLMM pool, a coin
+against USDC on a PumpSwap pool, and for the split SOL/USDC on a Raydium
+CPMM pool) with the `swap` program built from this repository's source:
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---|---|
+| The `swap` program | 480,401,259 | `e88f9e2f1cd9eae695bf5afd0437107ff2cc9d0bdb10eb07f4288b76f2dbc81b` |
+
+[Build the program from source](../program/README.md) to supply its ELF
+locally; the build and the bench both check it against `build.txt`. The
+config is written by the test, one row per venue from the module's own
+`Venue::row`. The proofs cover:
+
+- one and two steps, exact-in, paying the last step's quote to the atom;
+  the same route asking one atom more is refused (`ClaimBelowFloor`);
+- a two-step exact-out, the intermediate account created and closed, and
+  the wrapped SOL closed; only the payer signs;
+- the transaction under the compute it declares, and the `swap` instruction
+  itself under `dad_assembler::envelope_units`;
+- with no row for a venue in the config, a single step sent as the venue's
+  own instruction, and a two-step route through it declined;
+- a split (three fifths on DLMM, two fifths on CPMM) as one transaction of
+  two `swap` instructions;
+- the config instructions (`INIT_CONFIG`, `SET_VENUE`, `SET_PAUSE`,
+  `SET_PARAMS`) on a second deploy of the same ELF.
+
+**`JIT` groups** (`tests/route_jit.rs`, SPEC §4.6.1): the recorded SOL/USDC
+pools of Orca Whirlpool, Raydium CPMM, Raydium AMM v4 and Raydium CLMM on
+one bench (Orca's case first: its clock is the latest), a split built by
+`dad-assembler` and folded into one group (`dad_assembler::jit::fold`), run
+on the venues' own programs:
+
+- groups of two and four, each way, at sizes from a ten-thousandth to a
+  tenth of the shallower constant product, with one leg and with two: the
+  program gives each candidate the share the kernels give it on the state
+  it reads, each candidate's venue takes that share and pays its module's
+  quote of it to the atom (the program's event), the kernel's quote of each
+  share is the module's, an order is shared between two pools, and both
+  concentrated pools are called;
+- a pool moved between the quote and the landing: the best pool at the
+  quote (a constant product by other wallets' swaps, a concentrated pool
+  by the price those swaps would leave, written into its account) is
+  refused by the fixed route's minimum, and the group lands on the next
+  pool at its quote;
+- compute: the program's own burn within `dad_assembler::envelope_units`,
+  and over the fixed route's within `pred_jit` (kernel 1) and
+  `pred_jit_cl` (kernel 3) a candidate;
+- groups of one, each way, on PumpSwap, Pump.fun, LaunchLab and Meteora
+  DAMM v2 (its fee on the output, in token b, a high fee): at amounts both
+  the kernel and the module quote (a Pump.fun buy whose spend is taken
+  whole, a curve's sale within what it sold), the venue takes and pays
+  what the route does unfolded (a native-SOL leg moves the rent it
+  declares) and, but for native SOL out, its module's quote. Every way of
+  every case is proved; a LaunchLab curve that has sold nothing
+  (`raydium-launchlab-sol`) buys only.
+
+**A venue that counts in lots** (`tests/route_lots.rs`, SPEC §19 rule 7):
+the recorded Archer SOL/USDC market beside Raydium CPMM's pool, whose
+one-step route through the program is the template; its step is Archer's
+own leg with its input and minimum patched with `DIV` at the market's lot
+sizes. Each way the transaction lands on the real programs: Archer takes
+whole lots (the source keeps under one input lot and the price of one
+output lot, which the source claim allows) and pays its module's quote of
+them to the atom, above the floor. The router still sends Archer alone;
+a route through it is the router's to build.
+
+**The frozen corpus** (`tests/swap_corpus.rs`): the 107 `SWAP` instructions
+in `swap-corpus/`, byte for byte, each with what it must do (land with the
+recorded balance changes, or be refused with its exact error), run against
+this executable and the test-only venue in `program/stub-venue`. It is the
+wire's compatibility contract.
+
+## The whole transaction on a node
+
+LiteSVM does not count loaded bytes the way a validator does, and does not
+check signatures. `simulate` sends what the router builds to a node's
+`simulateTransaction` (nothing is sent to the chain):
+
+```
+DAD_CONFORMANCE_RPC=<node URL> cargo run --bin simulate -- [--frames <file>] <wallet> <atoms>:<pool>[,<pool>...][|<pool>[,<pool>...]...][:<input mint>] ...
+DAD_CONFORMANCE_RPC=- cargo run --bin simulate -- --pools <case>...
+```
+
+A route is its pools in order (a pool by its account, a curve by its coin's
+mint), fed that many atoms of its input (native SOL unless a mint is
+given). Routes apart by `|` are one split: the atoms divided evenly
+among them, each route its own `swap` instruction. Each is simulated three times: as built (it lands under its
+declared compute and loaded bytes), with the loaded-bytes limit set to what
+the node counted (it lands), and one byte under that (refused with
+`MaxLoadedAccountsDataSizeExceeded`). The tool exits non-zero if any of
+these fails.
+
+## A pool's account before it is opened
+
+`tests/bytes.rs`, on all 175 pools of the eighteen modules: what a module
+reads from a pool's account alone (its pair, `Venue::names`; whether it
+trades, `Venue::trading`; and finding it from a mint, `Venue::scan`) agrees
+with the pool as opened.
+
+## The spot answer
+
+`tests/spot.rs`, on every pool of every case, each way. A module's
+`Pool::at_spot` (what an amount is worth before a swap moves the pool, the
+reference for price impact) is held to four things:
+
+1. **The contract** (`dad_venue::check::spot`) on a ladder of amounts up to
+   the largest the pool fills: no quote pays more than the answer (beyond the
+   pool's declared `small_trade_bound`), every answer is one rate rounded
+   exactly, and either every amount has an answer or all share one refusal.
+2. **A small swap on the program**: a millionth of the pool's input side is
+   paid its quote, and asking one atom more than the answer is refused.
+3. **The program's own numbers**: the answer is the rate the program logs or
+   writes for that swap, multiplied out in 256 bits.
+4. **Where a price can rise with size**, the swap paid more than the answer
+   is run on the program, and the bound is held.
+
+States the recorded cases lack are in `tests/spot_states.rs`.
+
+The same tests check the search's guard (`dad_search::guard`) on every
+quoted amount of every recorded pool: each trade's price impact is measured
+against these answers, read backward where an answer overflows a `u64`.
+
+## A case
+
+A case is a folder under `cases/`: the chain at one slot, as far as one
+pool's swaps read it.
+
+```
+slot     <slot>
+clock    <slot> <epoch start> <epoch> <leader schedule epoch> <unix time>
+rent     <lamports a byte>
+account  <address> <owner> <lamports>
+absent   <address>
+program  <address> <loader> <deployed slot> <image bytes> <executable bytes> <sha256>
+```
+
+`case.txt` names every account and program; `accounts/<address>.bin` holds
+each account's data. `absent` is an address asked for at the slot and not
+on chain. A program is named by the SHA-256 of its executable. Every case
+also runs the token programs the chain had at its slot:
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---|---|
+| The token program | 419,472,000 | `8190d3f7ceb6cb7a7a8d8924bff89f9f611e15ce1f806f2b6237f3311a98f697` |
+| Token-2022 | 460,497,271 | `3dde54d202caa2d10514fd58a154df5f26f07643f9f5fd0402ff08084f0cb954` |
+| The associated token program | | `6804554e69fd3a58caa191dc4a58f4c67223d30ca28ab8987f39fc18d2f7374d` |
+| The memo program | | `f520eaf096361abbb9639ea4dc3e5388a87b9330e121f476607b87c46ef67954` |
+
+### Recording one
+
+```
+DAD_CONFORMANCE_RPC=<node URL> cargo run --bin record -- <venue> <pool, or the mint of a curve> <case name> [<address>...]
+```
+
+The module opens the pool, quotes both ways over a ladder of amounts and
+builds a leg for each quote and each of the bench's wallets. Every account
+it asks for or names is read from the chain until one request (one slot)
+answers for all of them, at most a hundred addresses. A program deployed
+after that slot refuses the case. Extra addresses after the case name are
+read at the same slot (for example the pool a complete curve migrated
+into). A case is written beside the old one and swapped in only when
+complete, and holds only what is public on chain. The node URL is read from
+the environment, never the command line.
+
+The four Raydium CLMM cases account for the token accounts of the bench's
+first wallet only; recorded again, they would cover all eight.
+
+### The proof of a new build
+
+```
+DAD_CONFORMANCE_RPC=<node URL> cargo run --release --bin prove
+cargo run --release --bin prove -- <program> <sha256> <slot of its deploy>
+```
+
+When a venue deploys a build no module lists, `prove` runs the same trades
+on the old and new builds from the same state, on every recorded case and
+on cases recorded again on the new build, plus each module's own proofs,
+and compares the runtime's answer, every account the transaction names and
+the events. It answers `equivalent`, with the lines that accept the build,
+or `differs`, with the first trades that differ (see
+[when a program upgrades](../docs/upgrade.md)). Two variables serve it:
+`DAD_CONFORMANCE_UPGRADE=<program>=<sha256>` runs that build in place of the
+one a case names, and `DAD_CONFORMANCE_TRANSCRIPT=<file>` writes every
+transaction the bench sends, one per line.
+
+## What the bench is, and is not
+
+- The SVM is [LiteSVM](https://github.com/LiteSVM/litesvm) 0.16, with the
+  features that release takes for mainnet. It is not a validator: it checks
+  no signature and no recent blockhash.
+- The bench links the modules as they ship, at the same versions as the main
+  workspace; it enables extra features of some dependencies, which the gate
+  counts.
+- The clock moves by the seconds a proof says; no proof depends on the slot.
+- Of the chain's own accounts only the clock and rent come from a case. The
+  bench has the runtime's built-in programs and the programs a case names:
+  the token programs are the builds the chain had at the case's slot.
+- Transactions are handed to the runtime as `dad-tx` writes them, version 0
+  with no lookup table, whatever their length.
+- Loaded bytes are not proved here (see `simulate` above); only that each
+  program's image is as long on chain as declared.

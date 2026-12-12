@@ -1,0 +1,30 @@
+# dad-venue-raydium-v4: Raydium's constant-product pools (AMM v4) as a
+# module. Everything the rest of the code knows of the protocol is in this
+# folder.
+[package]
+name = "dad-venue-raydium-v4"
+description = "Raydium AMM v4 as a protocol module: its pool account, what a swap pays on the pool's two vaults less the fees it owes, its instructions, and the row it needs in the swap program's config."
+version = "0.1.0"
+edition.workspace = true
+rust-version = "1.98"
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+# The face the trade decoder reads its calls with.
+dad-decode = { path = "../../crates/decode" }
+# One division in 256 bits: an amount at the rate of two reserves and a fee.
+dad-num = { path = "../../crates/num" }
+dad-token = { path = "../../crates/token" }
+dad-venue = { path = "../../crates/venue" }
+# A pool's parts in a feed's pool frames, read from and written to their
+# JSON.
+dad-frame = { path = "../../crates/frame" }
+serde = { version = "1.0.229", features = ["derive"] }
+
+[dev-dependencies]
+# The frames of the tests are read from and written to their JSON.
+serde_json = "1"
+# The count of the addresses a thread derived: a quote is held to none.
+dad-token = { path = "../../crates/token", features = ["count"] }

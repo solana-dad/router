@@ -1,0 +1,33 @@
+# dad-source-yellowstone: any Yellowstone gRPC endpoint as the router's
+# feed. Its frames are read and written by its own code; the network is
+# an HTTP/2 client over TCP or TLS, on a runtime of its own thread.
+[package]
+name = "dad-source-yellowstone"
+description = "Any Yellowstone gRPC endpoint as a feed: one subscription fitted to what the provider takes, sessions that end when silent and come back, gaps from detaches and missing parents, abilities read from the endpoint's version. Frames read by its own code."
+version = "0.1.0"
+edition.workspace = true
+rust-version = "1.98"
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+# The events a feed pushes, the subscription it follows, what a
+# provider can do: the seam it implements.
+dad-source = { path = "../source" }
+# An address and its text, as the events carry it and a subscription
+# names it.
+dad-venue = { path = "../venue" }
+# The text of the endpoint's version, where a provider may say more than
+# the protocol does.
+serde_json = { version = "=1.0.151", default-features = false, features = ["std"] }
+# The runtime under the connection, on the feed's own thread: one
+# thread, sockets and timers.
+tokio = { version = "=1.54.1", default-features = false, features = ["rt", "net", "time"] }
+# HTTP/2, what gRPC is carried on, and the request it is asked with.
+h2 = { version = "=0.4.20", default-features = false }
+http = { version = "=1.5.0", default-features = false, features = ["std"] }
+# TLS for an `https://` endpoint, with ring, and the web's roots: no
+# system store is read.
+tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12"] }
+webpki-roots = "=1.0.11"

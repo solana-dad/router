@@ -1,0 +1,25 @@
+# dad-venue-template: the module to copy when a protocol is added. It is a
+# made-up venue: a constant-product pool of two vaults, exact input only,
+# on a program that does not exist. It builds and its tests run with the
+# workspace, so that what it shows stays the contract's; it is registered
+# nowhere. See docs/add-a-protocol.md.
+#
+# Template: copy the folder to `venues/<your-protocol>`, rename the
+# package `dad-venue-<your-protocol>`, and rewrite the description.
+[package]
+name = "dad-venue-template"
+description = "The protocol module to copy: a made-up constant-product pool of two vaults, written to the module contract, registered nowhere."
+version = "0.1.0"
+edition.workspace = true
+rust-version = "1.98"
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+# One division in 256 bits: an amount at the rate of two reserves and a fee.
+dad-num = { path = "../../crates/num" }
+# Token accounts, mints and the addresses derived from them.
+dad-token = { path = "../../crates/token" }
+# The contract.
+dad-venue = { path = "../../crates/venue" }

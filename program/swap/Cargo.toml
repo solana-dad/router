@@ -1,0 +1,27 @@
+[package]
+name = "swap-program"
+description = "The `swap` Solana program: per-leg bounds on a delta box, driven by the dad-wire wire."
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.89"
+publish = false
+
+license = "Apache-2.0"
+
+[lib]
+name = "swap_program"
+# Including an rlib here would disable fat LTO for this crate.
+crate-type = ["cdylib"]
+
+[dependencies]
+pinocchio = { version = "=0.11.2", default-features = false, features = ["cpi"] }
+dad-wire = { path = "../../crates/wire" }
+# The concentrated-liquidity turn the modules are proved with: `JIT` kernel 3.
+dad-num = { path = "../../crates/num" }
+
+[dev-dependencies]
+dad-wire = { path = "../../crates/wire", features = ["alloc"] }
+
+[lints.rust.unexpected_cfgs]
+level = "warn"
+check-cfg = ['cfg(target_os, values("solana"))']

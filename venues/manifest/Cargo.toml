@@ -1,0 +1,14 @@
+# dad-venue-manifest: Manifest's order book, quoted from the resting orders.
+[package]
+name = "dad-venue-manifest"
+description = "The Manifest module: an order book quoted by walking the resting orders, rounded as the program rounds."
+version = "0.1.0"
+edition.workspace = true
+rust-version = "1.98"
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+dad-token = { path = "../../crates/token" }
+dad-venue = { path = "../../crates/venue" }

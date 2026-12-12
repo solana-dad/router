@@ -1,0 +1,14 @@
+# dad-budget: one ledger of the bytes the router holds, by part, under
+# the limit the operator sets. No dependency, no I/O but reading the
+# limit's variable.
+[package]
+name = "dad-budget"
+description = "One ledger of the bytes a process holds, by part: their bounds under a memory limit, evictions, refusals and the report. No I/O."
+version = "0.1.0"
+edition.workspace = true
+rust-version = "1.98"
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]

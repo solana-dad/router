@@ -1,0 +1,31 @@
+# dad-swap-admin: the bytes a deploy's admin signs elsewhere. It reads no
+# key, signs nothing and sends nothing.
+[package]
+name = "dad-swap-admin"
+description = "The swap program's admin instructions, INIT_CONFIG, SET_VENUE, SET_PARAMS and SET_PAUSE, and a module's 96-byte row compared with a config's. Reads no key, signs and sends nothing."
+version = "0.1.0"
+edition.workspace = true
+rust-version = "1.98"
+license.workspace = true
+repository.workspace = true
+publish = false
+# A member of the repository's workspace, not of the program's beside it.
+workspace = "../.."
+
+[features]
+# The command line: the public modules to name, and addresses in base58.
+cli = ["dep:dad-modules", "dep:solana-address"]
+
+[dependencies]
+# The public modules, by their id or name on the command line.
+dad-modules = { path = "../../crates/modules", optional = true }
+# A module's declared row, and the instruction type.
+dad-venue = { path = "../../crates/venue" }
+# The admin wire and the config layout the program reads.
+dad-wire = { path = "../../crates/wire", features = ["alloc"] }
+solana-address = { version = "~2.6.1", default-features = false, features = ["std", "copy", "decode"], optional = true }
+
+[[bin]]
+name = "dad-swap-admin"
+path = "src/main.rs"
+required-features = ["cli"]

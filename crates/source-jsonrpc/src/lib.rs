@@ -1,0 +1,996 @@
+//! Any Solana JSON-RPC endpoint as the router's [`Reader`], over HTTP/1.1,
+//! plain or TLS.
+//!
+//! | Question | Call |
+//! |---|---|
+//! | accounts by address | `getMultipleAccounts`, [`KEYS_A_CALL`] (100) keys a call, `processed`, base64 |
+//! | keys a block wrote | `getBlock` at `confirmed`, if offered ([`Abilities::blocks`]) |
+//! | a program's accounts by filter | `getProgramAccounts` returning addresses only, within [`SCAN_IN`] (30 s), if offered ([`Abilities::program_scan`]) |
+//! | latest blockhash, priority fees | `getLatestBlockhash` (`processed`), `getRecentPrioritizationFees` |
+//! | a mint's pools | `getMarket` if offered, as hints only |
+//!
+//! Abilities come from the settings, or else from the endpoint's
+//! `rpc.discover` document ([`JsonRpc::open`]); an endpoint without one gets
+//! the baseline.
+//!
+//! # Pacing and retries
+//!
+//! One pacer per endpoint ([`dad_source::pacer`]), shared by every caller:
+//! [`PER_SECOND`] (120) calls a second unless the settings say otherwise.
+//!
+//! - An immediate call ([`Lane::Immediate`]) never waits and is never retried:
+//!   if the pacer refuses it, it fails with [`ReadError::Busy`].
+//! - A background call ([`Lane::Background`]) waits its turn, yields to
+//!   immediate calls, and is retried up to [`pacer::ATTEMPTS`] (6) times after
+//!   a failed connection, a timeout, a 5xx status, a 429, or an error code
+//!   listed in [`Abilities::retry_codes`].
+//! - A 429 pauses both lanes for the wait the endpoint asks
+//!   (`x-dad-retry-after-ms`, or `retry-after` in seconds; one second if
+//!   neither), capped at [`pacer::LIMITED_MOST`].
+//! - At most [`FLIGHTS_MOST`] (64) calls are in flight, each on its own
+//!   connection. An answer must start within [`HEAD_IN`] (6 s), end within
+//!   [`ANSWER_IN`] (12 s) and be at most [`ANSWER_MOST`] (32 MiB); all are
+//!   settings.
+//!
+//! # Guarantees
+//!
+//! - Each account carries the slot of its own call, never another's.
+//! - Only `null` means "not on chain". Too few or too many values, or a value
+//!   that does not parse, is an error, never an absence.
+//! - On the background lane, a block of keys the endpoint cannot answer
+//!   (too large, short, unreadable, or `-32602`) is retried in pieces of
+//!   [`PIECE`] (10) keys, then one key at a time, so one bad account does not
+//!   fail its block. Endpoint-wide failures are never split.
+//! - On the background lane, a program's data account one answer cannot
+//!   hold (too large, or refused whole by the endpoint) is read alone in
+//!   parts of [`PART`] (1 MiB) with `dataSlice`, and kept only if its
+//!   header, read again after the last part, has not changed.
+//! - Answers are parsed straight into typed values with no JSON tree, and
+//!   account bytes are decoded from base64 directly into their `Arc<[u8]>`.
+//! - The endpoint URL may hold a key; nothing here prints it. The default
+//!   user agent ([`USER_AGENT`]) identifies nothing.
+//!
+//! # Limits
+//!
+//! - A read stops at its first failed block; its other calls are dropped.
+//! - Runs on a tokio runtime with I/O and timers; it starts no task or thread
+//!   of its own. Host names are resolved per new connection.
+
+#![forbid(unsafe_code)]
+#![doc(test(attr(forbid(unsafe_code))))]
+
+mod answer;
+mod base64;
+mod http;
+mod join;
+mod market;
+
+use std::fmt;
+use std::num::NonZeroU32;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use dad_source::pacer::{self, Pacer};
+use dad_source::ScanFilter;
+use dad_source::{Abilities, Blockhash, Lane, PoolNote, Read, ReadError, Reader, Reading};
+use dad_venue::{info::VenueId, Address};
+use serde::Deserialize;
+use tokio::time::Instant;
+
+use crate::answer::Reply;
+use crate::http::{Answer, Endpoint, Failure, Limits};
+use crate::join::Boxed;
+
+/// The most keys one `getMultipleAccounts` asks.
+pub const KEYS_A_CALL: usize = 100;
+/// A failed block is asked again in pieces of this many keys, and a
+/// failed piece in ones.
+pub const PIECE: usize = 10;
+/// A program's data refused whole is read in parts of this many bytes:
+/// an answer of about 1.4 MB.
+pub const PART: usize = 1 << 20;
+/// The most bytes an account holds, by the chain's rule.
+const ACCOUNT_MOST: usize = 10 << 20;
+/// The loader whose program data accounts are read in parts.
+const LOADER: Address = Address::from_str_const("BPFLoaderUpgradeab1e11111111111111111111111");
+/// A program data account's header: its kind (3), the slot of its
+/// deploy, its upgrade authority. An upgrade writes it.
+const PROGRAM_DATA_HEADER: usize = 45;
+/// The kind of a program data account, as the loader writes it.
+const PROGRAM_DATA: [u8; 4] = [3, 0, 0, 0];
+/// Calls a second, unless the settings say otherwise.
+pub const PER_SECOND: NonZeroU32 = NonZeroU32::new(120).expect("not zero");
+/// An answer begins within this of its call going out: a shorter limit
+/// cut reads that were about to succeed.
+pub const HEAD_IN: Duration = Duration::from_secs(6);
+/// An answer ends within this of its call going out.
+pub const ANSWER_IN: Duration = Duration::from_secs(12);
+/// A scan's answer begins and ends within this: an endpoint may take
+/// seconds to look through a program's accounts.
+pub const SCAN_IN: Duration = Duration::from_secs(30);
+/// The most an answer's body takes: 32 MiB, which holds the largest
+/// account the chain allows, in base64, with room.
+pub const ANSWER_MOST: usize = 32 << 20;
+/// The user agent unless the settings say another: a generic word.
+pub const USER_AGENT: &str = "jsonrpc-client";
+/// The most of an endpoint's error message an error carries.
+const MESSAGE_MOST: usize = 200;
+
+pub use crate::http::FLIGHTS_MOST;
+
+/// How a reader reaches its endpoint and paces it.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Settings {
+    /// `http://` or `https://`, with a path and a query as the endpoint
+    /// wants them. It may hold a key: it is never shown.
+    pub endpoint: String,
+    pub per_second: NonZeroU32,
+    pub head_in: Duration,
+    pub answer_in: Duration,
+    pub scan_in: Duration,
+    pub answer_most: usize,
+    /// What the `user-agent` header says: visible characters and spaces;
+    /// empty, no such header.
+    pub user_agent: String,
+    /// What the endpoint can do, as stated: the discovery call is not
+    /// asked. `None`: [`JsonRpc::open`] asks it.
+    pub abilities: Option<Abilities>,
+    /// Override only `getMarket`, without skipping standard discovery.
+    pub market_lookup: Option<bool>,
+    /// Override only `getBlock`, without skipping standard discovery: an
+    /// endpoint whose discovery lists its own methods alone (solana.dad)
+    /// serves blocks it does not name.
+    pub blocks: Option<bool>,
+    /// The installed modules' spellings and IDs for pool hints: a row's
+    /// `venue` must be one of them, as written.
+    pub market_venues: Vec<(&'static str, VenueId)>,
+}
+
+impl Settings {
+    /// The endpoint at `endpoint`, with every other setting at its
+    /// default and its abilities to be asked.
+    pub fn new(endpoint: impl Into<String>) -> Settings {
+        Settings {
+            endpoint: endpoint.into(),
+            per_second: PER_SECOND,
+            head_in: HEAD_IN,
+            answer_in: ANSWER_IN,
+            scan_in: SCAN_IN,
+            answer_most: ANSWER_MOST,
+            user_agent: USER_AGENT.to_string(),
+            abilities: None,
+            market_lookup: None,
+            blocks: None,
+            market_venues: Vec::new(),
+        }
+    }
+}
+
+impl fmt::Debug for Settings {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // The address may hold a key: it is not shown.
+        f.debug_struct("Settings")
+            .field("per_second", &self.per_second)
+            .field("head_in", &self.head_in)
+            .field("answer_in", &self.answer_in)
+            .field("scan_in", &self.scan_in)
+            .field("answer_most", &self.answer_most)
+            .field("user_agent", &self.user_agent)
+            .field("abilities", &self.abilities)
+            .field("market_lookup", &self.market_lookup)
+            .field("blocks", &self.blocks)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Why a reader did not open.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OpenError {
+    /// A setting that cannot work.
+    Setting(String),
+    /// The discovery call had no answer.
+    Read(ReadError),
+}
+
+impl fmt::Display for OpenError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            OpenError::Setting(why) => write!(f, "the reader's settings cannot work: {why}"),
+            OpenError::Read(e) => write!(f, "the endpoint did not answer its discovery: {e}"),
+        }
+    }
+}
+
+impl std::error::Error for OpenError {}
+
+/// When a call's answer is due.
+#[derive(Debug, Clone, Copy)]
+struct Within {
+    head: Duration,
+    answer: Duration,
+}
+
+/// A JSON-RPC endpoint as a [`Reader`], with its pacer.
+pub struct JsonRpc {
+    endpoint: Endpoint,
+    pacer: Mutex<Pacer>,
+    /// The id of the next call.
+    ids: AtomicU64,
+    abilities: Abilities,
+    market_venues: Vec<(&'static str, VenueId)>,
+    call_in: Within,
+    scan_in: Within,
+    most: usize,
+}
+
+impl fmt::Debug for JsonRpc {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // The address may hold a key: it is not shown.
+        f.debug_struct("JsonRpc")
+            .field("abilities", &self.abilities)
+            .finish_non_exhaustive()
+    }
+}
+
+/// A call taken from the pacer. It is spent once its answer, or why it
+/// has none, came back; dropped before that, it is given back where its
+/// request was never written, as the endpoint never saw it.
+struct Taken<'a> {
+    pacer: &'a Mutex<Pacer>,
+    sent: bool,
+}
+
+impl Drop for Taken<'_> {
+    fn drop(&mut self) {
+        if !self.sent {
+            lock(self.pacer).give_back(std::time::Instant::now());
+        }
+    }
+}
+
+fn lock(pacer: &Mutex<Pacer>) -> MutexGuard<'_, Pacer> {
+    pacer.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// `d` after `at`, or a far time short of it where the clock cannot hold
+/// it.
+fn after(at: Instant, d: Duration) -> Instant {
+    let mut d = d;
+    loop {
+        if let Some(t) = at.checked_add(d) {
+            return t;
+        }
+        d /= 2;
+    }
+}
+
+/// Why a call has no answer, as the reader holds it.
+#[derive(Debug)]
+enum Missed {
+    /// As the caller is told it.
+    Read(ReadError),
+    /// What a block of fewer keys may get past: an answer too big, or an
+    /// error over its keys. Told as [`ReadError::Failed`].
+    Smaller(String),
+    /// An answer of more or fewer values than keys, or with a value that
+    /// does not read: a block of fewer keys may get past it, one key may
+    /// not, and it is no account too large for one answer. Told as
+    /// [`ReadError::Failed`].
+    Unread(String),
+}
+
+impl From<ReadError> for Missed {
+    fn from(e: ReadError) -> Missed {
+        Missed::Read(e)
+    }
+}
+
+impl Missed {
+    fn told(self) -> ReadError {
+        match self {
+            Missed::Read(e) => e,
+            Missed::Smaller(why) | Missed::Unread(why) => ReadError::Failed(why),
+        }
+    }
+
+    /// Whether a background call that failed so is asked again.
+    fn again(&self) -> bool {
+        matches!(
+            self,
+            Missed::Read(ReadError::Limited { .. } | ReadError::Timeout | ReadError::Transient(_))
+        )
+    }
+}
+
+fn clip(message: &str) -> &str {
+    let mut end = message.len().min(MESSAGE_MOST);
+    while !message.is_char_boundary(end) {
+        end -= 1;
+    }
+    &message[..end]
+}
+
+impl JsonRpc {
+    /// The reader of `settings`, with the abilities they state or the
+    /// baseline; nothing is asked of the endpoint.
+    pub fn new(settings: Settings) -> Result<JsonRpc, OpenError> {
+        if !settings
+            .user_agent
+            .bytes()
+            .all(|b| b.is_ascii_graphic() || b == b' ')
+        {
+            return Err(OpenError::Setting(
+                "a user agent of other characters than visible ones and spaces".to_string(),
+            ));
+        }
+        let endpoint = Endpoint::new(&settings.endpoint, settings.user_agent.trim())
+            .map_err(OpenError::Setting)?;
+        if [settings.head_in, settings.answer_in, settings.scan_in].contains(&Duration::ZERO)
+            || settings.answer_most == 0
+        {
+            return Err(OpenError::Setting(
+                "a time or a size of an answer that is zero".to_string(),
+            ));
+        }
+        let mut abilities = settings.abilities.unwrap_or_default();
+        if let Some(stated) = settings.market_lookup {
+            abilities.market_lookup = stated;
+        }
+        if let Some(stated) = settings.blocks {
+            abilities.blocks = stated;
+        }
+        abilities.market_lookup &= !settings.market_venues.is_empty();
+        Ok(JsonRpc {
+            endpoint,
+            pacer: Mutex::new(Pacer::new(settings.per_second, std::time::Instant::now())),
+            ids: AtomicU64::new(1),
+            abilities,
+            market_venues: settings.market_venues,
+            call_in: Within {
+                head: settings.head_in,
+                answer: settings.answer_in,
+            },
+            scan_in: Within {
+                head: settings.scan_in,
+                answer: settings.scan_in,
+            },
+            most: settings.answer_most,
+        })
+    }
+
+    /// The reader of `settings`, with the abilities they state, or else
+    /// those the endpoint's discovery names: the baseline where it answers
+    /// with anything but a document of its methods. An endpoint that does
+    /// not answer at all, after the background lane's attempts, does not
+    /// open.
+    pub async fn open(settings: Settings) -> Result<JsonRpc, OpenError> {
+        let stated = settings.abilities.is_some();
+        let market_lookup = settings.market_lookup;
+        let blocks = settings.blocks;
+        let mut reader = JsonRpc::new(settings)?;
+        if !stated {
+            reader.abilities = reader.discover().await.map_err(OpenError::Read)?;
+            if let Some(stated) = market_lookup {
+                reader.abilities.market_lookup = stated;
+            }
+            if let Some(stated) = blocks {
+                reader.abilities.blocks = stated;
+            }
+            reader.abilities.market_lookup &= !reader.market_venues.is_empty();
+        }
+        Ok(reader)
+    }
+
+    /// Whole calls in the pacer's bucket now; below zero in debt.
+    pub fn calls_left(&self) -> i64 {
+        lock(&self.pacer).balance(std::time::Instant::now())
+    }
+
+    async fn discover(&self) -> Result<Abilities, ReadError> {
+        self.call(answer::discover, Lane::Background, self.call_in, |a, id| {
+            Ok(match answer::reply::<answer::Discovered<'_>>(&a.body, id) {
+                Ok(Reply::Result(d)) if a.status == 200 => answer::abilities(d),
+                _ => Abilities::baseline(),
+            })
+        })
+        .await
+        .map_err(Missed::told)
+    }
+
+    /// A call's turn on its lane: taken at once or refused, immediate;
+    /// waited for, background.
+    async fn turn(&self, lane: Lane) -> Result<(), ReadError> {
+        if lane == Lane::Immediate {
+            return lock(&self.pacer)
+                .immediate(std::time::Instant::now())
+                .map_err(|_| ReadError::Busy);
+        }
+        loop {
+            let next = lock(&self.pacer).background(std::time::Instant::now());
+            match next {
+                Ok(()) => return Ok(()),
+                Err(at) => tokio::time::sleep_until(Instant::from_std(at)).await,
+            }
+        }
+    }
+
+    /// The wait a limited answer asks.
+    fn limited_wait(&self, a: &Answer) -> Duration {
+        let number = |v: &str| v.trim().parse::<u64>().ok();
+        let millis = a
+            .header("x-dad-retry-after-ms")
+            .and_then(number)
+            .or_else(|| {
+                if self.abilities.retry_after_ms {
+                    a.headers
+                        .iter()
+                        .find(|(name, _)| name.ends_with("retry-after-ms"))
+                        .and_then(|(_, value)| number(value))
+                } else {
+                    None
+                }
+            });
+        pacer::limited_wait(millis, a.header("retry-after").and_then(number))
+    }
+
+    /// The call `body` writes asked once on `lane`, with an id of its own,
+    /// its answer read by `read`.
+    async fn once<T>(
+        &self,
+        body: &impl Fn(u64) -> Vec<u8>,
+        lane: Lane,
+        within: Within,
+        read: &impl Fn(&Answer, u64) -> Result<T, Missed>,
+    ) -> Result<T, Missed> {
+        self.turn(lane).await?;
+        let mut taken = Taken {
+            pacer: &self.pacer,
+            sent: false,
+        };
+        let id = self.ids.fetch_add(1, Ordering::Relaxed);
+        let request = body(id);
+        let now = Instant::now();
+        let limits = Limits {
+            head_by: after(now, within.head),
+            end_by: after(now, within.answer),
+            most: self.most,
+        };
+        let answer = self.endpoint.post(&request, &limits, &mut taken.sent).await;
+        // Whatever came back, the call is spent: an endpoint that fails
+        // before it answers is paced as one that answers.
+        taken.sent = true;
+        let answer = answer.map_err(|f| match f {
+            Failure::Io(e) => Missed::Read(ReadError::Transient(e.to_string())),
+            Failure::Timeout => Missed::Read(ReadError::Timeout),
+            Failure::Garbled(why) => Missed::Read(ReadError::Failed(why)),
+            Failure::TooBig(why) => Missed::Smaller(why),
+        })?;
+        match answer.status {
+            408 => Err(ReadError::Timeout.into()),
+            429 => {
+                let wait = self.limited_wait(&answer);
+                lock(&self.pacer).limited(std::time::Instant::now(), wait);
+                Err(ReadError::Limited {
+                    wait_ms: u64::try_from(wait.as_millis()).unwrap_or(u64::MAX),
+                }
+                .into())
+            }
+            500.. => {
+                Err(ReadError::Transient(format!("an answer of status {}", answer.status)).into())
+            }
+            _ => read(&answer, id),
+        }
+    }
+
+    /// The call `body` writes asked on `lane`, again as the lane asks
+    /// again.
+    async fn call<T>(
+        &self,
+        body: impl Fn(u64) -> Vec<u8>,
+        lane: Lane,
+        within: Within,
+        read: impl Fn(&Answer, u64) -> Result<T, Missed>,
+    ) -> Result<T, Missed> {
+        let mut failed = 0;
+        loop {
+            let missed = match self.once(&body, lane, within, &read).await {
+                Ok(value) => return Ok(value),
+                Err(missed) => missed,
+            };
+            if lane == Lane::Immediate || !missed.again() {
+                return Err(missed);
+            }
+            failed += 1;
+            let Some(wait) = pacer::backoff(failed) else {
+                return Err(missed);
+            };
+            tokio::time::sleep(wait).await;
+        }
+    }
+
+    /// What the answer to the call of `id` says, where it reads: its error
+    /// at any status, its result at status 200.
+    fn reply<'b, T: Deserialize<'b>>(&self, a: &'b Answer, id: u64) -> Result<Reply<T>, ReadError> {
+        let status = || ReadError::Failed(format!("an answer of status {}", a.status));
+        match answer::reply(&a.body, id) {
+            Ok(Reply::Error { code, message }) => Ok(Reply::Error { code, message }),
+            Ok(reply) if a.status == 200 => Ok(reply),
+            Err(why) if a.status == 200 => Err(ReadError::Failed(why)),
+            _ => Err(status()),
+        }
+    }
+
+    /// The endpoint's error: worth asking again where the abilities say.
+    fn refused(&self, code: i64, message: &str) -> ReadError {
+        let why = format!("the endpoint's error {code}: {}", clip(message));
+        if self.abilities.retry_codes.contains(&code) {
+            ReadError::Transient(why)
+        } else {
+            ReadError::Failed(why)
+        }
+    }
+
+    /// The answer's result, where it has one.
+    fn result<'b, T: Deserialize<'b>>(&self, a: &'b Answer, id: u64) -> Result<T, Missed> {
+        match self.reply(a, id)? {
+            Reply::Result(value) => Ok(value),
+            Reply::Null => Err(ReadError::Failed("an answer with no result".to_string()).into()),
+            Reply::Error { code, message } => Err(self.refused(code, &message).into()),
+        }
+    }
+
+    /// The accounts of one block of keys. On the background lane, a block
+    /// that failed as a smaller one may not is asked in pieces.
+    fn block<'a>(
+        &'a self,
+        keys: &'a [Address],
+        lane: Lane,
+    ) -> Boxed<'a, Result<Vec<Read>, ReadError>> {
+        Box::pin(async move {
+            let read = self
+                .call(
+                    |id| answer::multiple_accounts(id, keys),
+                    lane,
+                    self.call_in,
+                    |a, id| match self.reply(a, id)? {
+                        Reply::Result(m) => answer::reads(keys, m).map_err(Missed::Unread),
+                        Reply::Null => {
+                            Err(ReadError::Failed("an answer with no result".to_string()).into())
+                        }
+                        Reply::Error { code, message }
+                            if code == answer::INVALID_PARAMS
+                                && !self.abilities.retry_codes.contains(&code) =>
+                        {
+                            Err(Missed::Smaller(format!(
+                                "the endpoint's error {code} on its keys: {}",
+                                clip(&message)
+                            )))
+                        }
+                        Reply::Error { code, message } => Err(self.refused(code, &message).into()),
+                    },
+                )
+                .await;
+            match read {
+                Err(Missed::Smaller(_) | Missed::Unread(_))
+                    if lane == Lane::Background && keys.len() > 1 =>
+                {
+                    let piece = if keys.len() > PIECE { PIECE } else { 1 };
+                    let pieces = keys.chunks(piece).map(|p| self.block(p, lane)).collect();
+                    join::all(pieces).await
+                }
+                Err(missed @ (Missed::Smaller(_) | Missed::Read(ReadError::Failed(_))))
+                    if lane == Lane::Background && keys.len() == 1 =>
+                {
+                    match self.in_parts(&keys[0]).await {
+                        Ok(read) => Ok(vec![read]),
+                        Err(Parts::NotProgramData) => Err(missed.told()),
+                        Err(Parts::Missed(m)) => Err(m.told()),
+                    }
+                }
+                read => read.map_err(Missed::told),
+            }
+        })
+    }
+
+    /// **A program's data in parts**, where one answer of the endpoint did
+    /// not hold it: [`PART`] bytes a call from the start, until a part
+    /// comes back short, then its header again. Held only where the header
+    /// is the one the first part read, an upgrade between the parts being
+    /// what rewrites it, and where the parts are as long as the node says
+    /// the account is. The read is at the slot of the first part. An
+    /// account that is not a program's data is not read so.
+    async fn in_parts(&self, key: &Address) -> Result<Read, Parts> {
+        let first = self.part(key, 0, PART).await?;
+        let Some(head) = first.account else {
+            return Ok(Read {
+                key: *key,
+                slot: first.slot,
+                account: None,
+            });
+        };
+        if head.owner != LOADER
+            || head.data.len() < PROGRAM_DATA_HEADER
+            || head.data[..4] != PROGRAM_DATA
+        {
+            return Err(Parts::NotProgramData);
+        }
+        let torn = |why: &str| {
+            Parts::Missed(Missed::Read(ReadError::Transient(format!(
+                "a program's data written while it was read in parts: {why}"
+            ))))
+        };
+        let mut data = head.data.to_vec();
+        let mut last = data.len();
+        while last == PART && data.len() < ACCOUNT_MOST {
+            let next = self.part(key, data.len(), PART).await?;
+            let Some(more) = next.account.filter(|a| a.owner == LOADER) else {
+                return Err(torn("it left the loader"));
+            };
+            last = more.data.len();
+            data.extend_from_slice(&more.data);
+        }
+        if let Some(space) = first.space {
+            if u64::try_from(data.len()) != Ok(space) {
+                return Err(Parts::Missed(Missed::Read(ReadError::Failed(format!(
+                    "{} bytes read in parts of an account of {space}",
+                    data.len()
+                )))));
+            }
+        }
+        let again = self.part(key, 0, PROGRAM_DATA_HEADER).await?;
+        if again.account.map(|a| a.data) != Some(data[..PROGRAM_DATA_HEADER].into()) {
+            return Err(torn("its header changed"));
+        }
+        Ok(Read {
+            key: *key,
+            slot: first.slot,
+            account: Some(dad_venue::Account {
+                data: data.into(),
+                owner: head.owner,
+                lamports: head.lamports,
+            }),
+        })
+    }
+
+    /// `len` bytes of the account at `key` from `offset`, on the
+    /// background lane.
+    async fn part(&self, key: &Address, offset: usize, len: usize) -> Result<answer::Part, Missed> {
+        self.call(
+            |id| answer::account_part(id, key, offset, len),
+            Lane::Background,
+            self.call_in,
+            |a, id| match self.reply(a, id)? {
+                Reply::Result(m) => answer::part(m).map_err(|why| ReadError::Failed(why).into()),
+                Reply::Null => {
+                    Err(ReadError::Failed("an answer with no result".to_string()).into())
+                }
+                Reply::Error { code, message } => Err(self.refused(code, &message).into()),
+            },
+        )
+        .await
+    }
+}
+
+/// Why a program's data was not read in parts.
+enum Parts {
+    /// The account is not a program's data: the whole read's error stands.
+    NotProgramData,
+    Missed(Missed),
+}
+
+impl From<Missed> for Parts {
+    fn from(m: Missed) -> Parts {
+        Parts::Missed(m)
+    }
+}
+
+impl Reader for JsonRpc {
+    fn abilities(&self) -> Abilities {
+        self.abilities.clone()
+    }
+
+    fn accounts<'a>(&'a self, keys: &'a [Address], lane: Lane) -> Reading<'a, Vec<Read>> {
+        Box::pin(async move {
+            let blocks = keys
+                .chunks(KEYS_A_CALL)
+                .map(|block| self.block(block, lane))
+                .collect();
+            join::all(blocks).await
+        })
+    }
+
+    fn block_writes<'a>(&'a self, slot: u64) -> Reading<'a, Option<Vec<Address>>> {
+        Box::pin(async move {
+            if !self.abilities.blocks {
+                return Err(ReadError::NotOffered);
+            }
+            self.call(
+                |id| answer::block(id, slot),
+                Lane::Background,
+                self.call_in,
+                |a, id| match self.reply::<answer::Block<'_>>(a, id)? {
+                    Reply::Result(b) => answer::writes(b)
+                        .map(Some)
+                        .map_err(|why| ReadError::Failed(why).into()),
+                    Reply::Error { code, .. } if answer::SLOT_SKIPPED.contains(&code) => Ok(None),
+                    Reply::Null => {
+                        Err(ReadError::Transient(format!("no block of slot {slot} yet")).into())
+                    }
+                    Reply::Error { code, message } if code == answer::BLOCK_NOT_AVAILABLE => {
+                        Err(ReadError::Transient(format!(
+                            "no block of slot {slot} yet: {}",
+                            clip(&message)
+                        ))
+                        .into())
+                    }
+                    Reply::Error { code, message } => Err(self.refused(code, &message).into()),
+                },
+            )
+            .await
+            .map_err(Missed::told)
+        })
+    }
+
+    fn scan<'a>(&'a self, f: &'a ScanFilter) -> Reading<'a, Vec<Address>> {
+        Box::pin(async move {
+            if !self.abilities.program_scan {
+                return Err(ReadError::NotOffered);
+            }
+            self.call(
+                |id| answer::program_accounts(id, f),
+                Lane::Background,
+                self.scan_in,
+                |a, id| {
+                    answer::scanned(self.result(a, id)?)
+                        .map_err(|why| ReadError::Failed(why).into())
+                },
+            )
+            .await
+            .map_err(Missed::told)
+        })
+    }
+
+    fn pools_of<'a>(&'a self, mint: &'a Address) -> Reading<'a, Option<Vec<PoolNote>>> {
+        Box::pin(async move {
+            if !self.abilities.market_lookup {
+                return Ok(None);
+            }
+            self.call(
+                |id| market::request(id, mint),
+                Lane::Immediate,
+                self.call_in,
+                |a, id| match self.reply::<market::Market<'_>>(a, id)? {
+                    Reply::Result(m) => m
+                        .notes(mint, &self.market_venues)
+                        .map(Some)
+                        .map_err(Into::into),
+                    Reply::Null => {
+                        Err(ReadError::Failed("the market result is null".into()).into())
+                    }
+                    Reply::Error { code: -32601, .. } => Ok(None),
+                    Reply::Error { code, message } => Err(self.refused(code, &message).into()),
+                },
+            )
+            .await
+            .map_err(Missed::told)
+        })
+    }
+
+    fn blockhash<'a>(&'a self) -> Reading<'a, Blockhash> {
+        Box::pin(async move {
+            self.call(
+                answer::latest_blockhash,
+                Lane::Background,
+                self.call_in,
+                |a, id| {
+                    answer::blockhash(self.result(a, id)?)
+                        .map_err(|why| ReadError::Failed(why).into())
+                },
+            )
+            .await
+            .map_err(Missed::told)
+        })
+    }
+
+    fn priority_fees<'a>(&'a self, accounts: &'a [Address]) -> Reading<'a, Vec<u64>> {
+        Box::pin(async move {
+            self.call(
+                |id| answer::prioritization_fees(id, accounts),
+                Lane::Background,
+                self.call_in,
+                |a, id| Ok(answer::fees(self.result(a, id)?)),
+            )
+            .await
+            .map_err(Missed::told)
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_limited_answer_can_name_the_millisecond_wait_without_discovery() {
+        let reader = JsonRpc::new(Settings::new("http://127.0.0.1:1")).expect("the settings");
+        let mut a = Answer {
+            status: 429,
+            headers: vec![
+                ("x-unrelated-retry-after-ms".into(), "100".into()),
+                ("x-dad-retry-after-ms".into(), "750".into()),
+                ("retry-after".into(), "2".into()),
+            ],
+            body: Vec::new(),
+        };
+        assert_eq!(reader.limited_wait(&a), Duration::from_millis(750));
+        a.headers[1].1 = "not a number".into();
+        assert_eq!(reader.limited_wait(&a), Duration::from_secs(2));
+    }
+    /// **A node whose answers cannot hold a program's data**: a whole
+    /// read is refused as solana.dad refuses it (`-32054`), a part is
+    /// served. `header_after` > 0: a header read past that many calls sees
+    /// another deploy slot, as an upgrade between the parts would write.
+    fn capped_node(
+        account: Vec<u8>,
+        owner: &'static str,
+        header_after: usize,
+    ) -> std::net::SocketAddr {
+        use std::io::{Read as _, Write as _};
+        use std::sync::atomic::AtomicUsize;
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+        let at = listener.local_addr().expect("its address");
+        let account = std::sync::Arc::new(account);
+        let calls = std::sync::Arc::new(AtomicUsize::new(0));
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { return };
+                let (account, calls) = (account.clone(), calls.clone());
+                std::thread::spawn(move || {
+                    let mut got = Vec::new();
+                    let mut buf = [0u8; 4096];
+                    loop {
+                        let text = String::from_utf8_lossy(&got).to_string();
+                        let framed = text.find("\r\n\r\n").and_then(|head| {
+                            let length: usize = text[..head].lines().find_map(|l| {
+                                l.to_ascii_lowercase()
+                                    .strip_prefix("content-length:")
+                                    .map(|v| v.trim().parse().unwrap_or(0))
+                            })?;
+                            (got.len() >= head + 4 + length).then_some((head, length))
+                        });
+                        let Some((head, length)) = framed else {
+                            let Ok(n) = stream.read(&mut buf) else { return };
+                            if n == 0 {
+                                return;
+                            }
+                            got.extend_from_slice(&buf[..n]);
+                            continue;
+                        };
+                        let body = text[head + 4..head + 4 + length].to_string();
+                        got.drain(..head + 4 + length);
+                        let call = calls.fetch_add(1, Ordering::SeqCst) + 1;
+                        let number = |name: &str| -> Option<usize> {
+                            let at = body.find(name)? + name.len();
+                            body[at..]
+                                .chars()
+                                .take_while(char::is_ascii_digit)
+                                .collect::<String>()
+                                .parse()
+                                .ok()
+                        };
+                        let id = number("\"id\":").unwrap_or(0);
+                        let answer = match (number("\"offset\":"), number("\"length\":")) {
+                            (Some(offset), Some(len)) => {
+                                let mut bytes = account.get(offset.min(account.len())..(offset + len).min(account.len()))
+                                    .unwrap_or(&[]).to_vec();
+                                if header_after > 0 && call > header_after && offset == 0 {
+                                    bytes[4] ^= 1;
+                                }
+                                format!(
+                                    "{{\"jsonrpc\":\"2.0\",\"id\":{id},\"result\":{{\"context\":{{\"slot\":{}}},\"value\":[{{\"data\":[\"{}\",\"base64\"],\"owner\":\"{owner}\",\"lamports\":5,\"space\":{}}}]}}}}",
+                                    100 + call,
+                                    crate::base64::encode(&bytes),
+                                    account.len()
+                                )
+                            }
+                            _ => format!(
+                                "{{\"jsonrpc\":\"2.0\",\"id\":{id},\"error\":{{\"code\":-32054,\"message\":\"getMultipleAccounts response exceeds this endpoint's size cap\"}}}}"
+                            ),
+                        };
+                        let out = format!(
+                            "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n{answer}",
+                            answer.len()
+                        );
+                        if stream.write_all(out.as_bytes()).is_err() {
+                            return;
+                        }
+                    }
+                });
+            }
+        });
+        at
+    }
+
+    /// A program's data of `len` bytes: the loader's header, then bytes
+    /// that tell each place apart.
+    fn program_data(len: usize) -> Vec<u8> {
+        let mut data: Vec<u8> = (0..len).map(|i| (i % 251) as u8).collect();
+        data[..4].copy_from_slice(&PROGRAM_DATA);
+        data
+    }
+
+    fn read_one(at: std::net::SocketAddr) -> Result<Vec<Read>, ReadError> {
+        let mut s = Settings::new(format!("http://{at}"));
+        s.abilities = Some(Abilities::baseline());
+        let reader = JsonRpc::new(s).expect("the reader");
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("a runtime");
+        let key = Address::new_from_array([9; 32]);
+        rt.block_on(reader.accounts(&[key], Lane::Background))
+    }
+
+    /// **A program's data past the endpoint's cap is read in parts**, to
+    /// the byte, at the slot of its first part.
+    #[test]
+    fn a_program_data_refused_whole_is_read_in_parts() {
+        let account = program_data(2 * PART + 1000);
+        let at = capped_node(
+            account.clone(),
+            "BPFLoaderUpgradeab1e11111111111111111111111",
+            0,
+        );
+        let read = read_one(at).expect("read in parts");
+        let got = read[0].account.as_ref().expect("on chain");
+        assert_eq!(
+            read[0].slot, 102,
+            "the whole read was call 1, the first part call 2"
+        );
+        assert_eq!(got.data.len(), account.len());
+        assert!(got.data[..] == account[..]);
+        assert_eq!(got.owner, LOADER);
+        assert_eq!(got.lamports, 5);
+        // A length that is a whole number of parts ends on an empty one.
+        let even = program_data(2 * PART);
+        let at = capped_node(
+            even.clone(),
+            "BPFLoaderUpgradeab1e11111111111111111111111",
+            0,
+        );
+        let read = read_one(at).expect("read in parts");
+        assert!(read[0].account.as_ref().expect("on chain").data[..] == even[..]);
+    }
+
+    /// An upgrade between the parts rewrites the header: the read is not
+    /// held, and is worth asking again.
+    #[test]
+    fn a_program_data_written_between_its_parts_is_not_held() {
+        let at = capped_node(
+            program_data(PART + 7),
+            "BPFLoaderUpgradeab1e11111111111111111111111",
+            3,
+        );
+        let e = read_one(at).expect_err("torn");
+        assert!(
+            matches!(e, ReadError::Transient(ref why) if why.contains("header changed")),
+            "{e:?}"
+        );
+    }
+
+    /// Any other account refused whole keeps the endpoint's refusal.
+    #[test]
+    fn another_account_refused_whole_is_not_read_in_parts() {
+        let at = capped_node(
+            program_data(PART + 7),
+            "11111111111111111111111111111111",
+            0,
+        );
+        let e = read_one(at).expect_err("refused");
+        assert!(
+            matches!(e, ReadError::Failed(ref why) if why.contains("-32054")),
+            "{e:?}"
+        );
+    }
+}

@@ -1,0 +1,69 @@
+# What plays a provider over the network: the recorder of a live one, the
+# loopback doubles that serve a recording back, and the digest of what a
+# store holds. A workspace of its own: it links the published Yellowstone
+# types and a gRPC stack, which nothing that ships does.
+[package]
+name = "dad-replay"
+description = "The recorder of a provider's frames and answers as they came, the loopback gRPC and JSON-RPC doubles that serve a recording back, the digest of what a store holds, and the search's oracle."
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.98"
+license = "Apache-2.0"
+repository = "https://github.com/solana-dad/router"
+publish = false
+
+[workspace]
+
+[[bin]]
+name = "dad-router-record"
+path = "src/bin/record.rs"
+
+[[bin]]
+name = "dad-router-serve"
+path = "src/bin/serve.rs"
+
+[[bin]]
+name = "dad-router-oracle"
+path = "src/bin/oracle.rs"
+
+[[bin]]
+name = "dad-router-census"
+path = "src/bin/census.rs"
+
+[dependencies]
+# The format a recording is written in, and the player of its events.
+dad-source-replay = { path = "../crates/source-replay" }
+# The reads a seed holds.
+dad-source = { path = "../crates/source" }
+# A token account read as its program reads it: a vault in a store's
+# digest is its mint, wallet and amount.
+dad-token = { path = "../crates/token" }
+# An address and an account, as a store's digest reads them.
+dad-venue = { path = "../crates/venue" }
+# The search the oracle judges, the market it reads, and made-up pools
+# for the markets the oracle is run on.
+dad-search = { path = "../crates/search" }
+dad-testkit = { path = "../crates/testkit" }
+# SHA-256 with no dependency: a store's digest.
+dad-wire = { path = "../crates/wire", features = ["alloc"] }
+# The published Yellowstone types: the request the recorder subscribes
+# with, and the pings it answers. Its frames are recorded as they came,
+# never decoded and written again. Without its compressions.
+yellowstone-grpc-proto = { version = "=14.0.1", default-features = false, features = ["tonic"] }
+# The gRPC client the recorder subscribes with and the server the double
+# serves frames from, with TLS for a provider's endpoint and the web's
+# roots, no system store read.
+tonic = { version = "=0.14.8", default-features = false, features = ["transport", "router", "codegen", "tls-ring", "tls-webpki-roots"] }
+# The runtime under them, and the sockets of the JSON-RPC sides.
+tokio = { version = "=1.54.1", default-features = false, features = ["rt-multi-thread", "net", "time", "io-util", "sync"] }
+# TLS for the recorder's JSON-RPC calls, with ring, as tonic's.
+tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12", "logging"] }
+# The roots a provider's certificate is checked against, as tonic's.
+webpki-roots = "=1.0.11"
+
+[dev-dependencies]
+# The JSON-RPC reader, proved against the double.
+dad-source-jsonrpc = { path = "../crates/source-jsonrpc" }
+# The feed of any Yellowstone endpoint: its frames proved against the
+# published types, and its sessions run against the gRPC double.
+dad-source-yellowstone = { path = "../crates/source-yellowstone" }

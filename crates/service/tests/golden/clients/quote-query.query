@@ -1,0 +1,1 @@
+inputMint={SOL}&outputMint={COIN}&amount=1000000000&swapMode=ExactIn&slippageBps=50&excludeDexes=Kit+Curve%2CKit+Walk&maxHops=3&allowSplit=true
