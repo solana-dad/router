@@ -4068,8 +4068,9 @@ mod tests {
     /// later slot's trade, told after every write before it, is judged.
     ///
     /// Red without the publishes kept after the fill's read: slot 31's
-    /// fill is judged on the state without slot 30's last write (a DAMM v2
-    /// pool read as a model quote 1 to 2% off its fill).
+    /// fill is judged on the state without slot 30's last write (a pool
+    /// that prices on its own account read as a model quote 1 to 2% off
+    /// its fill).
     #[test]
     fn a_write_of_the_slot_before_come_after_the_fill_was_told_gives_no_state_before() {
         let (store, index, spec) = moving_pool(91);
