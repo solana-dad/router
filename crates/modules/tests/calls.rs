@@ -309,9 +309,10 @@ fn logged_pools() -> &'static str {
 /// call, as the program moved it. The output of a coin that withholds a
 /// fee is what reached the trader, as the balances say: without them no
 /// fill, while a swap whose output withholds nothing still has its own.
-/// Two swaps of one pool are two fills. Seen red on the decoder giving
-/// no leg without the logs, on its output read as the vault sent it, and
-/// on the view handed no balances.
+/// Two swaps of one pool are two fills, the second not judged
+/// (`other_call`): the transaction's state before is not the one it found.
+/// Seen red on the decoder giving no leg without the logs, on its output
+/// read as the vault sent it, and on the view handed no balances.
 #[test]
 fn a_logged_swap_is_read_from_the_calls_and_the_balances() {
     let sol = dad_decode::walk::NATIVE_MINT;
@@ -348,9 +349,17 @@ fn a_logged_swap_is_read_from_the_calls_and_the_balances() {
         let (fills, _) = fills("raydium-cpmm", name);
         let got: Vec<_> = fills
             .iter()
-            .map(|(venue, f)| {
+            .enumerate()
+            .map(|(i, (venue, f))| {
                 assert_eq!(*venue, logged_pools(), "{name}");
-                assert_eq!((f.source, f.unquoted), (Source::Decoder, None), "{name}");
+                // A swap after another on its pool is not judged on the
+                // state the transaction found.
+                let unquoted = (i > 0).then_some(Abstain::OtherCall);
+                assert_eq!(
+                    (f.source, f.unquoted),
+                    (Source::Decoder, unquoted),
+                    "{name}"
+                );
                 (f.side.expect("a side"), f.amount_in, f.amount_out)
             })
             .collect();
@@ -574,9 +583,12 @@ fn a_swap_of_three_more_venues_is_read_by_its_decoder() {
         let [fill] = mine[..] else {
             panic!("{name}: one fill, {fills:?}");
         };
+        // The Pro pool's buy follows the pool's creation in its own
+        // transaction: there was no state before it to judge it on.
+        let unquoted = name.starts_with("52e61421").then_some(Abstain::OtherCall);
         assert_eq!(
             (fill.source, fill.side, fill.unquoted),
-            (Source::Decoder, side, None),
+            (Source::Decoder, side, unquoted),
             "{name}"
         );
         assert_eq!((fill.amount_in, fill.amount_out), amounts, "{name}");

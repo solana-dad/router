@@ -203,7 +203,9 @@ pub enum Abstain {
     /// (liquidity added or taken, fees claimed), or a call outside the
     /// swap's own names one of the pool's token accounts (a transfer
     /// straight into a vault): what the pool's accounts moved, read from
-    /// the balances, is not the swap's alone.
+    /// the balances, is not the swap's alone. And a decoded swap that such
+    /// a call ran before ([`called_before`]): the state the transaction
+    /// found is not the one the swap found.
     OtherCall,
 }
 
@@ -456,6 +458,12 @@ pub fn decoded(
         .filter(|leg| leg.pool == Some(*pool))
         .map(|leg| {
             let (side, unquoted) = stated(tx, leg.at.outer, leg.at.inner, &leg.program, calls_of);
+            // Liquidity taken out of the pool before its swap, in the same
+            // transaction: the swap paid on what was left.
+            let unquoted = unquoted.or_else(|| {
+                called_before(tx, leg.at.outer, leg.at.inner, &leg.program, pool)
+                    .then_some(Abstain::OtherCall)
+            });
             Fill {
                 source: Source::Decoder,
                 pool: *pool,
@@ -508,31 +516,14 @@ pub fn stated(
     calls_of: &SwapCalls,
 ) -> (Option<Mode>, Option<Abstain>) {
     let program = |ix: &dad_source::IxSeen| tx.keys.get(usize::from(ix.program));
-    let Some(at) = tx
-        .instructions
-        .iter()
-        .position(|ix| ix.outer == outer && ix.inner == inner)
-    else {
+    let Some(at) = position(tx, outer, inner) else {
         return (None, None);
     };
     let call = &tx.instructions[at];
-    // The call, then those it ran under, nearest first: each earlier call
-    // of its instruction less deep than the last, and the top level.
-    let mut under = vec![call];
-    let mut height = call.stack_height;
-    for ix in tx.instructions[..at].iter().rev() {
-        if ix.outer != outer {
-            break;
-        }
-        match (ix.stack_height, height) {
-            (Some(h), Some(below)) if h < below => {
-                under.push(ix);
-                height = Some(h);
-            }
-            _ if ix.inner.is_none() => under.push(ix),
-            _ => {}
-        }
-    }
+    let under: Vec<&dad_source::IxSeen> = ran_under(tx, at)
+        .into_iter()
+        .map(|i| &tx.instructions[i])
+        .collect();
     let swap = under
         .iter()
         .find(|ix| program(ix) == Some(venue) && calls_of.names(&ix.data))
@@ -546,6 +537,64 @@ pub fn stated(
         calls_of.side(&swap.data),
         calls_of.unquoted(&swap.data, route),
     )
+}
+
+/// The place of the call of `tx` at `outer`, `inner` among its calls.
+fn position(tx: &TxSeen, outer: u16, inner: Option<u16>) -> Option<usize> {
+    tx.instructions
+        .iter()
+        .position(|ix| ix.outer == outer && ix.inner == inner)
+}
+
+/// **The call at `at`, then those it ran under**, nearest first, by their
+/// places: each earlier call of its instruction less deep than the last,
+/// and the top level.
+fn ran_under(tx: &TxSeen, at: usize) -> Vec<usize> {
+    let call = &tx.instructions[at];
+    let mut under = vec![at];
+    let mut height = call.stack_height;
+    for (i, ix) in tx.instructions[..at].iter().enumerate().rev() {
+        if ix.outer != call.outer {
+            break;
+        }
+        match (ix.stack_height, height) {
+            (Some(h), Some(below)) if h < below => {
+                under.push(i);
+                height = Some(h);
+            }
+            _ if ix.inner.is_none() => under.push(i),
+            _ => {}
+        }
+    }
+    under
+}
+
+/// **Whether the venue's `program` was called on `pool` earlier in `tx`
+/// than the call at `outer`, `inner`**, by a call that is neither that
+/// one nor one it ran under: liquidity taken or added, fees claimed, a
+/// swap. The state the transaction found is then not the one its swap
+/// found, and its fill is no measure of the module on it
+/// ([`Abstain::OtherCall`]). A call after the swap changes nothing it
+/// found.
+pub fn called_before(
+    tx: &TxSeen,
+    outer: u16,
+    inner: Option<u16>,
+    program: &Address,
+    pool: &Address,
+) -> bool {
+    let Some(at) = position(tx, outer, inner) else {
+        return false;
+    };
+    let under = ran_under(tx, at);
+    tx.instructions[..at].iter().enumerate().any(|(i, ix)| {
+        !under.contains(&i)
+            && tx.keys.get(usize::from(ix.program)) == Some(program)
+            && ix
+                .accounts
+                .iter()
+                .any(|a| tx.keys.get(usize::from(*a)) == Some(pool))
+    })
 }
 
 /// **The fill of a one-instruction swap between two tokens on `pool`**,
@@ -1441,6 +1490,10 @@ mod tests {
             out: &mut dad_decode::Records,
         ) -> Result<(), dad_decode::Undecoded> {
             let data = cx.data(call).ok_or(dad_decode::Undecoded::Layout)?;
+            // A call of fewer bytes is no swap: liquidity, say.
+            if data.len() < 16 {
+                return Ok(());
+            }
             let amount = |at: usize| {
                 data.get(at..at + 8)
                     .and_then(|b| b.try_into().ok())
@@ -1511,5 +1564,59 @@ mod tests {
             &SwapCalls::default()
         )
         .is_empty());
+    }
+
+    /// **A swap that liquidity was taken from before, in its own
+    /// transaction, is not judged**: the transaction's state before is not
+    /// the one the swap found. A call on the pool after the swap, or on
+    /// another pool before it, changes nothing it found.
+    #[test]
+    fn a_swap_after_a_call_on_its_pool_is_not_judged() {
+        let decoders = Decoders::new([&LEGS as &'static dyn dad_decode::Decode]).unwrap();
+        let (pool, other) = (address("pool"), address("other"));
+        let mut swap = 1_000u64.to_le_bytes().to_vec();
+        swap.extend(1_990u64.to_le_bytes());
+        let ix = |n: u16, at: u8, data: &[u8]| IxSeen {
+            program: 1,
+            accounts: vec![at],
+            data: data.to_vec(),
+            outer: n,
+            inner: None,
+            stack_height: Some(1),
+        };
+        let t = |instructions| TxSeen {
+            signature: [2; 64],
+            slot: 10,
+            index: 0,
+            ok: true,
+            keys: vec![address("payer"), IDENTITY.programs[0], pool, other],
+            writable: vec![true, false, true, true],
+            instructions,
+            balances: vec![],
+        };
+        let mut scratch = Scratch::default();
+        let mut fills = |tx: &TxSeen| {
+            decoded(&decoders, &mut scratch, tx, &pool, &SwapCalls::default())
+                .iter()
+                .map(|f| f.unquoted)
+                .collect::<Vec<_>>()
+        };
+        let removed = t(vec![ix(0, 2, &[7]), ix(1, 2, &swap)]);
+        assert_eq!(fills(&removed), [Some(Abstain::OtherCall)]);
+        let after = t(vec![ix(0, 2, &swap), ix(1, 2, &[7])]);
+        assert_eq!(fills(&after), [None]);
+        let elsewhere = t(vec![ix(0, 3, &[7]), ix(1, 2, &swap)]);
+        assert_eq!(fills(&elsewhere), [None]);
+        // A leg read at the event its swap logged: the swap, which the
+        // event ran under, is not before it.
+        let logged = t(vec![
+            ix(0, 2, &[5]),
+            IxSeen {
+                inner: Some(0),
+                stack_height: Some(2),
+                ..ix(0, 2, &swap)
+            },
+        ]);
+        assert_eq!(fills(&logged), [None]);
     }
 }
