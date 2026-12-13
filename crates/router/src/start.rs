@@ -117,16 +117,28 @@ impl std::error::Error for StartError {}
 /// addresses its threads keep ([`crate::addresses`]), each task's (the
 /// directory's where it is in memory among them), then the build's own
 /// ([`Extras::parts`]).
-pub(crate) fn parts(tasks: &Tasks, extras: &Extras) -> Vec<PartSpec> {
+pub(crate) fn parts(settings: &Settings, tasks: &Tasks, extras: &Extras) -> Vec<PartSpec> {
     let mut parts = dad_store::PARTS.to_vec();
     parts.push(dad_store::BALANCES);
-    parts.extend(dad_index::PARTS);
+    parts.extend(dad_index::PARTS.map(|p| kept(settings, p)));
     parts.push(crate::addresses::part());
     for task in tasks.each() {
         parts.extend(task.parts());
     }
     parts.extend(extras.parts.iter().copied());
     parts
+}
+
+/// **The index's part `p`, the states kept before trades sized** by
+/// `selfcheck.kept_mib`; any other as the index declares it.
+fn kept(settings: &Settings, p: PartSpec) -> PartSpec {
+    if p.name != dad_index::BEFORE.name {
+        return p;
+    }
+    PartSpec {
+        bound: dad_budget::Bound::Bytes(settings.selfcheck.kept_mib << 20),
+        ..p
+    }
 }
 
 /// **What a start takes beside its arguments**: how often readiness is
@@ -406,7 +418,7 @@ pub(crate) fn begin(
 
     // One ledger: every structure's parts, the tasks' and the build's,
     // then each tap's.
-    let mut specs = parts(&tasks, &extras);
+    let mut specs = parts(&settings, &tasks, &extras);
     let tapped: Vec<_> = modules
         .iter()
         .filter_map(|m| m.tapped().map(|t| (m.venue(), t)))
@@ -592,6 +604,37 @@ mod tests {
     fn registry() -> Arc<Registry> {
         let venues: [&'static dyn dad_venue::Venue; 3] = [&KIT_CURVE, &KIT_VAULTS, &KIT_WALK];
         Arc::new(Registry::new(venues).expect("the kit is one build"))
+    }
+
+    /// **`selfcheck.kept_mib` sizes the states kept before trades**: the
+    /// ledger's part `index.before` is bound at it, by default the index's
+    /// own 8 MiB, and the index's other parts are as it declares them.
+    /// Red (the setting not read): 8 MiB at 512.
+    #[test]
+    fn the_states_kept_before_trades_take_what_the_setting_says() {
+        let registry = registry();
+        for mib in [8u64, 512] {
+            let mut settings = Settings::default();
+            settings.selfcheck.kept_mib = mib;
+            let index: Vec<PartSpec> = dad_index::PARTS.map(|p| kept(&settings, p)).to_vec();
+            for (got, declared) in index.iter().zip(dad_index::PARTS) {
+                if got.name == dad_index::BEFORE.name {
+                    assert_eq!(got.bound, dad_budget::Bound::Bytes(mib << 20));
+                } else {
+                    assert_eq!(*got, declared);
+                }
+            }
+            let mut cold = Cold::new(&settings, None);
+            let mut specs = dad_store::PARTS.to_vec();
+            specs.push(dad_store::BALANCES);
+            specs.extend(index);
+            specs.extend(cold.parts());
+            let made = make(&settings, &registry, &mut cold, &specs, dad_index::FORGOT)
+                .expect("every part declared");
+            let part = made.ledger.part(dad_index::BEFORE.name).expect("declared");
+            assert_eq!(made.ledger.bound(part), mib << 20, "{mib} MiB");
+        }
+        assert_eq!(dad_index::BEFORE.bound, dad_budget::Bound::Bytes(8 << 20));
     }
 
     /// Every part a structure asks for is declared: with each left out in

@@ -80,7 +80,7 @@ const fn key(section: &'static str, key: &'static str, default: &'static str) ->
 
 /// **Every key there is**, in the order of `docs/settings.md` and of what
 /// the start prints.
-pub const KEYS: [Key; 64] = [
+pub const KEYS: [Key; 65] = [
     key("feed", "kind", "yellowstone"),
     key("feed", "url", DEFAULT_FEED),
     key("feed", "token", "none"),
@@ -154,6 +154,7 @@ pub const KEYS: [Key; 64] = [
     key("stream", "max", "1024"),
     key("stream", "per_connection", "16"),
     key("selfcheck", "sample", "16"),
+    key("selfcheck", "kept_mib", "8"),
     key("selfcheck", "stop_on_red", "on"),
     key("verify", "on_unverified", "stop"),
     key("verify", "accept", "none"),
@@ -455,6 +456,9 @@ pub struct Stream {
 pub struct SelfCheck {
     /// One trade in this many is checked.
     pub sample: u32,
+    /// The memory the states kept before trades take, in MiB: the bound
+    /// of the ledger's part `index.before`.
+    pub kept_mib: u64,
     /// Whether a venue the check finds wrong is held out of routes.
     pub stop_on_red: bool,
 }
@@ -597,6 +601,7 @@ impl Default for Settings {
             },
             selfcheck: SelfCheck {
                 sample: 16,
+                kept_mib: 8,
                 stop_on_red: true,
             },
             verify: Verify {
@@ -1193,6 +1198,7 @@ impl Settings {
                 self.stream.per_connection = small(value, 0, 1_000_000)?
             }
             ("selfcheck", "sample") => self.selfcheck.sample = small(value, 1, 1_000_000)?,
+            ("selfcheck", "kept_mib") => self.selfcheck.kept_mib = small(value, 1, 65_536)?,
             ("selfcheck", "stop_on_red") => self.selfcheck.stop_on_red = switch(value)?,
             ("verify", "on_unverified") => self.verify.on_unverified = on_unverified(value)?,
             ("verify", "accept") => self.verify.accept = hashes(value)?,
@@ -1357,6 +1363,7 @@ impl Settings {
             ("stream", "max") => self.stream.max.to_string(),
             ("stream", "per_connection") => self.stream.per_connection.to_string(),
             ("selfcheck", "sample") => self.selfcheck.sample.to_string(),
+            ("selfcheck", "kept_mib") => self.selfcheck.kept_mib.to_string(),
             ("selfcheck", "stop_on_red") => switch(self.selfcheck.stop_on_red),
             ("verify", "on_unverified") => unverified(self.verify.on_unverified).to_string(),
             ("verify", "accept") => listed(&self.verify.accept, hex),
