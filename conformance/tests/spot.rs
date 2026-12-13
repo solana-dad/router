@@ -2963,9 +2963,11 @@ mod guard {
     /// first bins hold a few atoms, 267 to 396, and on its pair whose
     /// variable fee is at its most, 19 to 96. On the FluxBeam pool with a
     /// low transfer-fee cap, the largest probes underread by 11 bps in
-    /// both directions. On Moonit's short linear curve, SOL in, the
-    /// program's decimal inverse prices a large buy past the spot answer's
-    /// line by 15 bps.
+    /// both directions. On Moonit's short linear curve, SOL in, the probe
+    /// of a 20 SOL buy moves the price itself by 38 bps and underreads by
+    /// 15: the spot answer is the program's decimal inverse at the margin,
+    /// a buy of a thousand lamports paid it within its own two
+    /// thousandths of a bps.
     const THIN: [(&str, &str); 8] = [
         (
             "moonit-line-short",
