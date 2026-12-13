@@ -11,6 +11,11 @@ follow [semantic versioning](https://semver.org/).
   taken out, then a sale): it counts it `other_call`, as it did a fill read
   from the balances. Judged on the state from before the transaction, such
   a swap read as a model over-quote of several times its fill.
+- The self-check no longer judges a fill whose state before lacks a write
+  of the slot before that the feed streamed after the fill's transaction:
+  where a publish of an earlier slot is kept after the fill's first, it
+  counts the fill `other_writer`. Judged on that state, a pool that prices
+  on its own account read as a model quote 1 to 2% off its fill.
 
 ## 0.1.0
 
