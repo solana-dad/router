@@ -6,6 +6,12 @@ follow [semantic versioning](https://semver.org/).
 
 ## Unreleased
 
+- The self-check no longer judges a decoded swap after a call of the
+  pool's program on the same pool earlier in its transaction (liquidity
+  taken out, then a sale): it counts it `other_call`, as it did a fill read
+  from the balances. Judged on the state from before the transaction, such
+  a swap read as a model over-quote of several times its fill.
+
 ## 0.1.0
 
 The first public release: the eighteen protocol modules of `venues/`, the
