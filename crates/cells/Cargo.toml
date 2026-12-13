@@ -9,7 +9,7 @@ edition.workspace = true
 rust-version = "1.98"
 license.workspace = true
 repository.workspace = true
-publish = false
+readme.workspace = true
 
 [dependencies]
 # The pointer a cell is: readers load it with no lock and no wait, the

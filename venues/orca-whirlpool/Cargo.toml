@@ -9,7 +9,7 @@ edition.workspace = true
 rust-version = "1.98"
 license.workspace = true
 repository.workspace = true
-publish = false
+readme.workspace = true
 
 [features]
 default = []
@@ -19,10 +19,10 @@ default = []
 count = []
 
 [dependencies]
-dad-decode = { path = "../../crates/decode" }
-dad-num = { path = "../../crates/num" }
-dad-token = { path = "../../crates/token" }
-dad-venue = { path = "../../crates/venue" }
+dad-decode = { version = "0.1.0", path = "../../crates/decode" }
+dad-num = { version = "0.1.0", path = "../../crates/num" }
+dad-token = { version = "0.1.0", path = "../../crates/token" }
+dad-venue = { version = "0.1.0", path = "../../crates/venue" }
 
 [dev-dependencies]
 # SHA-256, to hash each discriminator again from its name.

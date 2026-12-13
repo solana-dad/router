@@ -8,8 +8,8 @@ edition.workspace = true
 rust-version = "1.98"
 license.workspace = true
 repository.workspace = true
-publish = false
+readme.workspace = true
 
 [dependencies]
-dad-token = { path = "../../crates/token" }
-dad-venue = { path = "../../crates/venue" }
+dad-token = { version = "0.1.0", path = "../../crates/token" }
+dad-venue = { version = "0.1.0", path = "../../crates/venue" }

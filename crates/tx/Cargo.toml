@@ -9,13 +9,13 @@ edition.workspace = true
 rust-version = "1.98"
 license.workspace = true
 repository.workspace = true
-publish = false
+readme.workspace = true
 
 [dependencies]
 # Amounts as a quote writes them: decimal strings.
-dad-frame = { path = "../frame" }
-dad-token = { path = "../token" }
-dad-venue = { path = "../venue" }
+dad-frame = { version = "0.1.0", path = "../frame" }
+dad-token = { version = "0.1.0", path = "../token" }
+dad-venue = { version = "0.1.0", path = "../venue" }
 serde = { version = "1.0.229", features = ["derive"] }
 solana-address = { version = "~2.6.1", default-features = false, features = ["std", "copy"] }
 solana-instruction = { version = "~3.4", default-features = false, features = ["std"] }

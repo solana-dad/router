@@ -8,49 +8,49 @@ edition.workspace = true
 rust-version = "1.98"
 license.workspace = true
 repository.workspace = true
-publish = false
+readme.workspace = true
 
 [dependencies]
 # The wire: the codes readiness speaks, the dialect, what a build is
 # asked.
-dad-api = { path = "../api" }
+dad-api = { version = "0.1.0", path = "../api" }
 # What a build answers, and the integrator's fee a policy sets.
-dad-assembler = { path = "../assembler" }
+dad-assembler = { version = "0.1.0", path = "../assembler" }
 # The ledger of bytes, which the router makes for the whole process.
-dad-budget = { path = "../budget" }
+dad-budget = { version = "0.1.0", path = "../budget" }
 # The cell readiness is kept in.
-dad-cells = { path = "../cells" }
+dad-cells = { version = "0.1.0", path = "../cells" }
 # A module's decoder, which the self-check reads a fill with.
-dad-decode = { path = "../decode" }
+dad-decode = { version = "0.1.0", path = "../decode" }
 # The directory of pools, and the sources of a coin never seen.
-dad-cold = { path = "../cold" }
+dad-cold = { version = "0.1.0", path = "../cold" }
 # The index, the follower of the writer's loop and the market a search
 # reads.
-dad-index = { path = "../index" }
+dad-index = { version = "0.1.0", path = "../index" }
 # The writer's loop.
-dad-ingest = { path = "../ingest" }
+dad-ingest = { version = "0.1.0", path = "../ingest" }
 # What the router reports, for a scrape.
-dad-metrics = { path = "../metrics" }
+dad-metrics = { version = "0.1.0", path = "../metrics" }
 # The search.
-dad-search = { path = "../search" }
+dad-search = { version = "0.1.0", path = "../search" }
 # Feeds and readers, and what the router asks of them.
-dad-source = { path = "../source" }
+dad-source = { version = "0.1.0", path = "../source" }
 # What the chain trades, against what the router can route.
-dad-selfcheck = { path = "../selfcheck" }
+dad-selfcheck = { version = "0.1.0", path = "../selfcheck" }
 # The store of accounts.
-dad-store = { path = "../store" }
+dad-store = { version = "0.1.0", path = "../store" }
 # The token and system programs and the sysvars, by their addresses.
-dad-token = { path = "../token" }
+dad-token = { version = "0.1.0", path = "../token" }
 # The version of the transactions a build writes.
-dad-tx = { path = "../tx" }
+dad-tx = { version = "0.1.0", path = "../tx" }
 # The modules' contract and the registry.
-dad-venue = { path = "../venue" }
+dad-venue = { version = "0.1.0", path = "../venue" }
 # Whether a venue's program, and the `swap` program's deploy, run a build
 # they were proved on.
-dad-verify = { path = "../verify" }
+dad-verify = { version = "0.1.0", path = "../verify" }
 # The reference deploy of the `swap` program, the default of `swap.program`,
 # and the loaders whose accounts the store numbers.
-dad-wire = { path = "../wire" }
+dad-wire = { version = "0.1.0", path = "../wire" }
 # An address read from the settings, in base58.
 solana-address = { version = "~2.6.1", default-features = false, features = ["std", "copy", "decode"] }
 

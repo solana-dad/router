@@ -10,14 +10,14 @@ edition.workspace = true
 rust-version = "1.98"
 license.workspace = true
 repository.workspace = true
-publish = false
+readme.workspace = true
 
 [dependencies]
-dad-decode = { path = "../../crates/decode" }
-dad-venue = { path = "../../crates/venue" }
+dad-decode = { version = "0.1.0", path = "../../crates/decode" }
+dad-venue = { version = "0.1.0", path = "../../crates/venue" }
 # The walk, the quote, the leg and the decoder of the program it is built
 # from, parameterized by what its build reads differently.
-dad-venue-raydium-clmm = { path = "../raydium-clmm" }
+dad-venue-raydium-clmm = { version = "0.1.0", path = "../raydium-clmm" }
 
 [dev-dependencies]
 # The token programs and wrapped SOL, which the recorded pool trades.

@@ -8,12 +8,12 @@ edition.workspace = true
 rust-version = "1.98"
 license.workspace = true
 repository.workspace = true
-publish = false
+readme.workspace = true
 
 [dependencies]
 # One division in 256 bits: an amount at the rate of two reserves and two fees.
-dad-num = { path = "../../crates/num" }
+dad-num = { version = "0.1.0", path = "../../crates/num" }
 # Token accounts, mints, transfer fees and the addresses derived from them.
-dad-token = { path = "../../crates/token" }
+dad-token = { version = "0.1.0", path = "../../crates/token" }
 # The contract.
-dad-venue = { path = "../../crates/venue" }
+dad-venue = { version = "0.1.0", path = "../../crates/venue" }

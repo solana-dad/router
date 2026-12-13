@@ -10,7 +10,7 @@ edition.workspace = true
 rust-version = "1.98"
 license.workspace = true
 repository.workspace = true
-publish = false
+readme.workspace = true
 
 [features]
 # The route and shape memos, which keep their entries as parts of the
@@ -19,16 +19,16 @@ cache = ["dep:dad-budget"]
 
 [dependencies]
 # One exact division: a 128-bit number times ten thousand, over another.
-dad-num = { path = "../num" }
+dad-num = { version = "0.1.0", path = "../num" }
 # A mint's token program, decimals, transfer fee and guards, from its bytes.
-dad-token = { path = "../token" }
+dad-token = { version = "0.1.0", path = "../token" }
 # What the wallet spends on an exact-out route as it is built, and the
 # arrays a leg walks in a route of so many steps: the assembler's rules.
-dad-tx = { path = "../tx" }
+dad-tx = { version = "0.1.0", path = "../tx" }
 # The contract: a pool, its quote and its refusals, the accounts it reads.
-dad-venue = { path = "../venue" }
+dad-venue = { version = "0.1.0", path = "../venue" }
 # The ledger of bytes, for the memos (`cache`).
-dad-budget = { path = "../budget", optional = true }
+dad-budget = { version = "0.1.0", path = "../budget", optional = true }
 
 [dev-dependencies]
 # Made-up venues and pools: no test here names a venue.

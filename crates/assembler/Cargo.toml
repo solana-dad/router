@@ -10,25 +10,25 @@ edition.workspace = true
 rust-version = "1.98"
 license.workspace = true
 repository.workspace = true
-publish = false
+readme.workspace = true
 
 [dependencies]
 # The route a search served, its steps, and what a route costs as a
 # transaction (`Shape`), which the search asks before it serves one.
-dad-search = { path = "../search" }
+dad-search = { version = "0.1.0", path = "../search" }
 # Mints, token accounts and their addresses: what a route's boundaries
 # and its creations are made of.
-dad-token = { path = "../token" }
+dad-token = { version = "0.1.0", path = "../token" }
 # The transaction around the legs: its version and header, the rent it
 # deposits, where a compute limit comes from.
-dad-tx = { path = "../tx" }
+dad-tx = { version = "0.1.0", path = "../tx" }
 # The contract: a pool, its leg and why a leg is not built, the accounts
 # a leg reads, the clock.
-dad-num = { path = "../num" }
-dad-venue = { path = "../venue" }
+dad-num = { version = "0.1.0", path = "../num" }
+dad-venue = { version = "0.1.0", path = "../venue" }
 # The `swap` program's wire: the instruction a route is sent as, its
 # config read as the program reads it, and the program's own compute.
-dad-wire = { path = "../wire", features = ["alloc"] }
+dad-wire = { version = "0.1.0", path = "../wire", features = ["alloc"] }
 
 [dev-dependencies]
 # Made-up venues that meet the whole contract: a route is built on them

@@ -8,15 +8,15 @@ edition.workspace = true
 rust-version = "1.98"
 license.workspace = true
 repository.workspace = true
-publish = false
+readme.workspace = true
 
 [dependencies]
-dad-decode = { path = "../../crates/decode" }
-dad-frame = { path = "../../crates/frame" }
+dad-decode = { version = "0.1.0", path = "../../crates/decode" }
+dad-frame = { version = "0.1.0", path = "../../crates/frame" }
 # One division in 256 bits: an amount at the rate of two reserves and a fee.
-dad-num = { path = "../../crates/num" }
-dad-token = { path = "../../crates/token" }
-dad-venue = { path = "../../crates/venue" }
+dad-num = { version = "0.1.0", path = "../../crates/num" }
+dad-token = { version = "0.1.0", path = "../../crates/token" }
+dad-venue = { version = "0.1.0", path = "../../crates/venue" }
 serde = { version = "1.0.229", features = ["derive"] }
 
 [dev-dependencies]
