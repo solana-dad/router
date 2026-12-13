@@ -100,7 +100,8 @@ use dad_venue::{Account, Accounts, Address, Clock, Held, Pool};
 use crate::state::{Bind, Bound, Live, PoolState};
 use crate::Index;
 
-/// **The part what is kept is**: fixed, 8 MiB.
+/// **The part what is kept is**: fixed, 8 MiB; a router sizes it with
+/// its setting `selfcheck.kept_mib`.
 pub const BEFORE: PartSpec = PartSpec {
     name: "index.before",
     tier: Tier::Fixed,

@@ -6,6 +6,10 @@ follow [semantic versioning](https://semver.org/).
 
 ## Unreleased
 
+- `selfcheck.kept_mib` (8 by default) sizes the memory the self-check keeps
+  the states before trades in (`index.before`), until now a fixed 8 MiB.
+  A router that keeps more pools (a lower `selfcheck.sample`) or sees many
+  trades lost most of its fills to `not_kept` at that size.
 - The self-check no longer judges a decoded swap after a call of the
   pool's program on the same pool earlier in its transaction (liquidity
   taken out, then a sale): it counts it `other_call`, as it did a fill read
