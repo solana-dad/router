@@ -654,7 +654,7 @@ mod tests {
         // Deployed again after the first slice: the same length, another
         // slot in its header.
         let (before, after) = (account(2 * SLICE, 100), account(2 * SLICE, 101));
-        let requests = std::cell::Cell::new(0);
+        let requests = Cell::new(0);
         let redeployed = |_: &str, params: Value| -> Result<Value, String> {
             requests.set(requests.get() + 1);
             Ok(answer(
@@ -667,7 +667,7 @@ mod tests {
         // Made longer, or shorter, between two slices.
         for other in [2 * SLICE + 1, 2 * SLICE - 1, SLICE] {
             let (before, after) = (account(2 * SLICE, 100), account(other, 100));
-            let requests = std::cell::Cell::new(0);
+            let requests = Cell::new(0);
             let resized = |_: &str, params: Value| -> Result<Value, String> {
                 requests.set(requests.get() + 1);
                 Ok(answer(
@@ -862,7 +862,7 @@ mod tests {
             refused.contains("a loader the bench does not load"),
             "{refused}"
         );
-        let plain = fetched(LOADER_V2, false, code.clone());
+        let plain = fetched(LOADER_V2, false, code);
         assert_eq!(read_program(&plain, None), Err("not a program".into()));
     }
 

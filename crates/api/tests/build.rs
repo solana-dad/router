@@ -291,7 +291,7 @@ fn a_plan_is_held_to_a_chain_in_todays_words() {
         "routePlan: at most 4 routes are served"
     );
     // A fee priced: on one of the two mints, at a measure charged.
-    let mut q = one(good.clone());
+    let mut q = one(good);
     q["platformFee"] = json!({"amount": "10", "feeBps": 100, "feeMint": COIN});
     assert_eq!(
         plan_of(q.clone()).unwrap_err(),
@@ -1315,7 +1315,7 @@ fn a_build_reads_the_rest_as_it_always_did() {
         (Some(true), Some("5000000000"))
     );
     // The amount asked with a space: no amount, as before.
-    let mut spaced = partial.clone();
+    let mut spaced = partial;
     spaced["requestedAmount"] = json!(" 5000000000");
     assert_eq!(answered(spaced).partial_fill, None);
     // Two steps, less taken than asked: no partial fill.

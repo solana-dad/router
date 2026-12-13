@@ -151,7 +151,7 @@ fn put(
     origin: Origin,
 ) {
     for key in keys {
-        let (owner, lamports, data) = match dad_venue::Accounts::get(chain, key) {
+        let (owner, lamports, data) = match Accounts::get(chain, key) {
             dad_venue::Held::Present(a) => (a.owner, a.lamports, a.data),
             _ => (Address::default(), 0, Vec::new().into()),
         };
@@ -620,7 +620,7 @@ fn the_kept_state_lost_three_ways_and_the_pair_still_migrates() {
             let coin = Coin::new(6);
             coin.curve_at(&mut chain, TRADING);
             let curve = KIT_CURVE.open(&coin.curve.candidate(), &chain).unwrap();
-            std::mem::size_of_val(&*curve) as u64
+            size_of_val(&*curve) as u64
         };
         let one = dad_index::KEPT_BYTES + dad_index::STATE_BYTES + dad_index::BOUND_BYTES + laid;
         let (store, index, ledger) = parts(Some(one));

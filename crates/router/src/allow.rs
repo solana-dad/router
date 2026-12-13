@@ -471,7 +471,7 @@ mod tests {
         let lists = allow(&[SOL, yes], &[]);
         let held = Allowed {
             inner: &KIT_VAULTS,
-            allow: lists.clone(),
+            allow: lists,
         };
         assert!(held.open(&listed.candidate(), &chain).is_ok());
         assert!(matches!(
@@ -480,8 +480,8 @@ mod tests {
         ));
         assert!(held.derive(&no).is_empty() && held.scan(&no).is_empty());
         assert!(!held.derive(&yes).is_empty());
-        let data = |spec: &VaultsSpec| match dad_venue::Accounts::get(&chain, &spec.key) {
-            dad_venue::Held::Present(account) => account.data.clone(),
+        let data = |spec: &VaultsSpec| match Accounts::get(&chain, &spec.key) {
+            dad_venue::Held::Present(account) => account.data,
             _ => panic!("the pool"),
         };
         assert!(held.names(Role::Pool, &data(&listed)).is_some());

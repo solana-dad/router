@@ -712,7 +712,7 @@ mod tests {
             assert!(route.share_bps.abs_diff(2_500) <= 20, "{answer:?}");
         }
         repriced(&market, &answer);
-        let walk = super::walk(SPLIT_STEPS);
+        let walk = walk(SPLIT_STEPS);
         let half = pays(
             &market,
             answer.routes[0].steps[0].pool,
@@ -862,7 +862,7 @@ mod tests {
         let answer = kit::quote(&market, &asked).unwrap();
         assert_eq!(answer.routes.len(), 2, "{answer:?}");
         repriced(&market, &answer);
-        let walk = super::walk(SPLIT_STEPS);
+        let walk = walk(SPLIT_STEPS);
         assert_eq!(pays(&market, walking, s, amount, walk), None);
         let mut best = 0;
         for bps in 1..10_000u64 {
@@ -975,7 +975,7 @@ mod tests {
         let deep = kit.pool(x, s, [DEEP * E12, DEEP * E12], 300);
         let market = kit.market();
         let amount = 16 * E12;
-        let walk = super::walk(SPLIT_STEPS);
+        let walk = walk(SPLIT_STEPS);
         assert_eq!(pays(&market, walking, s, amount, walk), None);
         let mut asked = ask(s, x, amount, 2);
         asked.split = false;

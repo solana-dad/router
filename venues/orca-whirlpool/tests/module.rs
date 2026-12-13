@@ -798,7 +798,7 @@ fn a_quote_names_what_it_does_not_hold_and_refuses_what_it_cannot_read() {
     );
     assert!(quoted(&*pool, &chain, MINT_A, 1_000).is_ok());
     // The second array not held: named only by a swap that needs it.
-    let first_only = no_array.clone().knowing_absent(array_key(0));
+    let first_only = no_array.knowing_absent(array_key(0));
     let inside = quoted(&*pool, &first_only, MINT_A, 1_000).unwrap();
     assert_eq!(inside, quoted(&*pool, &chain, MINT_A, 1_000).unwrap());
     assert_eq!(
@@ -1876,7 +1876,7 @@ fn a_leg_declares_the_sum_of_what_its_swap_is_made_of() {
         declared(&*open(&taxed), &taxed, &turns(MINT_B, 1)),
         one_up + 4_000 + 3_300 + 1_500 + 17_000
     );
-    let both = taxed.clone().with(
+    let both = taxed.with(
         MINT_A,
         TOKEN_2022_PROGRAM,
         &extended_mint(&[(1, &fee_value(300, u64::MAX))]),
@@ -2141,7 +2141,7 @@ fn the_spot_answer_is_the_price_of_the_next_atom() {
         );
     }
     // The array the next liquidity may be in, not held: named.
-    let unheld = dry_chain.clone().knowing_only(&[oracle_key()]);
+    let unheld = dry_chain.knowing_only(&[oracle_key()]);
     let unheld = unheld.without(&array_key(0));
     assert_eq!(
         spot(&dry_pool, &unheld, MINT_A, 5, Mode::ExactIn),
@@ -2189,7 +2189,7 @@ fn the_spot_answer_is_the_price_of_the_next_atom() {
         Ok(1_037_687)
     );
     let one_away = spot(&pool, &near, MINT_A, 1_000_000, Mode::ExactIn).unwrap();
-    let far = chain.clone().with(oracle_key(), PROGRAM, &oracle(45, 8));
+    let far = chain.with(oracle_key(), PROGRAM, &oracle(45, 8));
     let five_away = spot(&pool, &far, MINT_A, 1_000_000, Mode::ExactIn).unwrap();
     assert!(
         five_away < one_away && one_away < 1_037_687,

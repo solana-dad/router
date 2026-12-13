@@ -198,10 +198,10 @@ impl Venue for MeteoraDlmm {
     /// The program's swaps: an exact input and an exact output, under one token program or two.
     fn swaps(&self) -> &'static [&'static [u8]] {
         &[
-            &program::instruction::SWAP,
-            &program::instruction::SWAP2,
-            &program::instruction::SWAP_EXACT_OUT,
-            &program::instruction::SWAP_EXACT_OUT2,
+            &instruction::SWAP,
+            &instruction::SWAP2,
+            &instruction::SWAP_EXACT_OUT,
+            &instruction::SWAP_EXACT_OUT2,
         ]
     }
 

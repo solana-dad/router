@@ -68,11 +68,11 @@ impl Op {
 /// mint, each twice (what a node of a tree holds of an entry at most, half
 /// full); its note, boxed; 32 bytes a read.
 pub const ENTRY_BYTES: u64 = 2
-    * (std::mem::size_of::<(Address, Entry)>()
-        + std::mem::size_of::<(u64, Address)>()
-        + 2 * std::mem::size_of::<(Address, Address)>()) as u64;
+    * (size_of::<(Address, Entry)>()
+        + size_of::<(u64, Address)>()
+        + 2 * size_of::<(Address, Address)>()) as u64;
 /// What a note's box holds beside its reads.
-pub const NOTE_BOX: u64 = std::mem::size_of::<PoolNote>() as u64;
+pub const NOTE_BOX: u64 = size_of::<PoolNote>() as u64;
 
 /// The bytes an operation held is charged at.
 pub fn bytes_of(op: &Op) -> u64 {

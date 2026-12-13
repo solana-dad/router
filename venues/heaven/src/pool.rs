@@ -567,10 +567,7 @@ impl Pool for HeavenPool {
 
     /// What it worked out of the two ways.
     fn prepared_bytes(&self) -> u64 {
-        let ways = self
-            .worked
-            .value()
-            .map(|ways| std::mem::size_of_val(&**ways));
+        let ways = self.worked.value().map(|ways| size_of_val(&**ways));
         ways.unwrap_or(0) as u64
     }
 

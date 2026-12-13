@@ -254,7 +254,7 @@ impl<'s> Writer<'s> {
                     .filter(|b| *b != bucket_of(slot))
                     .map_or(0, |b| self.ages.most_for(b))
                 + if self.stale.len() == self.stale.capacity() {
-                    (self.stale.capacity().max(4) * std::mem::size_of::<u32>()) as u64
+                    (self.stale.capacity().max(4) * size_of::<u32>()) as u64
                 } else {
                     0
                 };
@@ -549,7 +549,7 @@ mod tests {
         data[165] = 2; // token account
         let account = dad_source::AccountWrite {
             data: data.into(),
-            ..mint.clone()
+            ..mint
         };
         assert_eq!(w.put(account, None, Origin::Feed), Put::Unwanted);
         assert!(matches!(w.put(mint, None, Origin::Feed), Put::New(_)));

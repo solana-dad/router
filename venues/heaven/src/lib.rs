@@ -200,10 +200,10 @@ impl Venue for Heaven {
     /// The program's swaps: the four swaps, a buy and a sale on either kind of pool.
     fn swaps(&self) -> &'static [&'static [u8]] {
         &[
-            &program::instruction::BUY,
-            &program::instruction::SELL,
-            &program::instruction::PRO_BUY,
-            &program::instruction::PRO_SELL,
+            &instruction::BUY,
+            &instruction::SELL,
+            &instruction::PRO_BUY,
+            &instruction::PRO_SELL,
         ]
     }
 

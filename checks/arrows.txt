@@ -53,7 +53,7 @@ dad-store       -> dad-venue, dad-token, dad-cells, dad-budget, dad-source
 # fingerprint made with it.
 dad-store       -> dad-wire
 dad-cold        -> dad-source, dad-venue, dad-budget
-dad-search      -> dad-venue, dad-num, dad-token, dad-tx, dad-cells, dad-budget
+dad-search      -> dad-venue, dad-num, dad-token, dad-tx, dad-budget
 dad-verify      -> dad-venue, dad-wire
 dad-assembler   -> dad-venue, dad-token, dad-tx, dad-wire, dad-search, dad-num
 

@@ -108,7 +108,8 @@ pub struct Loaded {
 }
 
 impl Loaded {
-    fn cold(why: Cold) -> Loaded {
+    /// A load that read nothing, for `why`.
+    pub fn cold(why: Cold) -> Loaded {
         Loaded {
             outcome: Outcome::Cold(why),
             source: None,

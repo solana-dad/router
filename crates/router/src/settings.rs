@@ -44,6 +44,8 @@ use std::path::PathBuf;
 use dad_budget::{Limit, GIB};
 use dad_venue::Address;
 
+use crate::tasks::verify::hex;
+
 /// The variable naming the settings file. Unset: no file, every key its
 /// default or its variable.
 pub const SETTINGS_FILE: &str = "DAD_ROUTER_SETTINGS";
@@ -581,7 +583,7 @@ impl Default for Settings {
             },
             ticket: Ticket {
                 secret: None,
-                ttl_s: 60,
+                ttl_s: dad_api::ticket::TTL_S as u32,
             },
             request: Request {
                 quote_ms: 2_000,
@@ -830,10 +832,6 @@ fn masked(url: &str) -> String {
         ""
     };
     format!("{scheme}{user}{host}{after}")
-}
-
-fn hex(h: &[u8; 32]) -> String {
-    h.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 fn listed<T>(items: &[T], each: impl Fn(&T) -> String) -> String {

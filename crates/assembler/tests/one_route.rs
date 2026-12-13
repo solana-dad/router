@@ -657,7 +657,7 @@ fn a_venue_with_no_row_is_sent_alone_or_not_at_all() {
 fn a_row_at_another_number_is_no_row_of_the_venue() {
     let m = market();
     let mut other = deploy(&[&KIT_VAULTS]);
-    let numbered = dad_venue::Info {
+    let numbered = Info {
         id: dad_venue::VenueId(200),
         ..*KIT_VAULTS.info()
     };

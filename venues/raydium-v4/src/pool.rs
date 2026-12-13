@@ -262,7 +262,10 @@ impl V4Pool {
         }
     }
 
-    fn priced(&self, q: &Query<'_>) -> Result<Priced, Refusal> {
+    /// **What a quote and the spot price are refused for, in that order**,
+    /// and else the fee and the two reserves and the input's vault, in
+    /// the swap's direction.
+    fn sides(&self, q: &Query<'_>) -> Result<(Fee, u64, u64, u64), Refusal> {
         if q.amount == 0 {
             return Err(Refusal::Degenerate("zero amount"));
         }
@@ -278,6 +281,11 @@ impl V4Pool {
         } else {
             (reserves.pc, reserves.coin, reserves.pc_vault)
         };
+        Ok((fee, reserve_in, reserve_out, vault_in))
+    }
+
+    fn priced(&self, q: &Query<'_>) -> Result<Priced, Refusal> {
+        let (fee, reserve_in, reserve_out, vault_in) = self.sides(q)?;
         // Nothing on the side a swap pays into is no pool to swap on. The
         // curve has no output by itself where the other side is empty.
         if reserve_in == 0 {
@@ -317,21 +325,7 @@ impl V4Pool {
     /// `no_depth` is a side with nothing, and a vault of the input at the
     /// most a balance can be: no amount trades that way.
     fn spot(&self, q: &Query<'_>) -> Result<u64, Refusal> {
-        if q.amount == 0 {
-            return Err(Refusal::Degenerate("zero amount"));
-        }
-        let coin_in = self.coin_in(&q.input)?;
-        self.swaps_at(q.clock)?;
-        let fee = self.fee();
-        if !fee.charges_less_than_all() {
-            return Err(WHOLE_FEE);
-        }
-        let reserves = self.reserves(q.accounts)?;
-        let (reserve_in, reserve_out, vault_in) = if coin_in {
-            (reserves.coin, reserves.pc, reserves.coin_vault)
-        } else {
-            (reserves.pc, reserves.coin, reserves.pc_vault)
-        };
+        let (fee, reserve_in, reserve_out, vault_in) = self.sides(q)?;
         if vault_in == u64::MAX {
             return Err(Refusal::NoDepth);
         }

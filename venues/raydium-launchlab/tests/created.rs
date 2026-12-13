@@ -174,7 +174,7 @@ fn a_quote_of_token_2022_is_read() {
         buy(&c, &pool, &configs),
         Err(Refusal::NotHeld(XSTOCK_QUOTE.parse().unwrap()))
     );
-    let mut held = configs.clone();
+    let mut held = configs;
     held.extend(chain(&[("created", XSTOCK_QUOTE, TOKEN_2022_PROGRAM)]));
     assert_eq!(buy(&c, &pool, &held), Ok(number(&c, "received")));
     assert_eq!(number(&c, "received"), 34_245_820_178_012);

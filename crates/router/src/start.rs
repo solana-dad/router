@@ -385,15 +385,15 @@ pub(crate) fn begin(
     let mut tasks = Tasks {
         profile: Profile::new(&settings, &registry)?,
         deploy: Deploy::new(&settings, &registry)?,
-        chain: Chain::new(&settings, &registry)?,
+        chain: Chain::new(),
         fresh: Fresh::new(),
-        repair: Repair::new(&settings, &registry)?,
-        snapshot: Snapshot::new(&settings, &registry)?,
-        cold: Cold::new(&settings, dir)?,
+        repair: Repair::new(),
+        snapshot: Snapshot::new(&settings, &registry),
+        cold: Cold::new(&settings, dir),
         crew: Crew,
         selfcheck: SelfCheck::new(&settings, &registry, &modules)?,
         verify: Verify::new(&settings, &registry)?,
-        streams: Streams::new(&settings, &registry)?,
+        streams: Streams::new(&settings),
         #[cfg(test)]
         more: inside.tasks,
     };
@@ -599,7 +599,7 @@ mod tests {
     #[test]
     fn a_part_a_structure_asks_for_and_the_router_did_not_declare_stops_the_start() {
         let (settings, registry) = (Settings::default(), registry());
-        let mut cold = Cold::new(&settings, None).expect("the cold path");
+        let mut cold = Cold::new(&settings, None);
         let mut specs = dad_store::PARTS.to_vec();
         specs.push(dad_store::BALANCES);
         specs.extend(dad_index::PARTS);
@@ -612,7 +612,7 @@ mod tests {
         for (i, left_out) in specs.iter().enumerate() {
             let mut fewer = specs.clone();
             fewer.remove(i);
-            let mut cold = Cold::new(&settings, None).expect("the cold path");
+            let mut cold = Cold::new(&settings, None);
             match make(&settings, &registry, &mut cold, &fewer, dad_index::FORGOT) {
                 Err(StartError::Undeclared(name)) => assert_eq!(name, left_out.name),
                 Err(e) => panic!("{} left out: {e}", left_out.name),
@@ -637,7 +637,7 @@ mod tests {
         let mut specs = dad_store::PARTS.to_vec();
         specs.push(dad_store::BALANCES);
         specs.extend(dad_index::PARTS);
-        specs.extend(Cold::new(&settings, None).expect("the cold path").parts());
+        specs.extend(Cold::new(&settings, None).parts());
         let others: u64 = (specs.iter())
             .map(|p| match p.bound {
                 dad_budget::Bound::Bytes(bytes) => bytes,
@@ -658,7 +658,7 @@ mod tests {
                 tier: dad_budget::Tier::Fixed,
                 bound: dad_budget::Bound::Bytes(budget - others - tier),
             });
-            let mut cold = Cold::new(&settings, None).expect("the cold path");
+            let mut cold = Cold::new(&settings, None);
             match make(&settings, &registry, &mut cold, &specs, dad_index::FORGOT) {
                 Ok(m) => {
                     assert!(

@@ -336,7 +336,7 @@ fn a_walk_that_ends_at_an_array_not_held_names_it() {
             mode: Mode::ExactIn,
             walk: Arrays::WIDEST,
         });
-        assert_eq!(refused, Err(dad_venue::Refusal::NotHeld(lacks)));
+        assert_eq!(refused, Err(Refusal::NotHeld(lacks)));
     }
     let down = pool.laid_out().walk(true, Regime::Held).unwrap();
     assert_eq!(down.then(), Then::Loop);

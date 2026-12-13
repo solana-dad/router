@@ -2462,7 +2462,7 @@ fn a_mints_transfer_fee_is_the_one_of_the_clocks_epoch_with_its_maximum() {
     let (case, fresh, token_0, token_1) = one(name);
     let mut ran_all = each_way(name, &case, &fresh);
     let epoch = fresh.clock().epoch;
-    let mut written = fresh.clone();
+    let mut written = fresh;
     write_transfer_fee(
         &mut written,
         &token_0,

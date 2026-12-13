@@ -945,7 +945,7 @@ fn every_event_is_held_to_its_instruction() {
         ),
     ];
     // Two creates' events under one create.
-    let mut two_creates = create.clone();
+    let mut two_creates = create;
     let at = events_of(&two_creates, discriminator::EVT_INITIALIZE_POOL)[0];
     let copy = two_creates.calls[at].clone();
     two_creates.calls.insert(at + 1, copy);
@@ -957,7 +957,7 @@ fn every_event_is_held_to_its_instruction() {
     }
     cases.push(("two creates' events under one call", two_creates));
     // A complete naming another curve than its swap.
-    let mut other = complete.clone();
+    let mut other = complete;
     let at = events_of(&other, discriminator::EVT_CURVE_COMPLETE)[0];
     other.calls[at].data[16] ^= 0xff;
     cases.push(("a complete's curve", other));
@@ -997,7 +997,7 @@ fn every_event_is_held_to_its_instruction() {
     }
     cases.push(("a swap that logged no event", silent));
     // An event cut short.
-    let mut cut = swap.clone();
+    let mut cut = swap;
     let at = events_of(&cut, discriminator::EVT_SWAP2)[0];
     cut.calls[at].data.truncate(16 + 178);
     cases.push(("an event cut short", cut));

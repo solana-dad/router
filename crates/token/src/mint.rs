@@ -737,7 +737,7 @@ mod tests {
     fn an_extension_of_the_wrong_length_does_not_read() {
         let fee = fee_value((0, 9, 5), (0, 9, 5));
         for (kind, good) in [
-            (1u16, fee.clone()),
+            (1u16, fee),
             (26, pausable(true)),
             (14, hook([7; 32])),
             (6, vec![2]),
@@ -811,7 +811,7 @@ mod tests {
         let later = mint_with(&[
             (18, vec![1u8; 64]),
             (26, pausable(false)),
-            (1, value.clone()),
+            (1, value),
             (1, fee_value((0, 1, 1), (0, 1, 1))),
         ]);
         assert_eq!(transfer_fee_config(&later), Ok(Some(expected)));

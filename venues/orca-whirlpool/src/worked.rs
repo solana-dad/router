@@ -59,18 +59,18 @@ impl Read {
         let arrays = self.ways.iter().flat_map(|way| way.arrays.iter());
         let walks: usize = arrays
             .map(|array| {
-                std::mem::size_of_val(array)
+                size_of_val(array)
                     + match &array.1 {
-                        Found::Held(held) => std::mem::size_of_val(&**held),
+                        Found::Held(held) => size_of_val(&**held),
                         Found::Empty | Found::Prepared(_) => 0,
                     }
             })
             .sum();
         let oracle = match &self.oracle {
-            Ok(Some(oracle)) => std::mem::size_of_val(&**oracle),
+            Ok(Some(oracle)) => size_of_val(&**oracle),
             Ok(None) | Err(_) => 0,
         };
-        let fees = self.fees.as_deref().map_or(0, std::mem::size_of_val);
+        let fees = self.fees.as_deref().map_or(0, size_of_val);
         walks + oracle + fees + self.laid.bytes()
     }
 }

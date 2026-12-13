@@ -174,7 +174,7 @@ impl Venue for MeteoraDammV2 {
 
     /// The program's swaps: `swap` and `swap2`.
     fn swaps(&self) -> &'static [&'static [u8]] {
-        &[&program::instruction::SWAP, &program::instruction::SWAP2]
+        &[&instruction::SWAP, &instruction::SWAP2]
     }
 
     /// The pools a launch curve's migration makes of `coin`: under each

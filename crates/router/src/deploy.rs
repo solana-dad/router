@@ -1342,7 +1342,7 @@ pub(crate) mod tests {
         let good = made.config_account(&[], false);
         task.config_written(&write(made.config, Some(&good), 5), Origin::Feed);
         assert!(task.view().state().usable().is_ok());
-        let mut other = good.clone();
+        let mut other = good;
         other.owner = Address::new_from_array([7; 32]);
         task.config_written(&write(made.config, Some(&other), 6), Origin::Feed);
         assert_eq!(task.parsed(), 2);

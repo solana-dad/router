@@ -1880,7 +1880,7 @@ mod tests {
             layout: Layout::TrackedAmounts,
         };
         let pool = PoolState {
-            base_fee: crate::accounts::BaseFee {
+            base_fee: BaseFee {
                 cliff_fee_numerator: 10_000_000,
                 mode: 0,
                 first_factor: 0,

@@ -244,7 +244,7 @@ fn the_feed_keeps_its_pace_while_reads_flood() {
     };
     assert!(wait_until(5, || posted.load(Ordering::Relaxed) >= 20_000));
     let looping = {
-        let (store, told, stop) = (store.clone(), told.clone(), stop.clone());
+        let (store, told, stop) = (store.clone(), told, stop.clone());
         std::thread::spawn(move || run(queue, inbox, store.writer().unwrap(), Counting(told), stop))
     };
     let began = Instant::now();
@@ -513,7 +513,7 @@ fn each_of_the_feeds_writes_lands_within_a_few_slices_of_a_flood() {
     };
     assert!(wait_until(5, || posted.load(Ordering::Relaxed) >= 20_000));
     let looping = {
-        let (store, stop) = (store.clone(), stop.clone());
+        let (store, stop) = (store, stop.clone());
         let follower = Timing {
             told: told.clone(),
             applied: applied.clone(),

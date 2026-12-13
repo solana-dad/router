@@ -468,7 +468,7 @@ fn a_store_at_its_limit_and_the_memo_at_its_bound_still_quote_the_newest_coin() 
     let answer = quote(&index, WRAPPED_SOL_MINT, later, 1_000_000_000)
         .expect("opened from the memo when its curve came");
     assert_eq!(pools(&answer), vec![late_curve]);
-    let memo = ledger.report().part(DERIVED.name).cloned().unwrap();
+    let memo = ledger.report().part(DERIVED.name).copied().unwrap();
     assert!(
         memo.evicted > 0 && memo.bytes <= memo.bound && memo.refused == 0,
         "{memo:?}"

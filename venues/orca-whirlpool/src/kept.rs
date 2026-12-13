@@ -178,7 +178,7 @@ mod tests {
     #[test]
     fn a_window_holds_the_arrays_within_its_reach() {
         assert_eq!((DRIFT, UNDER, OVER, SLOTS), (4, 6, 7, 14));
-        assert_eq!(std::mem::size_of::<Kept>(), 8 + 16 + 14 * 40);
+        assert_eq!(size_of::<Kept>(), 8 + 16 + 14 * 40);
         for centre in [0, -7, 1_000, i32::MIN, i32::MAX, i32::MIN + 6, i32::MAX - 7] {
             let kept = Kept::around(centre, 88);
             let reached = |index: i64| (-6..=7).contains(&(index - i64::from(centre)));

@@ -1293,7 +1293,7 @@ fn send_built(
     bench: &mut Bench,
     pool: &dyn Pool,
     req: &dad_venue::LegReq,
-    leg: &dad_venue::Leg,
+    leg: &Leg,
 ) -> Result<Ran, String> {
     let side = pool.pair().side(&req.input).unwrap();
     let trader = bench.trader;
@@ -3246,7 +3246,7 @@ fn a_mint_that_withholds_a_fee_on_transfer_is_priced_and_the_program_pays_the_qu
             let pair = pool.pair();
             for (side, mint) in [pair.base, pair.quote].into_iter().enumerate() {
                 let held = fresh.account(&mint.mint).unwrap();
-                if held.owner != dad_token::address::TOKEN_2022_PROGRAM
+                if held.owner != TOKEN_2022_PROGRAM
                     || !matches!(
                         dad_token::mint::transfer_fee_config(&held.data),
                         Ok(Some(_))
@@ -4073,7 +4073,7 @@ fn downward_at_the_maximum_a_turn_stops_on_a_tick_and_the_swap_goes_on() {
     let one_turn: Vec<_> = beside
         .iter()
         .filter(|swap| swap.1 == 69_403)
-        .cloned()
+        .copied()
         .collect();
     assert_eq!(
         one_turn,

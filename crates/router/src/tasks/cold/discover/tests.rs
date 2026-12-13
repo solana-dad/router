@@ -422,7 +422,7 @@ fn a_failed_lookup_keeps_what_a_source_found_and_the_request_is_priced() {
 fn with_nothing_to_try_a_coin_never_seen_has_no_route() {
     let coin = address("coin nobody can find");
     let prov = Arc::new(Prov::new(chain(&[]), Abilities::baseline()));
-    let router = router(prov.clone(), Extras::default(), Duration::from_secs(600));
+    let router = router(prov, Extras::default(), Duration::from_secs(600));
     let answer = block_on(router.quote_cold(&ask(coin)));
     assert!(matches!(answer, Err(NoAnswer::NoRoute)), "{answer:?}");
     let means = router.discovery_means(&coin);
@@ -517,7 +517,7 @@ fn scans_that_all_time_out_are_remembered_by_no_one() {
         with_mint(coin),
         vec![KIT_VAULTS.info().program, dad_testkit::walk::PROGRAM],
     );
-    let router = router(prov.clone(), Extras::default(), Duration::from_secs(600));
+    let router = router(prov, Extras::default(), Duration::from_secs(600));
     let first = block_on(router.quote_cold(&ask(coin)));
     assert!(discovering(&first), "{first:?}");
     assert!(wait(&router, |r| stats(r).failed == 1));
@@ -569,7 +569,7 @@ fn a_request_while_a_discovery_runs_is_told_discovering() {
         with_mint(coin),
         vec![KIT_VAULTS.info().program, dad_testkit::walk::PROGRAM],
     );
-    let router = router(prov.clone(), Extras::default(), Duration::from_secs(600));
+    let router = router(prov, Extras::default(), Duration::from_secs(600));
     let _ = router
         .ctx
         .tasks

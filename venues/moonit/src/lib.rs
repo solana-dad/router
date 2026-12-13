@@ -170,7 +170,7 @@ impl Venue for Moonit {
 
     /// The program's swaps: a buy and a sale.
     fn swaps(&self) -> &'static [&'static [u8]] {
-        &[&program::instruction::BUY, &program::instruction::SELL]
+        &[&instruction::BUY, &instruction::SELL]
     }
 
     /// A curve names its coin and not SOL, which the program holds as

@@ -269,7 +269,7 @@ mod tests {
         assert_eq!(lamports_per_byte(&[]), None);
         // One byte short, and one byte long.
         assert_eq!(lamports_per_byte(&good[..16]), None);
-        let mut long = good.clone();
+        let mut long = good;
         long.push(0);
         assert_eq!(lamports_per_byte(&long), None);
         // A threshold the runtime needs floating point for is not

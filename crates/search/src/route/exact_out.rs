@@ -697,10 +697,7 @@ mod tests {
             spent.push(answer.spent);
         }
         assert_eq!(spent[0], spent[1]);
-        assert!(
-            spent[0].quotes <= 2 * crate::route::invert::INVERT_QUOTES,
-            "{spent:?}"
-        );
+        assert!(spent[0].quotes <= 2 * invert::INVERT_QUOTES, "{spent:?}");
     }
 
     /// **A route that crosses a mint twice, or through a mint that
@@ -902,7 +899,7 @@ mod tests {
         assert_eq!(answer.refusals[0].pool, phantom);
         assert_eq!(
             answer.refusals[0].why,
-            super::super::Unpriced::Refused(super::super::outlier::SET_ASIDE)
+            Unpriced::Refused(super::super::outlier::SET_ASIDE)
         );
     }
 

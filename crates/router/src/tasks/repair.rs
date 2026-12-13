@@ -36,11 +36,9 @@ use dad_ingest::{Asked, GapCause, Job};
 use dad_metrics::Report;
 use dad_source::{pacer, ReadError};
 use dad_store::Writer;
-use dad_venue::Registry;
 
 use crate::ctx::{Ctx, Task};
 use crate::ready::held_at_start_unread;
-use crate::settings::Settings;
 use crate::start::StartError;
 use crate::threads::{Signal, Threads};
 
@@ -70,13 +68,12 @@ pub(crate) struct Repair {
 }
 
 impl Repair {
-    pub fn new(settings: &Settings, registry: &Arc<Registry>) -> Result<Repair, StartError> {
-        let _ = (settings, registry);
-        Ok(Repair {
+    pub fn new() -> Repair {
+        Repair {
             failing: AtomicU32::new(0),
             unread: AtomicBool::new(true),
             woken: OnceLock::new(),
-        })
+        }
     }
 
     /// The wait before a failed read is answered so.

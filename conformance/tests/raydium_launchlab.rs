@@ -987,7 +987,7 @@ fn a_buy_past_what_is_left_is_filled_in_part_and_completes_the_curve() {
                 "{what}"
             );
             let budget_quote = (mode == Mode::ExactIn).then(|| {
-                own.quote_with_budget(&dad_venue::Query {
+                own.quote_with_budget(&Query {
                     accounts: &fresh.chain(),
                     clock: &fresh.clock(),
                     input: pair.quote.mint,

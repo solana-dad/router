@@ -191,7 +191,7 @@ fn a_custom_pairs_create_prices_its_creators_buy_to_the_atom() {
     );
     // The quote's mint is read for what a transfer of it takes: without
     // it the curve names it, and has no number.
-    let mut without = chain.clone();
+    let mut without = chain;
     without.remove(&PUMP_MINT);
     assert_eq!(
         ask(
@@ -286,7 +286,7 @@ fn a_created_curve_prices_a_buy_past_its_last_token_on_its_token_account() {
     // names the token account, which nobody here holds.
     let bare = State {
         base_vault: None,
-        ..c.state.clone()
+        ..c.state
     };
     let without = Curve::created(c.curve, &c.closure, &bare, &c.created).unwrap();
     let vault =
@@ -331,7 +331,7 @@ fn the_typed_closure_opens_the_curve_its_text_does() {
             ask(&read, &chain, &clock(&c), PUMP_MINT, amount, Mode::ExactIn),
         );
     }
-    let mut bad = text.clone();
+    let mut bad = text;
     bad.creator = "not a key".into();
     assert!(Curve::from_frame(c.curve, &bad, &c.state, rate).is_err());
 }

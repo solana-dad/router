@@ -98,7 +98,7 @@ fn a_run_counts_a_torn_log() {
         .append(true)
         .open(log::path(&path, n))
         .unwrap();
-    std::io::Write::write_all(&mut file, &[150, 0, 0, 0, 1, 2, 3]).unwrap();
+    io::Write::write_all(&mut file, &[150, 0, 0, 0, 1, 2, 3]).unwrap();
     let report = dir.merge().unwrap().unwrap();
     assert_eq!(report.notes, 5);
     assert_eq!(dir.disk_stats().torn, 1);

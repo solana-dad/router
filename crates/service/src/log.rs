@@ -280,7 +280,7 @@ impl Record {
                 _ => 0,
             })
             .sum();
-        (std::mem::size_of::<Record>() + texts) as u64
+        (size_of::<Record>() + texts) as u64
     }
 }
 
@@ -802,7 +802,8 @@ impl Log {
                 .0;
         }
         drop(held);
-        if let Some(thread) = lock(&self.thread).take() {
+        let thread = lock(&self.thread).take();
+        if let Some(thread) = thread {
             let _ = thread.join();
         }
     }

@@ -875,7 +875,7 @@ mod meteora_damm_v2 {
             small_each("as recorded", &case, &fresh, &key, &[true, false]),
             2
         );
-        let mut inside = fresh.clone();
+        let mut inside = fresh;
         write(&mut inside, &key, 472, &now.to_le_bytes());
         let mut last = inside.clone();
         last.advance(duration);

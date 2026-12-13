@@ -63,7 +63,7 @@ const AMOUNT: std::ops::Range<usize> = 64..72;
 /// Where a token account's state is: 1, initialized.
 const STATE_AT: usize = 108;
 /// What a balance that waits is counted at.
-const WAITED: u64 = std::mem::size_of::<BalanceWrite>() as u64;
+const WAITED: u64 = size_of::<BalanceWrite>() as u64;
 
 /// What a row holds.
 #[derive(Debug, Clone, PartialEq, Eq)]

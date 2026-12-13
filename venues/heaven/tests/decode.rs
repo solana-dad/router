@@ -365,7 +365,7 @@ fn an_event_that_disagrees_is_refused() {
     two.logs.as_mut().expect("the logs").insert(at, line);
     assert_eq!(read_back(&two), layout);
     assert_eq!(read_back(&with_event(&buf, |b| b.truncate(79))), layout);
-    let mut blind = buf.clone();
+    let mut blind = buf;
     blind.tokens = None;
     assert_eq!(
         read_back(&blind),
@@ -384,7 +384,7 @@ fn a_trade_without_its_two_transfers_is_refused() {
         .expect("a trade");
     // The trader's account of SOL named as another: the SOL the vault
     // sent reaches none of the trader's.
-    let mut b = buf.clone();
+    let mut b = buf;
     let base = b.calls[trade].accounts[8];
     b.calls[trade].accounts[9] = base;
     assert_eq!(read_back(&b), (vec![], vec![Undecoded::Unbalanced]));

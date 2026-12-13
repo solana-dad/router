@@ -117,7 +117,7 @@ const RING_ROOM: usize = 2 * WINDOW as usize;
 
 /// **The most the ring of buckets takes from the allocator**: room for
 /// [`RING_ROOM`] buckets.
-pub(crate) const RING_MOST: u64 = (RING_ROOM * std::mem::size_of::<Bucket>()) as u64;
+pub(crate) const RING_MOST: u64 = (RING_ROOM * size_of::<Bucket>()) as u64;
 
 /// What the ring grows to, from room for `cap` to hold `need` buckets.
 fn ring_grown(cap: usize, need: usize) -> usize {
@@ -146,14 +146,14 @@ struct Reach {
 }
 
 fn vec_bytes(v: &Vec<u64>) -> u64 {
-    (v.capacity() * std::mem::size_of::<u64>()) as u64
+    (v.capacity() * size_of::<u64>()) as u64
 }
 
 impl Ages {
     /// What the ages hold from the allocator.
     pub fn bytes(&self) -> u64 {
-        (self.ring.capacity() * std::mem::size_of::<Bucket>()
-            + self.dirty.capacity() * std::mem::size_of::<(usize, u64)>()) as u64
+        (self.ring.capacity() * size_of::<Bucket>()
+            + self.dirty.capacity() * size_of::<(usize, u64)>()) as u64
             + self.lists
     }
 
@@ -335,7 +335,7 @@ impl Ages {
     /// [`ring_grown`], the rule [`Ages::make`] grows it by.
     fn ring_for(&self, reach: &Reach) -> u64 {
         let cap = self.ring.capacity();
-        ((ring_grown(cap, reach.peak as usize) - cap) * std::mem::size_of::<Bucket>()) as u64
+        ((ring_grown(cap, reach.peak as usize) - cap) * size_of::<Bucket>()) as u64
     }
 
     /// **The most filing twice at `bucket` can take from the allocator**:
@@ -353,7 +353,7 @@ impl Ages {
                 0
             }
         };
-        let word = std::mem::size_of::<u64>();
+        let word = size_of::<u64>();
         let reach = self.reach_for(bucket);
         let ring = self.ring_for(&reach);
         // The older lists, as each bucket that folds grows them.
@@ -386,7 +386,7 @@ impl Ages {
         let dirty = doubled(
             self.dirty.len(),
             self.dirty.capacity(),
-            std::mem::size_of::<(usize, u64)>(),
+            size_of::<(usize, u64)>(),
         );
         ring + folds + lists + dirty
     }
@@ -728,7 +728,7 @@ mod tests {
     /// said 32,778 buckets where it grew 32,758).
     #[test]
     fn the_ring_never_has_room_for_more_than_twice_the_window() {
-        let bucket = std::mem::size_of::<Bucket>() as u64;
+        let bucket = size_of::<Bucket>() as u64;
         // Files at `at`: the ring's growth in bytes held to what was said
         // of it, the whole to what was said in all.
         let file = |ages: &mut Ages, at: u64, entry: u64| {

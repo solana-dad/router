@@ -80,8 +80,8 @@ impl Uses {
     /// allocator.
     pub fn bytes(&self) -> u64 {
         let list = self.stamped.lock().map_or(0, |list| list.capacity());
-        (u64::from(self.stamps.capacity()) * std::mem::size_of::<AtomicU32>() as u64)
-            + (list * std::mem::size_of::<u32>()) as u64
+        (u64::from(self.stamps.capacity()) * size_of::<AtomicU32>() as u64)
+            + (list * size_of::<u32>()) as u64
     }
 
     /// **The units stamped since the last time**, swapped into `into`,
@@ -195,8 +195,8 @@ pub(crate) struct Units {
 impl Units {
     /// What the table and the lists hold from the allocator.
     pub fn bytes(&self) -> u64 {
-        (self.table.capacity() * std::mem::size_of::<Unit>()
-            + self.members.capacity() * std::mem::size_of::<Member>()) as u64
+        (self.table.capacity() * size_of::<Unit>() + self.members.capacity() * size_of::<Member>())
+            as u64
     }
 
     pub fn get(&self, unit: u32) -> Option<&Unit> {

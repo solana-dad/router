@@ -425,9 +425,7 @@ impl PoolState {
         let at = self.ladder.as_ref()?;
         at.made
             .get_or_init(|| {
-                self.reads
-                    .ladders
-                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                self.reads.ladders.fetch_add(1, Ordering::Relaxed);
                 let ladder = [0, 1].map(|side| {
                     dad_search::market::Ladder::of(
                         &*self.pool,

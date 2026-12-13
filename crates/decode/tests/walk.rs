@@ -535,7 +535,7 @@ fn a_call_has_all_its_lines_or_none() {
     let mut deeper = whole.clone();
     deeper[2] = invoke(TOKEN, 3);
     cases.push(("a depth that does not follow", deeper));
-    let mut unread = whole.clone();
+    let mut unread = whole;
     unread[6] = "Program data: Zm9v Zh==".to_string();
     cases.push(("a payload that does not read", unread));
     for (what, lines) in cases {

@@ -322,9 +322,7 @@ pub struct MemoReport {
 /// its bytes stay the memo's. The part's bound, 0.5 % of
 /// the budget, holds about 25,000 entries at a budget of 8 GiB, and at its
 /// largest, 64 MiB (a budget of about 18 GiB), about 57,000.
-pub const ENTRY_BYTES: u64 = (std::mem::size_of::<Slot>()
-    + std::mem::size_of::<Fresh>()
-    + 2 * std::mem::size_of::<u32>()) as u64;
+pub const ENTRY_BYTES: u64 = (size_of::<Slot>() + size_of::<Fresh>() + 2 * size_of::<u32>()) as u64;
 
 /// A place of the table no entry is found at.
 const EMPTY: u32 = u32::MAX;

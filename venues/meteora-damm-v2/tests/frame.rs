@@ -120,7 +120,7 @@ fn a_pools_frames_read_as_its_parts_and_are_written_back_byte_for_byte() {
         closure.hash(&frame.pool).unwrap()
     );
     // A deposit's state has neither the price nor the liquidity.
-    let state = frame.state.clone().unwrap();
+    let state = frame.state.unwrap();
     let bare = State {
         sqrt_price: None,
         liquidity: None,
@@ -192,7 +192,7 @@ fn another_pools_closure_opens_nothing() {
             "the closure is not the pool's account's"
         ))
     );
-    let mut without = swap.accounts.clone();
+    let mut without = swap.accounts;
     without.remove(&key);
     assert_eq!(
         DammV2Pool::from_frame(key, frame.closure.as_ref().unwrap(), &without).err(),

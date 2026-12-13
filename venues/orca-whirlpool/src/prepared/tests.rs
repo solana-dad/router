@@ -670,8 +670,8 @@ fn an_array_written_since_is_read_from_its_bytes() {
 #[test]
 fn what_was_worked_out_is_counted_at_what_it_holds() {
     use crate::prepared::{Placed, Prepared};
-    assert_eq!(std::mem::size_of::<Placed>(), 48);
-    assert_eq!(std::mem::size_of::<Prepared>() + 16, 56);
+    assert_eq!(size_of::<Placed>(), 48);
+    assert_eq!(size_of::<Prepared>() + 16, 56);
     let (chain, key) = recorded(&STABLE);
     let pool = followed(&chain, key);
     let places: usize = STABLE

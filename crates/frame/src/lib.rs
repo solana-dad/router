@@ -264,7 +264,7 @@ impl Serialize for Exact {
 }
 
 impl<'de> Deserialize<'de> for Exact {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         match ExactRepr::deserialize(d)? {
             ExactRepr::Flag(true) => Ok(Exact::Yes),
             ExactRepr::Flag(false) => Err(serde::de::Error::custom(
@@ -856,10 +856,7 @@ mod tests {
         assert!(serde_json::from_str::<PoolFrame<Other>>(FULL_ON_THE_WIRE).is_err());
         // Not even one whose parts have the very same shapes: the name of
         // the venue is checked, by both readers.
-        assert!(matches!(
-            untyped.clone().typed::<Twin>(),
-            Err(TypeError::Venue)
-        ));
+        assert!(matches!(untyped.typed::<Twin>(), Err(TypeError::Venue)));
         assert!(serde_json::from_str::<PoolFrame<Twin>>(FULL_ON_THE_WIRE).is_err());
         let twin = FULL_ON_THE_WIRE.replace(r#""venue":"PumpFunBc""#, r#""venue":"Twin""#);
         assert!(serde_json::from_str::<PoolFrame<Twin>>(&twin).is_ok());
@@ -1033,7 +1030,7 @@ mod tests {
             coalesced: None,
             origin: None,
             kind: Kind::Hello,
-            ..control.clone()
+            ..control
         };
         assert_eq!(
             serde_json::to_string(&bare).unwrap(),

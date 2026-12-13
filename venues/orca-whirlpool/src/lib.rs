@@ -183,7 +183,7 @@ impl Venue for OrcaWhirlpool {
 
     /// The program's swaps: `swap` and `swap_v2`.
     fn swaps(&self) -> &'static [&'static [u8]] {
-        &[&program::instruction::SWAP, &program::instruction::SWAP_V2]
+        &[&instruction::SWAP, &instruction::SWAP_V2]
     }
 
     /// Token A, the pool's base, and token B, each with its vault. The

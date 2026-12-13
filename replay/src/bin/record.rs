@@ -141,7 +141,8 @@ fn run(a: Args) -> Result<PathBuf, String> {
         if let Some(url) = &a.rpc {
             if streaming.is_some() {
                 opened.notified().await;
-                if let Some(e) = failed.lock().unwrap_or_else(PoisonError::into_inner).take() {
+                let failed = failed.lock().unwrap_or_else(PoisonError::into_inner).take();
+                if let Some(e) = failed {
                     return Err(e);
                 }
             }

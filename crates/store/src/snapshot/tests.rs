@@ -45,7 +45,7 @@ fn acct(n: u32) -> Address {
 /// ledger.
 fn bounded(state: u64) -> (Store, Arc<Ledger>) {
     let limit = Limit::from_bytes(GIB).unwrap();
-    let waiting = WAITING as u64 * std::mem::size_of::<BalanceWrite>() as u64;
+    let waiting = WAITING as u64 * size_of::<BalanceWrite>() as u64;
     let filler = PartSpec {
         name: "test.filler",
         tier: Tier::Fixed,
@@ -113,7 +113,7 @@ impl Out for Mem {
 
 fn asked(max_bytes: Option<u64>) -> Save<'static> {
     Save {
-        path: std::path::Path::new("unused"),
+        path: Path::new("unused"),
         max_bytes,
         registry: REGISTRY,
         chain: CHAIN,
@@ -450,7 +450,7 @@ fn a_lying_header_loads_what_is_before_it() {
         );
         assert!(matches!(put, Put::New(_)));
     }
-    let mut lying = bytes.clone();
+    let mut lying = bytes;
     lying[end + 8..end + 16].copy_from_slice(&u64::MAX.to_le_bytes());
     let (b, _) = store();
     let mut v = b.writer().unwrap();
@@ -691,7 +691,7 @@ fn a_collapsed_store_writes_suspect() {
         }
         save(store, &mut std::iter::empty(), &s).unwrap()
     };
-    let held = |p: &std::path::Path| {
+    let held = |p: &Path| {
         let (b, _) = store();
         let mut v = b.writer().unwrap();
         load(
@@ -1399,7 +1399,7 @@ fn a_save_weighs_itself_only_against_a_snapshot_it_would_load() {
 /// what a save never writes made into a file a load takes whole.
 fn crafted(records: &[format::Record<'_>]) -> Vec<u8> {
     let header = format::Header {
-        version: format::VERSION,
+        version: VERSION,
         flags: 0,
         head: 0,
         unix_s: 1,

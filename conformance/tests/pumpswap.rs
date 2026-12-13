@@ -2803,7 +2803,7 @@ fn a_swap_another_wallet_pays_for_costs_the_trader_its_amounts_only() {
                 continue;
             }
             let mut bench = fresh.clone();
-            bench.payer = dad_conformance::bench::wallet(3);
+            bench.payer = wallet(3);
             let done = exact_in(&name, &case, &mut bench, &input, amount);
             assert_ne!(done.req.payer, done.req.trader);
             assert_eq!(
@@ -2848,7 +2848,7 @@ fn a_swap_another_wallet_pays_for_costs_the_trader_its_amounts_only() {
 /// A leg's text as it was before a leg said what of its rent it pays
 /// ahead of the swap: the digest below is of the module before that, and
 /// the field is held on its own.
-fn before_ahead(leg: &Result<dad_venue::Leg, dad_venue::Decline>) -> String {
+fn before_ahead(leg: &Result<Leg, Decline>) -> String {
     let text = format!("{leg:?}");
     match text.find(", rent_ahead: ") {
         Some(at) => {
@@ -2925,7 +2925,7 @@ fn a_leg_the_trader_pays_for_is_to_the_byte_what_it_was() {
                                 // What a trader paying for itself pays
                                 // ahead of the swap: the accumulator where
                                 // it is created first, and nothing else.
-                                dad_venue::check::rent_ahead_fits(&name.to_string(), leg).unwrap();
+                                check::rent_ahead_fits(&name, leg).unwrap();
                                 let ahead = match holding {
                                     // Read absent, or not held: created
                                     // first.
@@ -2934,9 +2934,9 @@ fn a_leg_the_trader_pays_for_is_to_the_byte_what_it_was() {
                                     2 => Some(0),
                                     // No `Rent` sysvar: read absent, it is
                                     // created first, at the ceiling's rate.
-                                    _ => Some(dad_token::rent::exempt(
+                                    _ => Some(rent::exempt(
                                         ACCUMULATOR_LEN,
-                                        dad_token::rent::LAMPORTS_PER_BYTE_CEILING,
+                                        rent::LAMPORTS_PER_BYTE_CEILING,
                                     )),
                                 };
                                 if let Some(ahead) = ahead {
@@ -3089,7 +3089,7 @@ fn a_swap_that_would_carry_a_vault_past_a_balance_is_refused_by_both() {
     let (_, case, fresh) = recorded("pumpswap-sol").remove(0);
     let on_chain = state(&fresh, &pool_of(&case));
     let room = 50_000_000_000u64;
-    let mut full = fresh.clone();
+    let mut full = fresh;
     set_balance(
         &mut full,
         &on_chain.pool_base_token_account,
@@ -3128,10 +3128,10 @@ fn a_swap_that_would_carry_a_vault_past_a_balance_is_refused_by_both() {
     let on_chain = state(&fresh, &key);
     assert_eq!(
         fresh.account(&on_chain.quote_mint).unwrap().owner,
-        dad_token::address::TOKEN_2022_PROGRAM
+        TOKEN_2022_PROGRAM
     );
     let room = 1_000_000_000u64;
-    let mut full = fresh.clone();
+    let mut full = fresh;
     write(&mut full, &key, 245, &0i128.to_le_bytes());
     set_balance(
         &mut full,
@@ -4504,7 +4504,7 @@ fn a_sale_takes_a_minimum_of_zero_and_a_buy_does_not() {
             let side = pair.side(&input).unwrap();
             // The leg sent as built; where it runs, held to what every
             // swap is held to, for the quote.
-            let run = |leg: &dad_venue::Leg| {
+            let run = |leg: &Leg| {
                 let mut bench = fresh.clone();
                 let trader = bench.trader;
                 bench
@@ -4860,7 +4860,7 @@ fn a_wallet_at(bench: &mut Bench, address: Address, lamports: u64) {
     let wallet = solana_account::Account {
         lamports,
         data: Vec::new(),
-        owner: dad_token::address::SYSTEM_PROGRAM,
+        owner: SYSTEM_PROGRAM,
         executable: false,
         rent_epoch: u64::MAX,
     };
@@ -6771,7 +6771,7 @@ fn a_leg_declares_what_a_wallets_own_extensions_burn() {
                 outcome,
                 creations,
             };
-            proof::burns_what_is_declared(&*pool, &req, &ran)
+            burns_what_is_declared(&*pool, &req, &ran)
                 .unwrap_or_else(|why| panic!("{what}: {why}"));
             assert!(
                 -ran.outcome.token_delta(&ran.leg.source) <= i128::from(amount_in)

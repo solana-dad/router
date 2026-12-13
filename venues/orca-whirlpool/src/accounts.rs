@@ -520,7 +520,7 @@ pub(crate) mod tests {
             other[at] ^= 1;
             assert!(PoolState::decode(&other).is_none(), "byte {at}");
         }
-        let mut oracle = d.clone();
+        let mut oracle = d;
         oracle[..8].copy_from_slice(&account::ORACLE);
         assert!(PoolState::decode(&oracle).is_none());
     }
@@ -712,10 +712,10 @@ pub(crate) mod tests {
         assert!(TickArray::decode(&other).is_none());
         // A dynamic array under the fixed discriminator is too short for
         // it, and the other way round too long.
-        let mut swapped = dynamic.clone();
+        let mut swapped = dynamic;
         swapped[..8].copy_from_slice(&account::TICK_ARRAY);
         assert!(TickArray::decode(&swapped).is_none());
-        let mut swapped = fixed.clone();
+        let mut swapped = fixed;
         swapped[..8].copy_from_slice(&account::DYNAMIC_TICK_ARRAY);
         assert!(TickArray::decode(&swapped).is_none());
     }

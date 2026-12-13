@@ -218,12 +218,12 @@ impl Venue for PumpFun {
             &decode::discriminator::BUY,
             &decode::discriminator::BUY_EXACT_SOL_IN,
             &decode::discriminator::SELL,
-            &program::instruction::BUY_V2,
-            &program::instruction::BUY_EXACT_QUOTE_IN_V2,
-            &program::instruction::SELL_V2,
-            &program::instruction::BUY_V3,
-            &program::instruction::BUY_EXACT_QUOTE_IN_V3,
-            &program::instruction::SELL_V3,
+            &instruction::BUY_V2,
+            &instruction::BUY_EXACT_QUOTE_IN_V2,
+            &instruction::SELL_V2,
+            &instruction::BUY_V3,
+            &instruction::BUY_EXACT_QUOTE_IN_V3,
+            &instruction::SELL_V3,
             &decode::discriminator::MULTI_HOP_CURVE_SWAP,
         ]
     }

@@ -631,10 +631,7 @@ impl Pool for DammV1Pool {
 
     /// What it worked out of its two sides.
     fn prepared_bytes(&self) -> u64 {
-        let sides = self
-            .worked
-            .value()
-            .map(|sides| std::mem::size_of_val(&**sides));
+        let sides = self.worked.value().map(|sides| size_of_val(&**sides));
         sides.unwrap_or(0) as u64
     }
 

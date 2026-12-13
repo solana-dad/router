@@ -53,7 +53,7 @@ pub(crate) struct Row {
     pub tenants: u32,
 }
 
-const _: () = assert!(std::mem::size_of::<Row>() == 88);
+const _: () = assert!(size_of::<Row>() == 88);
 
 /// **A row's flags**: what it holds, where it came from, and what it is to
 /// the units that want it.
@@ -187,7 +187,7 @@ mod tests {
             ],
             [0, 32, 48, 56, 58, 60, 64, 72, 80, 84]
         );
-        assert_eq!(std::mem::size_of::<Row>(), 88);
+        assert_eq!(size_of::<Row>(), 88);
     }
 
     #[test]

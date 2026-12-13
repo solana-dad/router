@@ -72,10 +72,10 @@ impl Read {
             .iter()
             .flat_map(|way| way.arrays.iter())
             .map(|found| {
-                std::mem::size_of::<Found>()
+                size_of::<Found>()
                     + match found {
                         Found::Prepared(_) => 0,
-                        Found::Held(array) => std::mem::size_of_val(&**array),
+                        Found::Held(array) => size_of_val(&**array),
                     }
             })
             .sum::<usize>()

@@ -42,7 +42,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use dad_api::{ReadyView, Said, Warning};
 use dad_ingest::Writer;
 use dad_metrics::Report;
-use dad_store::snapshot::{self, Cold, Kept, Left, Load, Loaded, Outcome, Save, Saved};
+use dad_store::snapshot::{self, Cold, Kept, Load, Loaded, Outcome, Save, Saved};
 use dad_store::Store;
 use dad_venue::{Address, Registry};
 
@@ -140,26 +140,8 @@ fn sibling(path: &Path, suffix: &str) -> PathBuf {
     PathBuf::from(name)
 }
 
-/// A load that read nothing, as it says of a file it cannot read.
-fn not_read(kind: io::ErrorKind) -> Loaded {
-    Loaded {
-        outcome: Outcome::Cold(Cold::Unreadable(kind)),
-        source: None,
-        head: None,
-        unix_s: None,
-        blocks: 0,
-        accounts: 0,
-        fresher: 0,
-        older: 0,
-        refused: 0,
-        pools: 0,
-        no_room: Left::default(),
-        left_out: None,
-    }
-}
-
 /// The folder of `path`, made where it is missing.
-fn make_dir(path: &Path) -> std::io::Result<()> {
+fn make_dir(path: &Path) -> io::Result<()> {
     match path.parent() {
         Some(dir) if !dir.as_os_str().is_empty() => std::fs::create_dir_all(dir),
         _ => Ok(()),
@@ -180,9 +162,9 @@ pub(crate) struct Snapshot {
 }
 
 impl Snapshot {
-    pub fn new(settings: &Settings, registry: &Arc<Registry>) -> Result<Snapshot, StartError> {
+    pub fn new(settings: &Settings, registry: &Arc<Registry>) -> Snapshot {
         let every = settings.snapshot.every_s;
-        Ok(Snapshot {
+        Snapshot {
             every: (every > 0).then(|| Duration::from_secs(u64::from(every))),
             path: settings.state.dir.as_ref().map(|dir| dir.join(FILE)),
             max_bytes: settings.snapshot.max_bytes,
@@ -190,7 +172,7 @@ impl Snapshot {
             one: Arc::default(),
             done: Arc::default(),
             made: Mutex::new(None),
-        })
+        }
     }
 
     /// The save of the store the router made, where a folder is set.
@@ -260,7 +242,7 @@ impl Task for Snapshot {
         // hold the start until something else wrote it: not read.
         let plain = |p: &Path| std::fs::metadata(p).map_or(true, |m| m.is_file());
         if !plain(path) || !plain(&sibling(path, ".prev")) {
-            self.done().loaded = Some(not_read(io::ErrorKind::InvalidInput));
+            self.done().loaded = Some(Loaded::cold(Cold::Unreadable(io::ErrorKind::InvalidInput)));
             return;
         }
         let loaded = snapshot::load(

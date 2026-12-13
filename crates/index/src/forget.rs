@@ -73,10 +73,9 @@ pub const WAKES: usize = 256;
 /// **What is kept of a pool asleep is counted at**, in the part of the
 /// pools beside the pool: what is kept as it is laid out and the two
 /// counts of its `Arc`; and [`LIVE_BYTES`] for each live cell it reads.
-pub const ASLEEP_BYTES: u64 =
-    (std::mem::size_of::<Asleep>() + 2 * std::mem::size_of::<usize>()) as u64;
+pub const ASLEEP_BYTES: u64 = (size_of::<Asleep>() + 2 * size_of::<usize>()) as u64;
 /// What each live cell a pool asleep reads is counted at.
-pub const LIVE_BYTES: u64 = std::mem::size_of::<(Address, u32)>() as u64;
+pub const LIVE_BYTES: u64 = size_of::<(Address, u32)>() as u64;
 
 /// What `asleep` is counted at.
 pub(crate) fn kept_bytes(asleep: &Asleep) -> u64 {

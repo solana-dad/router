@@ -804,7 +804,7 @@ fn an_output_into_an_account_opened_and_closed_is_what_reached_it() {
         );
         assert_eq!(leg.output.atoms, 35_579_134);
     });
-    let mut none = buf.clone();
+    let mut none = buf;
     none.tokens = None;
     decoded(&none, |d, _| {
         assert!(d.legs().is_empty());

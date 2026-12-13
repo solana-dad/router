@@ -552,7 +552,8 @@ impl Task for SelfCheck {
         }
         // Said whatever the transactions: a feed that streams slots and
         // says none confirmed leaves no fill judged.
-        if let Some(since) = lock(&self.accuracy.slots).unconfirmed() {
+        let unconfirmed = lock(&self.accuracy.slots).unconfirmed();
+        if let Some(since) = unconfirmed {
             view.warnings.push(Said {
                 code: Warning::SelfcheckUnconfirmed,
                 name: None,

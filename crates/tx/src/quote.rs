@@ -840,7 +840,7 @@ mod tests {
             );
         }
         // With the quote's own threshold, when it is the slippage's.
-        let mut with = q.clone();
+        let mut with = q;
         with.other_amount_threshold = Some(Atoms(floor));
         assert_eq!(routes(&with, MAX_STEPS).unwrap(), both);
         with.other_amount_threshold = Some(Atoms(floor - 1));

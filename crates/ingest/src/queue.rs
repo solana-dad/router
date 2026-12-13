@@ -389,7 +389,7 @@ mod tests {
     #[test]
     fn a_queue_full_for_two_seconds_cuts_with_a_hole() {
         // 200 bytes an event: three fit.
-        let (queue, mut sink) = super::queue(600);
+        let (queue, mut sink) = queue(600);
         for n in 1..=3 {
             assert_eq!(sink.push(account(n, 10)), Pushed::Taken);
         }
@@ -431,9 +431,9 @@ mod tests {
         let dead = Event::Slot(dad_source::SlotSeen {
             slot: 1_002,
             parent: None,
-            status: dad_source::SlotStatus::Dead,
+            status: SlotStatus::Dead,
         });
-        let (queue, mut sink) = super::queue(600);
+        let (queue, mut sink) = queue(600);
         for n in 1..=3 {
             assert_eq!(sink.push(account(n, 1_000)), Pushed::Taken);
         }
@@ -460,10 +460,10 @@ mod tests {
             Event::Slot(dad_source::SlotSeen {
                 slot,
                 parent: None,
-                status: dad_source::SlotStatus::Finalized,
+                status: SlotStatus::Finalized,
             })
         };
-        let (queue, mut sink) = super::queue(600);
+        let (queue, mut sink) = queue(600);
         for n in 1..=3 {
             assert_eq!(sink.push(account(n, 1_000)), Pushed::Taken);
         }

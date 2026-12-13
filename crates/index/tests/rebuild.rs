@@ -552,8 +552,8 @@ impl World {
     }
 
     fn account(&self, key: &Address) -> Account {
-        match dad_venue::Accounts::get(&self.chain, key) {
-            dad_venue::Held::Present(account) => account,
+        match Accounts::get(&self.chain, key) {
+            Held::Present(account) => account,
             _ => Account {
                 data: Vec::new().into(),
                 owner: Address::default(),

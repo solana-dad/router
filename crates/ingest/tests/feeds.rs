@@ -290,7 +290,7 @@ fn the_loop_runs_on_a_thread_of_its_own_and_once_a_store() {
     assert_ne!(Some(THREAD.to_string()), me);
     let (other, _sink) = dad_ingest::queue(QUEUE_BYTES);
     let (posted, _poster) = dad_ingest::inbox();
-    let again = spawn(store.clone(), other, posted, Where::default(), stop.clone());
+    let again = spawn(store, other, posted, Where::default(), stop.clone());
     assert_eq!(again.err(), Some(NotStarted::Taken));
     stop.stop();
     assert!(handle.join().unwrap().told);
@@ -330,7 +330,7 @@ fn a_lost_write_is_read_alone_until_read() {
     let store = store();
     let (queue, sink) = queue(QUEUE_BYTES);
     let sink = Arc::new(Mutex::new(sink));
-    let mut feed = Keep(sink.clone());
+    let mut feed = Keep(sink);
     let (inbox, _poster) = inbox();
     let repairs = inbox.repairs();
     let stop = Stop::new();
@@ -410,7 +410,7 @@ fn a_dead_slot_out_of_the_journal_is_walked_and_read_again() {
     let store = store();
     let (queue, sink) = queue(QUEUE_BYTES);
     let sink = Arc::new(Mutex::new(sink));
-    let mut feed = Keep(sink.clone());
+    let mut feed = Keep(sink);
     let (inbox, _poster) = inbox();
     let repairs = inbox.repairs();
     let stop = Stop::new();
@@ -474,7 +474,7 @@ fn a_hole_read_again_is_read_freshest_first() {
     let store = store();
     let (queue, sink) = queue(QUEUE_BYTES);
     let sink = Arc::new(Mutex::new(sink));
-    let mut feed = Keep(sink.clone());
+    let mut feed = Keep(sink);
     let (inbox, _poster) = inbox();
     let repairs = inbox.repairs();
     let stop = Stop::new();
@@ -588,7 +588,7 @@ fn a_lost_read_below_a_holes_end_is_read_again_by_the_repair() {
     let store = store();
     let (queue, sink) = queue(QUEUE_BYTES);
     let sink = Arc::new(Mutex::new(sink));
-    let mut feed = Keep(sink.clone());
+    let mut feed = Keep(sink);
     let (inbox, _poster) = inbox();
     let repairs = inbox.repairs();
     let stop = Stop::new();
@@ -656,7 +656,7 @@ fn a_write_far_past_the_head_moves_no_hole_there() {
     let store = store();
     let (queue, sink) = queue(QUEUE_BYTES);
     let sink = Arc::new(Mutex::new(sink));
-    let mut feed = Keep(sink.clone());
+    let mut feed = Keep(sink);
     let (inbox, _poster) = inbox();
     let repairs = inbox.repairs();
     let stop = Stop::new();
@@ -704,7 +704,7 @@ fn a_holes_blocks_wait_for_its_last_slot_to_settle() {
         ..Abilities::baseline()
     });
     let sink = Arc::new(Mutex::new(sink));
-    let mut feed = Keep(sink.clone());
+    let mut feed = Keep(sink);
     let (inbox, _poster) = inbox();
     let repairs = inbox.repairs();
     let stop = Stop::new();
@@ -772,7 +772,7 @@ fn a_hole_a_feed_says_ending_far_past_the_head_moves_no_coverage_there() {
     let store = store();
     let (queue, sink) = queue(QUEUE_BYTES);
     let sink = Arc::new(Mutex::new(sink));
-    let mut feed = Keep(sink.clone());
+    let mut feed = Keep(sink);
     let (inbox, _poster) = inbox();
     let repairs = inbox.repairs();
     let stop = Stop::new();
@@ -911,7 +911,7 @@ fn a_supply_the_feeds_transactions_moved_is_the_supply_held() {
     let store = store();
     let (queue, sink) = queue(QUEUE_BYTES);
     let sink = Arc::new(Mutex::new(sink));
-    let mut feed = Keep(sink.clone());
+    let mut feed = Keep(sink);
     let (inbox, _poster) = inbox();
     let stop = Stop::new();
     std::thread::scope(|s| {

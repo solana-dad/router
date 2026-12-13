@@ -1371,7 +1371,7 @@ fn built_given(s: &Scene, group: &[usize], input: Address, amount: u64) -> (Buil
     let (split, _) = built(s, group, input, amount, 50, group.len() as u8, None);
     let all: Vec<JitReads> = group.iter().map(|&p| reads(s, p, &input)).collect();
     let legs = group.len() as u8 | dad_wire::consts::JIT_SPLIT_SHARES;
-    let folded = dad_assembler::jit::fold(&split, &all, legs, None).unwrap();
+    let folded = fold(&split, &all, legs, None).unwrap();
     (split, folded)
 }
 

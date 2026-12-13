@@ -167,7 +167,7 @@ fn a_pools_frames_read_as_its_parts_and_are_written_back_byte_for_byte() {
     let bare = State {
         coin_vault: None,
         pc_vault: None,
-        ..state.clone()
+        ..state
     };
     let text = serde_json::to_string(&bare).unwrap();
     assert!(!text.contains("Vault"), "{text}");

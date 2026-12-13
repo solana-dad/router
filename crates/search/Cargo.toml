@@ -15,7 +15,7 @@ publish = false
 [features]
 # The route and shape memos, which keep their entries as parts of the
 # ledger of bytes, in cells a writer replaces.
-cache = ["dep:dad-budget", "dep:dad-cells"]
+cache = ["dep:dad-budget"]
 
 [dependencies]
 # One exact division: a 128-bit number times ten thousand, over another.
@@ -27,9 +27,8 @@ dad-token = { path = "../token" }
 dad-tx = { path = "../tx" }
 # The contract: a pool, its quote and its refusals, the accounts it reads.
 dad-venue = { path = "../venue" }
-# The ledger of bytes and the cells, for the memos (`cache`).
+# The ledger of bytes, for the memos (`cache`).
 dad-budget = { path = "../budget", optional = true }
-dad-cells = { path = "../cells", optional = true }
 
 [dev-dependencies]
 # Made-up venues and pools: no test here names a venue.

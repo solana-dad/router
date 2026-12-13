@@ -793,7 +793,7 @@ fn a_route_without_its_minimum_patched_is_not_folded() {
     assert!(dad_assembler::jit::fold(&built, &both, 2, None).is_ok());
     // The second route's minimum, as a row that admits no patch of it
     // leaves it.
-    let mut fixed = built.clone();
+    let mut fixed = built;
     let at = usize::from(fixed.swaps[1]);
     let ix = &fixed.instructions[at];
     let view = SwapView::parse(&ix.data, ix.accounts.len()).unwrap();

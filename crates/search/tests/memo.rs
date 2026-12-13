@@ -288,7 +288,7 @@ fn an_entry_does_not_outlive_its_epochs() {
     assert_eq!(pools(&better)[1], m_two);
 }
 
-fn id(market: &MemoryMarket, key: Address) -> dad_search::market::MintId {
+fn id(market: &MemoryMarket, key: Address) -> MintId {
     market.mint(&key).unwrap()
 }
 

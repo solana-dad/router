@@ -480,9 +480,7 @@ fn a_quote_is_refused_for_what_is_wrong_first() {
         ask(&second, MINT_A, 1_000),
         Err(Refusal::Inactive(_))
     ));
-    let now_open = second
-        .clone()
-        .patched(&POOL, AT_ACTIVATION_POINT, &now.to_le_bytes());
+    let now_open = second.patched(&POOL, AT_ACTIVATION_POINT, &now.to_le_bytes());
     assert!(ask(&now_open, MINT_A, 1_000).is_ok());
     // A depeg pool whose cached price has expired.
     let depeg = world()

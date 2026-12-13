@@ -2545,7 +2545,7 @@ mod tests {
         assert!(thinner.exact_in(16).unwrap().sent < buy.exact_in(16).unwrap().sent);
         // Inside the rate limiter's window the rate is the cliff's: the
         // fee of a swap of no size.
-        let windowed = super::tests::config(2, 10, 50, 1_000, 0);
+        let windowed = tests::config(2, 10, 50, 1_000, 0);
         let limited = Swap::at(
             &at,
             &windowed,

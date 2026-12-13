@@ -77,7 +77,7 @@ fn a_file_reads_back_as_it_was_written_and_under_its_name() {
     assert_eq!(TxBuf::named(&name, &bytes).unwrap(), buf);
     assert_eq!(EXTENSION, "dadtx");
     // Another file's name, or one byte changed under this one's.
-    let mut other = bytes.clone();
+    let mut other = bytes;
     *other.last_mut().unwrap() ^= 1;
     assert_eq!(TxBuf::named(&name, &other), Err(BufError::Name));
     // Without the optional parts too.
@@ -130,7 +130,7 @@ fn a_file_that_is_not_one_is_refused() {
         Err(BufError::Malformed(Malformed::Tokens))
     );
     // A log line that is not UTF-8.
-    let mut text = bytes.clone();
+    let mut text = bytes;
     let at = text
         .windows(2)
         .position(|w| w == "\u{e9}".as_bytes())

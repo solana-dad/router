@@ -125,7 +125,7 @@ pub struct Edge {
 }
 
 // A mint's edges are read whole, a cache line holding four.
-const _: () = assert!(std::mem::size_of::<Edge>() == 16);
+const _: () = assert!(size_of::<Edge>() == 16);
 
 /// The most pools held at once ([`Market::hold`]): few enough that a market
 /// that lends its states from a few places of each thread's own has one
@@ -1234,8 +1234,8 @@ impl Middles {
 
     /// What it is counted at, beside the rates it holds: its places.
     pub fn bytes(&self) -> u64 {
-        (self.places.capacity() * std::mem::size_of::<(u32, u32)>()
-            + self.ids.capacity() * std::mem::size_of::<MintId>()) as u64
+        (self.places.capacity() * size_of::<(u32, u32)>()
+            + self.ids.capacity() * size_of::<MintId>()) as u64
     }
 }
 

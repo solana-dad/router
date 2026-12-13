@@ -870,7 +870,7 @@ mod tests {
         };
         let at_limit = v0(&payer, &[sized(1_026)], &BLOCKHASH).unwrap();
         assert_eq!(at_limit.bytes().len(), 1_232);
-        assert!(at_limit.clone().within_limit().is_ok());
+        assert!(at_limit.within_limit().is_ok());
         let over = v0(&payer, &[sized(1_027)], &BLOCKHASH).unwrap();
         assert_eq!(
             over.within_limit(),
@@ -1153,10 +1153,7 @@ mod tests {
         // One instruction of several calls the payer, the first or the
         // last: the others' programs are not it.
         let other = ix::close_account(&key(50), &key(4), &key(5), &key(6));
-        for instructions in [
-            [other.clone(), own[0].clone()],
-            [own[0].clone(), other.clone()],
-        ] {
+        for instructions in [[other.clone(), own[0].clone()], [own[0].clone(), other]] {
             assert!(matches!(
                 v0(&SYSTEM_PROGRAM, &instructions, &BLOCKHASH),
                 Err(Failure::Invalid {

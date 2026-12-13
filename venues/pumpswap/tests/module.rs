@@ -716,7 +716,7 @@ fn a_pool_is_opened_only_from_what_reads_as_one() {
         TOKEN_POOL_KEY,
     );
     open(
-        &chain.clone().patched(&TOKEN_POOL_KEY, 211, &[0; 32]),
+        &chain.patched(&TOKEN_POOL_KEY, 211, &[0; 32]),
         TOKEN_POOL_KEY,
     );
 }
@@ -1419,7 +1419,7 @@ fn the_reserves_are_the_vaults_the_virtual_part_and_the_fees_held() {
     assert_eq!(
         ask(
             &pool,
-            &chain.clone().without(&FEE_CONFIG),
+            &chain.without(&FEE_CONFIG),
             WRAPPED_SOL_MINT,
             1_000_000,
             Mode::ExactIn
@@ -1758,7 +1758,7 @@ fn a_mint_that_can_stop_a_transfer_is_read_at_every_quote() {
         assert_eq!(buy(&pool, &chain), Err(answer));
     }
     // A mint of the token program has no extension to read.
-    let spl = foreign(plain.clone(), plain_mint(supply)).owned_by(&TOKEN_QUOTE, TOKEN_PROGRAM);
+    let spl = foreign(plain, plain_mint(supply)).owned_by(&TOKEN_QUOTE, TOKEN_PROGRAM);
     let pool = open(&spl, TOKEN_POOL_KEY);
     assert_eq!(pool.pair().quote.token_program, TOKEN_PROGRAM);
     assert!(!pool
@@ -2388,7 +2388,7 @@ fn accumulator_seeds(trader: &Address) -> [&[u8]; 2] {
 /// How many addresses a program tries beyond the first on its way to the
 /// one `seeds` give under `program`, by the chain's own derivation.
 fn tries_beyond(seeds: &[&[u8]], program: &Address) -> u32 {
-    255 - u32::from(dad_token::pda::find(seeds, program).unwrap().1)
+    255 - u32::from(pda::find(seeds, program).unwrap().1)
 }
 
 /// The same of `owner`'s token account of wrapped SOL.
@@ -2725,9 +2725,7 @@ fn a_leg_counts_its_transfers_by_their_mints_and_what_the_pool_is() {
     // Under the first family the quote moves four times.
     let first = token.clone().patched(&TOKEN_POOL_KEY, 244, &[1]);
     let cashback = on_token(&first);
-    let heavier = first
-        .clone()
-        .with(TOKEN_QUOTE, TOKEN_2022_PROGRAM, &with(transfer_fee(0)), 1);
+    let heavier = first.with(TOKEN_QUOTE, TOKEN_2022_PROGRAM, &with(transfer_fee(0)), 1);
     let moved = 2_545 + 54 * (3 * 4 + 1 + 8) + 206 + 19 + 2;
     assert_eq!(
         wide(on_token(&heavier)),
@@ -4107,7 +4105,7 @@ fn a_pool_tells_its_reserves_and_its_fee_rate() {
         Ok(420_000_000_000)
     );
     assert_eq!(
-        pool.fee_bps(&SOL_COIN, &chain.clone().without(&SOL_COIN), &CLOCK),
+        pool.fee_bps(&SOL_COIN, &chain.without(&SOL_COIN), &CLOCK),
         Err(Refusal::NotHeld(SOL_COIN))
     );
 }

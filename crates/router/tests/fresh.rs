@@ -209,7 +209,7 @@ fn a_delegated_fee_is_the_chains_price_and_a_number_written_wins() {
 #[test]
 fn with_no_blockhash_held_a_build_of_its_bytes_is_503() {
     let w = world_chain(kit(), vec![coin_pool("one")], None, None);
-    assert!(w.until(|w| w.node.hashes.load(std::sync::atomic::Ordering::Relaxed) > 0));
+    assert!(w.until(|w| w.node.hashes.load(Ordering::Relaxed) > 0));
     assert_eq!(w.router.blockhash(), None);
     quoted(&w);
     let ask = w

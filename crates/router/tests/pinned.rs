@@ -167,7 +167,7 @@ fn a_pinned_plan_is_built_in_one_ask_from_pools_found_to_routes_judged() {
         .expect("reads");
     let paired = block_on(w.router.build(&ask)).expect("the pair is built");
     assert_eq!(paired.routes.routes[0].steps[0].pool, pool.key);
-    let mut pinned = ask.clone();
+    let mut pinned = ask;
     pinned.plan = Plan::Pinned(paired.routes.clone());
     pinned.pair_fee = None;
     pinned.requested = None;

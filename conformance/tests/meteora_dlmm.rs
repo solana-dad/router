@@ -1451,7 +1451,7 @@ fn a_pair_that_does_not_trade_is_refused_by_both() {
     let input = pool.pair().quote.mint;
     assert_eq!(state(&fresh, &key).pair_type, PairType::Permission);
     let clock = fresh.clock();
-    let mut open_bench = fresh.clone();
+    let mut open_bench = fresh;
     fill_reserves(&mut open_bench, &key);
     rewrite(&mut open_bench, &key, |d| {
         d[86] = 0;
@@ -2019,7 +2019,7 @@ fn the_variable_fee_follows_the_program_through_a_sequence() {
     let f = state(&fresh, &key).fee;
     assert!(f.variable_fee_control > 0);
     let (filter, decay) = (u32::from(f.filter_period), u32::from(f.decay_period));
-    let mut bench = fresh.clone();
+    let mut bench = fresh;
     let mut ran_all = 0;
     let [x, y] = mints(&*pool);
     for (wait, input, mode) in [
@@ -2670,7 +2670,7 @@ fn a_destination_that_requires_a_memo_is_declared_the_memo() {
     let key = pool.key();
     let (mint, input) = (pool.pair().base, pool.pair().quote.mint);
     assert_eq!(mint.token_program, TOKEN_2022_PROGRAM);
-    let mut without = fresh.clone();
+    let mut without = fresh;
     let trader = without.trader;
     let destination = without
         .fund(&trader, &mint.mint, &mint.token_program, 0)
@@ -2833,11 +2833,7 @@ fn each_extension_of_a_mint_is_declared_what_it_costs() {
     let one = carrying(&every[every.len() - 1..]);
     let pairs = [
         ("sixteen on both", one.clone(), carrying(&every)),
-        (
-            "sixteen and a fee on both",
-            one.clone(),
-            carrying(&with_fee),
-        ),
+        ("sixteen and a fee on both", one, carrying(&with_fee)),
     ];
     // What creating an account of each such mint burns over what `dad-tx`
     // declares for a creation under Token-2022 at one try, the heaviest
@@ -2874,7 +2870,7 @@ fn each_extension_of_a_mint_is_declared_what_it_costs() {
         .map(|extension| extension.unwrap().0)
         .collect();
     let mut more = recorded.clone();
-    let mut d = more.account(&mint).unwrap().data.clone();
+    let mut d = more.account(&mint).unwrap().data;
     for (kind, value) in every.iter().filter(|(kind, _)| !had.contains(kind)) {
         d = with_extension(&d, *kind, value);
     }

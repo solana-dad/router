@@ -349,7 +349,7 @@ fn a_streams_messages_are_the_same_however_its_bytes_are_cut() {
     let whole = pieces(&mut Frames::new(most), &[&bytes]);
     assert_eq!(whole.len(), 4);
     assert_eq!(whole[0], Owned::Whole(small.clone()));
-    assert_eq!(whole[1], Owned::Whole(big.clone()));
+    assert_eq!(whole[1], Owned::Whole(big));
     let Owned::Over(prefix) = &whole[2] else {
         panic!("over the limit")
     };

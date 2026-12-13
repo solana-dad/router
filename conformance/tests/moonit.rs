@@ -1085,7 +1085,7 @@ fn a_migrated_curve_is_closed_and_opens_absent() {
         // `migrate_funds`: the name alone.
         data: vec![42, 229, 10, 231, 189, 62, 193, 174],
     };
-    let mut bench = fresh.clone();
+    let mut bench = fresh;
     let held = bench.account(&key).unwrap().lamports;
     let before = bench.account(&migration).unwrap().lamports;
     bench

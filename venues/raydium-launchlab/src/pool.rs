@@ -1120,7 +1120,7 @@ impl Pool for LaunchLabPool {
     /// What its mints withhold, where a quote reads one.
     fn prepared_bytes(&self) -> u64 {
         let fees = self.worked.value().and_then(|read| read.fees.as_deref());
-        fees.map_or(0, |fees| std::mem::size_of_val(fees) as u64)
+        fees.map_or(0, |fees| size_of_val(fees) as u64)
     }
 
     fn leg(&self, req: &LegReq, accounts: &dyn Accounts, clock: &Clock) -> Result<Leg, Decline> {

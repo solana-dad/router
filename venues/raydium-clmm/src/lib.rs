@@ -213,7 +213,7 @@ impl Venue for Concentrated {
 
     /// The program's swaps: `swap` and `swap_v2`.
     fn swaps(&self) -> &'static [&'static [u8]] {
-        &[&program::instruction::SWAP, &program::instruction::SWAP_V2]
+        &[&instruction::SWAP, &instruction::SWAP_V2]
     }
 
     /// Token 0, the pool's base, and token 1, each with its vault. The

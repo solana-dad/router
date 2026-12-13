@@ -224,12 +224,12 @@ impl Venue for PumpSwap {
     /// The program's swaps: every buy and sale, of each family, a route through the pools, and a buy whose coins are burnt.
     fn swaps(&self) -> &'static [&'static [u8]] {
         &[
-            &program::instruction::BUY,
-            &program::instruction::BUY_EXACT_QUOTE_IN,
-            &program::instruction::SELL,
-            &program::instruction::BUY_V2,
-            &program::instruction::BUY_EXACT_QUOTE_IN_V2,
-            &program::instruction::SELL_V2,
+            &instruction::BUY,
+            &instruction::BUY_EXACT_QUOTE_IN,
+            &instruction::SELL,
+            &instruction::BUY_V2,
+            &instruction::BUY_EXACT_QUOTE_IN_V2,
+            &instruction::SELL_V2,
             &decode::discriminator::MULTI_HOP_SWAP,
             &decode::discriminator::BOOST_BUY_AND_BURN,
         ]

@@ -159,10 +159,10 @@ impl Venue for RaydiumV4 {
     /// The program's swaps: an exact input and an exact output, with the order book's accounts or without: the first byte of the data.
     fn swaps(&self) -> &'static [&'static [u8]] {
         &[
-            &[program::instruction::SWAP_BASE_IN],
-            &[program::instruction::SWAP_BASE_OUT],
-            &[program::instruction::SWAP_BASE_IN_V2],
-            &[program::instruction::SWAP_BASE_OUT_V2],
+            &[instruction::SWAP_BASE_IN],
+            &[instruction::SWAP_BASE_OUT],
+            &[instruction::SWAP_BASE_IN_V2],
+            &[instruction::SWAP_BASE_OUT_V2],
         ]
     }
 

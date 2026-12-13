@@ -20,7 +20,7 @@ use crate::pairs::Published;
 use crate::state::{Bound, PoolState, Reads};
 
 /// The two reference counts in front of what an `Arc` holds.
-pub(crate) const ARC_COUNTS: usize = 2 * std::mem::size_of::<usize>();
+pub(crate) const ARC_COUNTS: usize = 2 * size_of::<usize>();
 
 /// **What each place for a pool is counted at**, whether a pool holds it
 /// or not: the writer's entry of it and its cell, as they are laid out,
@@ -38,25 +38,24 @@ pub(crate) const ARC_COUNTS: usize = 2 * std::mem::size_of::<usize>();
 /// each account that marks it ([`POOL_ID_BYTES`](crate::POOL_ID_BYTES)).
 /// Not counted: its two places in its mints' lists (4 bytes each) and
 /// its live cells' places in the set of their pools (8 bytes each).
-pub const POOL_BYTES: u64 = (std::mem::size_of::<crate::apply::Entry>()
-    + std::mem::size_of::<crate::cell::PoolCell>()) as u64;
+pub const POOL_BYTES: u64 = (size_of::<crate::apply::Entry>() + size_of::<PoolCell>()) as u64;
 /// **What a state is counted at, beside its accounts**: the state as it
 /// is laid out, and the reference counts of it, of its list of accounts
 /// and of its pool. The pool its module opened is counted beside it, as it
 /// is laid out and with what it worked out of its accounts past that
 /// ([`dad_venue::Pool::prepared_bytes`]).
-pub const STATE_BYTES: u64 = (std::mem::size_of::<PoolState>() + 3 * ARC_COUNTS) as u64;
+pub const STATE_BYTES: u64 = (size_of::<PoolState>() + 3 * ARC_COUNTS) as u64;
 /// What a state's ladders are counted at, where it carries them: both,
 /// and their reference counts.
-pub const LADDERS_BYTES: u64 = (std::mem::size_of::<crate::state::Ladders>()
-    + std::mem::size_of::<[dad_search::market::Ladder; 2]>()
+pub const LADDERS_BYTES: u64 = (size_of::<crate::state::Ladders>()
+    + size_of::<[dad_search::market::Ladder; 2]>()
     + 2 * ARC_COUNTS) as u64;
 /// What each account a state holds is counted at: its place in the
 /// state's list, the account's bytes being the store's.
-pub const BOUND_BYTES: u64 = std::mem::size_of::<Bound>() as u64;
+pub const BOUND_BYTES: u64 = size_of::<Bound>() as u64;
 /// What each account a state's status rests on beside its list is
 /// counted at: its address and its slot.
-pub(crate) const REST_BYTES: u64 = std::mem::size_of::<(dad_venue::Address, u64)>() as u64;
+pub(crate) const REST_BYTES: u64 = size_of::<(Address, u64)>() as u64;
 
 /// **What `state` is counted at**: [`STATE_BYTES`], [`BOUND_BYTES`] for
 /// each account it holds, [`REST_BYTES`] for each its status rests on
@@ -73,7 +72,7 @@ pub(crate) fn state_bytes(state: &PoolState) -> u64 {
         .saturating_add(ladders)
         .saturating_add(BOUND_BYTES.saturating_mul(state.bound.len() as u64))
         .saturating_add(REST_BYTES.saturating_mul(state.rests.len() as u64))
-        .saturating_add(std::mem::size_of_val(&*state.pool) as u64)
+        .saturating_add(size_of_val(&*state.pool) as u64)
         .saturating_add(state.pool.prepared_bytes())
 }
 
@@ -1646,7 +1645,7 @@ mod tests {
             |g: &mut crate::apply::Graph, w: &mut dad_store::Writer<'_>, key, class, held: bool| {
                 if held {
                     let account = dad_testkit::accounts::account(address("someone"), vec![1], 1);
-                    w.want(key, UnitId(9), Class::Own);
+                    w.want(key, UnitId(9), Own);
                     w.put(write(key, &account, 5), None, Origin::Feed);
                 }
                 let mut wants = Vec::new();
@@ -1729,7 +1728,7 @@ mod tests {
         // A pool's depth on each side, as the double's.
         for spec in &specs[..4] {
             let (ip, dp) = (
-                crate::api::tests::pool_of(&index, &spec.key),
+                pool_of(&index, &spec.key),
                 double.pool_id(&spec.key).unwrap(),
             );
             for m in [spec.state.base, spec.state.quote] {
@@ -1905,8 +1904,7 @@ mod tests {
             })
             .sum();
         let places = g.pools.capacity()
-            * (std::mem::size_of::<crate::apply::Entry>()
-                + std::mem::size_of::<crate::cell::PoolCell>());
+            * (size_of::<crate::apply::Entry>() + size_of::<crate::cell::PoolCell>());
         (places + entries + (g.pool_ids.len() + g.readers.len()) * 72) as u64
             + g.counts.len() as u64 * crate::PAIR_BYTES
             + g.ranked.len() as u64 * crate::RANKED_BYTES
@@ -1960,7 +1958,7 @@ mod tests {
         // Its own account and its two vaults, and the pool as it is laid
         // out.
         let opened = KIT_VAULTS.open(&spec.candidate(), &chain).unwrap();
-        let laid = std::mem::size_of_val(&*opened) as u64;
+        let laid = size_of_val(&*opened) as u64;
         assert!(laid > 200, "a pool of {laid} bytes is counted");
         let state = crate::STATE_BYTES + 3 * crate::BOUND_BYTES + laid;
         // The four places the list has room for; the entry's two vaults
@@ -2150,7 +2148,7 @@ mod tests {
             let p = report.part("index.states").unwrap();
             (p.entries, p.bytes)
         };
-        let laid = std::mem::size_of::<WorkedPool>() as u64;
+        let laid = size_of::<WorkedPool>() as u64;
         let listed = crate::STATE_BYTES + 3 * crate::BOUND_BYTES + laid;
         feed(&mut w, &mut f, &chain, &accounts_of(&spec), 10);
         assert_eq!(states(&index), (1, listed + 2_000));

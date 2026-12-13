@@ -503,7 +503,7 @@ fn every_event_is_held_to_its_instruction() {
     logs.insert(line, again);
     cases.push(("two events", two));
     // The event's way written 2, which is neither `false` nor `true`.
-    let mut flag = buf.clone();
+    let mut flag = buf;
     let logs = flag.logs.as_mut().expect("the logs");
     let mut bytes = unbase64(&logs[line]["Program data: ".len()..]).expect("the event's bytes");
     assert_eq!(bytes[88], 1, "the way, read where the program writes it");
@@ -707,7 +707,7 @@ fn what_a_coin_withholds_is_read_from_the_balances() {
         );
     });
     // Both reached the account whole.
-    let mut kept = round.clone();
+    let mut kept = round;
     let b = kept
         .tokens
         .as_mut()
@@ -720,7 +720,7 @@ fn what_a_coin_withholds_is_read_from_the_balances() {
         assert_eq!(d.undecoded(), [(sale, Undecoded::Unbalanced)]);
         assert_eq!(d.legs()[0].output.atoms, 145_605_821);
     });
-    let mut none = buf.clone();
+    let mut none = buf;
     none.tokens = None;
     decoded(&none, |d, _| {
         assert_eq!(d.legs(), []);

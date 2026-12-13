@@ -257,7 +257,7 @@ fn run() -> Result<(), String> {
     println!(
         "an entry is {} bytes beside its 32-byte key; the allocator is the system's; the mix is \
          {}",
-        std::mem::size_of::<Entry>(),
+        size_of::<Entry>(),
         store
             .mix
             .iter()

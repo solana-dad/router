@@ -79,7 +79,7 @@ fn save(dir: &Path) {
 
 /// What a router that loaded a snapshot then holds, settled once the feed
 /// spoke, of `keys`: the loaded accounts read again.
-fn follows_after(router: &Router, hands: &Hands, keys: &[dad_venue::Address]) {
+fn follows_after(router: &Router, hands: &Hands, keys: &[Address]) {
     for e in saved_chain() {
         hands.lose(e);
     }
@@ -353,10 +353,10 @@ fn a_save_that_does_not_end_leaves_readiness_and_the_scrape_alone() {
 }
 
 /// A pool beside the made-up chain's: a curve of a coin of its own.
-fn extra(i: u8) -> dad_venue::Address {
+fn extra(i: u8) -> Address {
     let mut coin = [0x63; 32];
     coin[0] = i;
-    dad_testkit::curve::CurveSpec::new(dad_venue::Address::new_from_array(coin)).key()
+    CurveSpec::new(Address::new_from_array(coin)).key()
 }
 
 /// **A save that left accounts out, or held too little, is said**: one at
@@ -849,10 +849,10 @@ fn a_loaded_pool_is_gated_and_quotes_nothing_until_read_again() {
 struct Told(std::sync::atomic::AtomicU64);
 
 impl crate::Tap for Told {
-    fn transaction(&self, _tx: &dad_source::TxSeen) {}
+    fn transaction(&self, _tx: &TxSeen) {}
 
-    fn account(&self, _w: &dad_source::AccountWrite) {
-        self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    fn account(&self, _w: &AccountWrite) {
+        self.0.fetch_add(1, Ordering::Relaxed);
     }
 
     fn report(&self) -> dad_budget::PartReport {
@@ -928,14 +928,14 @@ fn what_a_snapshot_loaded_is_told_to_no_tap() {
         "the loaded pool is the index's"
     );
     assert_eq!(
-        tap.0.load(std::sync::atomic::Ordering::Relaxed),
+        tap.0.load(Ordering::Relaxed),
         0,
         "the tap was told of loaded accounts"
     );
     hands.node.fail_next(0);
     hands.all(later_chain());
     assert!(
-        within(10, || tap.0.load(std::sync::atomic::Ordering::Relaxed) > 0),
+        within(10, || tap.0.load(Ordering::Relaxed) > 0),
         "the tap was never told of its account read again"
     );
     router.stop();
@@ -954,7 +954,7 @@ impl crate::ctx::Task for Arc<Counts> {
         &self,
         _w: &mut dad_store::Writer<'_>,
         _put: &dad_store::Put,
-        _write: &dad_source::AccountWrite,
+        _write: &AccountWrite,
     ) {
         self.written.fetch_add(1, Ordering::Relaxed);
     }

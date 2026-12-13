@@ -77,7 +77,7 @@ impl Accounts for WithoutAny<'_> {
 }
 
 /// The swap program's word for a claim under its floor.
-fn under_its_floor(why: &str, swap: usize, program: &dad_venue::Address) -> bool {
+fn under_its_floor(why: &str, swap: usize, program: &Address) -> bool {
     why.starts_with(&format!(
         "InstructionError({swap}, Custom({}))",
         SwapError::ClaimBelowFloor.code()
@@ -92,9 +92,9 @@ fn creates_them_ahead(
     market: &mut Market,
     venues: &[&dyn Venue],
     pools: &[&dyn Pool],
-    input: dad_venue::Address,
+    input: Address,
     amount: u64,
-    accumulators: &[dad_venue::Address],
+    accumulators: &[Address],
     rent: u64,
     what: &str,
 ) {

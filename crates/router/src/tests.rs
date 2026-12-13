@@ -716,7 +716,7 @@ fn a_pool_the_index_gives_no_number_turns_readiness_red_named() {
     let script = Script::new(transactions())
         .write(CLOCK_SYSVAR, &clock(), 4)
         .write(RENT_SYSVAR, &rent(), 4);
-    let router = crate::Router::start(
+    let router = Router::start(
         kit(),
         settings(),
         vec![Box::new(script)],
@@ -759,7 +759,7 @@ fn readiness_names_unclaimed_venue_writes_and_near_bounds() {
     let script = Script::new(transactions())
         .write(CLOCK_SYSVAR, &clock(), 4)
         .write(RENT_SYSVAR, &rent(), 4);
-    let router = crate::Router::start(
+    let router = Router::start(
         kit(),
         settings(),
         vec![Box::new(script)],
@@ -833,7 +833,7 @@ fn readiness_is_red_while_the_store_forgets_what_is_fresh() {
     let script = Script::new(transactions())
         .write(CLOCK_SYSVAR, &clock(), 4)
         .write(RENT_SYSVAR, &rent(), 4);
-    let router = crate::Router::start(
+    let router = Router::start(
         kit(),
         settings,
         vec![Box::new(script)],

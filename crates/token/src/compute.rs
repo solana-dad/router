@@ -770,7 +770,7 @@ mod tests {
         }
         let found = mint_with(&[(PERMANENT_DELEGATE, 32), (3, 32)]);
         let units = units_of(&found);
-        let mut padded = found.clone();
+        let mut padded = found;
         padded.extend([0u8; 300]);
         assert_eq!(units_of(&padded), units + 3 * 39);
         // No extension, and bytes where one would be.

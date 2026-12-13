@@ -363,7 +363,7 @@ impl Driver {
         self.report(|r| {
             r.keys = fit.keys.len();
             r.owner_filters = fit.owner_filters(self.owners_most);
-            r.left_out = fit.left_out.clone();
+            r.left_out.clone_from(&fit.left_out);
             r.merged = fit.merged;
         });
         self.want

@@ -239,16 +239,15 @@ fn a_feed_silent_90_s_is_red_from_60_s_and_green_once_slots_come() {
     let dir = folder("silent");
     let mut w = dad_source_replay::Writer::create(
         &dir,
-        &dad_source_replay::Header {
+        &Header {
             abilities: abilities(),
         },
     )
     .expect("a recording");
     for (at_us, event) in paced {
-        w.put(&dad_source_replay::Record::Event { at_us, event })
-            .expect("put");
+        w.put(&Record::Event { at_us, event }).expect("put");
     }
-    let rec = dad_source_replay::Recording::open(&w.finish().expect("written")).expect("opens");
+    let rec = Recording::open(&w.finish().expect("written")).expect("opens");
     let (feed, reader) = Replay::new(rec)
         .pace(Pace::Recorded {
             speed: NonZeroU32::MIN,
@@ -408,7 +407,7 @@ fn a_slot_dead_after_its_writes_is_read_again() {
         })
         .start();
     let router = start(Box::new(feed), Arc::new(reader), settings());
-    let mut chain_events = events.clone();
+    let mut chain_events = events;
     chain_events.push(write(
         canonical.key,
         canonical.account.as_ref().expect("held"),
@@ -436,7 +435,7 @@ fn a_drop_on_a_provider_that_replays_is_no_hole() {
     let router = start(Box::new(feed), hands.node.clone(), settings());
     hands.all(before);
     settles(&router, &hands.node, 10);
-    let asked = |node: &super::node::Node| {
+    let asked = |node: &Node| {
         let pools = pools();
         node.asked().iter().filter(|k| pools.contains(k)).count()
     };
@@ -482,7 +481,7 @@ impl Task for Holding {
         &self,
         _w: &mut dad_ingest::Writer<'_>,
         _put: &dad_store::Put,
-        write: &dad_source::AccountWrite,
+        write: &AccountWrite,
     ) {
         if (write.key, write.slot) == self.on
             && !self.held.swap(true, std::sync::atomic::Ordering::AcqRel)
@@ -677,7 +676,7 @@ fn an_account_the_queue_refuses_and_the_feed_pushes_again_is_counted_once() {
     let (feed, hands) = hand(abilities());
     let mut stated = settings();
     stated.feed.transactions = Some(true);
-    let router = start(Box::new(feed), hands.node.clone(), stated);
+    let router = start(Box::new(feed), hands.node, stated);
     let (_queue, held) = dad_ingest::queue(1);
     let mut sink = crate::threads::FeedSink {
         queue: Arc::new(std::sync::Mutex::new(held)),
