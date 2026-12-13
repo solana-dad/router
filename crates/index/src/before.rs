@@ -160,7 +160,9 @@ pub enum NoBefore {
     /// kept, or the feed told a hole ending past the state before's slot,
     /// or the state holds an account unverified at the fill's boundary;
     /// or two publishes of the slot named by the fill's signature bytes
-    /// stand at two places, two transactions and not one.
+    /// stand at two places, two transactions and not one; or a publish of
+    /// an earlier slot was kept after the fill's first, a write of an
+    /// earlier transaction come after the fill's was told.
     OtherWriter,
     /// An account the state reads live was written in the slot.
     LiveWritten,
@@ -1019,6 +1021,15 @@ impl Index {
             return Err(NoBefore::OtherWriter);
         }
         let kept = found.ok_or(NoBefore::NotKept)?;
+        // A publish of an earlier slot kept after the fill's first: a write
+        // of a transaction before the fill's came after the fill's
+        // transaction was told (its balances published the pool at that
+        // boundary), so the state the fill's first publish replaced lacks
+        // it, and no write was refused to say so.
+        let mut after = list.iter().skip_while(|k| !std::ptr::eq(*k, kept)).skip(1);
+        if after.any(|k| k.at.0 < slot) {
+            return Err(NoBefore::OtherWriter);
+        }
         let state = kept.prev.clone().ok_or(NoBefore::First)?;
         match kept.prev_at {
             None | Some((_, None)) => return Err(NoBefore::Unproven),
@@ -4045,5 +4056,83 @@ mod tests {
             Some(NoBefore::OtherWriter),
             "9 at 30 wrote the pool, unseen"
         );
+    }
+
+    /// **A write of the slot before that comes after the fill's
+    /// transaction was told leaves no state before**: the last trade of
+    /// slot 30 told, then slot 31's trade told (its balances publish the
+    /// pool), then slot 30's write of the pool's account, then slot 31's.
+    /// The state slot 31's first publish replaced lacks slot 30's last
+    /// write, and that write was not refused (it is newer than the one
+    /// held): the publish of slot 30 kept after the fill's says so. A
+    /// later slot's trade, told after every write before it, is judged.
+    ///
+    /// Red without the publishes kept after the fill's read: slot 31's
+    /// fill is judged on the state without slot 30's last write (a DAMM v2
+    /// pool read as a model quote 1 to 2% off its fill).
+    #[test]
+    fn a_write_of_the_slot_before_come_after_the_fill_was_told_gives_no_state_before() {
+        let (store, index, spec) = moving_pool(91);
+        let mut f = index.follower().unwrap();
+        let mut w = store.writer().unwrap();
+        warmed(&mut w, &mut f, &spec);
+        // The transaction `cause`, the `n`-th trade, told at `at` in `slot`
+        // with its vaults' balances.
+        let told = |w: &mut dad_ingest::Writer<'_>,
+                    f: &mut IndexFollower,
+                    slot: u64,
+                    cause: u8,
+                    at: u32,
+                    n: u64| {
+            w.slot(&SlotSeen {
+                slot,
+                parent: None,
+                status: SlotStatus::Processed,
+            });
+            w.place([cause; 8], slot, at);
+            let shown = balances(&spec, reserves(n - 1), reserves(n), slot, at);
+            seen_tx_with(w, f, slot, cause, at, shown, vec![spec.key]);
+        };
+        // Its write of the pool's own account alone, its fee moved.
+        let wrote = |w: &mut dad_ingest::Writer<'_>,
+                     f: &mut IndexFollower,
+                     slot: u64,
+                     cause: u8,
+                     n: u64| {
+            let mut s = spec;
+            s.state.fee_bps = 30 + 40 * n as u16;
+            s.reserves = reserves(n);
+            let mut chain = Chain::new();
+            s.put(&mut chain);
+            let mut write = write(s.key, &account_of(&chain, &s.key), slot);
+            write.cause = Some([cause; 8]);
+            let role = f.role(&write);
+            let put = w.put(write.clone(), role, Origin::Feed);
+            f.written(w, &put, &write);
+        };
+        told(&mut w, &mut f, 30, 4, 85, 1);
+        wrote(&mut w, &mut f, 30, 4, 1);
+        f.boundary(&mut w);
+        told(&mut w, &mut f, 30, 5, 209, 2);
+        f.boundary(&mut w);
+        told(&mut w, &mut f, 31, 6, 150, 3);
+        f.boundary(&mut w);
+        let lacking = published_pays(&index, &spec);
+        wrote(&mut w, &mut f, 30, 5, 2);
+        f.boundary(&mut w);
+        let found = published_pays(&index, &spec);
+        assert_ne!(lacking, found, "slot 30's last write moved the pool");
+        wrote(&mut w, &mut f, 31, 6, 3);
+        f.boundary(&mut w);
+        let left = published_pays(&index, &spec);
+        assert_eq!(
+            index.before(&spec.key, 31, [6; 8]).err(),
+            Some(NoBefore::OtherWriter)
+        );
+        told(&mut w, &mut f, 32, 7, 30, 4);
+        wrote(&mut w, &mut f, 32, 7, 4);
+        f.boundary(&mut w);
+        let before = index.before(&spec.key, 32, [7; 8]).expect("in order");
+        assert_eq!(pays(&before, &spec), left);
     }
 }
