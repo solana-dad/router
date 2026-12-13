@@ -10,28 +10,28 @@ edition.workspace = true
 rust-version = "1.98"
 license.workspace = true
 repository.workspace = true
-publish = false
+readme.workspace = true
 
 [dependencies]
 # The codes `/ready` speaks, its body, and the sentences of a build.
-dad-api = { path = "../api" }
+dad-api = { version = "0.1.0", path = "../api" }
 # The log's ring, a part of the router's ledger of bytes.
-dad-budget = { path = "../budget" }
+dad-budget = { version = "0.1.0", path = "../budget" }
 # The text a scrape of `/metrics` reads.
-dad-metrics = { path = "../metrics" }
+dad-metrics = { version = "0.1.0", path = "../metrics" }
 # The library the service is a shell around.
-dad-router = { path = "../router" }
+dad-router = { version = "0.1.0", path = "../router" }
 # A quote's record, written as one line of the log: the search's answer.
-dad-search = { path = "../search" }
+dad-search = { version = "0.1.0", path = "../search" }
 # The seam of the sources the service builds: a feed, a reader, what a
 # reading answers.
-dad-source = { path = "../source" }
+dad-source = { version = "0.1.0", path = "../source" }
 # Any JSON-RPC endpoint, the reader the settings name.
-dad-source-jsonrpc = { path = "../source-jsonrpc" }
+dad-source-jsonrpc = { version = "0.1.0", path = "../source-jsonrpc" }
 # Any Yellowstone gRPC endpoint, the feed the settings name.
-dad-source-yellowstone = { path = "../source-yellowstone" }
+dad-source-yellowstone = { version = "0.1.0", path = "../source-yellowstone" }
 # An address, as a reader's questions name it.
-dad-venue = { path = "../venue" }
+dad-venue = { version = "0.1.0", path = "../venue" }
 # `/ready`'s body, written as its shape in `dad-api` derives it.
 serde_json = { version = "=1.0.151", default-features = false, features = ["std"] }
 # The runtime the service serves on and the reader's calls run on: its

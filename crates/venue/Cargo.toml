@@ -9,12 +9,12 @@ edition.workspace = true
 rust-version = "1.98"
 license.workspace = true
 repository.workspace = true
-publish = false
+readme.workspace = true
 
 [dependencies]
-dad-wire = { path = "../wire" }
+dad-wire = { version = "0.1.0", path = "../wire" }
 # The concentrated-liquidity turn a `JIT` candidate of kernel 3 is priced
 # with, to find the range a pool's quote holds it to.
-dad-num = { path = "../num" }
+dad-num = { version = "0.1.0", path = "../num" }
 solana-address = { version = "~2.6.1", default-features = false, features = ["std", "copy"] }
 solana-instruction = { version = "~3.4", default-features = false, features = ["std"] }

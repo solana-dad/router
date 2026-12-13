@@ -9,15 +9,15 @@ edition.workspace = true
 rust-version = "1.98"
 license.workspace = true
 repository.workspace = true
-publish = false
+readme.workspace = true
 
 [dependencies]
 # What a module says of its programs: their addresses, how the chain holds
 # their code, and the builds it was proved on.
-dad-venue = { path = "../venue" }
+dad-venue = { version = "0.1.0", path = "../venue" }
 # SHA-256 and the derivation of a program's data account, with no
 # dependency; and the `swap` program's own address and loaders.
-dad-wire = { path = "../wire", features = ["alloc"] }
+dad-wire = { version = "0.1.0", path = "../wire", features = ["alloc"] }
 
 [dev-dependencies]
 # Made-up executables and program data accounts.

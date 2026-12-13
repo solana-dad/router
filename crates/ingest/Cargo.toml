@@ -10,15 +10,15 @@ edition.workspace = true
 rust-version = "1.98"
 license.workspace = true
 repository.workspace = true
-publish = false
+readme.workspace = true
 
 [dependencies]
 # What a feed pushes and a reader answers, and the word to stop.
-dad-source = { path = "../source" }
+dad-source = { version = "0.1.0", path = "../source" }
 # The store the loop writes, through its one writer.
-dad-store = { path = "../store" }
+dad-store = { version = "0.1.0", path = "../store" }
 # A mint's supply, as the token programs' calls move it.
-dad-token = { path = "../token" }
+dad-token = { version = "0.1.0", path = "../token" }
 
 [dev-dependencies]
 # The ledger a store of the tests is counted in.

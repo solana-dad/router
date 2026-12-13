@@ -8,12 +8,12 @@ edition.workspace = true
 rust-version = "1.98"
 license.workspace = true
 repository.workspace = true
-publish = false
+readme.workspace = true
 
 [dependencies]
-dad-venue = { path = "../venue" }
+dad-venue = { version = "0.1.0", path = "../venue" }
 # SHA-256 for the closure hash, computed with no dependency.
-dad-wire = { path = "../wire", features = ["alloc"] }
+dad-wire = { version = "0.1.0", path = "../wire", features = ["alloc"] }
 serde = { version = "1.0.229", features = ["derive"] }
 # `raw_value`: a frame of a venue nobody registered is kept as the text it
 # arrived as, and written back byte for byte.

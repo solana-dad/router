@@ -10,20 +10,20 @@ edition.workspace = true
 rust-version = "1.98"
 license.workspace = true
 repository.workspace = true
-publish = false
+readme.workspace = true
 
 [dependencies]
 # The ledger of bytes: rows and their data are two of its parts.
-dad-budget = { path = "../budget" }
+dad-budget = { version = "0.1.0", path = "../budget" }
 # The cells the watched inputs are read from, and the slab of owners'
 # addresses, both read with no lock.
-dad-cells = { path = "../cells" }
+dad-cells = { version = "0.1.0", path = "../cells" }
 # What a feed writes and a reader reads: accounts, balances, slots, gaps.
-dad-source = { path = "../source" }
+dad-source = { version = "0.1.0", path = "../source" }
 # The sysvars' addresses, the token programs, and the rate of rent.
-dad-token = { path = "../token" }
+dad-token = { version = "0.1.0", path = "../token" }
 # An account, its address and what it is to a module, as the modules
 # speak them; the chain's clock.
-dad-venue = { path = "../venue" }
+dad-venue = { version = "0.1.0", path = "../venue" }
 # The SHA-256 a snapshot's headers are checked by, and its fingerprint.
-dad-wire = { path = "../wire", features = ["alloc"] }
+dad-wire = { version = "0.1.0", path = "../wire", features = ["alloc"] }

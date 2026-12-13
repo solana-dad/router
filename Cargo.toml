@@ -58,6 +58,7 @@ exclude = ["crates/wire/fuzz"]
 edition = "2021"
 license = "Apache-2.0"
 repository = "https://github.com/solana-dad/router"
+readme = "README.md"
 
 # One unit and link-time optimization: a quote crosses the search, the index
 # and its modules' crates at every price.

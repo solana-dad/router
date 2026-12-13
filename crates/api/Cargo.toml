@@ -12,24 +12,24 @@ edition.workspace = true
 rust-version = "1.98"
 license.workspace = true
 repository.workspace = true
-publish = false
+readme.workspace = true
 
 [dependencies]
 # Why a build declines, mapped to its code.
-dad-assembler = { path = "../assembler" }
+dad-assembler = { version = "0.1.0", path = "../assembler" }
 # Why a search has no answer, mapped to its code; a plan's routes and the
 # flags a client acknowledges.
-dad-search = { path = "../search" }
+dad-search = { version = "0.1.0", path = "../search" }
 # An instruction's data as an answer writes it (standard base64); the
 # threshold a slippage gives.
-dad-tx = { path = "../tx" }
+dad-tx = { version = "0.1.0", path = "../tx" }
 # The token programs, whose close of an account is a build's cleanup.
-dad-token = { path = "../token" }
+dad-token = { version = "0.1.0", path = "../token" }
 # A venue's label, an address, why a pool refused.
-dad-venue = { path = "../venue" }
+dad-venue = { version = "0.1.0", path = "../venue" }
 # The most an integrator's fee takes, as the `swap` program's config caps
 # it.
-dad-wire = { path = "../wire" }
+dad-wire = { version = "0.1.0", path = "../wire" }
 # The shapes' field names and order are derived.
 serde = { version = "1.0.229", features = ["derive"] }
 # The wire is JSON; a stream frame carries an answer's bytes as they were

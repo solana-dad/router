@@ -11,18 +11,18 @@ edition.workspace = true
 rust-version = "1.98"
 license.workspace = true
 repository.workspace = true
-publish = false
+readme.workspace = true
 
 [dependencies]
 # What a reader answers and the pacer's arithmetic: what is implemented.
-dad-source = { path = "../source" }
+dad-source = { version = "0.1.0", path = "../source" }
 # An address and an account, as the reads carry them.
-dad-venue = { path = "../venue" }
+dad-venue = { version = "0.1.0", path = "../venue" }
 # The answers, read into types of ours as they come: no tree of JSON
 # values, an account's bytes borrowed from the answer until they are
 # decoded, and each account's value kept as its text until it is read on
 # its own. Both are already the frame's, with the same features.
-serde = { version = "=1.0.229", default-features = false, features = ["std", "derive"] }
+serde = { version = "1.0.229", default-features = false, features = ["std", "derive"] }
 serde_json = { version = "=1.0.151", default-features = false, features = ["std", "raw_value"] }
 # The runtime's sockets, timers and the places of the calls in flight: a
 # reading is a future of it, awaited on the runtime the binary runs. No
