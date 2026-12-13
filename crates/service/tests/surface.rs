@@ -393,7 +393,7 @@ fn a_quote_is_one_line_its_record() {
 /// quote served without its record).
 #[test]
 fn a_quote_the_ring_has_no_room_for_is_503_and_none_served_is_lost() {
-    let block = std::mem::size_of::<dad_service::log::Record>() as u64;
+    let block = size_of::<dad_service::log::Record>() as u64;
     let s = start(
         kit(),
         vec![sol_usd()],

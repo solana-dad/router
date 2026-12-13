@@ -65,7 +65,7 @@ fn slot(slot: u64) -> SlotSeen {
 /// its writer and its ledger.
 pub fn bounded(state: u64, shards: u32) -> (Writer<'static>, Arc<Ledger>) {
     let limit = Limit::from_bytes(GIB).expect("a limit");
-    let waiting = WAITING as u64 * std::mem::size_of::<BalanceWrite>() as u64;
+    let waiting = WAITING as u64 * size_of::<BalanceWrite>() as u64;
     let shards_bound = match SHARDS.bound {
         Bound::Bytes(bytes) => bytes,
         _ => 0,

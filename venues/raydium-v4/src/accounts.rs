@@ -150,7 +150,7 @@ mod tests {
         let d = written();
         assert!(AmmInfo::decode(&d).is_some());
         assert_eq!(AmmInfo::decode(&d[..AmmInfo::LEN - 1]), None);
-        let mut longer = d.clone();
+        let mut longer = d;
         longer.push(0);
         assert_eq!(AmmInfo::decode(&longer), None);
         assert_eq!(AmmInfo::decode(&[]), None);

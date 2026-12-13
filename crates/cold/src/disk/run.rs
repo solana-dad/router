@@ -147,10 +147,10 @@ pub(crate) struct Made {
 
 /// What a pool the fold of a log names takes: its entry in the fold's map,
 /// twice (a node of a tree half full).
-const FOLDED: u64 = 2 * std::mem::size_of::<(Address, Op)>() as u64;
+const FOLDED: u64 = 2 * size_of::<(Address, Op)>() as u64;
 /// What a note the run writes takes besides: its two places in the list of
 /// entries.
-const PLACED: u64 = 2 * std::mem::size_of::<(u32, u8)>() as u64;
+const PLACED: u64 = 2 * size_of::<(u32, u8)>() as u64;
 
 /// The most one log's fold holds: a log of [`LOG_BYTES`](super::LOG_BYTES)
 /// and one record more, of the records that take most in memory for their

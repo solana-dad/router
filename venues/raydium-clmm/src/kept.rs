@@ -259,10 +259,7 @@ mod tests {
     #[test]
     fn a_window_holds_the_arrays_within_its_reach() {
         assert_eq!((DRIFT, REACH, SLOTS, FAR, PROBES), (4, 24, 48, 48, 6));
-        assert_eq!(
-            std::mem::size_of::<Kept>(),
-            8 + 16 + 48 * 32 + 16 + 48 * 8 + 48 * 32
-        );
+        assert_eq!(size_of::<Kept>(), 8 + 16 + 48 * 32 + 16 + 48 * 8 + 48 * 32);
         for centre in [
             0,
             -7,

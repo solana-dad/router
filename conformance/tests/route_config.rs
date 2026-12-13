@@ -388,7 +388,7 @@ fn a_row_no_public_module_declares_is_not_public() {
     assert!(why.starts_with("slot 2: "), "{why}");
 
     // A public venue's row written otherwise than its module declares it.
-    let mut data = deploy.config_data.clone();
+    let mut data = deploy.config_data;
     let mut row: [u8; ROW_LEN] = dad_venue_pumpswap::MODULE
         .row()
         .of(dad_venue_pumpswap::MODULE.info())

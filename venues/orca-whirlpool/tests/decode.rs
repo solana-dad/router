@@ -823,7 +823,7 @@ fn an_event_that_does_not_agree_with_its_call_is_layout() {
     });
     assert_eq!(layout(&cut), [Undecoded::Layout]);
     // A second event of its own: the line said twice.
-    let mut twice = swap.clone();
+    let mut twice = swap;
     let lines = twice.logs.as_mut().expect("the logs");
     let line = lines
         .iter()

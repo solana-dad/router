@@ -345,12 +345,12 @@ mod tests {
     fn a_programs_data_account_is_derived_from_its_address() {
         let swap = Address::new_from_array(dad_wire::consts::PROGRAM_ID);
         assert_eq!(
-            super::program_data(&swap),
+            program_data(&swap),
             Some(Address::new_from_array(dad_wire::consts::PROGRAM_DATA))
         );
         assert_ne!(
-            super::program_data(&Address::new_from_array([1; 32])),
-            super::program_data(&swap)
+            program_data(&Address::new_from_array([1; 32])),
+            program_data(&swap)
         );
     }
 }

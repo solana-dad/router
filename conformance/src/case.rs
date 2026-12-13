@@ -567,7 +567,7 @@ mod tests {
             std::fs::read_dir(dir.join("accounts")).unwrap().count(),
             case.accounts.len()
         );
-        assert_eq!(Case::load(&dir), Ok(case.clone()));
+        assert_eq!(Case::load(&dir), Ok(case));
         // An account's data is its file's: without the file, no case.
         std::fs::write(dir.join("case.txt"), &text).unwrap();
         std::fs::remove_file(dir.join("accounts").join(format!("{}.bin", key(2)))).unwrap();
@@ -610,7 +610,7 @@ mod tests {
         assert!(new.save(&dir).unwrap_err().contains("not a file"));
         assert_eq!(std::fs::read(notes.join("why.txt")).unwrap(), b"kept");
         std::fs::remove_dir_all(&notes).unwrap();
-        assert_eq!(Case::load(&dir), Ok(old.clone()));
+        assert_eq!(Case::load(&dir), Ok(old));
         // Nothing of a save that failed is left beside the case.
         let left: Vec<_> = std::fs::read_dir(&dir)
             .unwrap()

@@ -178,7 +178,7 @@ fn played(
         .chain(after)
         .filter(|e| match (e, clock_stops) {
             (Event::Account(w), Some((from, to))) => {
-                w.key != dad_token::address::CLOCK_SYSVAR || !(from..=to).contains(&w.slot)
+                w.key != CLOCK_SYSVAR || !(from..=to).contains(&w.slot)
             }
             _ => true,
         })

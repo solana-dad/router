@@ -209,7 +209,7 @@ fn a_pools_frames_read_as_its_parts_and_are_written_back_byte_for_byte() {
     assert_eq!(frame.kind, Kind::Swap);
     assert_eq!(frame.venue, MODULE.info().name);
     assert_eq!(serde_json::to_string(&frame).unwrap(), text);
-    let fees = frame.fees.clone().unwrap();
+    let fees = frame.fees.unwrap();
     assert!(fees.market_cap.is_some());
     // A state without its virtual reserve is written without it, and
     // opens no pool.
@@ -265,7 +265,7 @@ fn the_closure_hashes_whole_and_changes_only_its_coin_creator() {
     let changed = whole.with_set(&set).unwrap();
     assert_eq!(changed.coin_creator, pool);
     assert_ne!(changed.hash(&pool).unwrap(), hash);
-    let set = BTreeMap::from([("baseMint".to_string(), pool.clone())]);
+    let set = BTreeMap::from([("baseMint".to_string(), pool)]);
     assert_eq!(whole.with_set(&set), None);
 }
 
@@ -365,7 +365,7 @@ fn the_next_frame_moves_the_pool() {
     let first = state(&chain, &account);
     let pool =
         PumpSwapPool::from_frame(key, &closure(&chain, &account), &first, rate, &held).unwrap();
-    let mut next = first.clone();
+    let mut next = first;
     next.base_reserve = Atoms(next.base_reserve.0 / 2);
     let moved = pool.with_state(&next, rate).unwrap();
     let again =

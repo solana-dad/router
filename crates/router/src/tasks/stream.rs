@@ -42,7 +42,7 @@ use dad_metrics::Report;
 use dad_search::market::{Edges, Market, MintId, Pinned, PoolId};
 use dad_search::route::{Answer, Route, VenueSet};
 use dad_store::Put;
-use dad_venue::{Address, Registry, Walk};
+use dad_venue::{Address, Walk};
 
 use crate::ctx::{Ctx, Task};
 use crate::quote::{Asked, Facts, Kind, Quoted, Record};
@@ -113,9 +113,8 @@ pub(crate) struct Streams {
 }
 
 impl Streams {
-    pub fn new(settings: &Settings, registry: &Arc<Registry>) -> Result<Streams, StartError> {
-        let _ = registry;
-        Ok(Streams {
+    pub fn new(settings: &Settings) -> Streams {
+        Streams {
             keys: Cell::new(None),
             watches: Mutex::new(BTreeMap::new()),
             next: AtomicU64::new(1),
@@ -124,7 +123,7 @@ impl Streams {
             most: usize::try_from(settings.stream.max).unwrap_or(usize::MAX),
             rung: Arc::new(AtomicU64::new(0)),
             refused: AtomicU64::new(0),
-        })
+        }
     }
 
     /// Publishes the watched accounts again, from `watches`.

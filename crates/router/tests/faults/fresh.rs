@@ -318,7 +318,7 @@ fn each_loop_reads_on_its_own_period() {
 }
 
 /// A node whose recent fees panic the loop that asks them.
-struct Panics(Arc<super::node::Node>);
+struct Panics(Arc<Node>);
 
 impl Reader for Panics {
     fn abilities(&self) -> Abilities {

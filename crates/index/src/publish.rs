@@ -1105,7 +1105,7 @@ mod tests {
         drop(sink);
         let probe = Probe {
             real: index.follower().unwrap(),
-            index: index.clone(),
+            index,
             pool: spec.key,
             seen: Vec::new(),
         };

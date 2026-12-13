@@ -300,7 +300,7 @@ fn a_wrong_request_is_refused_with_todays_words() {
         with("/blockhash", json!("")),
         bad("bad_address", "blockhash: not a base58 address: ")
     );
-    let missing = bad("missing_budget", dad_api::English::own(Code::MissingBudget));
+    let missing = bad("missing_budget", English::own(Code::MissingBudget));
     for config in [
         json!({}),
         json!({"computeUnitLimit": 10_000}),
@@ -657,7 +657,7 @@ fn ready_says_its_codes_200_and_503() {
     assert_eq!(read, ready::body(&reds, &English));
     // A red is red whatever is warned beside it.
     let both = ReadyView {
-        warnings: green.warnings.clone(),
+        warnings: green.warnings,
         ..reds
     };
     assert_eq!(ready::answer(&both, &English).0, 503);

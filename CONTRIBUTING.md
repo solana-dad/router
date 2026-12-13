@@ -23,6 +23,14 @@ which this page does not repeat.
   --all-targets -- -D warnings`, and the bench or the perf workspace
   where you touch them (`--manifest-path conformance/Cargo.toml`,
   `--manifest-path perf/Cargo.toml`).
+- **The cleanup pass**, `python3 checks/cleanup.py`, reports what a review
+  would ask to remove or rewrite: public items nothing uses, code repeated
+  in two places, notes to self and code left in comments, dependencies
+  never used, and clippy's lints of slow paths, unstable logic and
+  pointless code ([the list](checks/cleanup-lints.txt)). With
+  `--repeat 3 --crates <a,b>` it runs those crates' tests three times and
+  names a test that fails in some runs only. A change adds no finding; one
+  kept on purpose goes into `checks/cleanup-accepted.txt` with its reason.
 - **No new dependency** without asking in the issue first: the gate holds
   the direct dependencies of every workspace to the lists in `checks/`,
   and their licences to [the policy](checks/deny.toml).

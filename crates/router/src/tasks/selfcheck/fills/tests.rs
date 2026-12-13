@@ -865,7 +865,7 @@ fn a_trade_a_provider_decoded_is_judged() {
 /// every trade `not_kept`.
 #[test]
 fn a_curve_no_request_opened_is_opened_from_its_trades_coin() {
-    let spec = self::spec(30);
+    let spec = spec(30);
     let coin = address("fills curve coin");
     let mut node = Chain::new();
     node.put(coin, Mint::spl(6).account());
@@ -910,7 +910,7 @@ fn a_curve_no_request_opened_is_opened_from_its_trades_coin() {
 /// absent at the node's slot.
 #[test]
 fn what_a_trades_look_reads_from_a_node_behind_the_feed_is_no_absence() {
-    let spec = self::spec(30);
+    let spec = spec(30);
     let coin = address("fills lagging curve coin");
     let router = router_with(kit(), &spec, &Chain::new(), |_| {});
     let states = curve_states(coin);
@@ -1346,7 +1346,7 @@ fn a_fill_of_a_slot_not_confirmed_is_not_judged() {
 /// A pool of the kit's vaults whose quote first does `then`.
 struct Odd<'a> {
     inner: &'a dyn dad_venue::Pool,
-    then: fn(&dad_venue::Query<'_>),
+    then: fn(&Query<'_>),
 }
 
 impl dad_venue::Pool for Odd<'_> {
@@ -1706,7 +1706,7 @@ fn a_swap_the_module_says_it_does_not_price_is_not_judged() {
         ]
     };
     // The vaults' exact-in swap (its first byte), unquoted.
-    let mut spec = self::spec(30);
+    let mut spec = spec(30);
     let unquoted = crate::SwapCalls {
         unquoted: &[&[0]],
         ..NONE

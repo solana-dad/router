@@ -46,7 +46,7 @@ impl Places {
 
     /// What its table weighs.
     pub(crate) fn bytes(&self) -> u64 {
-        (self.by_cause.capacity() * std::mem::size_of::<([u8; 8], (u64, u32))>()) as u64
+        (self.by_cause.capacity() * size_of::<([u8; 8], (u64, u32))>()) as u64
     }
 }
 

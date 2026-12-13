@@ -658,7 +658,7 @@ fn a_swap_another_wallet_pays_for_costs_the_trader_its_amounts_only() {
                 continue;
             }
             let mut bench = fresh.clone();
-            bench.payer = dad_conformance::bench::wallet(3);
+            bench.payer = wallet(3);
             let trader = bench.trader;
             let lamports = bench.account(&trader).unwrap().lamports;
             held(&name, &case, &mut bench, &input, amount, Mode::ExactIn);
@@ -2166,11 +2166,7 @@ fn a_paused_mint_is_refused_by_both() {
         let (_, case, fresh) = recorded(name).remove(0);
         let pair = open(&fresh, &case).pair();
         let mint = pair.base.mint;
-        assert_eq!(
-            pair.base.token_program,
-            dad_token::address::TOKEN_2022_PROGRAM,
-            "{name}"
-        );
+        assert_eq!(pair.base.token_program, TOKEN_2022_PROGRAM, "{name}");
         // The mint with one more extension after the ones it has:
         // `Pausable`, an authority and the flag.
         let pausable = |paused: bool| {
@@ -2468,7 +2464,7 @@ fn an_exponential_schedule_is_the_programs_power_to_the_atom() {
     let on_chain = state(&fresh, &key);
     assert_eq!(on_chain.activation_type, 1, "{name}: counted in seconds");
     let now = fresh.clock().unix_timestamp as u64;
-    let mut written = fresh.clone();
+    let mut written = fresh;
     write(&mut written, &key, 8, &564_144_099u64.to_le_bytes());
     write(&mut written, &key, 22, &300u16.to_le_bytes());
     write(&mut written, &key, 24, &1u64.to_le_bytes());

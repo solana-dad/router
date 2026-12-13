@@ -203,7 +203,7 @@ fn the_clock_is_asked_of_the_node_only_while_the_feeds_copy_is_behind() {
     std::thread::sleep(SHORT.clock_every * 3);
     let started = hands.node.asked_of(&CLOCK_SYSVAR);
     let mut s = FIRST + 1;
-    let fresh = std::time::Instant::now();
+    let fresh = Instant::now();
     while fresh.elapsed() < Duration::from_millis(500) {
         hands.all(slot_of(s, s - 1, &[1]));
         s += 1;
@@ -215,7 +215,7 @@ fn the_clock_is_asked_of_the_node_only_while_the_feeds_copy_is_behind() {
         "the feed's clock is fresh: the node is not asked"
     );
     // The feed's clock stops: asked, once a while at most.
-    let behind = std::time::Instant::now();
+    let behind = Instant::now();
     while behind.elapsed() < Duration::from_millis(500) {
         hands.all(clockless(s, 1));
         s += 1;
@@ -319,7 +319,7 @@ fn a_node_that_answers_an_old_clock_is_asked_again_each_turn() {
     // twenty slots at once, then ten in a second.
     hands.all(clockless(FIRST + 1, 20));
     let started = hands.node.asked_of(&CLOCK_SYSVAR);
-    let began = std::time::Instant::now();
+    let began = Instant::now();
     let mut s = FIRST + 21;
     while began.elapsed() < Duration::from_secs(1) {
         hands.all(clockless(s, 1));

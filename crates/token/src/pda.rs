@@ -223,7 +223,7 @@ impl Atas {
     /// **What a memory holds once made**: its places as laid out,
     /// 2,129,920 bytes. A router charges as much to its ledger for each
     /// thread that may answer, whose memory it is.
-    pub const BYTES: usize = Atas::PLACES * std::mem::size_of::<Option<Place>>();
+    pub const BYTES: usize = Atas::PLACES * size_of::<Option<Place>>();
 
     /// A memory that remembers nothing: every account is derived.
     pub fn passing() -> Atas {
@@ -480,7 +480,7 @@ mod tests {
     /// derivation's; and a memory that passes remembers nothing.
     #[test]
     fn the_address_memory_answers_what_a_derivation_gives() {
-        let program = crate::address::TOKEN_PROGRAM;
+        let program = TOKEN_PROGRAM;
         let mint = Address::new_from_array([9; 32]);
         let owner = |n: u32| {
             let mut bytes = [0u8; 32];
@@ -506,7 +506,7 @@ mod tests {
         );
         // The same owner's of one mint under both token programs, and of
         // two mints: each its own, asked in turn.
-        let other = crate::address::TOKEN_2022_PROGRAM;
+        let other = TOKEN_2022_PROGRAM;
         for _ in 0..2 {
             for (program, mint) in [(program, mint), (other, mint), (program, other)] {
                 let want = ata_with_bump(&owner(1), &program, &mint);
@@ -529,7 +529,7 @@ mod tests {
     /// answered as a derivation answers them.
     #[test]
     fn a_key_asked_again_is_never_forgotten_for_newer_ones() {
-        let program = crate::address::TOKEN_PROGRAM;
+        let program = TOKEN_PROGRAM;
         let mint = Address::new_from_array([9; 32]);
         let owner = |n: u32| {
             let mut bytes = [0u8; 32];
@@ -563,7 +563,7 @@ mod tests {
     /// before is lent on; a memory that passes lends nothing.
     #[test]
     fn a_memory_lent_remembers_what_the_call_derives_and_comes_back() {
-        let program = crate::address::TOKEN_PROGRAM;
+        let program = TOKEN_PROGRAM;
         let (owner, mint) = (
             Address::new_from_array([3; 32]),
             Address::new_from_array([4; 32]),
@@ -676,7 +676,7 @@ mod tests {
     /// thread. Neither the layout nor a page changes without the other.
     #[test]
     fn what_a_threads_memory_holds_is_what_the_pages_say() {
-        let place = std::mem::size_of::<Option<Place>>();
+        let place = size_of::<Option<Place>>();
         assert_eq!((place, Atas::BYTES), (130, 2_129_920));
         let digits = Atas::BYTES.to_string();
         let mut figure = String::new();
@@ -777,7 +777,7 @@ mod tests {
             ("a zero byte longer", Asked::Wallet(longer, w, p)),
             ("another seed of one length", Asked::Wallet(other, w, p)),
             ("another wallet", Asked::Wallet(seed.clone(), v, p)),
-            ("another program", Asked::Wallet(seed.clone(), w, q)),
+            ("another program", Asked::Wallet(seed, w, q)),
             ("a token account of the same bytes", Asked::Ata(a, b, c)),
         ];
         for ((what, asked), way) in kinds.iter().flat_map(|kind| [(kind, 0), (kind, 1)]) {

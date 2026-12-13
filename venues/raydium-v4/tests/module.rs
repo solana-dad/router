@@ -834,7 +834,7 @@ fn the_reserves_are_the_vaults_less_the_fees_owed() {
         Err(Refusal::NotHeld(pc_vault))
     );
     assert_eq!(
-        typed.tracked_reserves(&chain.clone().patched(&coin_vault, 108, &[2])),
+        typed.tracked_reserves(&chain.patched(&coin_vault, 108, &[2])),
         Err(Refusal::Inactive("a vault of the pool is frozen"))
     );
 }
@@ -895,7 +895,7 @@ fn a_pool_tells_its_fee() {
             .fee_bps(&not_open.pc(), &not_open.clock),
         Err(Refusal::Inactive("the pool is not open yet"))
     );
-    let whole = chain.clone().patched(&at, 176, &10_000u64.to_le_bytes());
+    let whole = chain.patched(&at, 176, &10_000u64.to_le_bytes());
     assert_eq!(
         V4Pool::at(at, &whole)
             .unwrap()

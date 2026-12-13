@@ -797,7 +797,7 @@ fn a_refused_subscription_is_halved_once_then_the_feed_stops() {
     // and it was never answered.
     let mut said: Vec<String> = took.keys.iter().map(Address::to_string).collect();
     said.sort_unstable();
-    let mut halved = second.clone();
+    let mut halved = second;
     halved.sort_unstable();
     assert_eq!((said, took.heard), (halved, Heard::Sent));
     // What the halving left out is listed, as any key over the limit.

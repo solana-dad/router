@@ -890,7 +890,7 @@ mod tests {
                                 format!(
                                     "{{\"jsonrpc\":\"2.0\",\"id\":{id},\"result\":{{\"context\":{{\"slot\":{}}},\"value\":[{{\"data\":[\"{}\",\"base64\"],\"owner\":\"{owner}\",\"lamports\":5,\"space\":{}}}]}}}}",
                                     100 + call,
-                                    crate::base64::encode(&bytes),
+                                    base64::encode(&bytes),
                                     account.len()
                                 )
                             }

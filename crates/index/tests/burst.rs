@@ -155,8 +155,7 @@ fn sixteen_readers_beside_a_writer_at_ten_times_the_feed_never_stop() {
     let written = Arc::new(AtomicU64::new(0));
     // The writer, on its own thread, with the store's writer.
     let writer = {
-        let (store, stop, written) = (store.clone(), stop.clone(), written.clone());
-        let pools = pools.clone();
+        let (stop, written) = (stop.clone(), written.clone());
         std::thread::spawn(move || {
             let mut w = store.writer().unwrap();
             w.slot(&SlotSeen {

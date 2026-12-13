@@ -420,7 +420,7 @@ mod tests {
             signer_bound_output,
             watch: &[],
             proved: &[],
-            words: crate::Words::OF_ITS_KIND,
+            words: Words::OF_ITS_KIND,
         }
     }
 

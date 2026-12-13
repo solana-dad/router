@@ -273,7 +273,7 @@ fn row_a_quote_that_names_its_wallet_is_answered_built() {
 #[test]
 fn row_each_stage_is_timed_in_server_timing() {
     let s = service(vec![coin_pool("a"), sol_usd()], &[]);
-    let stages = |a: &world::Answer| -> Vec<(String, f64)> {
+    let stages = |a: &Answer| -> Vec<(String, f64)> {
         let header = a
             .header("server-timing")
             .unwrap_or_else(|| panic!("no server-timing: {:?}", a.headers));
@@ -285,9 +285,8 @@ fn row_each_stage_is_timed_in_server_timing() {
             })
             .collect()
     };
-    let names =
-        |a: &world::Answer| -> Vec<String> { stages(a).into_iter().map(|(n, _)| n).collect() };
-    let held = |a: &world::Answer| {
+    let names = |a: &Answer| -> Vec<String> { stages(a).into_iter().map(|(n, _)| n).collect() };
+    let held = |a: &Answer| {
         let all = stages(a);
         let (total, parts) = all.split_last().unwrap();
         assert_eq!(total.0, "total");

@@ -216,23 +216,22 @@ pub(crate) struct NearBook {
 /// entry at most, half full, and a pool's place in its neighbour's list;
 /// a neighbour's entry in the order the same.
 pub const NEAR_POOL_BYTES: u64 =
-    (2 * std::mem::size_of::<(PoolId, (MintId, u64))>() + std::mem::size_of::<PoolId>()) as u64;
-pub const NEAR_OTHER_BYTES: u64 = (2 * std::mem::size_of::<(MintId, (u64, Address, Vec<PoolId>))>()
-    + 2 * std::mem::size_of::<(Reverse<u64>, Address, MintId)>())
-    as u64;
+    (2 * size_of::<(PoolId, (MintId, u64))>() + size_of::<PoolId>()) as u64;
+pub const NEAR_OTHER_BYTES: u64 = (2 * size_of::<(MintId, (u64, Address, Vec<PoolId>))>()
+    + 2 * size_of::<(Reverse<u64>, Address, MintId)>()) as u64;
 
 /// A pool's ladders ([`Ladder`]) and which of the two is its side out.
-type Laddered = Option<(std::sync::Arc<[Ladder; 2]>, u8)>;
+type Laddered = Option<(Arc<[Ladder; 2]>, u8)>;
 
 /// **What a busy mint's rates are counted at**, each pool counted for them
 /// and each neighbour: twice what a map's node holds of an entry, as
 /// [`NEAR_POOL_BYTES`]; a neighbour its pools' list and its rate, in its
 /// map and in the list published.
-pub const RATE_POOL_BYTES: u64 =
-    (2 * std::mem::size_of::<(PoolId, (MintId, Spot, Spot, u64, u64, Laddered))>()
-        + std::mem::size_of::<PoolId>()) as u64;
-pub const RATE_OTHER_BYTES: u64 = (2 * std::mem::size_of::<(MintId, Vec<PoolId>)>()
-    + 3 * std::mem::size_of::<(MintId, Rate)>()) as u64;
+pub const RATE_POOL_BYTES: u64 = (2
+    * size_of::<(PoolId, (MintId, Spot, Spot, u64, u64, Laddered))>()
+    + size_of::<PoolId>()) as u64;
+pub const RATE_OTHER_BYTES: u64 =
+    (2 * size_of::<(MintId, Vec<PoolId>)>() + 3 * size_of::<(MintId, Rate)>()) as u64;
 
 impl NearBook {
     /// What it is counted at ([`NEAR_POOL_BYTES`], [`NEAR_OTHER_BYTES`],
@@ -666,5 +665,5 @@ pub(crate) type MiddleBooks = BTreeMap<(MintId, MintId), Arc<Middles>>;
 
 /// What a pair's entry in the map of middles is counted at, in each of
 /// the two maps: twice what a map's node holds of it.
-const MIDDLES_ENTRY_BYTES: u64 = (2 * std::mem::size_of::<((MintId, MintId), Arc<Middles>)>()
-    + std::mem::size_of::<Middles>()) as u64;
+const MIDDLES_ENTRY_BYTES: u64 =
+    (2 * size_of::<((MintId, MintId), Arc<Middles>)>() + size_of::<Middles>()) as u64;

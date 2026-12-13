@@ -918,7 +918,7 @@ mod tests {
         // Two other wallets moved the pool's coin between them (an
         // aggregator's account on the way): the transaction did more than
         // the one swap, though payer and pool agree.
-        let mut more = swap.clone();
+        let mut more = swap;
         more.push(balance("router account", BASE, Some(50), 43));
         more.push(balance("fee account", BASE, Some(0), 7));
         assert_eq!(

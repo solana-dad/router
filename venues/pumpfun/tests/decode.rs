@@ -700,7 +700,7 @@ fn an_event_that_does_not_read_or_agree_gives_no_record() {
     let mut flag = buf.clone();
     flag.calls[event].data[16 + 48] = 2;
     // Another coin than the instruction's.
-    let mut coin = buf.clone();
+    let mut coin = buf;
     coin.calls[event].data[16] ^= 1;
     for (what, b) in [("cut", cut), ("flag", flag), ("coin", coin)] {
         assert_eq!(read_back(&b), (0, vec![Undecoded::Layout]), "{what}");
@@ -713,7 +713,7 @@ fn an_event_that_does_not_read_or_agree_gives_no_record() {
     assert_eq!(read_back(&sol), (0, vec![Undecoded::Layout]), "sol");
     // An instruction that names another quote than its event: the mint's
     // place in the quote's.
-    let mut quote = token.clone();
+    let mut quote = token;
     quote.calls[swap].accounts[2] = quote.calls[swap].accounts[1];
     assert_eq!(read_back(&quote), (0, vec![Undecoded::Layout]), "quote");
     let _ = call;
@@ -791,7 +791,7 @@ fn a_create_event_cut_short_reads_what_it_has() {
 fn an_instruction_of_no_layout_gives_its_leg_without_a_curve() {
     let buf = read(tx::V3_BUY);
     let (call, _) = first_trade(&buf);
-    let mut unknown = buf.clone();
+    let mut unknown = buf;
     unknown.calls[call].data[..8].copy_from_slice(&[1; 8]);
     let view = unknown.view();
     let tx = view.tx();
@@ -830,7 +830,7 @@ fn every_event_is_held_to_its_instruction() {
     let mut cases: Vec<(&str, TxBuf)> = Vec::new();
     let v3 = read(tx::V3_BUY);
     let (_, event) = first_trade(&v3);
-    let mut trader = v3.clone();
+    let mut trader = v3;
     trader.calls[event].data[16 + 49] ^= 1;
     cases.push(("a trade's trader", trader));
     let synthetic = read(tx::SYNTHETIC_MIGRATION);
@@ -868,7 +868,7 @@ fn every_event_is_held_to_its_instruction() {
     // then the quote.
     let first = read(tx::FIRST_LAYOUT_BUY);
     let (_, event) = first_trade(&first);
-    let mut quote = first.clone();
+    let mut quote = first;
     let p = &quote.calls[event].data[16..];
     let n = u32::from_le_bytes(p[250..254].try_into().unwrap()) as usize;
     let mut at = 254 + n + 1 + 32;
@@ -879,7 +879,7 @@ fn every_event_is_held_to_its_instruction() {
     // A create whose event names another coin: past its three texts.
     let create = read(tx::CREATE);
     let i = event_of(&create, discriminator::CREATE_EVENT);
-    let mut coin = create.clone();
+    let mut coin = create;
     let mut at = 16;
     for _ in 0..3 {
         let d = &coin.calls[i].data;
@@ -1031,7 +1031,7 @@ fn a_trade_event_since_the_creation_slot_tax_reads() {
     );
     // Taxed at 250 basis points: the rate is the protocol's and the tax
     // together, and the amount is the event's last eight bytes.
-    let mut taxed = payload.clone();
+    let mut taxed = payload;
     taxed[153..161].copy_from_slice(&345u64.to_le_bytes());
     let end = taxed.len() - 8;
     taxed[end..].copy_from_slice(&3_666_667u64.to_le_bytes());

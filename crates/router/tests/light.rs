@@ -984,7 +984,7 @@ fn the_full_profile_refuses_a_feed_with_no_transactions() {
         let node = Node::new(Chain::new(), &kit());
         Router::start(
             kit(),
-            world::settings(),
+            settings(),
             vec![Box::new(Wire(live)) as Box<dyn Feed>],
             node,
             None,
@@ -2371,7 +2371,7 @@ fn a_pinned_plan_on_a_pool_behind_the_gate_is_read_before_it_is_built() {
         }),
     );
     let paired = block_on(lit.router.build(&ask)).expect("the pair is built");
-    let mut pinned = ask.clone();
+    let mut pinned = ask;
     pinned.plan = dad_api::Plan::Pinned(paired.routes.clone());
     pinned.pair_fee = None;
     pinned.requested = None;
@@ -2603,7 +2603,7 @@ fn the_pools_a_search_reached_are_in_the_first_read_of_a_request() {
     assert!(last < Some(leg.key.to_string()), "the leg's place");
     let mut chain = Chain::new();
     let mut notes = Vec::new();
-    let mut pools = aside.clone();
+    let mut pools = aside;
     pools.extend([leg, entry]);
     for spec in &pools {
         spec.put(&mut chain);

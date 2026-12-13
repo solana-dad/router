@@ -93,7 +93,7 @@ pub const BUCKETS_MOST: usize = 4_096;
 
 /// What the count of freshness takes at most: its entries, one past
 /// [`BUCKETS_MOST`], in nodes half full, twice while it is made wider.
-const FRESHNESS: u64 = 2 * (BUCKETS_MOST as u64 + 1) * 2 * std::mem::size_of::<(u64, u64)>() as u64;
+const FRESHNESS: u64 = 2 * (BUCKETS_MOST as u64 + 1) * 2 * size_of::<(u64, u64)>() as u64;
 
 /// **The most a merge's work is charged at**: folding one log into a run
 /// (a log of `LOG_BYTES` at most), or streaming the base and

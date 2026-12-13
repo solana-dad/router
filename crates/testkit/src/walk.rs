@@ -854,7 +854,7 @@ impl Pool for Opened {
 
     fn prepared_bytes(&self) -> u64 {
         self.worked.value().map_or(0, |arrays| {
-            (arrays.len() * std::mem::size_of::<(Address, ReadArray)>()) as u64
+            (arrays.len() * size_of::<(Address, ReadArray)>()) as u64
         })
     }
 }

@@ -353,7 +353,7 @@ fn an_event_that_disagrees_is_refused() {
     logs[at] = format!("Program data: {}", base64(&bytes[..40]));
     assert_eq!(read_back(&short), layout);
     assert_eq!(SwapEvent::read(&bytes[..40]), Some(Err(Undecoded::Layout)));
-    let mut blind = buf.clone();
+    let mut blind = buf;
     blind.tokens = None;
     assert_eq!(
         read_back(&blind),
@@ -374,7 +374,7 @@ fn moves_that_are_no_swap_are_refused() {
     assert_eq!(read_back(&b), (vec![], vec![Undecoded::Unbalanced]));
     // The pool's two vaults named as one: its mints are not the two the
     // swap moved.
-    let mut b = buf.clone();
+    let mut b = buf;
     let b_vault = b.calls[swap].accounts[swap_at::B_TOKEN_VAULT];
     b.calls[swap].accounts[swap_at::A_TOKEN_VAULT] = b_vault;
     assert_eq!(read_back(&b), (vec![], vec![Undecoded::Unbalanced]));

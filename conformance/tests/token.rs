@@ -488,7 +488,7 @@ fn a_creation_burns_what_is_declared_for_it() {
         .values()
         .find(|account| account.owner == TOKEN_PROGRAM && account.data.len() == MINT_LEN)
         .expect("a mint of the token program");
-    let mut bench = fresh.clone();
+    let mut bench = fresh;
     let mint = address(&mut state);
     let written = Stored {
         lamports: plain.lamports,
@@ -1367,7 +1367,7 @@ fn what_dad_tx_writes_beside_a_leg_and_does_not_count_is_measured() {
     let (name, case, fresh) = recorded("raydium-clmm-sol-usdc").remove(0);
     let payer = fresh.payer;
     // The compute budget's three.
-    let mut bench = fresh.clone();
+    let mut bench = fresh;
     let outcome = bench
         .send(&[
             ix::compute_unit_limit(200_000),
@@ -1383,7 +1383,7 @@ fn what_dad_tx_writes_beside_a_leg_and_does_not_count_is_measured() {
     // Wrapping and unwrapping, under the token program of the wrapped
     // SOL mint: the payer's own account, created, sent lamports, told to
     // count them, and closed.
-    let mint = dad_token::address::WRAPPED_SOL_MINT;
+    let mint = WRAPPED_SOL_MINT;
     assert!(case.accounts.contains_key(&mint), "{name}");
     let (create, _) =
         ix::create_associated_account(&payer, &payer, &mint, &TOKEN_PROGRAM, &bench.chain())
@@ -1420,7 +1420,7 @@ fn what_dad_tx_writes_beside_a_leg_and_does_not_count_is_measured() {
         .filter(|(_, account)| account.owner == TOKEN_2022_PROGRAM && is_mint(&account.data))
         .max_by_key(|(_, account)| account.data.len())
         .unwrap_or_else(|| panic!("{name}: no Token-2022 mint"));
-    let mut bench = fresh.clone();
+    let mut bench = fresh;
     let payer = bench.payer;
     let (create, _) =
         ix::create_associated_account(&payer, &payer, mint, &TOKEN_2022_PROGRAM, &bench.chain())
@@ -1755,8 +1755,8 @@ fn a_transfer_burns_what_dad_token_reads_off_its_mint() {
     // program: nothing under SPL Token, and under Token-2022 the unit a
     // called program burns more. A mint whose fee takes any is declared
     // at the most its transfers burn: those are apart.
-    let mut under: BTreeMap<Address, std::collections::BTreeSet<i64>> = BTreeMap::new();
-    let mut charged: std::collections::BTreeSet<i64> = Default::default();
+    let mut under: BTreeMap<Address, BTreeSet<i64>> = BTreeMap::new();
+    let mut charged: BTreeSet<i64> = Default::default();
     let mut transfers = 0u32;
     for (_, case, fresh) in each_recorded("") {
         for (mint, account) in &case.accounts {
@@ -1803,14 +1803,14 @@ fn a_transfer_burns_what_dad_token_reads_off_its_mint() {
         mints.len()
     );
     assert!(
-        mints.contains_key(&dad_token::address::WRAPPED_SOL_MINT),
+        mints.contains_key(&WRAPPED_SOL_MINT),
         "the cases hold wrapped SOL"
     );
     assert_eq!(
         under.into_iter().collect::<Vec<_>>(),
         [
-            (TOKEN_PROGRAM, std::collections::BTreeSet::from([0i64])),
-            (TOKEN_2022_PROGRAM, std::collections::BTreeSet::from([1i64])),
+            (TOKEN_PROGRAM, BTreeSet::from([0i64])),
+            (TOKEN_2022_PROGRAM, BTreeSet::from([1i64])),
         ],
         "sent alone: the number under SPL Token, one unit under it under Token-2022"
     );
@@ -2031,7 +2031,7 @@ fn a_transfer_burns_what_dad_token_reads_off_its_mint() {
     // Wrapped SOL under Token-2022: its mint written at its address,
     // with no extension, and its accounts made by the program, which
     // marks them as holding the lamports they stand for.
-    let native = dad_token::address::WRAPPED_SOL_MINT_2022;
+    let native = WRAPPED_SOL_MINT_2022;
     let mut bench = fresh.clone();
     let mut account = bench.account(mint).unwrap();
     account.data.truncate(MINT_LEN);

@@ -148,7 +148,7 @@ fn played_twice_the_same_events_in_the_recordings_order() {
     let second = play(Replay::new(r), everything());
     assert_eq!(first, second, "the same events each time");
     // As recorded, every frame in its place, and the stream's end said.
-    let mut recorded = events.clone();
+    let mut recorded = events;
     recorded.push(Event::Closed(Why::Ended));
     assert_eq!(first, recorded);
 }

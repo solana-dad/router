@@ -1,0 +1,79 @@
+# Findings of checks/cleanup.py kept on purpose, each with its reason.
+# Line numbers are left out: a finding is its kind, files and words.
+
+unused crates/budget/src/limit.rs pub fn from_env: only tests name it  # the crate's public interface, held by its tests
+unused crates/decode/src/registry.rs pub fn co_trades: only tests name it  # the crate's public interface, held by its tests
+unused crates/decode/src/registry.rs pub fn legs_of: only tests name it  # the crate's public interface, held by its tests
+unused crates/decode/src/registry.rs pub fn holder_edges: only tests name it  # the crate's public interface, held by its tests
+unused crates/router/src/tasks/cold/discover.rs pub fn discovery_means: only tests name it  # the crate's public interface, held by its tests
+unused crates/router/src/tasks/stream.rs pub fn rewatch: named nowhere else  # the router's public interface: a live quote whose route moved
+unused crates/selfcheck/src/alarm.rs pub fn kept_fills: only tests name it  # the crate's public interface, held by its tests
+unused crates/service/src/lib.rs pub fn serve_on: only tests name it  # the crate's public interface, held by its tests
+unused crates/source-jsonrpc/src/lib.rs pub fn calls_left: only tests name it  # the crate's public interface, held by its tests
+unused venues/meteora-damm-v2/src/decode.rs pub const CLAIM_POSITION_FEE: only tests name it  # the crate's public interface, held by its tests
+unused venues/meteora-damm-v2/src/frame.rs pub fn of_event: only tests name it  # the crate's public interface, held by its tests
+unused venues/meteora-dbc/src/frame.rs pub fn config_of: only tests name it  # the crate's public interface, held by its tests
+unused venues/meteora-dbc/src/frame.rs pub fn created_under: only tests name it  # the crate's public interface, held by its tests
+unused venues/meteora-dbc/src/pool.rs pub fn fee_numerator_of: only tests name it  # the crate's public interface, held by its tests
+unused venues/meteora-dbc/src/pool.rs pub fn partial_fill_leg: only tests name it  # the crate's public interface, held by its tests
+unused venues/pumpfun/src/curve.rs pub fn rent_deficit: only tests name it  # the crate's public interface, held by its tests
+unused venues/pumpfun/src/curve.rs pub fn quote_for: only tests name it  # the crate's public interface, held by its tests
+unused venues/pumpfun/src/decode.rs pub const MIGRATE: only tests name it  # the crate's public interface, held by its tests
+unused venues/pumpfun/src/decode.rs pub const MIGRATE_V2: only tests name it  # the crate's public interface, held by its tests
+unused venues/pumpfun/src/frame.rs pub fn of_create: only tests name it  # the crate's public interface, held by its tests
+unused venues/pumpfun/src/lib.rs pub fn open_curve: only tests name it  # the crate's public interface, held by its tests
+unused venues/raydium-launchlab/src/pool.rs pub fn quote_with_budget: only tests name it  # the crate's public interface, held by its tests
+unused venues/raydium-launchlab/src/program.rs pub const AMM_V4_PROGRAM: named nowhere else  # the program a migrated curve's pool may be on, named beside the other
+dupe crates/router/src/tasks/cold.rs = crates/router/src/tasks/cold.rs (15 lines)  # the same awaited call at two points of the fetch loop, each with its own `break`
+dupe conformance/src/case.rs = perf/src/chain.rs (14 lines)  # two workspaces that do not depend on each other read the same manifest format
+dupe crates/modules/src/lib.rs = crates/modules/src/lib.rs (14 lines)  # three programs' swap calls, each table written out against its own module
+dupe crates/modules/src/lib.rs = crates/modules/src/lib.rs (14 lines)  # three programs' swap calls, each table written out against its own module
+dupe perf/src/router/memory.rs = perf/src/router/search.rs (14 lines)  # a request spelled out in full where each measurement makes it
+dupe perf/src/router/memory.rs = replay/src/bin/oracle.rs (14 lines)  # a request spelled out in full, in two workspaces
+dupe venues/deriverse/src/price.rs = venues/deriverse/src/price.rs (14 lines)  # the matching loop follows the program's, branch for branch
+dupe venues/pumpfun/src/curve.rs = venues/pumpfun/src/curve.rs (14 lines)  # the two readers of the curve's rent part on what an unknown account gives
+dupe perf/src/router/market.rs = perf/src/router/search.rs (13 lines)  # measurement set-up, each file stands alone
+dupe venues/deriverse/src/price.rs = venues/deriverse/src/price.rs (13 lines)  # the matching loop follows the program's, branch for branch
+dupe conformance/src/simulate.rs = perf/src/router/build.rs (12 lines)  # two workspaces that do not depend on each other
+dupe crates/assembler/src/direct.rs = crates/assembler/src/route.rs (12 lines)  # the assembly a direct swap and a route return: one struct literal each
+dupe crates/testkit/src/vaults.rs = crates/testkit/src/walk.rs (12 lines)  # two test venues, each a whole example
+dupe conformance/src/record.rs = conformance/src/route.rs (11 lines)  # two tools build the same request from their own arguments
+dupe venues/raydium-clmm/src/decode.rs = venues/raydium-clmm/src/decode.rs (11 lines)  # the two swap instructions' account lists, read as the program lays each out
+dupe checks/program-watch/src/rpc.rs = conformance/src/rpc.rs (10 lines)  # two workspaces that do not depend on each other call the same RPC method
+dupe crates/assembler/src/route.rs = perf/src/router/build.rs (10 lines)  # perf measures the assembler's steps one by one
+dupe crates/index/src/forget.rs = crates/index/src/state.rs (10 lines)  # a pool asleep and a pool awake answer the same two questions of their own fields
+dupe crates/search/src/route/every.rs = crates/search/src/route/every.rs (10 lines)  # the two directions of the walk
+dupe crates/source-yellowstone/src/update.rs = crates/source-yellowstone/src/update.rs (10 lines)  # two message kinds read field by field
+dupe crates/testkit/src/vaults.rs = venues/archer/src/pool.rs (10 lines)  # the test venue is a stand-alone example
+dupe crates/testkit/src/walk.rs = perf/src/router/index.rs (10 lines)  # perf builds its own pools without the test kit
+dupe crates/testkit/src/walk.rs = seam/src/thirteen.rs (10 lines)  # the seam workspace builds its own pools without the test kit
+dupe perf/src/route.rs = perf/src/router/build.rs (10 lines)  # measurement set-up, each file stands alone
+dupe venues/orca-whirlpool/src/pool.rs = venues/orca-whirlpool/src/pool.rs (10 lines)  # the two directions of the tick walk
+dupe-test crates/index/tests/derive.rs = crates/index/tests/migrate.rs (43 lines)  # each test file sets up its world in full
+dupe-test crates/router/tests/light.rs = crates/router/tests/light.rs (36 lines)  # each test spells out its case
+dupe-test crates/index/tests/derive.rs = crates/index/tests/migrate.rs (31 lines)  # each test file sets up its world in full
+dupe-test crates/ingest/tests/flood.rs = crates/ingest/tests/flood.rs (31 lines)  # each test spells out its flood
+dupe-test conformance/tests/compute.rs = conformance/tests/compute.rs (30 lines)  # each test spells out its case
+dupe-test crates/router/tests/light.rs = crates/router/tests/light.rs (30 lines)  # each test spells out its case
+slop crates/ingest/tests/common/mod.rs silenced: dead_code  # a helper module each test binary compiles and uses a part of
+slop crates/router/tests/world/mod.rs silenced: dead_code  # a helper module each test binary compiles and uses a part of
+slop crates/service/tests/world/mod.rs silenced: dead_code  # a helper module each test binary compiles and uses a part of
+slop seam/tests/common/mod.rs silenced: dead_code  # a helper module each test binary compiles and uses a part of
+slop conformance/src/proof.rs doc paragraph repeated at conformance/src/proof.rs: The instructions the transaction carried to create the leg's token acc  # the same rule held in each place it is held
+slop conformance/tests/spot.rs doc paragraph repeated at conformance/tests/spot.rs, conformance/tests/spot.rs: **No swap on a recorded pool is quoted more than its amount is worth a  # the same rule held in each place it is held
+slop conformance/tests/spot.rs doc paragraph repeated at conformance/tests/spot.rs: **No swap on a recorded curve is quoted more than its amount is worth   # the same rule held in each place it is held
+slop crates/router/src/tests.rs doc paragraph repeated at crates/router/tests/start.rs, crates/service/src/lib.rs: A node that holds the reference deploy of the `swap` program, the kit'  # the same rule held in each place it is held
+slop venues/deriverse/src/price.rs silenced: unused_assignments  # the matching loop follows the program's step for step, the pool's last update before it stops included
+lint bin/router/tests/binary.rs clippy::collection_is_never_read: collection is never read  # the test's server holds its streams open until it ends
+lint crates/service/src/sources.rs clippy::collection_is_never_read: collection is never read  # the test's server holds its streams open until it ends
+lint crates/cold/src/discover.rs clippy::collection_is_never_read: collection is never read  # the leads are held so their slots stay taken
+lint crates/index/tests/forget.rs clippy::collection_is_never_read: collection is never read  # the pools are held so their readers stay
+lint replay/tests/jsonrpc.rs clippy::collection_is_never_read: collection is never read  # held until the test ends
+lint crates/service/src/ws.rs clippy::iter_over_hash_type: iteration over unordered hash-based type  # every watch is stopped; the order does not matter
+lint perf/src/router/search.rs clippy::iter_over_hash_type: iteration over unordered hash-based type  # each pair's list is sorted before it is used
+lint replay/src/bin/census.rs clippy::iter_over_hash_type: iteration over unordered hash-based type  # counts, summed whatever the order
+lint crates/router/src/tasks/verify.rs clippy::rc_buffer: usage of `Arc<T>` when `T` is a buffer type  # flags of a fixed number, shared and set in place
+lint crates/ingest/tests/holes.rs clippy::redundant_clone: redundant clone  # the test keeps its own handle on the sink until it ends
+deps crates/router/Cargo.toml: solana-address (normal) is never used  # named for its base58 decoding of the settings' addresses, used through dad-venue's Address
+deps crates/token/Cargo.toml: solana-address (dev) is never used  # named for the reference derivation its tests hold pda.rs to, used through Address
+lint crates/index/src/publish.rs clippy::assigning_clones: assigning the result of `Clone::clone()` may be inefficient  # a fresh clone is sized to the keys; `clone_from` keeps a larger list the ledger counts

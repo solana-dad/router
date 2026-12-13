@@ -667,7 +667,7 @@ mod tests {
     /// bytes, and its ledger.
     fn bounded(state: u64, shards: u32) -> (Store, Arc<Ledger>) {
         let limit = Limit::from_bytes(GIB).unwrap();
-        let waiting = WAITING as u64 * std::mem::size_of::<BalanceWrite>() as u64;
+        let waiting = WAITING as u64 * size_of::<BalanceWrite>() as u64;
         let filler = PartSpec {
             name: "test.filler",
             tier: Tier::Fixed,
@@ -1054,7 +1054,7 @@ mod tests {
     fn filled_to(state: u64, last: Option<u32>) -> (u32, u64, u64, usize, u64, Vec<u32>, bool) {
         on(state, |store, w, ledger| {
             assert_eq!(bound(ledger), state);
-            let chunk = (crate::slab::CHUNK * std::mem::size_of::<crate::row::Row>()) as u64;
+            let chunk = (crate::slab::CHUNK * size_of::<crate::row::Row>()) as u64;
             let mut gone = Vec::new();
             for n in 0..512u32 {
                 let at = 1_000_000 + 8 * u64::from(n);
@@ -1118,7 +1118,7 @@ mod tests {
     /// fresher bucket forgotten while the oldest stays whole).
     #[test]
     fn a_place_the_shard_must_take_is_weighed_before_an_account_is_admitted() {
-        let chunk = (crate::slab::CHUNK * std::mem::size_of::<crate::row::Row>()) as u64;
+        let chunk = (crate::slab::CHUNK * size_of::<crate::row::Row>()) as u64;
         let bytes = crate::data_bytes(16);
         // With room for all of it: what the account and its chunk take.
         let (n, before, after, forgotten, free, _, newest) = filled_to(1 << 20, None);

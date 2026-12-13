@@ -581,8 +581,8 @@ impl Pool for DammV2Pool {
                 t.base_fee,
                 BaseFeeMode::TimeLinear | BaseFeeMode::TimeExponential
             )
-            || self.a.token_program != dad_token::address::TOKEN_PROGRAM
-            || self.b.token_program != dad_token::address::TOKEN_PROGRAM
+            || self.a.token_program != TOKEN_PROGRAM
+            || self.b.token_program != TOKEN_PROGRAM
         {
             return None;
         }
@@ -731,10 +731,7 @@ impl Pool for DammV2Pool {
 
     /// What its mints withhold, where a quote reads one.
     fn prepared_bytes(&self) -> u64 {
-        let fees = self
-            .worked
-            .value()
-            .map(|fees| std::mem::size_of_val(&**fees));
+        let fees = self.worked.value().map(|fees| size_of_val(&**fees));
         fees.unwrap_or(0) as u64
     }
 

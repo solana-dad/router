@@ -459,7 +459,7 @@ fn an_event_that_disagrees_is_refused() {
     let oversold = with_trade_event(&buf, |p| p[32..40].copy_from_slice(&0u64.to_le_bytes()));
     assert_eq!(read_back(&oversold), (vec![], vec![Undecoded::Layout]));
     // Cut before its status.
-    let mut short = buf.clone();
+    let mut short = buf;
     let at = event_call(&short, program_calls(&short)[0], discriminator::TRADE_EVENT);
     short.calls[at].data.truncate(16 + 137);
     assert_eq!(read_back(&short), (vec![], vec![Undecoded::Layout]));

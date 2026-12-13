@@ -205,10 +205,10 @@ impl Venue for RaydiumLaunchLab {
     /// The program's swaps: a buy and a sale, each exact in or exact out.
     fn swaps(&self) -> &'static [&'static [u8]] {
         &[
-            &program::instruction::BUY_EXACT_IN,
-            &program::instruction::BUY_EXACT_OUT,
-            &program::instruction::SELL_EXACT_IN,
-            &program::instruction::SELL_EXACT_OUT,
+            &instruction::BUY_EXACT_IN,
+            &instruction::BUY_EXACT_OUT,
+            &instruction::SELL_EXACT_IN,
+            &instruction::SELL_EXACT_OUT,
         ]
     }
 

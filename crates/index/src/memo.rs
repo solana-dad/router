@@ -44,22 +44,21 @@ pub const DERIVED: PartSpec = PartSpec {
 };
 
 /// The two reference counts in front of what an `Arc` holds.
-const ARC_COUNTS: usize = 2 * std::mem::size_of::<usize>();
+const ARC_COUNTS: usize = 2 * size_of::<usize>();
 
 /// **What a coin is counted at, beside its pools**: the entry as it is
 /// laid out with its reference counts, and its place in its shard's map.
 /// Not counted: the map's own nodes, and the copy of a shard's map a
 /// publish makes while a reader holds the old one.
 pub const COIN_BYTES: u64 =
-    (std::mem::size_of::<Coin>() + ARC_COUNTS + std::mem::size_of::<(Address, Arc<Coin>)>()) as u64;
+    (size_of::<Coin>() + ARC_COUNTS + size_of::<(Address, Arc<Coin>)>()) as u64;
 /// What each pool a coin derives is counted at: its place in the coin's
 /// list with its number, and in the map from pools to coins.
-pub const CAND_BYTES: u64 = (std::mem::size_of::<Cand>()
-    + std::mem::size_of::<AtomicU32>()
-    + std::mem::size_of::<(Address, Address)>()) as u64;
+pub const CAND_BYTES: u64 =
+    (size_of::<Cand>() + size_of::<AtomicU32>() + size_of::<(Address, Address)>()) as u64;
 /// What each pool a curve of a coin migrates into is counted at, once a
 /// request derived them: its place in the coin's list of them.
-pub const SUCCESSOR_BYTES: u64 = std::mem::size_of::<Cand>() as u64;
+pub const SUCCESSOR_BYTES: u64 = size_of::<Cand>() as u64;
 
 /// No pool's number: a pool the index holds no entry of.
 const NO_POOL: u32 = u32::MAX;

@@ -533,7 +533,7 @@ fn a_crew_under_a_writer_tells_no_price_of_another_moment_or_pool() {
         .iter()
         .map(|spec| (spec.key, [spec.state.base, spec.state.quote]))
         .collect();
-    let writer = store.clone();
+    let writer = store;
     {
         let mut w = writer.writer().unwrap();
         let mut f = index.follower().unwrap();

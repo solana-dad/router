@@ -868,7 +868,7 @@ mod tests {
     /// address or its key; a halt ends the wait.
     #[test]
     fn a_feed_not_reached_is_asked_again_and_named_by_no_host_or_key() {
-        let node = crate::sources::tests::node();
+        let node = sources::tests::node();
         let closed = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
         let feed_at = closed.local_addr().expect("its address");
         drop(closed);

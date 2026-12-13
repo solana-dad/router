@@ -152,7 +152,7 @@ mod tests {
     /// included, and nothing past them.
     #[test]
     fn a_table_keeps_sixteen_arrays_by_index() {
-        assert_eq!(std::mem::size_of::<Kept>(), 8 + 16 * 48);
+        assert_eq!(size_of::<Kept>(), 8 + 16 * 48);
         let kept = Kept::empty();
         let indices = [
             0,

@@ -200,7 +200,7 @@ impl Ways {
     /// The bytes it keeps past its own size: its lines, at the start of
     /// one, after their reference counts.
     pub(crate) fn bytes(&self) -> usize {
-        let of = |lines: &Arc<[Line]>| (lines.len() + 1) * std::mem::size_of::<Line>();
+        let of = |lines: &Arc<[Line]>| (lines.len() + 1) * size_of::<Line>();
         self.lines.as_ref().map_or(0, of)
     }
 

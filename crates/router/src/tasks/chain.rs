@@ -55,10 +55,9 @@ use dad_metrics::Report;
 use dad_source::{Event, Feed, FeedError, Lane};
 use dad_store::{Got, Put};
 use dad_token::address::{CLOCK_SYSVAR, RENT_SYSVAR};
-use dad_venue::{Address, Registry};
+use dad_venue::Address;
 
 use crate::ctx::{Ctx, Task};
-use crate::settings::Settings;
 use crate::start::StartError;
 use crate::threads::{Signal, Threads};
 
@@ -196,9 +195,8 @@ fn held(ctx: &Ctx, key: &Address) -> Option<u64> {
 }
 
 impl Chain {
-    pub fn new(settings: &Settings, registry: &Arc<Registry>) -> Result<Chain, StartError> {
-        let _ = (settings, registry);
-        Ok(Chain {
+    pub fn new() -> Chain {
+        Chain {
             born: Instant::now(),
             slot_at: AtomicU64::new(0),
             fed_at: AtomicU64::new(0),
@@ -211,7 +209,7 @@ impl Chain {
             failed: AtomicU64::new(0),
             inputs: AtomicU8::new(0),
             woken: OnceLock::new(),
-        })
+        }
     }
 
     /// The feed on standby, if one is given.

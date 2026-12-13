@@ -96,7 +96,7 @@ pub const STATE_LEAST: u64 = crate::histogram::RING_MOST + (1 << 20);
 pub const BALANCES: PartSpec = PartSpec {
     name: "store.balances",
     tier: Tier::Fixed,
-    bound: Bound::Bytes(WAITING as u64 * std::mem::size_of::<BalanceWrite>() as u64),
+    bound: Bound::Bytes(WAITING as u64 * size_of::<BalanceWrite>() as u64),
 };
 
 /// **A row of the store**: its shard in the high 10 bits, its place in
@@ -965,7 +965,7 @@ mod one_lock {
     use super::kit::{key, slot, write, OWNER};
     use super::*;
 
-    const BALANCES_BOUND: u64 = WAITING as u64 * std::mem::size_of::<BalanceWrite>() as u64;
+    const BALANCES_BOUND: u64 = WAITING as u64 * size_of::<BalanceWrite>() as u64;
 
     #[test]
     fn readers_and_the_writer_each_hold_one_lock_at_a_time() {
@@ -1171,7 +1171,7 @@ mod equal {
         Arc::new(Ledger::new(limit, &parts).unwrap().0)
     }
 
-    const BALANCES_BOUND: u64 = WAITING as u64 * std::mem::size_of::<BalanceWrite>() as u64;
+    const BALANCES_BOUND: u64 = WAITING as u64 * size_of::<BalanceWrite>() as u64;
 
     struct Pair<'s> {
         store: &'s Store,
@@ -1200,7 +1200,7 @@ mod equal {
     }
 
     impl Follows {
-        fn part(&self) -> Option<(&Ledger, dad_budget::PartId)> {
+        fn part(&self) -> Option<(&Ledger, PartId)> {
             let ledger = self.ledger.as_deref()?;
             Some((ledger, ledger.part(STATES.name)?))
         }
@@ -2069,11 +2069,7 @@ mod unwant {
         w.want(key(2), UnitId::NONE, Class::Own);
         w.absent(&key(2), 10);
         w.want(key(3), UnitId(7), Class::Own);
-        w.put(
-            write(key(4), 10, &[1]),
-            Some(dad_venue::Role::Pool),
-            Origin::Feed,
-        );
+        w.put(write(key(4), 10, &[1]), Some(Role::Pool), Origin::Feed);
         let kept = (rows(&ledger), store.free_places());
         for k in [key(2), key(3), key(4), dad_token::address::CLOCK_SYSVAR] {
             w.unwant(&k);

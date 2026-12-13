@@ -843,7 +843,7 @@ pub(crate) async fn reread(
         // none of them names, against the newest of their slots.
         let newest_held = (behind.listed.iter())
             .filter_map(|p| match ctx.store.get(p) {
-                dad_store::Got::Present(_, slot, _) => Some(slot),
+                Got::Present(_, slot, _) => Some(slot),
                 _ => None,
             })
             .max()
@@ -948,7 +948,7 @@ pub(crate) async fn reread_pools(
                 continue;
             }
             let at = match ctx.store.get(key) {
-                dad_store::Got::Present(_, slot, _) => slot,
+                Got::Present(_, slot, _) => slot,
                 _ => 0,
             };
             for account in pin.keys().chain(pin.mints()) {
@@ -1322,14 +1322,12 @@ fn light_want(base: &Want, ranked: Vec<Address>, pools: Vec<Address>) -> Want {
 /// read's slot ([`CONFIRM_SETTLE`]): a write the feed brought of that
 /// slot or a later one is the newer word, and nothing is missing; an
 /// account the store does not hold has nothing to repair.
-fn missed(held: &dad_store::Got, read: &dad_source::Read) -> bool {
+fn missed(held: &Got, read: &dad_source::Read) -> bool {
     match (held, &read.account) {
-        (dad_store::Got::Present(account, slot, _), Some(node)) => {
-            *slot < read.slot && account != node
-        }
-        (dad_store::Got::Present(_, slot, _), None) => *slot < read.slot,
-        (dad_store::Got::Absent(slot), Some(_)) => *slot < read.slot,
-        (dad_store::Got::Absent(_), None) | (dad_store::Got::NotHeld, _) => false,
+        (Got::Present(account, slot, _), Some(node)) => *slot < read.slot && account != node,
+        (Got::Present(_, slot, _), None) => *slot < read.slot,
+        (Got::Absent(slot), Some(_)) => *slot < read.slot,
+        (Got::Absent(_), None) | (Got::NotHeld, _) => false,
     }
 }
 
@@ -1465,7 +1463,7 @@ impl Light {
             // A pool whose account the store does not hold bounds nothing:
             // its slot would be none, and the least of two none at all.
             let at = match ctx.store.get(&pin.key()) {
-                dad_store::Got::Present(_, slot, _) => Some(slot),
+                Got::Present(_, slot, _) => Some(slot),
                 _ => None,
             };
             for key in pin.keys().chain(pin.mints()) {
@@ -1760,7 +1758,7 @@ impl Light {
         let mut lacking = Vec::new();
         let chosen = f.pools.iter().take(f.chosen_pools);
         for key in chosen.flat_map(|(_, reads)| reads.iter()) {
-            if !matches!(ctx.store.get(key), dad_store::Got::NotHeld) {
+            if !matches!(ctx.store.get(key), Got::NotHeld) {
                 f.brought.remove(key);
                 continue;
             }
@@ -1799,7 +1797,7 @@ impl Light {
                 let slot = (f.pools.iter())
                     .filter(|(_, reads)| reads.contains(key))
                     .filter_map(|(pool, _)| match ctx.store.get(pool) {
-                        dad_store::Got::Present(_, slot, _) => Some(slot),
+                        Got::Present(_, slot, _) => Some(slot),
                         _ => None,
                     })
                     .min()
@@ -2301,7 +2299,8 @@ impl Task for Profile {
                 let settled =
                     |read: &dad_source::Read| head >= read.slot.saturating_add(CONFIRM_SETTLE);
                 if second.iter().any(settled) {
-                    let (ready, wait): (Vec<_>, Vec<_>) = second.drain(..).partition(settled);
+                    let (ready, wait): (Vec<_>, Vec<_>) =
+                        std::mem::take(&mut second).into_iter().partition(settled);
                     second = wait;
                     let (lost, same): (Vec<_>, Vec<_>) = ready
                         .into_iter()

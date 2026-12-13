@@ -376,7 +376,6 @@ name = "dad-search"
 version = "0.1.0"
 dependencies = [
  "dad-budget",
- "dad-cells",
  "dad-num",
  "dad-testkit",
  "dad-token",

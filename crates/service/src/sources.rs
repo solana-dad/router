@@ -603,7 +603,7 @@ pub(crate) mod tests {
         );
         assert!(!with_stated(streams.clone(), None, Some(false)).transactions);
         assert!(with_stated(streams, Some(7), None).transactions);
-        let capped = with_stated(said.clone(), Some(7), None);
+        let capped = with_stated(said, Some(7), None);
         assert_eq!((capped.max_keys, capped.transactions), (7, false));
     }
 
@@ -881,7 +881,7 @@ pub(crate) mod tests {
     fn outside<T>(f: Pin<Box<dyn Future<Output = T> + Send + '_>>) -> Option<T> {
         let mut f = f;
         let unpark = Arc::new(Unpark(std::thread::current(), AtomicBool::new(false)));
-        let waker = std::task::Waker::from(unpark.clone());
+        let waker = std::task::Waker::from(unpark);
         let mut cx = Context::from_waker(&waker);
         let until = std::time::Instant::now() + Duration::from_secs(10);
         loop {

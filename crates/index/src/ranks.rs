@@ -53,9 +53,9 @@ pub const RANK_CHECK_SLOTS: u64 = 64;
 /// **What a pair's ranks are counted at**: their place as laid out and
 /// the two counts of the `Arc` that holds them, beside the pair's key in
 /// the map.
-pub const RANKS_BYTES: u64 = (std::mem::size_of::<Ranks>()
-    + 2 * std::mem::size_of::<usize>()
-    + std::mem::size_of::<((MintId, MintId), Arc<Ranks>)>()) as u64;
+pub const RANKS_BYTES: u64 = (size_of::<Ranks>()
+    + 2 * size_of::<usize>()
+    + size_of::<((MintId, MintId), Arc<Ranks>)>()) as u64;
 
 /// **The part the ranks are**: a fixed bound of 16 MiB.
 pub const RANKS: PartSpec = PartSpec {

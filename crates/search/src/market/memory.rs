@@ -684,7 +684,7 @@ impl Market for MemoryMarket {
     /// Worked out when asked, for a busy mint, from its pools' spots.
     fn rates(&self, mint: MintId) -> Option<Arc<super::Rates>> {
         let row = self.rows.get(mint.0 as usize)?;
-        if row.pools.len() <= super::BUSY {
+        if row.pools.len() <= BUSY {
             return None;
         }
         let mut rates: std::collections::BTreeMap<MintId, super::Rate> = Default::default();

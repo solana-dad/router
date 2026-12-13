@@ -2318,7 +2318,7 @@ mod tests {
         let answer = kit::quote(&market, &asked).unwrap();
         assert_eq!(pools(&answer), [deepest]);
         assert_eq!(answer.spent.quotes, 30 + 30);
-        assert_eq!(answer.spent.cut, Some(super::super::Cut::Work));
+        assert_eq!(answer.spent.cut, Some(Cut::Work));
         // One step alone: the same work, and nothing cut.
         let alone = kit::quote(&market, &ask(s, u, 1_000_000_000, 1)).unwrap();
         assert_eq!(alone.spent.quotes, 30 + 30);

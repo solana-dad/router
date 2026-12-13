@@ -1844,8 +1844,8 @@ mod tests {
     }
 
     /// A folder of this test's own, empty.
-    fn folder(name: &str) -> std::path::PathBuf {
-        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+    fn folder(name: &str) -> PathBuf {
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../target/test-state/verify")
             .join(name);
         let _ = std::fs::remove_dir_all(&path);
@@ -1924,7 +1924,7 @@ mod tests {
         // At the start, a file that does not read stops it, named.
         std::fs::write(&file, "0123\n").unwrap();
         let mut settings = on(true);
-        settings.verify.accept_file = Some(file.clone());
+        settings.verify.accept_file = Some(file);
         match Verify::new(&settings, &registry()) {
             Err(StartError::Setting { key, why }) => {
                 assert_eq!(key, "verify.accept_file");

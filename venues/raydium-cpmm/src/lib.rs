@@ -165,8 +165,8 @@ impl Venue for RaydiumCpmm {
     /// The program's swaps: an exact input and an exact output.
     fn swaps(&self) -> &'static [&'static [u8]] {
         &[
-            &program::instruction::SWAP_BASE_INPUT,
-            &program::instruction::SWAP_BASE_OUTPUT,
+            &instruction::SWAP_BASE_INPUT,
+            &instruction::SWAP_BASE_OUTPUT,
         ]
     }
 

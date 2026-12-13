@@ -850,7 +850,7 @@ fn a_pro_pool_trades_in_the_slot_it_was_created_in() {
         .next()
         .unwrap();
     let key = pool_of(&case);
-    let mut bench = fresh.clone();
+    let mut bench = fresh;
     let slot = bench.clock().slot;
     write(&mut bench, &key, 632, &slot.to_le_bytes());
     let pool = open(&bench, &case);

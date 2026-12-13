@@ -470,7 +470,7 @@ impl<'p, M: Market> Pricer<'p, M> {
                 Ok(worth) => worth,
                 // A mint of the pool, which every quote of it reads: no
                 // quote prices it till that is read.
-                Err(dad_venue::Refusal::NotHeld(key))
+                Err(Refusal::NotHeld(key))
                     if key == input
                         || held
                             .pool
@@ -480,9 +480,7 @@ impl<'p, M: Market> Pricer<'p, M> {
                 {
                     return None
                 }
-                Err(dad_venue::Refusal::NotHeld(_)) if self.m.keeps_ladders() => {
-                    return Some(u64::MAX)
-                }
+                Err(Refusal::NotHeld(_)) if self.m.keeps_ladders() => return Some(u64::MAX),
                 Err(_) => return None,
             };
             Some(worth.saturating_add(held.pool.small_trade_bound(&query)))

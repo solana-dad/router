@@ -130,7 +130,7 @@ fn judge_with<M: Market, const N: usize>(
         input: Address::default(),
         output: Address::default(),
         amount: 0,
-        mode: dad_venue::Mode::ExactIn,
+        mode: Mode::ExactIn,
         slippage_bps: 0,
         max_steps: 4,
         venues: VenueSet::ALL,

@@ -547,7 +547,9 @@ impl Future for Delay {
         }
         match &self.waker {
             Some(held) => {
-                *held.lock().unwrap_or_else(PoisonError::into_inner) = cx.waker().clone();
+                held.lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .clone_from(cx.waker());
             }
             None => {
                 let held = Arc::new(Mutex::new(cx.waker().clone()));

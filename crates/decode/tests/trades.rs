@@ -3189,11 +3189,7 @@ fn what_a_second_account_closed_into_the_wallet_sends_on_does_not_reach_it() {
     let on = token_transfer(3, 600_000_000);
     for (sends, onward, want) in [
         (vec![1_000_000_000], on.clone(), Some(RENT + 400_000_000)),
-        (
-            vec![500_000_000, 500_000_000],
-            on.clone(),
-            Some(RENT + 400_000_000),
-        ),
+        (vec![500_000_000, 500_000_000], on, Some(RENT + 400_000_000)),
         (vec![1_000_000_000], unwrap_lamports(None), None),
     ] {
         let mut tx = Tx::new(W);

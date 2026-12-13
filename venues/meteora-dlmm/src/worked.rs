@@ -113,13 +113,13 @@ impl Bins {
 
     fn bytes(&self) -> usize {
         // The two counts of an `Arc`.
-        let counts = 2 * std::mem::size_of::<usize>();
+        let counts = 2 * size_of::<usize>();
         counts
-            + std::mem::size_of_val(&*self.bins)
+            + size_of_val(&*self.bins)
             + self
                 .orders
                 .as_deref()
-                .map_or(0, |orders| counts + std::mem::size_of_val(orders))
+                .map_or(0, |orders| counts + size_of_val(orders))
     }
 }
 
@@ -276,9 +276,9 @@ impl Read {
     pub(crate) fn bytes(&self) -> usize {
         self.walks
             .iter()
-            .map(|walk| std::mem::size_of_val(&**walk))
+            .map(|walk| size_of_val(&**walk))
             .sum::<usize>()
-            + self.arrays.0.capacity() * std::mem::size_of::<(Arc<[u8]>, Bins)>()
+            + self.arrays.0.capacity() * size_of::<(Arc<[u8]>, Bins)>()
             + self.arrays.0.iter().map(|(_, b)| b.bytes()).sum::<usize>()
             + self.laid.bytes()
     }

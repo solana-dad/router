@@ -820,7 +820,7 @@ fn the_flags_of_its_frames_are_the_curves() {
     // Past the curve's last token only a plain coin goes on.
     let with_vault = State {
         base_vault: Some(Atoms(state.real_token_reserves.0 + 200_000_000_000_000)),
-        ..state.clone()
+        ..state
     };
     let past = query(
         &chain,
@@ -840,7 +840,7 @@ fn the_flags_of_its_frames_are_the_curves() {
 
     let done = State {
         complete: true,
-        ..state.clone()
+        ..state
     };
     assert_eq!(
         open(&closure, &done).quote(&query(&chain, REAL_QUOTE_KEY, 5_000_000, Mode::ExactIn)),
@@ -854,7 +854,7 @@ fn the_flags_of_its_frames_are_the_curves() {
         },
         State {
             virtual_quote_reserves: Atoms(0),
-            ..state.clone()
+            ..state
         },
     ] {
         assert_eq!(

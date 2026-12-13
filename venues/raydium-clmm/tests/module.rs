@@ -396,7 +396,7 @@ fn a_pool_opens_only_from_its_own_account_with_its_mints_held() {
         Some(Refusal::Absent(USDC_MINT))
     );
     // A mint that is nobody's token.
-    let odd = chain.clone().with(USDC_MINT, key(9), MINT_1);
+    let odd = chain.with(USDC_MINT, key(9), MINT_1);
     assert!(matches!(refused(&odd), Some(Refusal::Degenerate(_))));
 }
 
@@ -2277,7 +2277,7 @@ fn a_pool_with_no_array_that_way_has_no_depth_and_no_leg() {
     let absent = chain.clone().knowing_absent(EXTENSION_KEY);
     assert_eq!(ask(&absent), Err(Refusal::NoDepth));
     assert!(matches!(leg(&absent), Err(Decline::Layout(_))));
-    let not_held = chain.clone().without(&EXTENSION_KEY);
+    let not_held = chain.without(&EXTENSION_KEY);
     assert_eq!(ask(&not_held), Err(Refusal::NotHeld(EXTENSION_KEY)));
     assert_eq!(leg(&not_held), Err(Decline::NotHeld(EXTENSION_KEY)));
     assert_eq!(
@@ -3184,7 +3184,7 @@ fn a_pool_worked_out_answers_as_it_reads_and_reads_nothing() {
         recorded.clone().with(next, PROGRAM, &overflowing),
         recorded.clone().knowing_absent(EXTENSION_KEY),
         recorded.clone().without(&EXTENSION_KEY),
-        recorded.clone().with(USDC_MINT, TOKEN_2022_PROGRAM, MINT_1),
+        recorded.with(USDC_MINT, TOKEN_2022_PROGRAM, MINT_1),
         emptied(0, 0).0,
         emptied(7, 900).0,
         bare.clone(),

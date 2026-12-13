@@ -598,7 +598,7 @@ fn a_swap_another_wallet_pays_for_costs_the_trader_its_amounts_only() {
                 continue;
             };
             let mut bench = fresh.clone();
-            bench.payer = dad_conformance::bench::wallet(3);
+            bench.payer = wallet(3);
             let trader = bench.trader;
             let lamports = bench.account(&trader).unwrap().lamports;
             held(&name, &case, &mut bench, &input, amount, Mode::ExactIn);
@@ -1118,7 +1118,7 @@ fn a_pool_that_is_not_open_yet_is_refused_by_both() {
             let mut bench = early.clone();
             let trader = bench.trader;
             let output = pair.other(&input).unwrap().mint;
-            let token = dad_token::address::TOKEN_PROGRAM;
+            let token = TOKEN_PROGRAM;
             let source = bench.fund(&trader, &input, &token, 1_000).unwrap();
             let destination = bench.fund(&trader, &output, &token, 0).unwrap();
             let swap = trade::swap_v2(

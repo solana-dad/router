@@ -211,7 +211,8 @@ impl std::future::Future for Delay {
             std::thread::spawn(move || {
                 std::thread::sleep(d);
                 done.store(true, Ordering::Release);
-                if let Some(w) = waker.lock().unwrap().take() {
+                let waker = waker.lock().unwrap().take();
+                if let Some(w) = waker {
                     w.wake();
                 }
             });

@@ -200,7 +200,7 @@ pub struct JitCross {
 pub fn cl_walk(
     pool: &dyn Pool,
     input: &Address,
-    (accounts, clock): (&dyn Accounts, &crate::Clock),
+    (accounts, clock): (&dyn Accounts, &Clock),
     turn: dad_num::cl::Turn,
     opposite: u128,
     ticks: &[(u128, i128, JitRead)],
@@ -230,13 +230,13 @@ pub fn cl_walk(
     };
     let walk = |amount: u64| dad_num::cl::walk_exact_in(&first, &crosses, amount);
     let module = |amount: u64| {
-        pool.quote(&crate::Query {
+        pool.quote(&Query {
             accounts,
             clock,
             input: *input,
             amount,
             mode: crate::Mode::ExactIn,
-            walk: crate::Walk::WIDEST,
+            walk: Walk::WIDEST,
         })
         .ok()
         .map(|q| q.amount)
@@ -283,7 +283,7 @@ pub fn cl_walk(
 pub fn cl_range(
     pool: &dyn Pool,
     input: &Address,
-    (accounts, clock): (&dyn Accounts, &crate::Clock),
+    (accounts, clock): (&dyn Accounts, &Clock),
     turn: dad_num::cl::Turn,
     opposite: u128,
 ) -> Option<(u128, u128)> {
@@ -294,13 +294,13 @@ pub fn cl_range(
         ..turn
     };
     let one_turn = |amount: u64| -> bool {
-        let q = pool.quote(&crate::Query {
+        let q = pool.quote(&Query {
             accounts,
             clock,
             input: *input,
             amount,
             mode: crate::Mode::ExactIn,
-            walk: crate::Walk::WIDEST,
+            walk: Walk::WIDEST,
         });
         match q {
             Ok(q) => {

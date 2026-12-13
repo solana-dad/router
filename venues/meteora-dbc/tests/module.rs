@@ -615,7 +615,7 @@ fn only_a_curve_the_program_owns_with_its_config_and_mints_is_opened() {
     );
     // A config of the longer kind is read as a config: the program takes
     // either for a curve.
-    let mut longer = config.clone();
+    let mut longer = config;
     longer[..8].copy_from_slice(&account::CONFIG_WITH_TRANSFER_HOOK);
     longer.resize(PoolConfig::LEN_WITH_TRANSFER_HOOK, 0);
     assert!(DbcPool::at(c.key, &c.chain.clone().rewritten(&c.config, &longer)).is_ok());
@@ -1165,7 +1165,6 @@ fn a_buy_inside_the_rate_limiters_window_names_the_instructions_sysvar() {
     assert!(cliff <= more && more < most && most <= price::MAX_FEE_NUMERATOR);
     // None of its three numbers set: nothing is limited.
     let unset = limited
-        .clone()
         .patched(&c.config, 128, &0u16.to_le_bytes())
         .patched(&c.config, 112, &0u64.to_le_bytes())
         .patched(&c.config, 120, &0u64.to_le_bytes());

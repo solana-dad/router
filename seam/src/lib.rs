@@ -90,6 +90,6 @@ pub fn extras(handles: Handles, notes: Vec<PoolNote>) -> Extras {
         wallet: handles.fee_wallet,
     }));
     extras.dialect = Some(Box::new(extras::Plain));
-    extras.journal = Some(Box::new(extras::Kept(handles.quotes.clone())));
+    extras.journal = Some(Box::new(extras::Kept(handles.quotes)));
     extras
 }

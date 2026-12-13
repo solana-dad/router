@@ -567,8 +567,8 @@ fn an_array_written_since_is_read_from_its_bytes() {
 #[test]
 fn what_was_worked_out_is_counted_at_what_it_holds() {
     use crate::prepared::{Prepared, Ticked};
-    assert_eq!(std::mem::size_of::<Ticked>(), 80);
-    assert_eq!(std::mem::size_of::<Prepared>() + 16, 56);
+    assert_eq!(size_of::<Ticked>(), 80);
+    assert_eq!(size_of::<Prepared>() + 16, 56);
     let (chain, key) = chain_of(POOL, CONFIG, EXTENSION, MINTS, &recorded_arrays());
     let pool = followed(&chain, key);
     let ticks: usize = ARRAYS
@@ -594,7 +594,7 @@ fn the_same_bytes_under_another_owner_are_answered_as_the_bytes_are() {
     let arrays = recorded_arrays();
     let (chain, key) = chain_of(POOL, CONFIG, EXTENSION, MINTS, &arrays);
     let pool = followed(&chain, key);
-    let mut now = chain.clone();
+    let mut now = chain;
     let other = Address::new_from_array([9; 32]);
     for array in &arrays {
         let start = TickArray::decode(array).unwrap().start_tick;

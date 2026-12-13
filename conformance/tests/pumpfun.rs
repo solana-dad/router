@@ -4740,12 +4740,8 @@ fn paying_cashback() -> Vec<(String, Case, Bench)> {
         bench.svm.set_account(curve, account).unwrap();
         let global = Global::decode(&fresh.account(&program::GLOBAL).unwrap().data).unwrap();
         let reserved = global.reserved_fee_recipient.unwrap();
-        let reserved_wrapped_sol = dad_token::pda::ata(
-            &reserved,
-            &dad_token::address::TOKEN_PROGRAM,
-            &dad_token::address::WRAPPED_SOL_MINT,
-        )
-        .unwrap();
+        let reserved_wrapped_sol =
+            dad_token::pda::ata(&reserved, &TOKEN_PROGRAM, &WRAPPED_SOL_MINT).unwrap();
         written_from(
             &mut bench,
             "pumpfun-cashback",
@@ -8092,7 +8088,7 @@ fn a_trade_in_the_creation_slot_pays_the_tax_but_the_exempt_creators() {
     assert_eq!(fresh.account(&curve).unwrap().data.len(), 166);
     let mut taxed = fresh.clone();
     write(&mut taxed, &program::GLOBAL, 1_096, &TAX_BPS.to_le_bytes());
-    let mut untaxed = fresh.clone();
+    let mut untaxed = fresh;
     for (input, amount, mode) in [
         (WRAPPED_SOL_MINT, 1_000_000_000, Mode::ExactIn),
         (WRAPPED_SOL_MINT, 30_000_000_000_000, Mode::ExactOut),

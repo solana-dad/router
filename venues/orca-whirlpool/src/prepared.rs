@@ -140,9 +140,7 @@ impl Prepared {
     /// The bytes this keeps beside the account's own: itself, its
     /// reference counts, and its places.
     pub(crate) fn bytes(&self) -> usize {
-        std::mem::size_of::<Prepared>()
-            + 2 * std::mem::size_of::<usize>()
-            + std::mem::size_of_val::<[Placed]>(&self.places)
+        size_of::<Prepared>() + 2 * size_of::<usize>() + size_of_val::<[Placed]>(&self.places)
     }
 
     /// **The places a walk stops at of `from` and the `count` after it in
@@ -266,7 +264,7 @@ impl Arrays {
     /// The bytes they keep beside their accounts', the list's room
     /// included.
     pub(crate) fn bytes(&self) -> usize {
-        self.0.capacity() * std::mem::size_of::<Arc<Prepared>>()
+        self.0.capacity() * size_of::<Arc<Prepared>>()
             + self.0.iter().map(|p| p.bytes()).sum::<usize>()
     }
 

@@ -625,9 +625,7 @@ fn a_pool_is_opened_only_from_what_reads_as_one() {
     // move.
     let cut = mint_with(&[pausable(false)]);
     assert!(matches!(
-        why(chain
-            .clone()
-            .with(recorded.a, TOKEN_2022_PROGRAM, &cut[..cut.len() - 3])),
+        why(chain.with(recorded.a, TOKEN_2022_PROGRAM, &cut[..cut.len() - 3])),
         Refusal::Degenerate(_)
     ));
 }
@@ -2030,7 +2028,7 @@ fn a_leg_is_declared_by_what_the_pool_is() {
     let mint = recorded.chain.held[&recorded.a].data.to_vec();
     let mut padded = mint.clone();
     padded.extend([0u8; 8]);
-    let mut with_a_fee = mint.clone();
+    let mut with_a_fee = mint;
     with_a_fee.extend(1u16.to_le_bytes());
     with_a_fee.extend(108u16.to_le_bytes());
     with_a_fee.extend([0u8; 108]);

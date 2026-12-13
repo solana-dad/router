@@ -369,7 +369,7 @@ pub(crate) struct Cold {
 }
 
 impl Cold {
-    pub fn new(settings: &Settings, given: Option<Box<dyn Directory>>) -> Result<Cold, StartError> {
+    pub fn new(settings: &Settings, given: Option<Box<dyn Directory>>) -> Cold {
         let kind = match (&given, &settings.state.dir) {
             (Some(_), _) => Kind::Given,
             (None, Some(dir)) => Kind::Disk {
@@ -378,7 +378,7 @@ impl Cold {
             },
             (None, None) => Kind::Memory,
         };
-        Ok(Cold {
+        Cold {
             given,
             kind,
             disk: OnceLock::new(),
@@ -393,7 +393,7 @@ impl Cold {
             builds: OnceLock::new(),
             #[cfg(test)]
             behind_off: std::sync::atomic::AtomicBool::new(false),
-        })
+        }
     }
 
     /// The directory, once the ledger is made; the absences and the
@@ -1762,7 +1762,7 @@ fn memory(ctx: &Ctx, asked: &Asked) -> Result<Answer, NoAnswer> {
             &mut dad_search::route::Scratch::new(),
         );
     }
-    crate::quote::from_memory_kept(ctx, asked)
+    quote::from_memory_kept(ctx, asked)
 }
 
 /// [`memory`], and into `wanted` every account its search found a pool
@@ -1784,7 +1784,7 @@ fn memory_wanted(ctx: &Ctx, asked: &Asked, wanted: &mut Vec<Address>) -> Result<
         wanted.extend_from_slice(scratch.wanted());
         return answer;
     }
-    crate::quote::from_memory_wanted(ctx, asked, wanted)
+    quote::from_memory_wanted(ctx, asked, wanted)
 }
 
 /// What a search's `answer` asks to read: of [`NoAnswer::Fetching`], the

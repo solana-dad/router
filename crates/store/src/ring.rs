@@ -17,7 +17,7 @@ use dad_venue::Address;
 use crate::api::{WAITING, WAIT_SLOTS};
 
 /// What one balance that waits is counted at.
-pub(crate) const WAITED: u64 = std::mem::size_of::<BalanceWrite>() as u64;
+pub(crate) const WAITED: u64 = size_of::<BalanceWrite>() as u64;
 
 #[derive(Debug, Default)]
 pub(crate) struct Ring {

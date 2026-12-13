@@ -56,7 +56,7 @@ use crate::row::Row;
 
 /// **What a row's place weighs**: the row itself. A place let go is room
 /// for the next row of its shard, which takes no more from the allocator.
-pub const PLACE: u64 = std::mem::size_of::<Row>() as u64;
+pub const PLACE: u64 = size_of::<Row>() as u64;
 
 /// **What the allocator holds for an account of `len` bytes** kept as an
 /// `Arc<[u8]>`: the bytes and the two counts, rounded up to the eight an
@@ -145,10 +145,9 @@ impl Writer<'_> {
         self.units.bytes()
             + self.ages.bytes()
             + self.places.bytes()
-            + (self.stale.capacity() * std::mem::size_of::<u32>()
-                + self.stamped.capacity() * std::mem::size_of::<u32>()
-                + self.deferred.capacity() * std::mem::size_of::<(usize, u64, u64)>())
-                as u64
+            + (self.stale.capacity() * size_of::<u32>()
+                + self.stamped.capacity() * size_of::<u32>()
+                + self.deferred.capacity() * size_of::<(usize, u64, u64)>()) as u64
     }
 
     /// **The end of a call**: the units quoted since, and those an own

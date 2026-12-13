@@ -149,7 +149,7 @@ fn a_curves_frames_read_as_its_parts_and_are_written_back_byte_for_byte() {
         platform_fee_recipient: None,
         creator_fee_recipient: None,
         missing: vec!["platformFeeRecipient".into(), "creatorFeeRecipient".into()],
-        ..closure.clone()
+        ..closure
     };
     assert_eq!(short.hash(&frame.pool), Err(ClosureError::Incomplete));
     let text = serde_json::to_string(&short).unwrap();

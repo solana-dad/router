@@ -637,7 +637,8 @@ impl Running {
                 .feeds
                 .push(feed.end().map_err(|n| left.push(n)).ok());
         }
-        for other in std::mem::take(&mut *lock(&self.threads.others)) {
+        let others = std::mem::take(&mut *lock(&self.threads.others));
+        for other in others {
             let _ = other.end().map_err(|n| left.push(n));
         }
         stopped.left = left;

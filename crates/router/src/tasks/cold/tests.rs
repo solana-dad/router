@@ -1596,7 +1596,7 @@ fn a_route_through_another_pair_is_answered_at_once_and_the_pairs_pool_read_behi
     let mut settings = Settings::default();
     settings.route.hubs.push(USD);
     let knobs = Knobs::new();
-    let w = world(settings, Some(STATE), Some(Box::new(Turned(knobs.clone()))));
+    let w = world(settings, Some(STATE), Some(Box::new(Turned(knobs))));
     let mut side = Chain::new();
     let usd_pool = VaultsSpec::new(address("cold coin usd pool"), COIN, USD, [1 << 34, 1 << 34]);
     usd_pool.put(&mut side);
@@ -1937,7 +1937,7 @@ fn from_memory(router: &Router) -> Result<Answer, NoAnswer> {
         &router.ctx,
         &crate::quote::Asked {
             ask: ask(),
-            facts: crate::quote::Facts::default(),
+            facts: Facts::default(),
         },
     )
 }
@@ -6260,7 +6260,7 @@ fn a_derived_pool_read_from_a_node_behind_the_head_is_no_absence() {
     let w = world(Settings::default(), None, None);
     behind_off(&w);
     let coin = address("cold lagging curve coin");
-    let curve = dad_testkit::curve::CurveSpec::new(coin);
+    let curve = CurveSpec::new(coin);
     let key = curve.put(&mut w.node.chain.lock().unwrap());
     w.node.born.lock().unwrap().push((key, 30));
     push(&w.router, &w.chain, &[WRAPPED_SOL_MINT], 50);
@@ -6649,7 +6649,7 @@ fn a_pool_between_hubs_that_misses_an_account_is_read_for_the_quote() {
     );
     let asked = crate::quote::Asked {
         ask: ask_hubs(usdt),
-        facts: crate::quote::Facts::default(),
+        facts: Facts::default(),
     };
     assert!(
         wait(&w.router, |r| matches!(

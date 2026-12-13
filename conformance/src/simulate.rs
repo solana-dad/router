@@ -513,7 +513,7 @@ fn pass(
                 let f = dad_assembler::jit::fold(&built, &reads, legs, None)
                     .map_err(|e| format!("fold: {e:?}"))?;
                 let data = |key: &Address| match read.accounts.get(key) {
-                    Some(Some(fetched)) => Some(std::sync::Arc::from(fetched.data.as_slice())),
+                    Some(Some(fetched)) => Some(Arc::from(fetched.data.as_slice())),
                     _ => None,
                 };
                 let priced = dad_assembler::jit::priced(

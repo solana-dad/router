@@ -60,8 +60,7 @@ pub const STOPPED: PartSpec = PartSpec {
 
 /// **What a kept state is counted at, beside the state**: its entry and
 /// its place in the map of pairs.
-pub const KEPT_BYTES: u64 =
-    (std::mem::size_of::<Kept>() + std::mem::size_of::<(MintId, MintId)>()) as u64;
+pub const KEPT_BYTES: u64 = (size_of::<Kept>() + size_of::<(MintId, MintId)>()) as u64;
 
 /// The kept states as a reader finds them: by pair, in the order of the
 /// pairs' numbers.

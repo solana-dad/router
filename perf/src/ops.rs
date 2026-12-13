@@ -609,7 +609,7 @@ fn transaction(
     }
     {
         let (registry, chain, pool) = (Rc::clone(registry), Rc::clone(chain), Arc::clone(pool));
-        let (leg, instructions) = (leg.clone(), v1_instructions.clone());
+        let (leg, instructions) = (leg, v1_instructions.clone());
         ops.push(Op::new(
             format!("tx.{module}.budgets"),
             format!("compute limit {limit}, loaded bytes {loaded}"),
@@ -845,7 +845,7 @@ fn module(ops: &mut Vec<Op>, module: &Module) -> Result<Opened, String> {
                 format!(
                     "{case}: the pool opened again at a write, worked out: {} bytes past its own {}",
                     stands.prepared_bytes(),
-                    std::mem::size_of_val(&*stands)
+                    size_of_val(&*stands)
                 ),
                 move |accounts| {
                     let mut opened = match stands.reopen(accounts) {
@@ -1184,9 +1184,9 @@ fn meteora_damm_v1(ops: &mut Vec<Op>) -> Result<(), String> {
     let chain = Rc::new(Chain::recorded(case)?);
     let clock = chain.clock();
     let pool = MODULE
-        .open(&self::candidate(&MODULE, &chain)?, &*chain)
+        .open(&candidate(&MODULE, &chain)?, &*chain)
         .map_err(|refusal| format!("{case}: {refusal}"))?;
-    let candidate = self::candidate(&MODULE, &chain)?;
+    let candidate = candidate(&MODULE, &chain)?;
     let worked = worked_out(&pool, &MODULE, &candidate, &chain)?;
     let pair = pool.pair();
     for (side, input) in [("buy", pair.quote.mint), ("sell", pair.base.mint)] {
@@ -1274,7 +1274,7 @@ fn meteora_damm_v2(ops: &mut Vec<Op>) -> Result<(), String> {
         let chain = Rc::new(Chain::recorded(case)?);
         let clock = chain.clock();
         let pool = MODULE
-            .open(&self::candidate(&MODULE, &chain)?, &*chain)
+            .open(&candidate(&MODULE, &chain)?, &*chain)
             .map_err(|refusal| format!("{case}: {refusal}"))?;
         let pair = pool.pair();
         for (side, input) in [("buy", pair.quote.mint), ("sell", pair.base.mint)] {
@@ -1302,7 +1302,7 @@ fn meteora_damm_v2(ops: &mut Vec<Op>) -> Result<(), String> {
         let chain = Rc::new(Chain::recorded(case)?);
         let clock = chain.clock();
         let pool = MODULE
-            .open(&self::candidate(&MODULE, &chain)?, &*chain)
+            .open(&candidate(&MODULE, &chain)?, &*chain)
             .map_err(|refusal| format!("{case}: {refusal}"))?;
         // Token a goes in: the side the mint withholds on.
         let input = pool.pair().base.mint;

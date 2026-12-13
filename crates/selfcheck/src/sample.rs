@@ -471,7 +471,7 @@ mod tests {
         let registry = Arc::new(registry());
         let (ledger, ids) = Ledger::new(None, &[PART]).unwrap();
         let queue = Arc::new(Queue::new(Arc::new(ledger), ids[0]));
-        let intake = Intake::new(registry.clone(), 16, queue.clone());
+        let intake = Intake::new(registry, 16, queue.clone());
         assert_eq!(intake.place(&KIT_VAULTS.info().program), Some(1));
         assert_eq!(intake.place(&KIT_CURVE.info().program), Some(0));
         assert_eq!(intake.place(&key(9)), None);

@@ -2521,7 +2521,7 @@ fn a_curve_owes_the_rent_of_the_length_a_trade_leaves_it_at() {
     assert_eq!(payer_rent(&whole[..166], (128 + 166) * 5_080), 203_200);
     assert_eq!(payer_rent(&whole, (128 + 206) * 5_080), 0);
     // A curve already longer owes the rent of its own length.
-    let mut longer = whole.clone();
+    let mut longer = whole;
     longer.resize(240, 0);
     assert_eq!(payer_rent(&longer, (128 + 206) * 5_080), 34 * 5_080);
     assert_eq!(payer_rent(&longer, (128 + 240) * 5_080), 0);
@@ -3369,7 +3369,7 @@ fn a_curve_with_nothing_to_trade_one_way_has_no_spot_rate_that_way() {
     assert_eq!(
         at_spot(
             &pool,
-            &funded.clone().without(&GLOBAL),
+            &funded.without(&GLOBAL),
             WRAPPED_SOL_MINT,
             10_000_000,
             Mode::ExactIn
@@ -3929,7 +3929,7 @@ fn a_leg_counts_its_transfers_by_their_mints_and_what_the_curve_is() {
         let mayhem = there(curve_of(
             &CurveBytes {
                 mayhem: true,
-                ..CurveBytes { ..curve }
+                ..curve
             },
             MINT,
             full,
@@ -4025,7 +4025,7 @@ fn a_leg_counts_its_transfers_by_their_mints_and_what_the_curve_is() {
             let mayhem = there(curve_of(
                 &CurveBytes {
                     mayhem: true,
-                    ..CurveBytes { ..curve }
+                    ..curve
                 },
                 MINT,
                 full,

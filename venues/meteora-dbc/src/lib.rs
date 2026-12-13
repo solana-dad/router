@@ -201,9 +201,9 @@ impl Venue for MeteoraDbc {
     /// The program's swaps: `swap`, `swap2`, and `swap2` of a coin with a transfer hook.
     fn swaps(&self) -> &'static [&'static [u8]] {
         &[
-            &program::instruction::SWAP,
-            &program::instruction::SWAP2,
-            &program::instruction::SWAP2_WITH_TRANSFER_HOOK,
+            &instruction::SWAP,
+            &instruction::SWAP2,
+            &instruction::SWAP2_WITH_TRANSFER_HOOK,
         ]
     }
 

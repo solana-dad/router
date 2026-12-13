@@ -260,7 +260,7 @@ fn a_name_spans_blocks_and_the_content_has_no_time() {
     assert_ne!(other.name(), recording.name());
     assert_eq!(other.content(), recording.content());
     // Another byte of a frame: another content.
-    let mut changed = big.clone();
+    let mut changed = big;
     if let Record::Frame(f) = &mut changed[1] {
         f.bytes[5] ^= 1;
     }

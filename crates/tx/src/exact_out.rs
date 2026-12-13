@@ -245,7 +245,7 @@ mod tests {
         // One step: nothing is needed after it.
         let one = quote::Route {
             steps: vec![step(1, 3, 5_000_000)],
-            ..checked.clone()
+            ..checked
         };
         assert_eq!(
             ExactOutRoute::of(&one, true),
@@ -258,7 +258,7 @@ mod tests {
         let cycle = quote::Route {
             output_mint: key(1),
             steps: vec![step(1, 2, 5_000_000), step(2, 1, 1_000_000)],
-            ..checked.clone()
+            ..checked
         };
         assert!(ExactOutRoute::of(&cycle, true).unwrap().cycle);
         // A route through a middle mint twice crosses a mint twice too.
@@ -268,7 +268,7 @@ mod tests {
                 step(2, 4, 1_000_000),
                 step(4, 2, 900_000),
             ],
-            ..checked.clone()
+            ..checked
         };
         assert!(ExactOutRoute::of(&middle_twice, true).unwrap().cycle);
         assert!(!ExactOutRoute::of(&checked, true).unwrap().cycle);

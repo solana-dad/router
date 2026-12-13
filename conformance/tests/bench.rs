@@ -519,7 +519,7 @@ fn what_a_leg_must_never_do_to_the_trader_is_named() {
     );
 
     // Somebody else signs with the trader.
-    let mut bench = fresh.clone();
+    let mut bench = fresh;
     let (own, theirs) = setup(&mut bench);
     let mut two = token(3, &amount, own, Some(theirs), trader);
     two.accounts.push(AccountMeta::new_readonly(ANOTHER, true));
@@ -539,7 +539,7 @@ fn what_a_leg_must_never_do_to_the_trader_is_named() {
 fn a_leg_that_writes_where_it_says_it_only_reads_is_refused_alone() {
     let (_, fresh) = a_case();
     let trader = fresh.trader;
-    let mut funded = fresh.clone();
+    let mut funded = fresh;
     let own = funded
         .fund(&trader, &WRAPPED_SOL_MINT, &TOKEN_PROGRAM, 1_000)
         .unwrap();
@@ -654,7 +654,7 @@ fn a_case_does_not_account_for_an_address_nobody_asked_about() {
                 program,
                 absent,
                 fresh.trader,
-                dad_token::address::SYSTEM_PROGRAM,
+                SYSTEM_PROGRAM,
                 dad_token::address::RENT_SYSVAR,
             ]
         ),
@@ -665,7 +665,7 @@ fn a_case_does_not_account_for_an_address_nobody_asked_about() {
         [nobodys]
     );
     // An address known absent is accounted for by the case's word alone.
-    let mut forgetful = case.clone();
+    let mut forgetful = case;
     forgetful.absent.clear();
     assert_eq!(unaccounted(&forgetful, &fresh, [absent]), [absent]);
 }
@@ -1019,7 +1019,7 @@ fn what_every_swap_is_held_to_can_fail() {
     }
     // The same swap again creates nothing: both accounts are there.
     let again = swap(&mut bench.clone(), &*pool, &req).unwrap();
-    assert_eq!(dad_conformance::proof::created(&again.creations), 0);
+    assert_eq!(created(&again.creations), 0);
 
     // A leg declared at a tenth of what its program burns.
     let mut cheap = ran.clone();
@@ -1356,7 +1356,7 @@ fn what_a_swap_in_sol_is_held_to_can_fail() {
     // A curve does not walk: its leg has no reason to say "not known",
     // and one that does would have its trader sent at the most compute
     // there is.
-    let mut unknown = bought.clone();
+    let mut unknown = bought;
     unknown.leg.compute_units = 1_400_000;
     let refused = holds(&bench, &case, &*pool, &req, &unknown, amounts).unwrap_err();
     assert!(
@@ -1415,7 +1415,7 @@ fn what_a_swap_in_sol_is_held_to_can_fail() {
     );
     // and neither is one that another program refuses in the venue's
     // place,
-    let mut broke = exact.clone();
+    let mut broke = exact;
     broke.swap = dad_tx::ix::transfer(&sell.trader, &pool.key(), u64::MAX);
     let refused = venue_refuses(&bench, &*pool, &sell, &broke, TOO_LITTLE_PAID).unwrap_err();
     assert!(
@@ -1482,7 +1482,7 @@ fn what_a_swap_in_sol_is_held_to_can_fail() {
     let sold = swap(&mut bench, &*pool, &sell).unwrap().ran().unwrap();
     let amounts = (tokens, sale.amount);
     assert_eq!(holds(&bench, &case, &*pool, &sell, &sold, amounts), Ok(()));
-    let mut elsewhere = sold.clone();
+    let mut elsewhere = sold;
     elsewhere.leg.destination = ANOTHER;
     assert_eq!(
         holds(&bench, &case, &*pool, &sell, &elsewhere, amounts).unwrap_err(),

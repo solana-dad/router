@@ -402,7 +402,7 @@ mod tests {
         let mut wanted = scratch.wanted().to_vec();
         assert_eq!(&wanted[..8], &fetching.accounts[..]);
         wanted.sort_by_key(Address::to_string);
-        let mut all = lost.clone();
+        let mut all = lost;
         all.sort_by_key(Address::to_string);
         assert_eq!(wanted, all);
     }
@@ -477,7 +477,7 @@ mod tests {
         kit.curve(coin, CurveState::LAUNCH);
         kit.pool(other, u, [E12, E12], 30);
         kit.pool(u, s, [10 * E12, 10 * E12], 30);
-        let market = kit::Kit::market(&kit);
+        let market = Kit::market(&kit);
         assert_eq!(
             kit::quote(&market, &ask(coin, s, 1_000_000, 2)),
             Err(NoAnswer::NothingToSell {

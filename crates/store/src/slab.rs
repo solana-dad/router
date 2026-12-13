@@ -46,9 +46,9 @@ pub(crate) const CHUNK: usize = 64;
 /// of keys as it starts, its first chunk of rows, and the list of chunks as
 /// it starts, room for four. A shard made with them ([`Shard::new`]) never
 /// takes them again: they are a fixed cost of the store, a shard each.
-pub(crate) const FIRST_BYTES: u64 = (crate::keys::FIRST * std::mem::size_of::<u64>()
-    + CHUNK * std::mem::size_of::<Row>()
-    + 4 * std::mem::size_of::<Box<[Row]>>()) as u64;
+pub(crate) const FIRST_BYTES: u64 = (crate::keys::FIRST * size_of::<u64>()
+    + CHUNK * size_of::<Row>()
+    + 4 * size_of::<Box<[Row]>>()) as u64;
 
 /// **A shard of the store.**
 #[derive(Debug)]
@@ -72,7 +72,7 @@ pub(crate) struct Shard {
     pub overflow: BTreeMap<u32, Address>,
     /// The rows whose key a find compared: what a test counts.
     #[cfg(test)]
-    pub reads: std::sync::atomic::AtomicU64,
+    pub reads: AtomicU64,
 }
 
 impl Shard {
@@ -112,8 +112,7 @@ impl Shard {
     /// Whether the row at `place` holds `key`.
     fn is(&self, place: u32, key: &Address) -> bool {
         #[cfg(test)]
-        self.reads
-            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        self.reads.fetch_add(1, Ordering::Relaxed);
         self.row(place)
             .is_some_and(|row| row.key == *key && row.state() != State::Free)
     }
@@ -258,14 +257,14 @@ impl Shard {
     pub fn most_for_one(&self) -> u64 {
         let mut most = 0;
         if self.free == 0 && self.made as usize == self.chunks.len() * CHUNK {
-            most += (CHUNK * std::mem::size_of::<Row>()) as u64;
+            most += (CHUNK * size_of::<Row>()) as u64;
             if self.given == 0 && self.chunks.len() == self.chunks.capacity() {
-                let list = self.chunks.capacity().max(4) * std::mem::size_of::<Box<[Row]>>();
+                let list = self.chunks.capacity().max(4) * size_of::<Box<[Row]>>();
                 most += list as u64;
             }
         }
         if (self.keys.len() as usize + 1) * 8 > self.keys.capacity() * 7 {
-            most += (self.keys.capacity() * std::mem::size_of::<u64>()) as u64;
+            most += (self.keys.capacity() * size_of::<u64>()) as u64;
         }
         most
     }
@@ -296,9 +295,9 @@ impl Shard {
     /// overflow are not counted: there are none below 65,535 owners.
     pub fn bytes(&self) -> u64 {
         let made = self.chunks.len() - self.given as usize;
-        let chunks = made * CHUNK * std::mem::size_of::<Row>();
-        let list = self.chunks.capacity() * std::mem::size_of::<Box<[Row]>>();
-        let table = self.keys.capacity() * std::mem::size_of::<u64>();
+        let chunks = made * CHUNK * size_of::<Row>();
+        let list = self.chunks.capacity() * size_of::<Box<[Row]>>();
+        let table = self.keys.capacity() * size_of::<u64>();
         (chunks + list + table) as u64
     }
 }
@@ -522,7 +521,7 @@ mod tests {
             .take(100_000)
             .collect();
         let mut shard = Shard::new(false);
-        let reads = |shard: &Shard| shard.reads.load(std::sync::atomic::Ordering::Relaxed);
+        let reads = |shard: &Shard| shard.reads.load(Ordering::Relaxed);
         let mut sizes = std::collections::BTreeSet::new();
         for k in &keys {
             let tag = Hasher::tag(hasher.hash(k));

@@ -44,7 +44,7 @@ pub const STALLED_AUTHORED: u64 = 32;
 /// What a build is counted at beside its legs.
 pub const BUILD_BYTES: u64 = 96;
 /// What each leg is counted at.
-pub const LEG_BYTES: u64 = std::mem::size_of::<LegRecord>() as u64;
+pub const LEG_BYTES: u64 = size_of::<LegRecord>() as u64;
 
 /// **A build's identifier**: see the [module](self).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]

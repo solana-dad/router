@@ -1528,7 +1528,7 @@ impl Pool for PumpSwapPool {
     /// What its mints say, where a quote reads one.
     fn prepared_bytes(&self) -> u64 {
         let mints = self.worked.value().and_then(|read| read.mints.as_deref());
-        mints.map_or(0, |mints| std::mem::size_of_val(mints) as u64)
+        mints.map_or(0, |mints| size_of_val(mints) as u64)
     }
 
     fn touch(&self, _base_in: bool, _amount: u64) -> u64 {

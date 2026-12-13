@@ -127,7 +127,7 @@ pub const BEFORE_WAITS: PartSpec = PartSpec {
 pub const BEFORE_SLOTS: u64 = 150;
 
 /// What a kept state is counted at beside its accounts' bytes.
-pub const KEPT_BYTES: u64 = (std::mem::size_of::<Kept>() + 64) as u64;
+pub const KEPT_BYTES: u64 = (size_of::<Kept>() + 64) as u64;
 
 /// A boundary's slot, and the first bytes of its transaction's
 /// signature where its writes named one.
@@ -1702,7 +1702,7 @@ mod tests {
             instructions: Vec::new(),
             balances,
         };
-        dad_ingest::Follower::transaction(f, w, &tx);
+        Follower::transaction(f, w, &tx);
     }
 
     /// The balances of `spec`'s vaults in a trade from `before` to `after`,
@@ -1740,7 +1740,7 @@ mod tests {
             instructions: Vec::new(),
             balances: Vec::new(),
         };
-        dad_ingest::Follower::transaction(f, w, &tx);
+        Follower::transaction(f, w, &tx);
     }
 
     /// When a trade's transaction is told: before its writes, at its
@@ -2188,7 +2188,7 @@ mod tests {
         let mut w = store.writer().unwrap();
         let counted = |index: &Index| {
             let (ledger, _) = index.befores.counted.as_ref().unwrap();
-            let part = ledger.report().part(BEFORE_WAITS.name).cloned().unwrap();
+            let part = ledger.report().part(BEFORE_WAITS.name).copied().unwrap();
             let held = lock(&index.befores.held);
             let entries = (held.waiting_order.len() + held.older.len()) as u64;
             assert_eq!((part.entries, part.bytes), (entries, waits_bytes(&held)));
@@ -2853,7 +2853,7 @@ mod tests {
         }
         let held = lock(&befores.held);
         let (ledger, _) = befores.counted.as_ref().unwrap();
-        let part = ledger.report().part(BEFORE_WAITS.name).cloned().unwrap();
+        let part = ledger.report().part(BEFORE_WAITS.name).copied().unwrap();
         let entries = held.waiting_order.len() + held.older.len();
         assert_eq!(entries, 2 * WAITING, "full");
         assert_eq!(
@@ -2897,7 +2897,7 @@ mod tests {
                 instructions: Vec::new(),
                 balances: Vec::new(),
             };
-            dad_ingest::Follower::transaction(f, w, &tx);
+            Follower::transaction(f, w, &tx);
             f.boundary(w);
         };
         // Between two trades of the slot.
@@ -3237,7 +3237,7 @@ mod tests {
             instructions: Vec::new(),
             balances: Vec::new(),
         };
-        dad_ingest::Follower::transaction(f, w, &tx);
+        Follower::transaction(f, w, &tx);
         f.boundary(w);
     }
 

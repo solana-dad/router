@@ -86,7 +86,7 @@ fn poll(f: &mut (impl Future<Output = ()> + Unpin), waker: &Waker) -> Poll<()> {
 }
 
 fn flights() -> Arc<Flights> {
-    let spec = PartSpec { ..FLIGHTS };
+    let spec = FLIGHTS;
     let (ledger, ids) = Ledger::new(None, &[spec]).unwrap();
     Flights::new(Arc::new(ledger), ids[0])
 }

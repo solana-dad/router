@@ -207,7 +207,7 @@ mod tests {
         // Both created, one closed: the other's rent stays out.
         let cost = rent(
             held,
-            &[create_spl.clone(), create_t22.clone(), close_t22.clone()],
+            &[create_spl.clone(), create_t22.clone(), close_t22],
             RATE,
         );
         assert_eq!(
@@ -229,11 +229,7 @@ mod tests {
         assert_eq!((cost.deposited, cost.refunded), (of_spl, of_spl));
         // A close of an account that was there returns nothing of this
         // transaction's, whatever comes first.
-        let cost = rent(
-            held,
-            &[close_spl.clone(), close_other, create_t22.clone()],
-            RATE,
-        );
+        let cost = rent(held, &[close_spl, close_other, create_t22], RATE);
         assert_eq!((cost.deposited, cost.refunded), (of_t22, 0));
         // Nothing created: nothing.
         assert_eq!(

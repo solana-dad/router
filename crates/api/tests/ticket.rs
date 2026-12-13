@@ -392,14 +392,8 @@ fn a_ticket_is_refused_with_todays_words() {
     one_branch.branches.pop();
     let mut with_plan = three.clone();
     with_plan.plan = one.plan.clone();
-    let three_of_one = TicketBody {
-        v: 3,
-        ..one.clone()
-    };
-    let two_of_a_split = TicketBody {
-        v: 2,
-        ..three.clone()
-    };
+    let three_of_one = TicketBody { v: 3, ..one };
+    let two_of_a_split = TicketBody { v: 2, ..three };
     for body in [
         empty_branch,
         one_branch,
@@ -601,7 +595,7 @@ fn a_flagged_route_is_a_version_4_that_a_2_and_3_router_refuses() {
     if let Some(measured) = unknown_price.measured.as_mut() {
         measured.impact.as_mut().unwrap().against = "oracle".into();
     }
-    let mut half_split = four.clone();
+    let mut half_split = four;
     half_split.branches = vec![half_split.plan.clone()];
     for body in [no_measure, no_flag, unknown_flag, unknown_price, half_split] {
         let text = secret().issue(&body).unwrap();

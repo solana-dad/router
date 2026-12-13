@@ -530,7 +530,7 @@ fn the_module_refuses_what_the_program_refuses() {
     // and not a lamport more: what its curve gives, before its fee.
     let pool = open_on(&base).unwrap();
     let sale = query(&base, &clock, r.mint, 1_000_000_000_000_000);
-    let gross = dad_venue_heaven::HeavenPool::at(r.pool, &base)
+    let gross = HeavenPool::at(r.pool, &base)
         .unwrap()
         .swap(&sale)
         .unwrap()
@@ -624,7 +624,7 @@ fn a_pro_pool_is_priced_on_its_own_fees() {
     let mut created_now = base.clone();
     created_now.write(&r.pool, 632, &r.clock.slot.to_le_bytes());
     assert_eq!(quoted(&created_now, &r.clock), at_rest);
-    let mut capped = base.clone();
+    let mut capped = base;
     capped.write(&r.config, 72, &5u64.to_le_bytes());
     assert_eq!(
         quoted(&capped, &r.clock),
