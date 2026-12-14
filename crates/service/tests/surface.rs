@@ -70,6 +70,50 @@ fn every_path_of_the_table_answers_its_methods_and_405_to_the_others() {
 /// **A body past 256 KiB is 413**, today's words in plain text, before
 /// anything reads it; one of 256 KiB is read (here: a 400, it is not a
 /// request).
+/// **The swaps that follow a quote** (`next`), over the socket: through a
+/// pool whose module does not say the pool a swap leaves, 422
+/// `unsupported`, the quote's id beside it; a quote that builds, or a
+/// `next` the request cannot have, 400 (red: `next` read and dropped).
+#[test]
+fn the_swaps_that_follow_a_quote_are_refused_where_they_cannot_be_priced() {
+    let s = service(vec![sol_usd()], &[]);
+    let a = call(
+        s.api,
+        "GET",
+        &format!("/quote?inputMint={SOL}&outputMint={USD}&amount=1000000&next=2000000,500000"),
+        None,
+    );
+    assert_eq!(a.status, 422, "{}", a.body);
+    let body = a.json();
+    assert_eq!(body["error"], "declined");
+    assert_eq!(body["code"], "unsupported");
+    assert_eq!(body["quoteId"].as_str().map(str::len), Some(16));
+    for (more, reason) in [
+        (
+            json!({"swapMode": "ExactOut"}),
+            "next: the swaps that follow are exact in",
+        ),
+        (json!({"next": [0]}), "next: an amount of zero"),
+        (
+            json!({"userPublicKey": WALLET.to_string()}),
+            "next: a quote that builds is one swap",
+        ),
+    ] {
+        let mut asked = json!({
+            "inputMint": SOL.to_string(),
+            "outputMint": USD.to_string(),
+            "amount": "1000000",
+            "next": ["2000000"],
+        });
+        for (key, value) in more.as_object().unwrap() {
+            asked[key] = value.clone();
+        }
+        let a = post(s.api, "/quote", &asked);
+        assert_eq!(a.status, 400, "{more}: {}", a.body);
+        assert_eq!(a.json()["reason"], reason, "{more}");
+    }
+}
+
 #[test]
 fn a_body_past_its_most_is_413_and_one_at_it_is_read() {
     let s = service(vec![sol_usd()], &[]);

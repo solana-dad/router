@@ -65,7 +65,10 @@ use dad_api::ticket::{self, Secret};
 use dad_api::{Code, PricedFee};
 use dad_assembler::{Buildability, Fee, NoneKept, ShapeRequest};
 use dad_search::market::{Market, VenueIx};
-use dad_search::route::{quote, Answer, Ask, Buildable, NoAnswer, Route, Scratch, Shape, VenueSet};
+use dad_search::route::{
+    quote, Answer, Ask, Buildable, Fixed, NoAnswer, Route, Scratch, Shape, Spent, Unchained,
+    VenueSet,
+};
 use dad_tx::wire::Version;
 use dad_venue::{Address, Info};
 
@@ -495,6 +498,84 @@ impl Router {
             ..Facts::default()
         };
         self.requested(&asked, facts, Kind::Quote).await
+    }
+
+    /// **The swaps that follow a quote in one bundle** (`next`), each of
+    /// `amounts` priced on the pools as the swaps before it leave them
+    /// ([`dad_search::route::next`]): the route `found` serves `asked`,
+    /// walked again on the pools the router holds now for each amount in
+    /// its order, as `asked` would ask it at that size
+    /// ([`QuoteAsk::sized`]), with its fee and its limits. Each answer is
+    /// a pinned route's, its steps marked as a quote's are. Refused
+    /// `unsupported` where a pool of the route does not say the pool a
+    /// swap leaves, or the route is a split; else with what refused the
+    /// first swap not served, as a build of it is refused, its place in
+    /// `next` said.
+    pub fn next(
+        &self,
+        found: &Answer,
+        asked: &QuoteAsk,
+        amounts: &[u64],
+    ) -> Result<Vec<(Answer, QuoteAsk)>, Refused> {
+        let asks: Vec<QuoteAsk> = amounts.iter().map(|&amount| asked.sized(amount)).collect();
+        let inputs: Vec<u64> = asks.iter().map(|at| at.ask.amount).collect();
+        let venues = &self.wire_venues();
+        let judged =
+            dad_search::route::next(&*self.ctx.index, &found.routes, &inputs, asked.ask.limits)
+                .map_err(|why| match why {
+                    Unchained::Split => Refused::new(
+                        Code::Unsupported,
+                        "next: a split is not priced swap after swap",
+                    ),
+                    Unchained::Unmodelled { pool, venue } => Refused::new(
+                        Code::Unsupported,
+                        format!(
+                            "next: {} does not price a swap on the pool another swap leaves",
+                            venues.label(venue).unwrap_or_default()
+                        ),
+                    )
+                    .about(pool),
+                    Unchained::Unjudged { at, why } => {
+                        let mut refused = crate::build::unjudged(why, venues);
+                        let place = format!("next {at}");
+                        refused.detail = match refused.detail.is_empty() {
+                            true => place,
+                            false => format!("{place}: {}", refused.detail),
+                        };
+                        refused
+                    }
+                })?;
+        Ok(judged
+            .into_iter()
+            .zip(asks)
+            .map(|(judged, at)| {
+                let mut routes = judged.routes;
+                self.mark_unverified(&mut routes);
+                let answer = Answer {
+                    routes,
+                    amount_in: judged.amount_in,
+                    amount_out: judged.amount_out,
+                    threshold: dad_tx::quote::threshold(
+                        at.ask.mode,
+                        judged.amount_in,
+                        judged.amount_out,
+                        at.ask.slippage_bps,
+                    ),
+                    measured: judged.measured,
+                    flags: judged.flags,
+                    spends_threshold: false,
+                    partial: None,
+                    refusals: Fixed::new(),
+                    declined: Fixed::new(),
+                    looked: found.looked,
+                    migrating: judged.migrating,
+                    context_slot: found.context_slot,
+                    spent: Spent::default(),
+                    deep_sample: None,
+                };
+                (answer, at)
+            })
+            .collect())
     }
 
     /// **`asked` with the fee a build's policy sets** where the request

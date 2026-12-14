@@ -179,6 +179,27 @@ runs the program's static checks before they leave: what comes out is an
 instruction the program takes, or a decline with the name of the
 program's error.
 
+## Several wallets' swaps in one bundle
+
+A bundle that sends several wallets' swaps of one pair runs them in turn:
+the second on the pools the first left, and so on. Each built from a
+quote of the pools as they are held would be priced too high, and so
+would its floor: the later in the bundle, the more of its slippage it
+spends on the swaps before it. `/quote` with `next`, the amounts of the
+swaps that follow the quote's own, in their order, answers a quote for
+each of them in `next`: the route the first swap is served, priced again
+for each amount on the pools as the swaps before it leave them
+(`Pool::quote_after`), and held to the guard as a route sent back is. Each
+is the `quoteResponse` its own wallet's build is sent, so that its floor
+is the one of its place.
+
+One route serves them all (no split), exact in, at most 31 swaps after
+the first, and only through pools whose module says the pool a swap
+leaves (a launch curve's, today): any other route is `unsupported`. A
+quote that builds (`userPublicKey`) and a stream's quote price one swap.
+The prices hold for the bundle's order, with no other trade between its
+swaps.
+
 ## An exact-out route
 
 Amounts flow forward only. One step on a venue that pins its output on

@@ -853,7 +853,7 @@ fn signed_limits(limits: Limits, signed: Flags, measured: Option<Measured>) -> L
 }
 
 /// A pinned trade the guard did not let pass, as the wire says it.
-fn unjudged(why: Unjudged, venues: &Venues<'_>) -> Refused {
+pub(crate) fn unjudged(why: Unjudged, venues: &Venues<'_>) -> Refused {
     match why {
         Unjudged::Declined(declined, route) => {
             dad_api::quote::refused(&NoAnswer::Declined(declined, *route), venues)

@@ -336,13 +336,17 @@ pub fn read(req: &BuildRequest, ctx: &Context<'_>) -> Result<BuildAsk, Refused> 
 /// its 400s, then as the build of its pair ([`read`]) with the build's
 /// fields: no `quoteResponse` or `routeTicket` is read, and
 /// `platformFeeBps` is the build's `feeBps` where it names none, which
-/// needs the wallet it is paid to (`feeAccount`), as in a build.
+/// needs the wallet it is paid to (`feeAccount`), as in a build. It
+/// builds one swap: a request that names `next` is a 400.
 pub fn read_quote(
     quote: &crate::shapes::QuoteRequest,
     mut build: BuildRequest,
     ctx: &Context<'_>,
 ) -> Result<BuildAsk, Refused> {
     quote::read(quote, &ctx.venues, ctx.work)?;
+    if !quote.next.is_empty() {
+        return Err(Refused::bad("next: a quote that builds is one swap"));
+    }
     build.quote_response = None;
     build.route_ticket = None;
     build.fee_bps = build.fee_bps.or(quote.platform_fee_bps);

@@ -43,12 +43,14 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use dad_api::build::{BuildAsk, Context};
 use dad_api::codes::{Body, Reason};
+use dad_api::labels::Venues;
 use dad_api::parse::{self, Refused};
 use dad_api::paths::{self, Path, Port};
-use dad_api::shapes::{BuildRequest, ErrorBody, QuoteRequest};
+use dad_api::quote::Stamp;
+use dad_api::shapes::{BuildRequest, ErrorBody, QuoteRequest, QuoteResponse};
 use dad_api::{Code, Dialect, English};
 use dad_metrics::{Counter, Family, Histogram, Metric, Report};
-use dad_router::Router;
+use dad_router::{Quoted, Router};
 use dad_venue::Address;
 
 use crate::log::{Level, Record};
@@ -439,8 +441,10 @@ async fn quote(
     }
     let dialect = router.dialect();
     let venues = router.wire_venues();
-    let asked = match dad_api::quote::read(&req, &venues, router.settings().route.work) {
-        Ok(asked) => asked,
+    let read = dad_api::quote::read(&req, &venues, router.settings().route.work)
+        .and_then(|asked| dad_api::quote::next(&req).map(|next| (asked, next)));
+    let (asked, next) = match read {
+        Ok(read) => read,
         Err(refused) => {
             let id = router.next_quote_id();
             return refusal(path, &refused, dialect, Some(id), begun);
@@ -478,7 +482,7 @@ async fn quote(
     // The quote's record is its line: none of the surface's beside it.
     let id = quoted.quote_id;
     let refused = match &quoted.answer {
-        Ok(found) => match dad_api::quote::answer(found, &quoted.asked, &venues, &quoted.stamp()) {
+        Ok(found) => match written(&router, found, &quoted, next, &venues) {
             Ok(written) => {
                 let body = crate::ops::quote_json(&written);
                 timing.mark("write");
@@ -491,6 +495,33 @@ async fn quote(
     ops.surface()
         .declined(&ops.surface().declines, refused.code);
     reply(&refused, dialect, Some(id))
+}
+
+/// **A quote written**, with the swaps that follow it where the request
+/// names some (`next`, [`Router::next`]): each written as a quote is, with
+/// the quote's id and no ticket.
+fn written(
+    router: &Router,
+    found: &dad_search::route::Answer,
+    quoted: &Quoted,
+    next: &[u64],
+    venues: &Venues<'_>,
+) -> Result<QuoteResponse, Refused> {
+    let stamp = quoted.stamp();
+    let mut written = dad_api::quote::answer(found, &quoted.asked, venues, &stamp)?;
+    if next.is_empty() {
+        return Ok(written);
+    }
+    let unsigned = Stamp {
+        ticket: None,
+        ..stamp
+    };
+    let mut quotes = Vec::with_capacity(next.len());
+    for (answer, asked) in router.next(found, &quoted.asked, next)? {
+        quotes.push(dad_api::quote::answer(&answer, &asked, venues, &unsigned)?);
+    }
+    written.next = Some(quotes);
+    Ok(written)
 }
 
 /// The seconds since 1970.

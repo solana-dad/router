@@ -131,6 +131,11 @@ paths:
           in: query
           schema:
             type: boolean
+        - name: next
+          in: query
+          description: "The amounts of the swaps of the same pair that follow this one in a bundle, in their order, exact in, at most 31: each is quoted on the pools as the swaps before it leave them, in next of the answer. One route serves them all (no split); a route through a pool whose module does not say the pool a swap leaves is unsupported. Not with userPublicKey. Repeated, or with commas."
+          schema:
+            type: string
         - name: userPublicKey
           in: query
           description: "The wallet (alias wallet): the quote is answered with its build in build, and the fields of BuildRequest are read as a build of the pair reads them."
@@ -532,6 +537,11 @@ components:
           type: integer
         acceptUnknownImpact:
           type: boolean
+        next:
+          type: array
+          description: "The amounts of the swaps of the same pair that follow this one in a bundle, in their order, exact in, at most 31: each is quoted on the pools as the swaps before it leave them, in next of the answer. One route serves them all (no split); a route through a pool whose module does not say the pool a swap leaves is unsupported. Not with userPublicKey."
+          items:
+            type: string
     QuoteResponse:
       type: object
       description: "What /quote answers, and the quoteResponse a build is sent back."
@@ -604,6 +614,11 @@ components:
             $ref: "#/components/schemas/DeclinedRoute"
         fetching:
           $ref: "#/components/schemas/Fetching"
+        next:
+          type: array
+          description: "Where the request named next: a quote for each swap that follows, in its order, on the pools as the swaps before it leave them, with the quote's id and no routeTicket. Each is the quoteResponse its own build is sent, so that its otherAmountThreshold is the floor of its place in the bundle."
+          items:
+            $ref: "#/components/schemas/QuoteResponse"
         build:
           $ref: "#/components/schemas/BuildResponse"
     RoutePlanStep:
