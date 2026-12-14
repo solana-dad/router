@@ -6,8 +6,8 @@ use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use dad_source::{AccountWrite, Event, Gap, GapCause, SlotStatus, Stop, WriteOrder};
-use dad_store::{Origin, Put, Store, Writer, AHEAD};
+use dad_source::{AccountWrite, Event, Gap, GapCause, Read, SlotStatus, Stop, WriteOrder};
+use dad_store::{Got, Origin, Put, Store, Writer, AHEAD};
 
 use crate::api::{Ask, Follower, Stopped, SWEEP_ROWS};
 use crate::inbox::Inbox;
@@ -304,10 +304,18 @@ impl Loop {
             Ask::Opened(work) => work(w, f),
             Ask::Answer(answer) => {
                 let (job, answered) = answer.parts();
+                let lost = self.plan.reads_lost(job);
                 // A read below a hole's end, of a lost write or a dead slot
                 // as of the hole's own, is read again by the repair.
                 if let Answered::Reads(reads) = &answered {
                     for read in reads {
+                        // A lost write read as the store held it: the
+                        // transaction passed the account writable and left
+                        // it as it was, and no feed streams such an
+                        // account. Not a write the feed lost.
+                        if lost && holds(w.store(), read) {
+                            self.plan.report.lost_unchanged += 1;
+                        }
                         let put = self.write(w, f, as_write(read.clone()), Origin::Read);
                         if put.changed() {
                             self.plan.put_below(read.key, read.slot);
@@ -377,6 +385,20 @@ fn as_write(read: dad_source::Read) -> AccountWrite {
         slot: read.slot,
         order: WriteOrder::UNKNOWN,
         cause: None,
+    }
+}
+
+/// **Whether the store holds `read`'s account as it was read**: its bytes,
+/// owner and lamports, or its absence.
+fn holds(store: &Store, read: &Read) -> bool {
+    match (store.get(&read.key), &read.account) {
+        (Got::Present(held, ..), Some(account)) => {
+            held.owner == account.owner
+                && held.lamports == account.lamports
+                && held.data == account.data
+        }
+        (Got::Absent(_), None) => true,
+        _ => false,
     }
 }
 

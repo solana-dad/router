@@ -6,6 +6,13 @@ follow [semantic versioning](https://semver.org/).
 
 ## Unreleased
 
+- `dad_router_lost_writes_total` has an outcome `unchanged`: the reads of
+  a lost write that found what the store held. A transaction passes many
+  accounts writable that it leaves as they were (the arrays of ticks or
+  bins a swap does not cross, a bitmap of arrays), and no feed streams
+  those; on mainnet they were nearly all of `missed`, about a tenth of the
+  writes expected, and read as writes the feed lost. `missed` less
+  `unchanged` is what the feed lost.
 - A mint read again for its age is wanted past the slot the store held it
   at, not at the slot of the transfer that named it, and a lost write read
   is progress for the repairs. Wanted at the transfer's slot, a mint read

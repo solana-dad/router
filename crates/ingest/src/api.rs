@@ -153,6 +153,10 @@ pub struct Report {
     pub lost_asked: u64,
     pub lost_read: u64,
     pub lost_aged_mints: u64,
+    /// Of the lost writes read, those the store held as read: an account
+    /// the transaction passed writable and left as it was, which no feed
+    /// streams, not a write the feed lost.
+    pub lost_unchanged: u64,
     /// Events the loop dropped: a standby's, never merged; those left in
     /// a feed's queue when it stopped being of record; and how many times
     /// the standby became the feed of record.
