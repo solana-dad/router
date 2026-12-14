@@ -18,6 +18,10 @@
 //!   higher slot, nor of the same slot but those of a write placed before it
 //!   ([`Writer::put_balance`]).
 //! - A snapshot record replaces nothing the chain wrote.
+//! - What a row holds of a slot the chain left ([`Writer::dead`]) is
+//!   replaced by a write, a balance or a read of a slot it did not leave,
+//!   whatever their slots: a fork's slot can be above the slots of the fork
+//!   the chain took.
 //!
 //! The store knows no venue: the caller says what an account is to the
 //! modules (a [`Role`]) and what it wants held ([`Writer::want`]). An account

@@ -450,6 +450,11 @@ impl Plan {
         hole.first = false;
     }
 
+    /// **A slot left at the tip is alive again**: its reads are dropped.
+    pub fn revive(&mut self, slot: u64) {
+        self.dead.remove(&slot);
+    }
+
     /// **A slot the chain left**: the rows of it the store still holds at
     /// it, or a walk of the store where the journal held it no more.
     /// Whether something is to be read.
@@ -541,9 +546,11 @@ impl Plan {
                     let Some(key) = dead.keys.pop_front() else {
                         break;
                     };
-                    // Written over, or held no more: nothing to read.
+                    // Written over (by a later slot, or by the fork the
+                    // chain took, below it), or held no more: nothing to
+                    // read.
                     if let Got::Present(_, held, _) | Got::Absent(held) = store.get(&key) {
-                        if held <= *slot {
+                        if held == *slot {
                             keys.push(key);
                         }
                     }

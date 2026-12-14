@@ -696,6 +696,12 @@ impl Task for Cold {
             gauge(forgot.bound),
         );
         out.gauge(
+            "fork_gated_pools",
+            "Pools behind the gate (reread_gate) for a write of a slot the chain left, not read again nor written over by the fork taken yet.",
+            &[],
+            gauge(ctx.index.fork_gated()),
+        );
+        out.gauge(
             "index_coins_left",
             "Coins marked left (a pool of theirs let go past the bound), unlisted until a whole read of the directory.",
             &[],

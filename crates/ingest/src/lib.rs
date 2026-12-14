@@ -18,7 +18,17 @@
 //! cheapest first ([`mod@repair`]). It keeps a journal of recent slots so the
 //! writes of a slot the chain abandoned are read again first
 //! ([`mod@journal`]), and checks that each write a transaction made reached
-//! the store ([`mod@lost`]). Background workers do the reads; the loop applies
+//! the store ([`mod@lost`]).
+//!
+//! **A fork is left as soon as a slot processed shows it**, not at the
+//! confirmation: the highest slot processed (the tip) and its ancestors are
+//! the fork; a slot off it that wrote something is left at once, its
+//! accounts unverified (their pools behind the gate) and read again. What
+//! the feed wrote that the store refused (a write of the fork taken, below
+//! a fork's slot it held) or held back (a write of a slot left) is put
+//! again then, and the store takes it over what the fork left. A slot left
+//! at the tip that a later tip is built on is alive again; one settled as
+//! left never takes a write after. Background workers do the reads; the loop applies
 //! the answers. Until a repair is done, accounts below the hole's end are
 //! unverified ([`dad_store::Coverage`]).
 //!

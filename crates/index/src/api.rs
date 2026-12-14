@@ -168,6 +168,9 @@ pub struct Index {
     /// Each pool's place, by its number.
     pub(crate) pools: Slab<PoolCell>,
     pub(crate) pool_count: AtomicU32,
+    /// The pools behind the gate for a write of a slot the chain left, as
+    /// last counted when the slots left changed.
+    pub(crate) fork_gated: AtomicU64,
     /// Each mint's row, by its number.
     pub(crate) mints: Slab<MintRow>,
     pub(crate) mint_count: AtomicU32,
@@ -295,6 +298,7 @@ impl Index {
             ladders: s.rates,
             pools: Slab::new(),
             pool_count: AtomicU32::new(0),
+            fork_gated: AtomicU64::new(0),
             mints: Slab::new(),
             mint_count: AtomicU32::new(0),
             keys: Keys::new(),
@@ -413,6 +417,14 @@ impl Index {
             .unbound
             .get(usize::from(venue.0))
             .map_or(0, Counter::get)
+    }
+
+    /// **The pools behind the gate for a write of a slot the chain left**,
+    /// as counted when the slots left last changed: their quotes are
+    /// refused (`reread_gate`) until what the fork wrote is read again or
+    /// written over by the fork the chain took.
+    pub fn fork_gated(&self) -> u64 {
+        self.fork_gated.load(Ordering::Relaxed)
     }
 
     pub(crate) fn pool_count(&self, n: u32) {

@@ -244,7 +244,32 @@ impl Task for Repair {
             (
                 "dead_slots_total",
                 "Slots the chain left, their writes read again.",
-                r.dead_slots + r.forks,
+                r.dead_slots + r.forks + r.forks_at_tip,
+            ),
+            (
+                "forks_at_tip_total",
+                "Slots left as soon as a slot processed showed them off the tip's fork.",
+                r.forks_at_tip,
+            ),
+            (
+                "forks_alive_total",
+                "Slots left at the tip that a later tip was built on again.",
+                r.forks_alive,
+            ),
+            (
+                "fork_writes_taken_total",
+                "Writes held back, refused or of a slot left, put once the fork was seen.",
+                r.fork_writes_taken,
+            ),
+            (
+                "fork_writes_late_total",
+                "Writes of a slot settled as left that came after it was, never put.",
+                r.fork_writes_late,
+            ),
+            (
+                "fork_writes_lost_total",
+                "Writes held back let go as the hold was full.",
+                r.held_back_lost,
             ),
         ];
         for (name, help, n) in counters {

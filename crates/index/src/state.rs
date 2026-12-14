@@ -359,7 +359,7 @@ impl PoolState {
 
     /// Whether an account of its list, or one its status rests on beside
     /// it, is of one of the slots `dead`.
-    fn on(&self, dead: &[u64]) -> bool {
+    pub(crate) fn on(&self, dead: &[u64]) -> bool {
         !dead.is_empty()
             && (self.bound.iter().any(|bound| {
                 bound

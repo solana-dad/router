@@ -139,6 +139,17 @@ pub struct Report {
     pub dead_slots: u64,
     pub forks: u64,
     pub dead_unjournaled: u64,
+    /// Slots left as soon as a slot processed showed it off the tip's
+    /// fork; slots left at the tip that a later tip was built on again;
+    /// writes and balances held back (refused, or of a slot left) put
+    /// once the fork was seen; those let go as the hold was full.
+    pub forks_at_tip: u64,
+    pub forks_alive: u64,
+    pub fork_writes_taken: u64,
+    pub held_back_lost: u64,
+    /// Writes and balances of a slot settled as left that came after it
+    /// was: a fork's writes come late, never put.
+    pub fork_writes_late: u64,
     /// Lost writes: writes expected, expectations forgotten as the queue
     /// was full, judged present, judged missing (read alone), not judged
     /// (the account not held), reads of them asked, and of those found

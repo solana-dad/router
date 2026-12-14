@@ -1,12 +1,15 @@
 //! **The loop**: what it does with each event of the feed of record and
 //! each thing posted, and the thread it runs on.
 
+use std::collections::VecDeque;
 use std::sync::mpsc;
 use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use dad_source::{AccountWrite, Event, Gap, GapCause, Read, SlotStatus, Stop, WriteOrder};
+use dad_source::{
+    AccountWrite, BalanceWrite, Event, Gap, GapCause, Read, SlotStatus, Stop, WriteOrder,
+};
 use dad_store::{Got, Origin, Put, Store, Writer, AHEAD};
 
 use crate::api::{Ask, Follower, Stopped, SWEEP_ROWS};
@@ -42,6 +45,10 @@ pub(crate) struct Loop {
     /// The supplies of mints the feed's transactions moved
     /// ([`crate::supply`]).
     supplied: Supplied,
+    /// What the feed wrote that the store did not take: refused as older,
+    /// or of a slot the chain left. Put again when the chain is seen to
+    /// leave a fork, or come back to one ([`Loop::put_held_back`]).
+    held_back: VecDeque<HeldBack>,
     /// The highest slot confirmed, and the highest the feed wrote.
     confirmed: u64,
     written: Option<u64>,
@@ -66,6 +73,7 @@ impl Loop {
             journal: Journal::default(),
             plan,
             supplied: Supplied::default(),
+            held_back: VecDeque::new(),
             confirmed: 0,
             written: None,
             since_look: 0,
@@ -136,8 +144,10 @@ impl Loop {
         self.look(w, f);
     }
 
-    /// **A slot the chain left**: its writes unverified and read again.
-    fn dead<F: Follower>(&mut self, w: &mut Writer<'_>, f: &mut F, slot: u64) {
+    /// **A slot the chain left**: its writes unverified and read again,
+    /// planned; the repair is looked at by the caller, once what was held
+    /// back is put.
+    fn leave<F: Follower>(&mut self, w: &mut Writer<'_>, f: &mut F, slot: u64) {
         let fate = self.journal.fate(slot);
         if !self.plan.dead(slot, fate, w.store()) {
             return;
@@ -153,7 +163,6 @@ impl Loop {
             self.hole(w, f, &g, true);
         }
         self.moment(slot);
-        self.look(w, f);
     }
 
     pub(crate) fn event<F: Follower>(&mut self, w: &mut Writer<'_>, f: &mut F, e: Event) {
@@ -168,9 +177,17 @@ impl Loop {
                 if let Some(g) = self.journal.tip(at, true) {
                     self.hole(w, f, &g, false);
                 }
-                let put = self.write(w, f, write, Origin::Feed);
-                if let (true, Some(row)) = (put.changed(), put.row()) {
-                    self.journal.wrote(at, row);
+                if self.journal.is_gone(slot) {
+                    self.plan.report.fork_writes_late += 1;
+                } else if w.store().is_left(slot) || self.journal.is_off(slot) {
+                    self.hold_back(HeldBack::Write(write));
+                } else {
+                    let put = self.write(w, f, write.clone(), Origin::Feed);
+                    match (put, put.row()) {
+                        (Put::Older(_), _) => self.hold_back(HeldBack::Write(write)),
+                        (_, Some(row)) if put.changed() => self.journal.wrote(at, row),
+                        _ => {}
+                    }
                 }
                 self.written = Some(self.written.map_or(at, |s| s.max(at)));
                 self.pending = Some((slot, cause));
@@ -189,7 +206,14 @@ impl Loop {
                 // are put at it, against the balances of the slot.
                 w.place(cause, tx.slot, tx.index);
                 for b in &tx.balances {
-                    w.put_balance(b);
+                    if self.journal.is_gone(b.slot) {
+                        self.plan.report.fork_writes_late += 1;
+                    } else if w.store().is_left(b.slot)
+                        || self.journal.is_off(b.slot)
+                        || matches!(w.put_balance(b), Put::Older(_))
+                    {
+                        self.hold_back(HeldBack::Balance(*b));
+                    }
                 }
                 // The supplies it moved, which no feed streams.
                 for write in self.supplied.writes(&tx, w.store()) {
@@ -213,16 +237,30 @@ impl Loop {
                         self.hole(w, f, &g, false);
                     }
                 }
-                let (missing, left) = self.journal.slot(&s);
-                if let Some(g) = missing {
+                let news = self.journal.slot(&s);
+                if let Some(g) = news.missing {
                     self.hole(w, f, &g, false);
                 }
-                for slot in left {
+                // Alive again first: what it wrote, held back while it was
+                // left, is put with the rest below.
+                for slot in &news.alive {
+                    self.plan.report.forks_alive += 1;
+                    self.plan.revive(*slot);
+                    w.alive(*slot);
+                }
+                let moved = !news.left.is_empty() || !news.alive.is_empty();
+                for slot in news.left {
                     match s.status {
                         SlotStatus::Dead => self.plan.report.dead_slots += 1,
+                        SlotStatus::Processed => self.plan.report.forks_at_tip += 1,
                         _ => self.plan.report.forks += 1,
                     }
-                    self.dead(w, f, slot);
+                    self.leave(w, f, slot);
+                }
+                // The fork taken put before the repair reads what is left.
+                if moved {
+                    self.put_held_back(w, f);
+                    self.look(w, f);
                 }
                 match s.status {
                     SlotStatus::Dead => {}
@@ -399,6 +437,103 @@ fn holds(store: &Store, read: &Read) -> bool {
         }
         (Got::Absent(_), None) => true,
         _ => false,
+    }
+}
+
+/// **The writes held back at most**, and the slots behind the head past
+/// which one is let go.
+pub const HELD_BACK: usize = 16_384;
+pub const HELD_BACK_SLOTS: u64 = 64;
+
+/// A write or a balance of the feed the store did not take.
+#[derive(Debug, Clone)]
+enum HeldBack {
+    Write(AccountWrite),
+    Balance(BalanceWrite),
+}
+
+impl HeldBack {
+    fn slot(&self) -> u64 {
+        match self {
+            HeldBack::Write(w) => w.slot,
+            HeldBack::Balance(b) => b.slot,
+        }
+    }
+}
+
+impl Loop {
+    /// Holds back `h`, the oldest let go past [`HELD_BACK`].
+    fn hold_back(&mut self, h: HeldBack) {
+        if self.held_back.len() >= HELD_BACK {
+            self.held_back.pop_front();
+            self.plan.report.held_back_lost += 1;
+        }
+        self.held_back.push_back(h);
+    }
+
+    /// **Puts again what was held back**, in the order it came, where the
+    /// row it was refused for now holds a slot the chain left, or a lower
+    /// slot than it: the store takes it, and the follower is told. One of a slot left, or whose row
+    /// holds no slot left, stays held; one older than [`HELD_BACK_SLOTS`]
+    /// is let go.
+    fn put_held_back<F: Follower>(&mut self, w: &mut Writer<'_>, f: &mut F) {
+        let head = w.store().head();
+        let held = std::mem::take(&mut self.held_back);
+        for h in held {
+            // Older than the hold, or of a slot settled as left: let go.
+            if h.slot().saturating_add(HELD_BACK_SLOTS) < head || self.journal.is_gone(h.slot()) {
+                continue;
+            }
+            // Of a slot left, or refused by a row that holds no slot left:
+            // held still, nothing to put yet.
+            let key = match &h {
+                HeldBack::Write(write) => write.key,
+                HeldBack::Balance(b) => b.account,
+            };
+            // Taken now: its row holds a slot left, or one below it (a
+            // write held back before it was put first).
+            let taken = match w.store().get(&key) {
+                Got::Present(_, held, _) | Got::Absent(held) => {
+                    w.store().is_left(held) || held < h.slot()
+                }
+                Got::NotHeld => false,
+            };
+            let off = w.store().is_left(h.slot()) || self.journal.is_off(h.slot());
+            if off || !taken {
+                self.held_back.push_back(h);
+                continue;
+            }
+            match h {
+                HeldBack::Write(write) => {
+                    let at = Loop::taken(w, write.slot);
+                    let put = self.write(w, f, write, Origin::Feed);
+                    if let (true, Some(row)) = (put.changed(), put.row()) {
+                        self.journal.wrote(at, row);
+                        self.plan.report.fork_writes_taken += 1;
+                    }
+                }
+                HeldBack::Balance(b) => {
+                    let put = w.put_balance(&b);
+                    if put.changed() {
+                        self.plan.report.fork_writes_taken += 1;
+                        // Told as a write of the account as it is now.
+                        if let Got::Present(account, slot, _) = w.store().get(&b.account) {
+                            let write = AccountWrite {
+                                key: b.account,
+                                owner: account.owner,
+                                lamports: account.lamports,
+                                data: account.data,
+                                slot,
+                                order: WriteOrder::UNKNOWN,
+                                cause: None,
+                            };
+                            f.written(w, &put, &write);
+                        }
+                    }
+                }
+            }
+        }
+        self.moment(head);
     }
 }
 
