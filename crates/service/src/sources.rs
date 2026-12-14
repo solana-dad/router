@@ -559,6 +559,10 @@ impl<R: Reader + 'static> Reader for OnRuntime<R> {
         let accounts = accounts.to_vec();
         self.spawn(move |r| async move { r.priority_fees(&accounts).await })
     }
+
+    fn block_prices<'a>(&'a self, blocks: u32) -> Reading<'a, Vec<u64>> {
+        self.spawn(move |r| async move { r.block_prices(blocks).await })
+    }
 }
 
 #[cfg(test)]
@@ -929,6 +933,58 @@ pub(crate) mod tests {
                 account: None
             }]
         );
+        drop(rt);
+    }
+
+    /// **Every reading of the reader goes through**, the blocks' prices
+    /// among them, which a reader answers "not offered" unless it says
+    /// otherwise: the wrapper asks the reader, never the default (red: the
+    /// router on a solana.dad node read the recent fees, its node's
+    /// `block_stats` on).
+    #[test]
+    fn the_blocks_prices_are_the_readers() {
+        struct Blocks;
+        fn none<'a, T: Send + 'a>() -> Reading<'a, T> {
+            Box::pin(async { Err(ReadError::NotOffered) })
+        }
+        impl Reader for Blocks {
+            fn abilities(&self) -> Abilities {
+                Abilities {
+                    block_stats: true,
+                    ..Abilities::baseline()
+                }
+            }
+            fn accounts<'a>(&'a self, _: &'a [Address], _: Lane) -> Reading<'a, Vec<Read>> {
+                none()
+            }
+            fn block_writes<'a>(&'a self, _: u64) -> Reading<'a, Option<Vec<Address>>> {
+                none()
+            }
+            fn scan<'a>(&'a self, _: &'a ScanFilter) -> Reading<'a, Vec<Address>> {
+                none()
+            }
+            fn pools_of<'a>(&'a self, _: &'a Address) -> Reading<'a, Option<Vec<PoolNote>>> {
+                none()
+            }
+            fn blockhash<'a>(&'a self) -> Reading<'a, Blockhash> {
+                none()
+            }
+            fn priority_fees<'a>(&'a self, _: &'a [Address]) -> Reading<'a, Vec<u64>> {
+                none()
+            }
+            fn block_prices<'a>(&'a self, blocks: u32) -> Reading<'a, Vec<u64>> {
+                Box::pin(async move { Ok(vec![u64::from(blocks); 2]) })
+            }
+        }
+        let rt = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_all()
+            .build()
+            .expect("a runtime");
+        let wrapped = OnRuntime::new(Blocks, rt.handle().clone());
+        assert!(wrapped.abilities().block_stats);
+        let read = outside(wrapped.block_prices(150)).expect("answered within 10 s");
+        assert_eq!(read, Ok(vec![150, 150]));
         drop(rt);
     }
 
