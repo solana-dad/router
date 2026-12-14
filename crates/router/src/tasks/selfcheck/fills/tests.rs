@@ -1694,6 +1694,7 @@ fn a_swap_the_module_says_it_does_not_price_is_not_judged() {
         exact_in: &[],
         exact_out: &[],
         by_byte: &[],
+        named: &[],
         unquoted: &[],
         unquoted_routes: &[],
     };
@@ -2262,6 +2263,7 @@ fn a_fill_read_from_balances_is_judged_on_the_side_its_call_states() {
         exact_in: &[],
         exact_out: &[],
         by_byte: &[],
+        named: &[],
         unquoted: &[],
         unquoted_routes: &[],
     };
@@ -2367,4 +2369,35 @@ fn a_fill_read_from_balances_is_judged_on_the_side_its_calls_byte_says() {
         assert_eq!(verdict(&router), green);
         router.stop();
     }
+}
+
+/// **A fill short of the amount its swap named is not judged**: the kit's
+/// swap, said to pin its input, names 256 in its first eight bytes; a
+/// trade of 100 of the coin moved less (a swap stopped at its price limit,
+/// or paid part back), and is counted `short`, though what it paid would
+/// be a breach; one of 50,000,000 is judged.
+#[test]
+fn a_fill_short_of_the_amount_its_swap_named_is_not_judged() {
+    let calls = crate::SwapCalls {
+        exact_in: &[&[0]],
+        named: &[crate::Named { call: &[0], at: 0 }],
+        ..crate::SwapCalls::default()
+    };
+    let kit = vec![
+        Module::new(&dad_testkit::KIT_CURVE),
+        Module::new(&KIT_VAULTS).swap_calls(calls),
+        Module::new(&dad_testkit::KIT_WALK),
+    ];
+    let mut spec = spec(30);
+    let router = router_of(kit, &spec, |_| {});
+    warm(&router, &mut spec);
+    trade(&router, &mut spec, 1, 30, 100, |_| 1, true);
+    slots(&router, 24, 33);
+    assert!(wait(&router, |r| counted(r, "short") == 1));
+    assert_eq!(counted(&router, "breach"), 0);
+    trade(&router, &mut spec, 2, 40, 50_000_000, |q| q, true);
+    slots(&router, 34, 43);
+    assert!(wait(&router, |r| counted(r, "exact") == 1));
+    assert_eq!(verdict(&router), "green");
+    router.stop();
 }

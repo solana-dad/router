@@ -125,6 +125,9 @@ impl Graph {
         }
         if moment.2 != self.seen.2 {
             index.clock.replace(moment.2.map(Arc::new));
+            if let Some(clock) = moment.2 {
+                index.befores.clocked(clock);
+            }
         }
         // The gate rises before anything of this boundary is published:
         // a pool written below a new hole's end is never read as trading

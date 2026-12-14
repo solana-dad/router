@@ -86,15 +86,18 @@ pub struct Fill {
 /// (`Venue::swaps`), each by the first bytes of an instruction's data:
 /// those whose input is pinned and those whose output is, which say the
 /// side a fill is judged on; those that say their side in a byte past
-/// their first ones (`by_byte`); those the module's quote does not price
-/// (a hop the program runs for another program, on another rule); and
-/// the programs that, calling the venue's, trade on a rule the module
-/// does not quote. A swap in none of the lists is judged on either side.
+/// their first ones (`by_byte`); those that name the amount they pin
+/// (`named`), which a fill that moved less on that side stopped short
+/// of; those the module's quote does not price (a hop the program runs
+/// for another program, on another rule); and the programs that, calling
+/// the venue's, trade on a rule the module does not quote. A swap in none
+/// of the lists is judged on either side.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct SwapCalls {
     pub exact_in: &'static [&'static [u8]],
     pub exact_out: &'static [&'static [u8]],
     pub by_byte: &'static [SideByte],
+    pub named: &'static [Named],
     pub unquoted: &'static [&'static [u8]],
     pub unquoted_routes: &'static [Address],
 }
@@ -112,7 +115,28 @@ pub struct SideByte {
     pub exact_out: u8,
 }
 
+/// **A swap that names the amount it pins**: the call whose data starts
+/// with `call`, the amount eight bytes little-endian at `at`. A fill that
+/// moved less than that on the side the call pins is not judged
+/// ([`Abstain::Short`]): the program stopped short of the amount, at the
+/// swap's price limit, or paid part of it back to the trader (a host's
+/// share of the fee sent to the trader's own account), and priced what
+/// the fill does not show.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Named {
+    pub call: &'static [u8],
+    pub at: usize,
+}
+
 impl SwapCalls {
+    /// The amount a call of `data` names, where the lists say where it is
+    /// and the data holds it.
+    pub fn named_amount(&self, data: &[u8]) -> Option<u64> {
+        let named = self.named.iter().find(|n| data.starts_with(n.call))?;
+        let bytes = data.get(named.at..named.at.checked_add(8)?)?;
+        Some(u64::from_le_bytes(bytes.try_into().ok()?))
+    }
+
     /// Whether `data` is a call of the lists: a swap they state a side or
     /// a rule of.
     pub fn names(&self, data: &[u8]) -> bool {
@@ -207,11 +231,15 @@ pub enum Abstain {
     /// a call ran before ([`called_before`]): the state the transaction
     /// found is not the one the swap found.
     OtherCall,
+    /// The fill moved less on the side its swap pins than the swap named
+    /// ([`Named`]): the program stopped short of the amount, or paid part
+    /// of it back to the trader.
+    Short,
 }
 
 impl Abstain {
     /// Every label but those of the state before, which the router gives.
-    pub const LABELS: [&'static str; 18] = [
+    pub const LABELS: [&'static str; 19] = [
         "no_fill",
         "twice",
         "no_clock",
@@ -230,6 +258,7 @@ impl Abstain {
         "panicked",
         "unconfirmed",
         "other_call",
+        "short",
     ];
 
     /// Its label, as a series counts it.
@@ -257,6 +286,7 @@ impl Abstain {
             Abstain::Panicked => "panicked",
             Abstain::Unconfirmed => "unconfirmed",
             Abstain::OtherCall => "other_call",
+            Abstain::Short => "short",
         }
     }
 }
@@ -464,7 +494,7 @@ pub fn decoded(
                 called_before(tx, leg.at.outer, leg.at.inner, &leg.program, pool)
                     .then_some(Abstain::OtherCall)
             });
-            Fill {
+            let mut fill = Fill {
                 source: Source::Decoder,
                 pool: *pool,
                 input: leg.input.mint,
@@ -473,7 +503,20 @@ pub fn decoded(
                 amount_out: leg.output.atoms,
                 side,
                 unquoted,
+            };
+            if fill.unquoted.is_none()
+                && short(
+                    tx,
+                    leg.at.outer,
+                    leg.at.inner,
+                    &leg.program,
+                    calls_of,
+                    &fill,
+                )
+            {
+                fill.unquoted = Some(Abstain::Short);
             }
+            fill
         })
         .collect()
 }
@@ -515,10 +558,48 @@ pub fn stated(
     venue: &Address,
     calls_of: &SwapCalls,
 ) -> (Option<Mode>, Option<Abstain>) {
-    let program = |ix: &dad_source::IxSeen| tx.keys.get(usize::from(ix.program));
-    let Some(at) = position(tx, outer, inner) else {
+    let Some((swap, route)) = swap_of(tx, outer, inner, venue, calls_of) else {
         return (None, None);
     };
+    (
+        calls_of.side(&swap.data),
+        calls_of.unquoted(&swap.data, route),
+    )
+}
+
+/// **Whether `fill` moved less on the side its swap pins than the swap
+/// named** ([`Named`]): its swap the one [`stated`] reads, of the call of
+/// `tx` at `outer`, `inner`.
+pub fn short(
+    tx: &TxSeen,
+    outer: u16,
+    inner: Option<u16>,
+    venue: &Address,
+    calls_of: &SwapCalls,
+    fill: &Fill,
+) -> bool {
+    let Some(named) = swap_of(tx, outer, inner, venue, calls_of)
+        .and_then(|(swap, _)| calls_of.named_amount(&swap.data))
+    else {
+        return false;
+    };
+    match fill.side {
+        Some(Mode::ExactIn) => fill.amount_in < named,
+        Some(Mode::ExactOut) => fill.amount_out < named,
+        None => false,
+    }
+}
+
+/// The swap [`stated`] reads, and its route.
+fn swap_of<'t>(
+    tx: &'t TxSeen,
+    outer: u16,
+    inner: Option<u16>,
+    venue: &Address,
+    calls_of: &SwapCalls,
+) -> Option<(&'t dad_source::IxSeen, Option<&'t Address>)> {
+    let program = |ix: &dad_source::IxSeen| tx.keys.get(usize::from(ix.program));
+    let at = position(tx, outer, inner)?;
     let call = &tx.instructions[at];
     let under: Vec<&dad_source::IxSeen> = ran_under(tx, at)
         .into_iter()
@@ -533,10 +614,7 @@ pub fn stated(
     let route = top
         .and_then(|ix| program(ix))
         .filter(|p| Some(*p) != program(swap));
-    (
-        calls_of.side(&swap.data),
-        calls_of.unquoted(&swap.data, route),
-    )
+    Some((swap, route))
 }
 
 /// The place of the call of `tx` at `outer`, `inner` among its calls.
@@ -1319,6 +1397,7 @@ mod tests {
             exact_in: &[&[1, 1]],
             exact_out: &[&[2]],
             by_byte: &[],
+            named: &[],
             unquoted: &[&[3]],
             unquoted_routes: &[ROUTE],
         };
@@ -1463,6 +1542,79 @@ mod tests {
                 "mode {mode}"
             );
         }
+    }
+
+    /// **A fill that moved less than its swap named on the side the swap
+    /// pins is short**: a swap stopped at its price limit, or one that
+    /// paid part of its input back to the trader. The amount whole, a side
+    /// not pinned, or a call that names no amount, is not.
+    #[test]
+    fn a_fill_short_of_the_amount_its_swap_named_is_short() {
+        let calls = SwapCalls {
+            by_byte: &[SideByte {
+                call: &[4],
+                at: 9,
+                exact_in: 1,
+                exact_out: 0,
+            }],
+            named: &[Named { call: &[4], at: 1 }],
+            ..SwapCalls::default()
+        };
+        let data = |amount: u64, side: u8| {
+            let mut data = vec![4];
+            data.extend_from_slice(&amount.to_le_bytes());
+            data.push(side);
+            data
+        };
+        assert_eq!(calls.named_amount(&data(1_000, 1)), Some(1_000));
+        assert_eq!(calls.named_amount(&[4, 1, 2]), None, "short of the amount");
+        assert_eq!(calls.named_amount(&[5; 10]), None, "another call");
+        let venue = IDENTITY.programs[0];
+        let tx = |data: Vec<u8>| TxSeen {
+            signature: [3; 64],
+            slot: 10,
+            index: 0,
+            ok: true,
+            keys: vec![address("payer"), venue],
+            writable: vec![true, false],
+            instructions: vec![IxSeen {
+                program: 1,
+                accounts: vec![],
+                data,
+                outer: 0,
+                inner: None,
+                stack_height: Some(1),
+            }],
+            balances: vec![],
+        };
+        let fill = |amount_in, amount_out| Fill {
+            source: Source::Balances,
+            pool: address("pool"),
+            input: address("in"),
+            amount_in,
+            output: address("out"),
+            amount_out,
+            side: None,
+            unquoted: None,
+        };
+        let short_of = |calls: &SwapCalls, data, fill: Fill| {
+            let tx = tx(data);
+            let (side, _) = stated(&tx, 0, None, &venue, calls);
+            short(&tx, 0, None, &venue, calls, &Fill { side, ..fill })
+        };
+        assert!(short_of(&calls, data(1_000, 1), fill(999, 5)), "input");
+        assert!(!short_of(&calls, data(1_000, 1), fill(1_000, 5)), "whole");
+        assert!(short_of(&calls, data(1_000, 0), fill(7, 999)), "output");
+        assert!(!short_of(&calls, data(1_000, 0), fill(7, 1_000)));
+        assert!(!short_of(&calls, data(1_000, 2), fill(1, 1)), "no side");
+        let unnamed = SwapCalls {
+            named: &[],
+            ..calls
+        };
+        assert!(
+            !short_of(&unnamed, data(1_000, 1), fill(1, 1)),
+            "none named"
+        );
     }
 
     /// A made-up decoder: one leg a call, its pool the call's first
