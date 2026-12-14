@@ -138,7 +138,7 @@ impl Lost {
     }
 
     /// **The mints `tx` moved tokens of that the store holds older than
-    /// [`MINT_AGE`]**, wanted at `slot` and read at once, but one asked
+    /// [`MINT_AGE`]**, wanted past the slot held and read at once, but one asked
     /// within [`EVERY`] slots or already wanted. A mint is the one a
     /// token program's `TransferChecked` names, second among its
     /// accounts: the transfers of a trade on a venue name their mints so.
@@ -163,7 +163,16 @@ impl Lost {
             {
                 continue;
             }
-            self.wanted.insert(*key, Wanted { slot, from: 0 });
+            // Any read past the slot held answers it: one at the
+            // transaction's slot would wait on a node a slot or two behind
+            // the feed, and keep the backlog from ever emptying.
+            self.wanted.insert(
+                *key,
+                Wanted {
+                    slot: held.saturating_add(1),
+                    from: 0,
+                },
+            );
             r.lost_aged_mints += 1;
         }
     }
@@ -247,17 +256,19 @@ impl Lost {
         keys
     }
 
-    /// `key` was read at `slot`: at or past its write, done; below it,
-    /// asked again [`EVERY`] slots on.
-    pub fn read(&mut self, key: &Address, slot: u64, head: u64, r: &mut Report) {
+    /// `key` was read at `slot`: at or past its write, done (`true`); below
+    /// it, asked again [`EVERY`] slots on.
+    pub fn read(&mut self, key: &Address, slot: u64, head: u64, r: &mut Report) -> bool {
         let Some(wanted) = self.wanted.get_mut(key) else {
-            return;
+            return false;
         };
         if slot >= wanted.slot {
             self.wanted.remove(key);
             r.lost_read += 1;
+            true
         } else {
             wanted.from = head.saturating_add(EVERY);
+            false
         }
     }
 
