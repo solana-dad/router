@@ -6,6 +6,24 @@ follow [semantic versioning](https://semver.org/).
 
 ## Unreleased
 
+- A fork is left as soon as a slot processed shows it off the tip's fork
+  (the highest slot processed and its ancestors), not at the confirmation:
+  its accounts are unverified at once, their pools behind the gate
+  (`reread_gate`, the venue's other pools served), and read again. The
+  writes of the fork the chain took that the store had refused, below a
+  fork's slot it held, are put then, and the store takes a write of a
+  slot not left over a row of a slot left, whatever their slots. A slot
+  left at the tip that a later tip is built on is alive again, and a
+  write of a slot settled as left that comes after is never put (before,
+  it was put and held until written over: minutes on mainnet). Counted
+  `dad_router_forks_at_tip_total`, `dad_router_forks_alive_total`,
+  `dad_router_fork_writes_taken_total`, `dad_router_fork_writes_late_total`,
+  `dad_router_fork_writes_lost_total`, `dad_router_fork_gated_pools`.
+  On ten minutes of a mainnet feed with 193 slots left, the accounts held
+  off the chain's fork and served went from 13,066 to 4,275
+  account-seconds, the longest from 238 s to 6.4 s.
+- The self-check does not judge a fill on a state that holds a write of a
+  slot the chain left, read again since or not.
 - `dad_router_lost_writes_total` has an outcome `unchanged`: the reads of
   a lost write that found what the store held. A transaction passes many
   accounts writable that it leaves as they were (the arrays of ticks or

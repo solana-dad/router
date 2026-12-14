@@ -87,6 +87,28 @@ pub(crate) struct Journal {
     replays_from: Option<u64>,
     open: Option<Open>,
     recent: VecDeque<Gap>,
+    /// The tip: the highest slot processed, and its ancestors traced
+    /// through the journal. A slot processed off them was left by the
+    /// fork the chain builds on, until a confirmation says otherwise.
+    tip: Option<u64>,
+    tip_chain: BTreeSet<u64>,
+    /// The slots left at the tip, not settled yet: one the tip comes back
+    /// to is alive again.
+    early: BTreeSet<u64>,
+    /// The slots settled as left (said dead, or off a confirmed slot's
+    /// fork), written or not: what the feed writes at one after is a
+    /// fork's write come late, never put.
+    gone: BTreeSet<u64>,
+}
+
+/// **What a slot's news changes**: the hole of a parent never seen, the
+/// slots the chain left, and those left at the tip that a later tip is
+/// built on again.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(crate) struct News {
+    pub missing: Option<Gap>,
+    pub left: Vec<u64>,
+    pub alive: Vec<u64>,
 }
 
 impl Journal {
@@ -210,15 +232,19 @@ impl Journal {
 
     /// **A slot's news**: the hole of a parent never seen, and the slots
     /// the chain left that it shows (said dead; off the fork a confirmed
-    /// slot is on).
-    pub fn slot(&mut self, s: &SlotSeen) -> (Option<Gap>, Vec<u64>) {
+    /// slot is on; off the fork of the tip, the highest slot processed,
+    /// as soon as it is processed).
+    pub fn slot(&mut self, s: &SlotSeen) -> News {
         if let Some(parent) = s.parent {
             if parent < s.slot {
                 self.slots.entry(s.slot).or_default().parent = Some(parent);
             }
         }
         if s.status == SlotStatus::Dead {
-            return (None, self.left(s.slot));
+            return News {
+                left: self.left(s.slot),
+                ..News::default()
+            };
         }
         let missing = self.parent_missing(s);
         self.highest = self.highest.max(s.slot);
@@ -227,11 +253,88 @@ impl Journal {
         while self.seen.first().is_some_and(|low| *low < floor) {
             self.seen.pop_first();
         }
-        let left = match s.status {
+        let (left, alive) = match s.status {
             SlotStatus::Confirmed | SlotStatus::Finalized => self.confirmed(s.slot),
-            _ => Vec::new(),
+            SlotStatus::Processed if s.parent.is_some() => self.processed(s.slot),
+            _ => (Vec::new(), Vec::new()),
         };
-        (missing, left)
+        News {
+            missing,
+            left,
+            alive,
+        }
+    }
+
+    /// The ancestors of `slot`, itself included, traced through the
+    /// journal's parents down to a settled one or one it does not hold.
+    fn ancestors(&self, slot: u64) -> BTreeSet<u64> {
+        let mut chain = BTreeSet::new();
+        let mut at = slot;
+        loop {
+            chain.insert(at);
+            let Some(e) = self.slots.get(&at) else { break };
+            if e.settled && at != slot {
+                break;
+            }
+            match e.parent {
+                Some(parent) if self.slots.contains_key(&parent) => at = parent,
+                _ => break,
+            }
+        }
+        chain
+    }
+
+    /// **`slot` processed**: a new tip, whose fork leaves every slot above
+    /// its lowest traced ancestor that is not on it and wrote something;
+    /// or a slot below the tip off its fork, left. Those left at an
+    /// earlier tip that the new one is built on are alive again.
+    fn processed(&mut self, slot: u64) -> (Vec<u64>, Vec<u64>) {
+        let mut left = Vec::new();
+        let mut alive = Vec::new();
+        if self.tip.is_none_or(|tip| slot > tip) {
+            let chain = self.ancestors(slot);
+            let low = chain.first().copied().unwrap_or(slot);
+            let off: Vec<(u64, bool)> = self
+                .slots
+                .range(low..slot)
+                .filter(|(_, e)| !e.settled)
+                .map(|(s, e)| (*s, !e.rows.is_empty()))
+                .collect();
+            for (s, wrote) in off {
+                let on = chain.contains(&s);
+                if !on && self.early.insert(s) && wrote {
+                    left.push(s);
+                }
+                if on && self.early.remove(&s) {
+                    alive.push(s);
+                }
+            }
+            self.tip = Some(slot);
+            self.tip_chain = chain;
+        } else if !self.tip_chain.contains(&slot) {
+            // Off the tip's fork, written or not: what it writes after is
+            // held back ([`Journal::is_off`]).
+            let wrote = self
+                .slots
+                .get(&slot)
+                .is_some_and(|e| !e.settled && !e.rows.is_empty());
+            if self.early.insert(slot) && wrote {
+                left.push(slot);
+            }
+        }
+        (left, alive)
+    }
+
+    /// **Whether `slot` is off the tip's fork**, left at the tip and not
+    /// settled: what the feed writes at it is held back.
+    pub fn is_off(&self, slot: u64) -> bool {
+        self.early.contains(&slot)
+    }
+
+    /// **Whether `slot` was settled as left**: what the feed writes at it
+    /// is a fork's write come late, never put.
+    pub fn is_gone(&self, slot: u64) -> bool {
+        self.gone.contains(&slot)
     }
 
     fn parent_missing(&mut self, s: &SlotSeen) -> Option<Gap> {
@@ -259,6 +362,14 @@ impl Journal {
     /// The slot `dead` was said dead: settled, and left by the chain where
     /// it wrote something.
     fn left(&mut self, dead: u64) -> Vec<u64> {
+        self.gone.insert(dead);
+        // Left at the tip already: settled, read again then.
+        if self.early.remove(&dead) {
+            if let Some(e) = self.slots.get_mut(&dead) {
+                e.settled = true;
+            }
+            return Vec::new();
+        }
         match self.slots.get_mut(&dead) {
             Some(e) if !e.settled => {
                 e.settled = true;
@@ -272,8 +383,10 @@ impl Journal {
 
     /// `slot` confirmed: its ancestors, traced through the journal, are
     /// settled; a slot between the lowest of them and it that is not one
-    /// of them, and wrote something, was left by the chain.
-    fn confirmed(&mut self, slot: u64) -> Vec<u64> {
+    /// of them, and wrote something, was left by the chain, unless it was
+    /// at the tip already; one left at the tip that is one of them is
+    /// alive again.
+    fn confirmed(&mut self, slot: u64) -> (Vec<u64>, Vec<u64>) {
         let mut ancestors = BTreeSet::new();
         let mut at = slot;
         loop {
@@ -290,16 +403,25 @@ impl Journal {
         }
         let low = at;
         let mut left = Vec::new();
+        let mut alive = Vec::new();
         for (s, e) in self.slots.range_mut(low..=slot) {
             if e.settled {
                 continue;
             }
             e.settled = true;
-            if !ancestors.contains(s) && !e.rows.is_empty() {
+            let early = self.early.remove(s);
+            if !ancestors.contains(s) {
+                self.gone.insert(*s);
+            }
+            if !ancestors.contains(s) && !e.rows.is_empty() && !early {
                 left.push(*s);
             }
+            // Left at a tip the chain did not keep: alive again.
+            if ancestors.contains(s) && early {
+                alive.push(*s);
+            }
         }
-        left
+        (left, alive)
     }
 
     /// **What the journal holds of the dead slot `slot`.**
@@ -329,6 +451,12 @@ impl Journal {
     /// Lets go the slots more than [`SLOTS`] behind `head`.
     pub fn trim(&mut self, head: u64) {
         let floor = head.saturating_sub(SLOTS);
+        while self.gone.first().is_some_and(|s| *s < floor) {
+            self.gone.pop_first();
+        }
+        while self.early.first().is_some_and(|s| *s < floor) {
+            self.early.pop_first();
+        }
         while self
             .slots
             .first_key_value()
@@ -342,6 +470,7 @@ impl Journal {
         match self.slots.pop_first() {
             Some((slot, e)) => {
                 self.rows -= e.rows.len();
+                self.early.remove(&slot);
                 self.let_go = Some(self.let_go.map_or(slot, |gone| gone.max(slot)));
                 true
             }
@@ -389,12 +518,12 @@ mod tests {
         j.opened(&opened(None), None);
         assert_eq!(j.tip(100, false).map(|g| g.cause), Some(GapCause::Started));
         let processed = SlotStatus::Processed;
-        assert_eq!(j.slot(&slot(100, Some(99), processed)).0, None);
+        assert_eq!(j.slot(&slot(100, Some(99), processed)).missing, None);
         // 101 skipped by its leader: 102's parent is 100, seen.
-        assert_eq!(j.slot(&slot(102, Some(100), processed)).0, None);
+        assert_eq!(j.slot(&slot(102, Some(100), processed)).missing, None);
         // 103 withheld: 104's parent never came.
         assert_eq!(
-            j.slot(&slot(104, Some(103), processed)).0,
+            j.slot(&slot(104, Some(103), processed)).missing,
             Some(Gap {
                 last: 102,
                 resume: 104,
@@ -402,7 +531,10 @@ mod tests {
             })
         );
         // Said once.
-        assert_eq!(j.slot(&slot(104, Some(103), SlotStatus::Confirmed)).0, None);
+        assert_eq!(
+            j.slot(&slot(104, Some(103), SlotStatus::Confirmed)).missing,
+            None
+        );
     }
 
     /// A session's end is a hole from the head to the next session's
@@ -497,31 +629,60 @@ mod tests {
     fn a_slot_off_the_confirmed_fork_is_left_by_the_chain() {
         let mut j = Journal::default();
         let processed = SlotStatus::Processed;
-        // 100 -> 101 (a fork, written), 100 -> 102 -> 103.
-        for (s, p) in [(100, 99), (101, 100), (102, 100), (103, 102)] {
-            j.slot(&slot(s, Some(p), processed));
+        // 100 -> 101 (a fork, written), 100 -> 102 -> 103: the slots seen
+        // without their parents, as a feed that names none.
+        for s in [100, 101, 102, 103] {
+            j.slot(&slot(s, None, processed));
             j.wrote(s, row(s as u32));
         }
+        for (s, p) in [(100, 99), (101, 100), (102, 100), (103, 102)] {
+            j.slots.entry(s).or_default().parent = Some(p);
+        }
         assert_eq!(
-            j.slot(&slot(103, Some(102), SlotStatus::Confirmed)).1,
+            j.slot(&slot(103, Some(102), SlotStatus::Confirmed)).left,
             [101]
         );
         assert_eq!(
-            j.slot(&slot(103, Some(102), SlotStatus::Finalized)).1,
+            j.slot(&slot(103, Some(102), SlotStatus::Finalized)).left,
             Vec::<u64>::new()
         );
         assert_eq!(j.fate(101), Fate::Rows(vec![row(101)]));
         // Said dead after it was settled: nothing more.
-        assert!(j.slot(&slot(101, None, SlotStatus::Dead)).1.is_empty());
+        assert!(j.slot(&slot(101, None, SlotStatus::Dead)).left.is_empty());
         // 104 written, then said dead.
         j.wrote(104, row(104));
-        assert_eq!(j.slot(&slot(104, Some(103), SlotStatus::Dead)).1, [104]);
+        assert_eq!(j.slot(&slot(104, Some(103), SlotStatus::Dead)).left, [104]);
         // Let go: a dead slot it held no more is walked.
         j.trim(104 + SLOTS + 1);
         assert_eq!(j.held(), (0, 0));
         assert_eq!(j.fate(104), Fate::Gone);
-        assert_eq!(j.slot(&slot(104, None, SlotStatus::Dead)).1, [104]);
+        assert_eq!(j.slot(&slot(104, None, SlotStatus::Dead)).left, [104]);
         assert_eq!(j.fate(10_000), Fate::Nothing);
+    }
+
+    /// **A fork is left as soon as a slot processed shows it**, not at the
+    /// confirmation: 100 -> 104 (written) is the tip; 102 and 103, built on
+    /// 100 and processed below it, are off its fork and left; 105, built on
+    /// 103, is the new tip: 104 is left, and 102 and 103 are alive again.
+    /// The confirmation of 105 leaves nothing more, and one of 104's fork
+    /// would bring it back (red: every fork left only at the confirmation).
+    #[test]
+    fn a_fork_is_left_as_soon_as_a_slot_processed_shows_it() {
+        let mut j = Journal::default();
+        let processed = SlotStatus::Processed;
+        let tell = |j: &mut Journal, s: u64, p: u64| {
+            j.wrote(s, row(s as u32));
+            j.slot(&slot(s, Some(p), processed))
+        };
+        assert_eq!(tell(&mut j, 100, 99), News::default());
+        assert_eq!(tell(&mut j, 104, 100), News::default());
+        assert_eq!(tell(&mut j, 102, 100).left, [102]);
+        assert_eq!(tell(&mut j, 103, 102).left, [103]);
+        let news = tell(&mut j, 105, 103);
+        assert_eq!((news.left, news.alive), (vec![104], vec![102, 103]));
+        let confirmed = j.slot(&slot(105, Some(103), SlotStatus::Confirmed));
+        assert_eq!((confirmed.left, confirmed.alive), (vec![], vec![]));
+        assert!(j.slot(&slot(104, None, SlotStatus::Dead)).left.is_empty());
     }
 
     /// The journal holds [`ROWS`] rows at most: past them the oldest

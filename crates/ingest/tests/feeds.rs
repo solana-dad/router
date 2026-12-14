@@ -554,6 +554,94 @@ fn a_lost_write_read_as_held_is_counted_unchanged() {
     }
 }
 
+/// **The fork the chain takes is taken as soon as a slot processed shows
+/// it**: the account 1 is written at 100, then at 104 on a fork; the slots
+/// 102 and 103, built on 100, write it again below 104, refused and held
+/// back; 105, built on 103, shows 104 left, and the store holds 102's then
+/// 103's write at once, with no read; the account 2, written only at 104, is held unverified (its pools
+/// behind the gate) until read (red: 104's write held until a read past
+/// 104, whatever the fork processed).
+#[test]
+fn the_fork_taken_is_taken_as_soon_as_a_slot_processed_shows_it() {
+    let store = store();
+    let (queue, sink) = queue(QUEUE_BYTES);
+    let sink = Arc::new(Mutex::new(sink));
+    let mut feed = Keep(sink);
+    let (inbox, _poster) = inbox();
+    let repairs = inbox.repairs();
+    let stop = Stop::new();
+    let processed = |slot: u64, parent: u64| {
+        Event::Slot(SlotSeen {
+            slot,
+            parent: Some(parent),
+            status: SlotStatus::Processed,
+        })
+    };
+    std::thread::scope(|s| {
+        let _guard = StopOnDrop(stop.clone());
+        let looping = {
+            let (store, stop) = (store.clone(), stop.clone());
+            s.spawn(move || {
+                let follower = Recorder::new().claims(OWNER, Role::Pool);
+                run(queue, inbox, store.writer().unwrap(), follower, stop)
+            })
+        };
+        push(&mut feed, account(1, 100, 0xA0));
+        push(&mut feed, processed(100, 99));
+        push(&mut feed, account(1, 104, 0xF0));
+        push(&mut feed, account(2, 104, 0xF0));
+        push(&mut feed, processed(104, 100));
+        push(&mut feed, account(1, 102, 0xA2));
+        push(&mut feed, processed(102, 100));
+        push(&mut feed, account(1, 103, 0xA3));
+        push(&mut feed, processed(103, 102));
+        assert!(wait_until(5, || matches!(
+            store.get(&key(1)),
+            Got::Present(_, 104, _)
+        )));
+        push(&mut feed, processed(105, 103));
+        assert!(
+            wait_until(5, || matches!(store.get(&key(1)), Got::Present(_, 103, _))),
+            "{:?}",
+            store.get(&key(1))
+        );
+        assert!(store.unverified(104), "the fork left, until read");
+        assert!(!store.unverified(103), "the fork taken");
+        let asked = job(&repairs);
+        assert_eq!(
+            (asked.repair(), asked.asked()),
+            (Repair::Dead, Asked::Accounts(&[key(2)]))
+        );
+        // 105 confirmed: 104 settled as left; its write come late is never
+        // put (red: put, and held until written over).
+        push(
+            &mut feed,
+            Event::Slot(SlotSeen {
+                slot: 105,
+                parent: Some(103),
+                status: SlotStatus::Confirmed,
+            }),
+        );
+        push(&mut feed, account(1, 104, 0xF1));
+        push(&mut feed, processed(106, 105));
+        assert!(wait_until(5, || store.head() >= 106));
+        assert!(matches!(store.get(&key(1)), Got::Present(_, 103, _)));
+        stop.stop();
+        looping.join().unwrap();
+    });
+    let r = repairs.report();
+    assert_eq!(
+        (
+            r.forks_at_tip,
+            r.forks_alive,
+            r.fork_writes_taken,
+            r.fork_writes_late
+        ),
+        (1, 2, 2, 1),
+        "{r:?}"
+    );
+}
+
 /// **A dead slot the journal no longer holds is read as a hole is**: what
 /// the store holds at it, found by a walk, unverified until read at a
 /// later slot; a read at the dead slot itself is asked again (red: such a

@@ -30,7 +30,7 @@
 //! time; past that the writer makes a hole of them instead.
 
 use std::ops::Range;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 
 use dad_cells::Cell;
@@ -64,6 +64,9 @@ pub(crate) struct Cover {
     reread_done_to: AtomicU64,
     /// The dead slots whose writes are not read again yet, in order.
     dead: Cell<Vec<u64>>,
+    /// Whether one is: what the writer's hot path looks at, with no read
+    /// of the cell (whose first read on a thread registers it).
+    any_dead: AtomicBool,
 }
 
 impl Cover {
@@ -101,6 +104,7 @@ impl Cover {
             Err(at) => {
                 dead.insert(at, slot);
                 self.dead.replace(Some(Arc::new(dead)));
+                self.any_dead.store(true, Ordering::Release);
                 true
             }
         }
@@ -110,6 +114,7 @@ impl Cover {
         let mut dead = self.dead_slots();
         if let Ok(at) = dead.binary_search(&slot) {
             dead.remove(at);
+            self.any_dead.store(!dead.is_empty(), Ordering::Release);
             self.dead
                 .replace((!dead.is_empty()).then(|| Arc::new(dead)));
         }
@@ -124,6 +129,21 @@ impl Store {
     /// kept and not served: what reads it reads it again first.
     pub fn unverified(&self, slot: u64) -> bool {
         self.cover.get().unverified(slot) || self.cover.is_dead(slot)
+    }
+
+    /// **Whether `slot` is one the chain left** whose writes are not read
+    /// again yet.
+    pub fn is_left(&self, slot: u64) -> bool {
+        self.cover.any_dead.load(Ordering::Acquire) && self.cover.is_dead(slot)
+    }
+
+    /// **Whether a write of `slot` is taken over a row held at `held`**
+    /// whatever their order: `held` is a slot the chain left and `slot`
+    /// is not.
+    pub(crate) fn left_over(&self, held: u64, slot: u64) -> bool {
+        self.cover.any_dead.load(Ordering::Acquire)
+            && self.cover.is_dead(held)
+            && !self.cover.is_dead(slot)
     }
 
     /// The slots the chain left whose writes are not read again yet, in
@@ -276,6 +296,35 @@ mod tests {
         }
         assert!(!w.dead(10_000), "full: the caller makes a hole of it");
         assert!(!store.unverified(10_000));
+    }
+
+    /// **A write of a slot the chain left gives way to the fork it took**,
+    /// whatever their slots: an account written at 20, a slot later left,
+    /// is replaced by the feed's write of 15, then by a balance or a read
+    /// of a lower slot again; a write of the left slot itself does not
+    /// replace, and with no slot left the order of slots holds (red: the
+    /// fork taken, numbered below the one left, was refused until a read
+    /// past slot 20).
+    #[test]
+    fn a_write_of_a_left_slot_gives_way_to_the_fork_taken() {
+        let (store, _) = store();
+        let mut w = store.writer().unwrap();
+        let k = key(9);
+        w.put(write(k, 20, &[1]), Some(Role::Pool), Origin::Feed);
+        let put = w.put(write(k, 15, &[2]), Some(Role::Pool), Origin::Feed);
+        assert!(matches!(put, Put::Older(_)), "no slot left: {put:?}");
+        assert!(w.dead(20));
+        assert!(w.dead(18));
+        let put = w.put(write(k, 18, &[3]), Some(Role::Pool), Origin::Feed);
+        assert!(matches!(put, Put::Older(_)), "a left slot over a left slot");
+        let put = w.put(write(k, 15, &[2]), Some(Role::Pool), Origin::Feed);
+        assert!(matches!(put, Put::Replaced(_)), "{put:?}");
+        assert!(matches!(store.get(&k), crate::Got::Present(_, 15, _)));
+        let put = w.put(write(k, 12, &[4]), Some(Role::Pool), Origin::Read);
+        assert!(matches!(put, Put::Older(_)), "15 is no left slot");
+        w.put(write(key(8), 20, &[1]), Some(Role::Pool), Origin::Feed);
+        let put = w.put(write(key(8), 12, &[4]), Some(Role::Pool), Origin::Read);
+        assert!(matches!(put, Put::Replaced(_)), "a read over a left slot");
     }
 
     /// **A row's key and slot**, and a repair's walk: the keys held at the

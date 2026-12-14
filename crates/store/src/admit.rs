@@ -231,7 +231,8 @@ impl<'s> Writer<'s> {
         let (put, tie) = if row.state() == State::Awaiting {
             (Put::New(at), false)
         } else {
-            match order::replaces(row, slot, order, o, told) {
+            let left = store.left_over(row.slot, slot);
+            match order::replaces(row, slot, order, o, told, left) {
                 Verdict::Replaces => (Put::Replaced(at), false),
                 Verdict::Ties => (Put::Replaced(at), true),
                 Verdict::Older => {
@@ -334,8 +335,9 @@ impl<'s> Writer<'s> {
         let Some(row) = shard.row_mut(found.place) else {
             return;
         };
+        let left = store.left_over(row.slot, slot);
         let replaces = row.state() == State::Awaiting
-            || order::replaces(row, slot, WriteOrder::UNKNOWN, Origin::Read, None)
+            || order::replaces(row, slot, WriteOrder::UNKNOWN, Origin::Read, None, left)
                 == Verdict::Replaces;
         if !replaces {
             return;

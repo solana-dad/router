@@ -87,7 +87,7 @@
 //! is not held, and said ([`Before::read_outside`]): the store holds it as
 //! it is now, which is no proof of what it was.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -286,6 +286,10 @@ pub(crate) struct Befores {
     /// The pools kept whose last publish the writer remembers
     /// ([`Keeping`]): one entry each, let go when the pool leaves.
     tracked: AtomicU64,
+    /// The slots the chain left lately, as the store said them at a
+    /// boundary: a state before that holds a write of one is not judged,
+    /// read again since or not.
+    left: Mutex<BTreeSet<u64>>,
     /// The publishes let go for room or age, and their bytes, to be
     /// dropped off the writer ([`Befores::let_go`]): the last reference to
     /// a state before is often the one kept, and dropping a state can cost
@@ -335,6 +339,7 @@ impl Befores {
             evicted: AtomicU64::new(0),
             tracked: AtomicU64::new(0),
             pile: Mutex::new((Vec::new(), 0)),
+            left: Mutex::new(BTreeSet::new()),
         }
     }
 
@@ -342,6 +347,17 @@ impl Befores {
     /// them: a sixteenth of the bound.
     fn pile_most(&self) -> u64 {
         self.bound / 16
+    }
+
+    /// **The store says `dead` are left** at the boundary of `head`: each
+    /// remembered for [`BEFORE_SLOTS`] slots.
+    pub(crate) fn left(&self, dead: &[u64], head: u64) {
+        let mut left = lock(&self.left);
+        left.extend(dead.iter().copied());
+        let floor = head.saturating_sub(BEFORE_SLOTS);
+        while left.first().is_some_and(|s| *s < floor) {
+            left.pop_first();
+        }
     }
 
     /// **Drops the publishes let go since the last call**, on the caller's
@@ -1100,6 +1116,21 @@ impl Index {
             return Err(NoBefore::OtherWriter);
         }
         let state = kept.prev.clone().ok_or(NoBefore::First)?;
+        // An account the state holds, or one it reads live, written at a
+        // slot the chain left: a fork's write, there until the fork was
+        // seen, and what the fill found on the fork the chain took is not
+        // known.
+        {
+            let left = lock(&self.befores.left);
+            let of_left = |slot: &u64| left.contains(slot);
+            let held = state
+                .bound
+                .iter()
+                .any(|b| matches!(b.bind, Bind::Own(_) | Bind::Absent) && of_left(&b.slot));
+            if held || kept.lives.iter().any(|(_, _, s)| of_left(s)) {
+                return Err(NoBefore::OtherWriter);
+            }
+        }
         // An account the state holds written past the fill's slot: read
         // from a node ahead of the feed, and published at a transaction's
         // boundary of a slot the writer had not left. The state is of a
@@ -1328,6 +1359,29 @@ mod tests {
             })
             .unwrap()
             .amount
+    }
+
+    /// **A state before that holds a write of a slot the chain left is
+    /// not judged**, read again since or not: the trade of slot 11 found
+    /// the state written at 10; 10 is then said left, and read again: the
+    /// fill is not judged (red: judged on a fork's write).
+    #[test]
+    fn a_state_holding_a_write_of_a_left_slot_is_not_judged() {
+        let (store, index) = parts_kept(1);
+        let mut f = index.follower().unwrap();
+        let mut w = store.writer().unwrap();
+        let spec = VaultsSpec::new(pool_key(4), mint(1), mint(2), [1_000_000, 2_000_000]);
+        trade(&mut w, &mut f, &spec, [1_000_000, 2_000_000], 10, Some(1));
+        trade(&mut w, &mut f, &spec, [1_001_000, 1_998_000], 11, Some(2));
+        assert!(index.before(&spec.key, 11, [2; 8]).is_ok());
+        assert!(w.dead(10));
+        f.boundary(&mut w);
+        w.alive(10);
+        f.boundary(&mut w);
+        assert_eq!(
+            index.before(&spec.key, 11, [2; 8]).err(),
+            Some(NoBefore::OtherWriter)
+        );
     }
 
     /// **A state before that holds an account written past the fill's

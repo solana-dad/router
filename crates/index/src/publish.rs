@@ -244,6 +244,9 @@ impl Graph {
         self.seen = moment;
         if self.dead || store.has_dead() {
             let dead = store.dead_slots();
+            // Remembered for the self-check: a state before written at one
+            // of them is not judged, read again since or not.
+            index.befores.left(&dead, moment.0);
             let changed = index
                 .reads
                 .dead
@@ -253,6 +256,20 @@ impl Graph {
                 if self.dead {
                     index.reads.any_dead.store(true, Ordering::Release);
                 }
+                // The pools behind the gate for them, counted once a
+                // change: a fork is a few slots, a few times a minute.
+                let gated = if dead.is_empty() {
+                    0
+                } else {
+                    (0..index.pool_count.load(Ordering::Relaxed))
+                        .filter(|p| {
+                            index.pools.get(*p).is_some_and(|cell| {
+                                cell.state.with(|s| s.is_some_and(|s| s.on(&dead)))
+                            })
+                        })
+                        .count() as u64
+                };
+                index.fork_gated.store(gated, Ordering::Relaxed);
                 index
                     .reads
                     .dead

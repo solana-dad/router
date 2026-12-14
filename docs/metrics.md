@@ -103,7 +103,13 @@ reads and the snapshot, whatever the feed's kind.
 | `dad_router_repair_jobs_returned_total` | counter | Reads of a repair dropped unanswered: asked again. |
 | `dad_router_repair_backlog` | gauge | What waits to be read for a repair. |
 | `dad_router_repair_stalled_seconds` | gauge | How long a repair with a backlog has made no progress; at 300 readiness is red `reread_stalled`. |
-| `dad_router_dead_slots_total` | counter | Slots the chain left (said dead, or off the confirmed fork), their writes read again. |
+| `dad_router_dead_slots_total` | counter | Slots the chain left (said dead, off the confirmed fork, or off the fork of the tip as soon as a slot processed shows it), their writes read again. |
+| `dad_router_forks_at_tip_total` | counter | Slots left as soon as a slot processed showed them off the tip's fork (the highest slot processed and its ancestors), before any confirmation: the pools that read what they wrote are behind the gate (`reread_gate`) until it is read again or written over by the fork taken. |
+| `dad_router_forks_alive_total` | counter | Slots left at the tip that a later tip was built on again: alive, what they wrote verified again. |
+| `dad_router_fork_writes_taken_total` | counter | Writes and balances of the feed the store had refused (a fork's write held at a higher slot) or held back (of a slot left), put once the fork was seen. |
+| `dad_router_fork_writes_late_total` | counter | Writes and balances of a slot settled as left (said dead, or off a confirmed slot's fork) that came after it was: a fork's writes come late, never put. Before, such a write was put and held until written over. |
+| `dad_router_fork_gated_pools` | gauge | Pools behind the gate (`reread_gate`: their quotes refused, the venue's other pools served) for a write of a slot the chain left, not read again nor written over by the fork taken yet; counted each time the slots left change. |
+| `dad_router_fork_writes_lost_total` | counter | Of those held back, the ones let go as the hold (16,384 writes, 64 slots) was full. |
 | `dad_router_lost_writes_total{outcome}` | counter | Writes transactions made, by what the check found: `expected`, `forgotten`, `covered`, `missed`, `unjudged`, `asked`, `read`; and `aged_mint`, a mint whose tokens a transaction moved, held for longer than 750 slots, read again (a burn the feed does not stream moves its supply); and `unchanged`, the reads of a lost write that found what the store held: an account the transaction passed writable and left as it was, which no feed streams. `missed` less `unchanged` is what the feed lost. |
 | `dad_router_watched_reads_total{input}` | counter | The `Clock` and `Rent` sysvars (`clock`, `rent`) asked of the node. |
 | `dad_router_watched_reads_failed_total` | counter | Reads of them the node did not answer. |

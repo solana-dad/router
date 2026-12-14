@@ -62,14 +62,21 @@ pub(crate) enum Verdict {
 
 /// **Whether a write of `origin` at `slot` and `order` replaces what
 /// `row` holds**; `place`, a write of the feed's place in its slot, where
-/// its transaction's was told ([`Places`]).
+/// its transaction's was told ([`Places`]). `left`: the row holds a write
+/// of a slot the chain left, and the write is of a slot it did not: it
+/// replaces, whatever their slots (a fork's slot can be above the slots
+/// of the fork the chain took).
 pub(crate) fn replaces(
     row: &Row,
     slot: u64,
     order: WriteOrder,
     origin: Origin,
     place: Option<u32>,
+    left: bool,
 ) -> Verdict {
+    if left && origin != Origin::Snapshot {
+        return Verdict::Replaces;
+    }
     let higher = |yes: bool| {
         if yes {
             Verdict::Replaces

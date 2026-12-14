@@ -72,7 +72,10 @@ impl<'s> Writer<'s> {
         };
         let (put, old) = match row.state() {
             State::Awaiting | State::Absent => {
-                if row.state() == State::Absent && slot <= row.slot {
+                if row.state() == State::Absent
+                    && slot <= row.slot
+                    && !store.left_over(row.slot, slot)
+                {
                     Tally::add(&store.tally.older);
                     return Put::Older(at);
                 }
@@ -101,11 +104,12 @@ impl<'s> Writer<'s> {
                 let Some(data) = row.data.clone().filter(|d| d.len() >= AMOUNT.end) else {
                     return Put::Unwanted;
                 };
-                let older = if row.flags.has(Flags::PLACED) {
-                    (row.slot, row.order) >= (slot, u64::from(b.tx_index))
-                } else {
-                    row.slot >= slot
-                };
+                let older = !store.left_over(row.slot, slot)
+                    && if row.flags.has(Flags::PLACED) {
+                        (row.slot, row.order) >= (slot, u64::from(b.tx_index))
+                    } else {
+                        row.slot >= slot
+                    };
                 if older {
                     Tally::add(&store.tally.older);
                     return Put::Older(at);

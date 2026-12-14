@@ -334,7 +334,9 @@ fn a_withheld_hole_is_closed_by_its_blocks_keys_and_nothing_is_lost() {
         );
     }
     // 13.
-    assert_eq!((r.dead_slots, r.forks), (1, 1), "{r:?}");
+    // The forked slot is left as soon as the slot after it is processed
+    // on another fork, not at the confirmation.
+    assert_eq!((r.dead_slots, r.forks, r.forks_at_tip), (1, 0, 1), "{r:?}");
     assert_eq!(
         bytes(&p.store, 7).unwrap().0,
         vec![7, 0xCA, (DEAD + 1) as u8]
