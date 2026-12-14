@@ -6,6 +6,12 @@ follow [semantic versioning](https://semver.org/).
 
 ## Unreleased
 
+- The self-check does not judge a fill on a state that holds an account
+  written past the fill's slot (`unproven`): a node ahead of a lagging
+  writer read the pool's vaults, the trades that followed left balances
+  older than the read, and their boundaries published the pool again on
+  it. Their fills were judged on the read, a state of later trades, and
+  read as model quotes up to 25% off.
 - A mint the store holds for longer than 750 slots (about five minutes) is
   read again from the node when a transaction of the feed moves its tokens
   (a token program's `TransferChecked`), counted

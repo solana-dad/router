@@ -171,7 +171,8 @@ pub enum NoBefore {
     /// An account the state reads live was written in the slot.
     LiveWritten,
     /// The state before was published at no transaction's boundary: a
-    /// start, a read, a snapshot.
+    /// start, a read, a snapshot; or it holds an account written past the
+    /// fill's slot, read from a node ahead of the feed.
     Unproven,
     /// The pool had no state before.
     First,
@@ -1099,6 +1100,14 @@ impl Index {
             return Err(NoBefore::OtherWriter);
         }
         let state = kept.prev.clone().ok_or(NoBefore::First)?;
+        // An account the state holds written past the fill's slot: read
+        // from a node ahead of the feed, and published at a transaction's
+        // boundary of a slot the writer had not left. The state is of a
+        // later moment than the one the fill found.
+        let ahead = |b: &Bound| matches!(b.bind, Bind::Own(_) | Bind::Absent) && b.slot > slot;
+        if state.bound.iter().any(ahead) {
+            return Err(NoBefore::Unproven);
+        }
         match kept.prev_at {
             None | Some((_, None)) => return Err(NoBefore::Unproven),
             Some((at, Some(_))) if at >= slot && shown_vaults.is_empty() && !in_order => {
@@ -1319,6 +1328,69 @@ mod tests {
             })
             .unwrap()
             .amount
+    }
+
+    /// **A state before that holds an account written past the fill's
+    /// slot is not the one the fill found**: a node ahead of the feed read
+    /// the pool's vaults at slot 40 while the writer was at slot 10; the
+    /// trades of slots 11 and 12 left balances older than the read, and
+    /// their boundaries published the pool again on it. The trade of slot
+    /// 12 found the state of slot 11, not one of slot 40 (red: judged on
+    /// the read).
+    #[test]
+    fn a_state_holding_a_read_ahead_of_the_fill_is_not_the_one_it_found() {
+        let (store, index) = parts_kept(1);
+        let mut f = index.follower().unwrap();
+        let mut w = store.writer().unwrap();
+        let spec = VaultsSpec::new(pool_key(3), mint(1), mint(2), [1_000_000, 2_000_000]);
+        trade(&mut w, &mut f, &spec, [1_000_000, 2_000_000], 10, Some(1));
+        let mut chain = Chain::new();
+        VaultsSpec {
+            reserves: [1_500_000, 1_400_000],
+            ..spec
+        }
+        .put(&mut chain);
+        let vaults = [spec.state.base_vault, spec.state.quote_vault];
+        for key in vaults {
+            let write = write(key, &account_of(&chain, &key), 40);
+            let role = f.role(&write);
+            let put = w.put(write.clone(), role, Origin::Read);
+            f.written(&mut w, &put, &write);
+        }
+        f.boundary(&mut w);
+        for (slot, cause) in [(11u64, 2u8), (12, 3)] {
+            w.slot(&SlotSeen {
+                slot,
+                parent: None,
+                status: SlotStatus::Processed,
+            });
+            let balance = |account| BalanceWrite {
+                account,
+                mint: mint(1),
+                wallet: spec.key,
+                token_program: TOKEN_PROGRAM,
+                amount: 1,
+                before: Some(1),
+                slot,
+                tx_index: 0,
+            };
+            let tx = dad_ingest::TxSeen {
+                signature: [cause; 64],
+                slot,
+                index: 0,
+                ok: true,
+                keys: vec![spec.key],
+                writable: vec![true],
+                instructions: Vec::new(),
+                balances: vaults.map(balance).to_vec(),
+            };
+            f.transaction(&mut w, &tx);
+            f.boundary(&mut w);
+        }
+        assert_eq!(
+            index.before(&spec.key, 12, [3; 8]).err(),
+            Some(NoBefore::Unproven)
+        );
     }
 
     /// The state before a transaction's boundary is given,
