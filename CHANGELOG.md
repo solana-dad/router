@@ -6,6 +6,12 @@ follow [semantic versioning](https://semver.org/).
 
 ## Unreleased
 
+- While a hole is read again (a start's, which reads every account a
+  snapshot held, or a later one's), the writer gives the reads 20 ms every
+  100 ms at least, a sixth of its time, whatever the feed. With 1 ms a
+  second, a writer the feed kept busy read a start's two million accounts
+  again at about a thousand a second and never ended: the router stayed
+  not ready (`store_unread`).
 - A fork is left as soon as a slot processed shows it off the tip's fork
   (the highest slot processed and its ancestors), not at the confirmation:
   its accounts are unverified at once, their pools behind the gate
