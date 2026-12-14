@@ -132,6 +132,15 @@ pub(crate) fn prioritization_fees(id: u64, accounts: &[Address]) -> Vec<u8> {
     request(id, "getRecentPrioritizationFees", &params)
 }
 
+/// `getBlockStats` of the newest `blocks` blocks, one row a slot.
+pub(crate) fn block_stats(id: u64, blocks: u32) -> Vec<u8> {
+    request(
+        id,
+        "getBlockStats",
+        &format!("[{{\"by\":\"slot\",\"limit\":{blocks}}}]"),
+    )
+}
+
 /// The standard discovery call, `rpc.discover`: the endpoint's methods.
 pub(crate) fn discover(id: u64) -> Vec<u8> {
     format!("{{\"jsonrpc\":\"2.0\",\"id\":{id},\"method\":\"rpc.discover\"}}").into_bytes()
@@ -417,6 +426,31 @@ pub(crate) struct Fee {
     prioritization_fee: u64,
 }
 
+/// `getBlockStats`' result, by slot: its rows.
+#[derive(Deserialize)]
+pub(crate) struct BlockStats {
+    slots: Vec<BlockRow>,
+}
+
+#[derive(Deserialize)]
+struct BlockRow {
+    prio: Option<BlockPrio>,
+}
+
+#[derive(Deserialize)]
+struct BlockPrio {
+    p90: Option<u64>,
+}
+
+/// Each block's 90th percentile of what its non-vote transactions paid a
+/// compute unit, where its row says one.
+pub(crate) fn block_prices(b: BlockStats) -> Vec<u64> {
+    b.slots
+        .into_iter()
+        .filter_map(|row| row.prio?.p90)
+        .collect()
+}
+
 /// The fees, by slot from the oldest.
 pub(crate) fn fees(mut f: Vec<Fee>) -> Vec<u64> {
     f.sort_by_key(|f| f.slot);
@@ -438,13 +472,15 @@ struct Method<'a> {
 
 /// What a reader can do beyond the baseline, by the methods `d` names:
 /// a scan where it names `getProgramAccounts`, blocks where `getBlock`,
-/// and pool hints where `getMarket` is listed.
+/// pool hints where `getMarket` is listed, and blocks' priority prices
+/// where `getBlockStats` is.
 pub(crate) fn abilities(d: Discovered<'_>) -> Abilities {
     let names = |method: &str| d.methods.iter().any(|m| m.name.as_deref() == Some(method));
     Abilities {
         program_scan: names("getProgramAccounts"),
         blocks: names("getBlock"),
         market_lookup: names("getMarket"),
+        block_stats: names("getBlockStats"),
         ..Abilities::baseline()
     }
 }
@@ -647,6 +683,7 @@ mod tests {
         ));
         assert!(all.program_scan && all.blocks);
         assert!(read(&doc("{\"name\":\"getMarket\"}")).market_lookup);
+        assert!(read(&doc("{\"name\":\"getBlockStats\"}")).block_stats);
         assert_eq!(
             Abilities {
                 program_scan: false,
@@ -658,6 +695,25 @@ mod tests {
         assert_eq!(
             read(&doc("{\"name\":\"getMultipleAccounts\"}")),
             Abilities::baseline()
+        );
+    }
+
+    /// `getBlockStats` read as each row's `prio.p90`: a row with no `prio`,
+    /// or a `p90` of `null`, says no price; the other fields are not read.
+    #[test]
+    fn a_blocks_prices_are_their_p90s() {
+        let body = r#"{"jsonrpc":"2.0","id":1,"result":{"by":"slot","finalSlot":9,"slots":[
+            {"slot":7,"txs":{"total":3},"prio":{"p50":1,"p90":596491,"paying":2,"payingP50":80150}},
+            {"slot":8,"prio":{"p50":0,"p90":null}},
+            {"slot":9},
+            {"slot":10,"prio":{"p90":1000000}}],"minutes":null,"holes":[]}}"#;
+        let Ok(Reply::Result(stats)) = reply::<BlockStats>(body.as_bytes(), 1) else {
+            panic!("not a result");
+        };
+        assert_eq!(block_prices(stats), [596_491, 1_000_000]);
+        assert_eq!(
+            String::from_utf8(block_stats(4, 150)).unwrap(),
+            r#"{"jsonrpc":"2.0","id":4,"method":"getBlockStats","params":[{"by":"slot","limit":150}]}"#
         );
     }
 }

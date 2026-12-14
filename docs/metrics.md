@@ -122,6 +122,7 @@ reads and the snapshot, whatever the feed's kind.
 | `dad_router_blockhash_reads_failed_total` | counter | Blockhashes asked of the node that it did not answer. |
 | `dad_router_priority_micro_lamports_per_cu` | gauge | Micro-lamports a compute unit a build that delegates its priority fee (`"auto"`) is made with now: the floor, 10,000, before a read and once the last is 300 s old. |
 | `dad_router_priority_source{source}` | gauge | 1 for what that price is now: `chain`, `floor` or `ceiling`. |
+| `dad_router_priority_read_from{from}` | gauge | 1 for what the chain's price last read was read from: `blocks` (the newest blocks' prices, `getBlockStats`) or `fees` (the recent fees of a few accounts); 0 for both before a read. |
 | `dad_router_priority_age_ms` | gauge | Milliseconds since the chain's recent fees were last read; -1: never. Over 300 s the floor is served. |
 | `dad_router_priority_reads_total` | counter | The chain's recent fees asked of the node, every 20 s. |
 | `dad_router_priority_reads_failed_total` | counter | The chain's recent fees asked of the node that it did not answer. |

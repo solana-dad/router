@@ -25,12 +25,16 @@
 //!   answered 503 `blockhash_unavailable`.
 //! - **The chain's price a compute unit**, for a build that delegates its
 //!   priority fee (`prioritizationFeeLamports: "auto"`), is read every
-//!   [`PRICE_EVERY`] on the background lane: the recent prioritization
-//!   fees of transactions that wrote the accounts of [`PRICE_PROBE`], their
-//!   [`PRICE_PERCENTILE`]th percentile, at least the floor and at most the
-//!   ceiling ([`price_of_window`]). A price older than [`PRICE_MOST_AGE`],
-//!   or none read, is the floor, said `floor`. A number the request writes
-//!   wins over it, and a zero written stays zero
+//!   [`PRICE_EVERY`] on the background lane. Where the node offers each
+//!   block's priority prices ([`Abilities::block_stats`]): the price nine
+//!   in ten of a block's transactions paid at most, in the middle block of
+//!   the newest [`PRICE_BLOCKS`] ([`price_of_blocks`]). Elsewhere, or
+//!   where that read has no answer: the recent prioritization fees of
+//!   transactions that wrote the accounts of [`PRICE_PROBE`], their
+//!   [`PRICE_PERCENTILE`]th percentile ([`price_of_window`]). Either at
+//!   least the floor and at most the ceiling. A price older than
+//!   [`PRICE_MOST_AGE`], or none read, is the floor, said `floor`. A number
+//!   the request writes wins over it, and a zero written stays zero
 //!   ([`dad_api::priority::resolve`]).
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -89,6 +93,23 @@ pub const PRICE_PROBE: [Address; 3] = [
     Address::from_str_const("Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE"),
     Address::from_str_const("4wTV1YmiEkRvAtNtsSGPtUrqRYQMe5SKy2uB4Jjaxnjf"),
 ];
+
+/// **The newest blocks the chain's price is read on**, where the node
+/// offers each block's prices: about a minute of the chain.
+pub const PRICE_BLOCKS: u32 = 150;
+
+/// **The price served of the newest blocks' prices**, each the price nine
+/// in ten of its block's transactions paid at most: the middle one (the
+/// price at place `ceil((n − 1) / 2)` of the sorted list), then the floor
+/// and the ceiling ([`chain_price`]). A block's tenth that pays most is
+/// the one a transaction priced so is ahead of; a single block's is
+/// lumpy, the middle of a minute's is not. No block says nothing: `None`.
+pub fn price_of_blocks(prices: &[u64]) -> Option<Price> {
+    let mut sorted = prices.to_vec();
+    sorted.sort_unstable();
+    let middle = sorted.len().checked_sub(1)?.div_ceil(2);
+    Some(chain_price(sorted.get(middle).copied()))
+}
 
 /// **The price served of a window of fees**, as the node answers them:
 /// its [`PRICE_PERCENTILE`]th percentile (the fee at place
@@ -197,6 +218,8 @@ pub(crate) struct Fresh {
     hash_failed: AtomicU64,
     price_reads: AtomicU64,
     price_failed: AtomicU64,
+    /// Whether the price held was read from the blocks' prices.
+    price_by_blocks: AtomicBool,
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -221,6 +244,7 @@ impl Fresh {
             hash_failed: AtomicU64::new(0),
             price_reads: AtomicU64::new(0),
             price_failed: AtomicU64::new(0),
+            price_by_blocks: AtomicBool::new(false),
         }
     }
 
@@ -269,12 +293,16 @@ impl Fresh {
         dropped
     }
 
-    /// What the node answered for the chain's recent fees: their price,
-    /// read at `now`; a read that failed keeps the last price, which ages
-    /// to the floor in [`PRICE_MOST_AGE`].
-    fn priced(&self, read: Result<Vec<u64>, ReadError>, now: Instant) {
+    /// What the node answered for the chain's price, read at `now` from
+    /// the blocks' prices (`by_blocks`) or the recent fees; a read that
+    /// failed keeps the last price, which ages to the floor in
+    /// [`PRICE_MOST_AGE`].
+    fn priced(&self, read: Result<Price, ReadError>, by_blocks: bool, now: Instant) {
         match read {
-            Ok(fees) => *lock(&self.price) = Some((price_of_window(&fees), now)),
+            Ok(price) => {
+                *lock(&self.price) = Some((price, now));
+                self.price_by_blocks.store(by_blocks, Ordering::Release);
+            }
             Err(_) => {
                 self.price_failed.fetch_add(1, Ordering::Relaxed);
             }
@@ -360,8 +388,18 @@ impl Task for Fresh {
                     return;
                 }
                 fresh.price_reads.fetch_add(1, Ordering::Relaxed);
-                let read = ctx.reader.priority_fees(&PRICE_PROBE).await;
-                fresh.priced(read, Instant::now());
+                let blocks = match ctx.reader.abilities().block_stats {
+                    true => ctx.reader.block_prices(PRICE_BLOCKS).await.ok(),
+                    false => None,
+                };
+                match blocks.as_deref().and_then(price_of_blocks) {
+                    Some(price) => fresh.priced(Ok(price), true, Instant::now()),
+                    None => {
+                        let read = ctx.reader.priority_fees(&PRICE_PROBE).await;
+                        let price = read.map(|fees| price_of_window(&fees));
+                        fresh.priced(price, false, Instant::now());
+                    }
+                }
                 timer.sleep(ctx.times.price_every).await;
             }
         });
@@ -434,6 +472,15 @@ impl Task for Fresh {
                 "1 for what the price a build that delegates its fee is made with now is: the chain's, the floor or the ceiling.",
                 &[("source", source.label())],
                 i64::from(price.source == source),
+            );
+        }
+        let by_blocks = self.price_by_blocks.load(Ordering::Acquire);
+        for (from, word) in [(true, "blocks"), (false, "fees")] {
+            out.gauge(
+                "priority_read_from",
+                "1 for what the chain's price last read was read from: the newest blocks' prices or the recent fees of a few accounts.",
+                &[("from", word)],
+                i64::from(read.is_some() && by_blocks == from),
             );
         }
         out.gauge(
@@ -579,14 +626,37 @@ mod tests {
         );
     }
 
+    /// **The blocks' price is their middle one's**, within the floor and the
+    /// ceiling: a few blocks that pay a lot, or nothing, do not move it;
+    /// no block says nothing.
+    #[test]
+    fn the_blocks_price_is_their_middle_ones() {
+        assert_eq!(PRICE_BLOCKS, 150);
+        let price = |prices: &[u64]| price_of_blocks(prices).map(|p| (p.micro_lamports, p.source));
+        assert_eq!(price(&[]), None);
+        assert_eq!(price(&[600_000]), Some((600_000, Source::Chain)));
+        assert_eq!(
+            price(&[1_000_000, 0, 596_491, 2_000_000_000, 243_169]),
+            Some((596_491, Source::Chain))
+        );
+        // Of an even count, the higher of the middle two.
+        assert_eq!(price(&[100_000, 200_000]), Some((200_000, Source::Chain)));
+        assert_eq!(price(&[0, 0, 5_000]), Some((10_000, Source::Floor)));
+        assert_eq!(
+            price(&[2_000_000, 3_000_000]),
+            Some((1_000_000, Source::Ceiling))
+        );
+    }
+
     /// **A failed read keeps the last price**, served as the chain's until
     /// it is 300 s old, then the floor.
     #[test]
     fn a_failed_read_keeps_the_last_price() {
         let fresh = Fresh::new();
         let t0 = Instant::now();
-        fresh.priced(Ok(vec![50_000; 150]), t0);
-        fresh.priced(Err(ReadError::Timeout), t0 + Duration::from_secs(20));
+        fresh.priced(Ok(price_of_window(&[50_000; 150])), false, t0);
+        fresh.priced(Err(ReadError::Timeout), true, t0 + Duration::from_secs(20));
+        assert!(!fresh.price_by_blocks.load(Ordering::Relaxed));
         let held = *lock(&fresh.price);
         assert_eq!(fresh.price().source, Source::Chain);
         assert_eq!(

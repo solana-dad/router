@@ -142,6 +142,8 @@ pub struct Settings {
     /// endpoint whose discovery lists its own methods alone (solana.dad)
     /// serves blocks it does not name.
     pub blocks: Option<bool>,
+    /// Override only `getBlockStats`, without skipping standard discovery.
+    pub block_stats: Option<bool>,
     /// The installed modules' spellings and IDs for pool hints: a row's
     /// `venue` must be one of them, as written.
     pub market_venues: Vec<(&'static str, VenueId)>,
@@ -162,6 +164,7 @@ impl Settings {
             abilities: None,
             market_lookup: None,
             blocks: None,
+            block_stats: None,
             market_venues: Vec::new(),
         }
     }
@@ -180,6 +183,7 @@ impl fmt::Debug for Settings {
             .field("abilities", &self.abilities)
             .field("market_lookup", &self.market_lookup)
             .field("blocks", &self.blocks)
+            .field("block_stats", &self.block_stats)
             .finish_non_exhaustive()
     }
 }
@@ -340,6 +344,9 @@ impl JsonRpc {
         if let Some(stated) = settings.blocks {
             abilities.blocks = stated;
         }
+        if let Some(stated) = settings.block_stats {
+            abilities.block_stats = stated;
+        }
         abilities.market_lookup &= !settings.market_venues.is_empty();
         Ok(JsonRpc {
             endpoint,
@@ -368,6 +375,7 @@ impl JsonRpc {
         let stated = settings.abilities.is_some();
         let market_lookup = settings.market_lookup;
         let blocks = settings.blocks;
+        let block_stats = settings.block_stats;
         let mut reader = JsonRpc::new(settings)?;
         if !stated {
             reader.abilities = reader.discover().await.map_err(OpenError::Read)?;
@@ -376,6 +384,9 @@ impl JsonRpc {
             }
             if let Some(stated) = blocks {
                 reader.abilities.blocks = stated;
+            }
+            if let Some(stated) = block_stats {
+                reader.abilities.block_stats = stated;
             }
             reader.abilities.market_lookup &= !reader.market_venues.is_empty();
         }
@@ -800,6 +811,23 @@ impl Reader for JsonRpc {
                 Lane::Background,
                 self.call_in,
                 |a, id| Ok(answer::fees(self.result(a, id)?)),
+            )
+            .await
+            .map_err(Missed::told)
+        })
+    }
+
+    /// `getBlockStats` by slot, where the endpoint offers it.
+    fn block_prices<'a>(&'a self, blocks: u32) -> Reading<'a, Vec<u64>> {
+        Box::pin(async move {
+            if !self.abilities.block_stats {
+                return Err(ReadError::NotOffered);
+            }
+            self.call(
+                |id| answer::block_stats(id, blocks),
+                Lane::Background,
+                self.call_in,
+                |a, id| Ok(answer::block_prices(self.result(a, id)?)),
             )
             .await
             .map_err(Missed::told)

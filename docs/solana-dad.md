@@ -29,13 +29,15 @@ better checked; none is needed for a right answer.
 | `getMarket`, the pools of a coin in one call | a coin never seen is found with one call; the pools it names are still read from the chain and checked by their modules before one is quoted | the pools each coin derives, the directory of pools, and a provider's program scans where it offers them |
 | The gap notice on its gRPC feed | a hole in the stream is the range of slots the feed names | a hole is found from a broken stream or a slot whose parent never came |
 | The exact wait on a limited answer, `x-dad-retry-after-ms` | the reader waits as long as asked, in milliseconds | the standard header's seconds, else one second |
+| `getBlockStats`, each block's priority prices | a build that delegates its priority fee (`"auto"`) pays what is ahead of nine in ten of a typical block's transactions, read from the newest 150 blocks | the 75th percentile of the recent prioritization fees of three accounts: each slot's least, mostly the floor |
 
 Today `getMarket` is used where it is turned on: solana.dad does not
 answer `rpc.discover`, so set `rpc.market_lookup = true`. The other two
 are read in the stream and the answers themselves, with no setting.
 solana.dad serves `getBlock` as well, which its discovery does not name:
 `rpc.blocks = true` repairs a hole in the feed by its blocks, instead of
-reading the whole store again.
+reading the whole store again. `rpc.block_stats = true` reads the price
+of a delegated priority fee from `getBlockStats`.
 
 Beside the router, for what a client does with the transaction it signed,
 solana.dad's `sendTransaction` writes it to the slot's leaders as well
@@ -58,6 +60,7 @@ url = https://rpc.solana.dad
 calls_per_second = <what the plan allows>
 market_lookup = true
 blocks = true
+block_stats = true
 ```
 
 and the key in the environment, the same for both: it goes as `x-token`

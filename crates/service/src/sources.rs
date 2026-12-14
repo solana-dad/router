@@ -133,6 +133,7 @@ pub fn reader_settings(settings: &Settings) -> Result<dad_source_jsonrpc::Settin
     out.answer_in = Duration::from_millis(u64::from(rpc.body_ms));
     out.market_lookup = rpc.market_lookup;
     out.blocks = rpc.blocks;
+    out.block_stats = rpc.block_stats;
     Ok(out)
 }
 
@@ -291,6 +292,7 @@ pub(crate) fn build_for_modules(
             .bool("program_scan", abilities.program_scan)
             .bool("blocks", abilities.blocks)
             .bool("market_lookup", abilities.market_lookup)
+            .bool("block_stats", abilities.block_stats)
             .end(),
     );
 
@@ -658,6 +660,7 @@ pub(crate) mod tests {
             ("DAD_ROUTER_RPC_BODY_MS", "900"),
             ("DAD_ROUTER_RPC_MARKET_LOOKUP", "true"),
             ("DAD_ROUTER_RPC_BLOCKS", "true"),
+            ("DAD_ROUTER_RPC_BLOCK_STATS", "true"),
         ]);
         let r = reader_settings(&s).expect("the reader's settings");
         assert_eq!(r.endpoint, "http://127.0.0.1:1/rpc/tokentokentoken");
@@ -666,6 +669,7 @@ pub(crate) mod tests {
         assert_eq!(r.answer_in, Duration::from_millis(900));
         assert_eq!(r.market_lookup, Some(true));
         assert_eq!(r.blocks, Some(true));
+        assert_eq!(r.block_stats, Some(true));
     }
 
     /// A JSON-RPC endpoint that answers every call with `[null]` at slot

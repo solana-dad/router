@@ -38,6 +38,9 @@ pub struct Abilities {
     pub retry_after_ms: bool,
     /// Decoded trades.
     pub trade_feed: bool,
+    /// Each recent block's priority prices (`getBlockStats`). Without: the
+    /// chain's price is read from the recent fees of a few accounts.
+    pub block_stats: bool,
     /// How many slots back a new session can replay. Without: a reconnect
     /// is a hole, repaired.
     pub from_slot: Option<u64>,
@@ -74,6 +77,7 @@ impl Abilities {
             market_lookup: false,
             retry_after_ms: false,
             trade_feed: false,
+            block_stats: false,
             from_slot: None,
             max_keys: Self::BASELINE_KEYS,
             max_owner_filters: 1,
