@@ -892,6 +892,53 @@ fn a_quote_request_is_read_as_it_always_was() {
 }
 
 /// **A bundle crosses only the venues safe in one.**
+/// **The swaps that follow a quote** (`next`): read as a list of amounts
+/// from a query, repeated or with commas, and from a body's array of
+/// numbers and texts; a bundle's swaps take one route. Refused 400 where
+/// they are more than its most, a zero, exact out, or after a cycle; a
+/// list item that is no amount is the amount's sentence.
+#[test]
+fn the_swaps_that_follow_a_quote_are_read_and_held_to_one_route() {
+    let base = format!("inputMint={SOL}&outputMint={COIN}&amount=1000");
+    let req = get(&format!("{base}&next=2000,3000&next=4000"));
+    assert_eq!(req.next, [2_000, 3_000, 4_000]);
+    assert_eq!(quote::next(&req).unwrap(), [2_000, 3_000, 4_000]);
+    assert!(!read(&format!("{base}&next=2000")).unwrap().ask.split);
+    assert!(read(&base).unwrap().ask.split);
+    let body: QuoteRequest = serde_json::from_value(serde_json::json!({
+        "inputMint": SOL, "outputMint": COIN, "amount": "1000", "next": [2000, "3000"],
+    }))
+    .unwrap();
+    assert_eq!(body.next, [2_000, 3_000]);
+    assert!(quote::next(&get(&base)).unwrap().is_empty());
+    let bad = |query: &str| {
+        quote::next(&get(&format!("{base}&{query}")))
+            .unwrap_err()
+            .detail
+    };
+    let most = vec!["1"; quote::NEXT_MOST + 1].join(",");
+    assert_eq!(
+        bad(&format!("next={most}")),
+        "next: at most 31 swaps follow a quote"
+    );
+    assert_eq!(bad("next=5,0"), "next: an amount of zero");
+    assert_eq!(
+        bad("next=5&swapMode=ExactOut"),
+        "next: the swaps that follow are exact in"
+    );
+    let cycle = get(&format!(
+        "inputMint={SOL}&outputMint={SOL}&amount=1000&next=5"
+    ));
+    assert_eq!(
+        quote::next(&cycle).unwrap_err().detail,
+        "next: a cycle is quoted alone"
+    );
+    let text: Result<QuoteRequest, _> = serde_json::from_value(serde_json::json!({
+        "inputMint": SOL, "outputMint": COIN, "amount": "1000", "next": ["2000", "x"],
+    }));
+    assert_eq!(text.unwrap_err().to_string(), "not a u64: x");
+}
+
 #[test]
 fn a_bundle_leaves_out_what_is_not_safe_in_one() {
     let infos = infos();

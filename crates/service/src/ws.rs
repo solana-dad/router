@@ -440,7 +440,13 @@ impl Done {
 /// router's venues, priced from memory.
 async fn quote_once(router: Arc<Router>, ask: QuoteRequest) -> Done {
     let venues = router.wire_venues();
-    let asked = match dad_api::quote::read(&ask, &venues, router.settings().route.work) {
+    let read = dad_api::quote::read(&ask, &venues, router.settings().route.work).and_then(
+        |asked| match ask.next.is_empty() {
+            true => Ok(asked),
+            false => Err(Refused::bad("next: a stream quotes one swap")),
+        },
+    );
+    let asked = match read {
         Ok(asked) => asked,
         Err(refused) => return Done::refused(&refused, &router, Some(router.next_quote_id())),
     };

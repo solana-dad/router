@@ -6,6 +6,16 @@ follow [semantic versioning](https://semver.org/).
 
 ## Unreleased
 
+- `/quote` takes `next`, the amounts of the swaps of the same pair that
+  follow the quote's own in a bundle, and answers a quote for each in
+  `next`, priced on the pools as the swaps before it leave them
+  (`Pool::quote_after`), its measures and flags those of its place: each
+  is the `quoteResponse` of its own build, so that its floor is the one
+  of its place, where a quote of the state held prices every swap after
+  the first too high. One route, exact in, at most 31 swaps after the
+  first, through pools whose module says the pool a swap leaves (a launch
+  curve's); any other route is `unsupported`. `dad_search::route::next`
+  prices them on any market.
 - A build that delegates its priority fee (`"auto"`) is priced, where the
   node offers each block's prices (`getBlockStats`: the reader's new
   `block_stats` ability, from `rpc.discover` or `rpc.block_stats = true`),

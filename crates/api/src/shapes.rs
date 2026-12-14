@@ -103,6 +103,11 @@ pub struct QuoteRequest {
     /// A route whose impact nothing measures may be served.
     #[serde(default, deserialize_with = "lenient::switch")]
     pub accept_unknown_impact: Option<bool>,
+    /// The amounts of the swaps of the same pair that follow this one in
+    /// a bundle, in their order: each is quoted on the pools as the swaps
+    /// before it leave them, in the answer's `next`.
+    #[serde(default, deserialize_with = "lenient::amounts")]
+    pub next: Vec<u64>,
 }
 
 impl BuildRequest {
@@ -248,6 +253,11 @@ pub struct QuoteResponse {
         deserialize_with = "lenient::added"
     )]
     pub fetching: Option<Fetching>,
+    /// Where the request named `next`: a quote for each swap that
+    /// follows, in its order, on the pools as the swaps before it leave
+    /// them, each a `quoteResponse` a build is sent. Never read back.
+    #[serde(default, skip_deserializing, skip_serializing_if = "Option::is_none")]
+    pub next: Option<Vec<QuoteResponse>>,
     /// Where the quote was asked with `userPublicKey`: what
     /// `/swap-instructions` answers for this very quote, built on the
     /// state it was priced on. Never read back.

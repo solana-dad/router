@@ -29,12 +29,13 @@ use serde::Deserialize;
 use serde_json::{Map, Value};
 
 /// The fields a query string may repeat, whose values are one list.
-pub const LISTS: [&str; 5] = [
+pub const LISTS: [&str; 6] = [
     "dexes",
     "excludeDexes",
     "includeDex",
     "excludeDex",
     "middleMints",
+    "next",
 ];
 
 /// A number's text, or `not a u64: <text>`, the text as the client wrote
@@ -307,6 +308,28 @@ pub fn names<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
             }
         }
         None | Some(Value::Null | Value::Bool(_) | Value::Object(_)) => {}
+    }
+    Ok(out)
+}
+
+/// **A list of amounts**: an array whose items are amounts ([`amount`]),
+/// or text with commas between them; nothing or `null` is none. An item
+/// that is no amount refuses the request with [`amount`]'s sentence.
+pub fn amounts<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<u64>, D::Error> {
+    let mut out = Vec::new();
+    match Option::<Value>::deserialize(d)? {
+        None | Some(Value::Null) => {}
+        Some(Value::String(s)) => {
+            for item in s.split(',').filter(|item| !item.trim().is_empty()) {
+                out.push(parse_u64(item).map_err(de::Error::custom)?);
+            }
+        }
+        Some(Value::Array(items)) => {
+            for item in items {
+                out.push(amount(item).map_err(de::Error::custom)?);
+            }
+        }
+        Some(other) => out.push(amount(other).map_err(de::Error::custom)?),
     }
     Ok(out)
 }

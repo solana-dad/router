@@ -202,7 +202,8 @@ pub fn read(req: &QuoteRequest, venues: &Venues<'_>, work: u32) -> Result<QuoteA
             slippage_bps,
             max_steps: parse::steps(req.max_hops, req.only_direct_routes),
             venues: set,
-            split: req.allow_split != Some(false),
+            // A bundle's swaps take one route.
+            split: req.allow_split != Some(false) && req.next.is_empty(),
             deposit: deposit(mode, req.amount, fee),
             reserve_keys: req.reserve_keys.unwrap_or(0),
             limits: parse::limits(
@@ -419,6 +420,35 @@ pub(crate) fn check_size(
     Ok(())
 }
 
+/// The most swaps a quote's `next` names.
+pub const NEXT_MOST: usize = 31;
+
+/// **The amounts of the swaps that follow** ([`QuoteRequest::next`]), as
+/// the request names them; none where it names none. A 400 where `next`
+/// names more than [`NEXT_MOST`] or a zero, or follows an exact-out swap,
+/// a cycle or a range.
+pub fn next(req: &QuoteRequest) -> Result<&[u64], Refused> {
+    let next = req.next.as_slice();
+    if next.is_empty() {
+        return Ok(next);
+    }
+    if next.len() > NEXT_MOST {
+        return Err(Refused::bad(format!(
+            "next: at most {NEXT_MOST} swaps follow a quote"
+        )));
+    }
+    if next.contains(&0) {
+        return Err(Refused::bad("next: an amount of zero"));
+    }
+    if parse::mode(req.swap_mode.as_deref())? != Mode::ExactIn {
+        return Err(Refused::bad("next: the swaps that follow are exact in"));
+    }
+    if req.input_mint == req.output_mint || req.max_amount.is_some() {
+        return Err(Refused::bad("next: a cycle is quoted alone"));
+    }
+    Ok(next)
+}
+
 /// The most middle mints a cycle's stream names.
 pub const MIDDLES_MOST: usize = 8;
 
@@ -616,6 +646,7 @@ pub fn answer(
                 .collect()
         }),
         fetching: None,
+        next: None,
         build: None,
     })
 }

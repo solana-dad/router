@@ -73,6 +73,7 @@ The best route the router holds for the pair at the amount, priced on the pools'
 | `maxFeeBps` | query | no | integer | The most the venues of the trade may keep of it. |
 | `maxImpactBps` | query | no | integer | The most the trade may lose against a reference outside its route. |
 | `acceptUnknownImpact` | query | no | boolean |  |
+| `next` | query | no | string | The amounts of the swaps of the same pair that follow this one in a bundle, in their order, exact in, at most 31: each is quoted on the pools as the swaps before it leave them, in next of the answer. One route serves them all (no split); a route through a pool whose module does not say the pool a swap leaves is unsupported. Not with userPublicKey. Repeated, or with commas. |
 | `userPublicKey` | query | no | string | The wallet (alias wallet): the quote is answered with its build in build, and the fields of BuildRequest are read as a build of the pair reads them. |
 
 | Status | What it is | Body |
@@ -472,6 +473,7 @@ Every code an answer can carry: one word a cause, beside the reason clients have
 | `maxImpactBps` | integer | no |  |
 | `middleMints` | list of string | no | A cycle's stream: the middle mints (at most 8) whose pools with the mint, and among them, ring it; an array or comma text. |
 | `minProfit` | string | no | Minimum profit, as atoms in a number or text. Only for an ExactIn cycle; 0 asks for a cycle that cannot lose. |
+| `next` | list of string | no | The amounts of the swaps of the same pair that follow this one in a bundle, in their order, exact in, at most 31: each is quoted on the pools as the swaps before it leave them, in next of the answer. One route serves them all (no split); a route through a pool whose module does not say the pool a swap leaves is unsupported. Not with userPublicKey. |
 | `onlyDirectRoutes` | boolean | no |  |
 | `outputMint` | string | yes |  |
 | `platformFeeBps` | integer | no |  |
@@ -497,6 +499,7 @@ What /quote answers, and the quoteResponse a build is sent back.
 | `inputMint` | string | no |  |
 | `migrating` | boolean | no |  |
 | `minProfit` | string | no | Requested profit in atoms, if specified. Send it back in quoteResponse to keep the floor. |
+| `next` | list of [QuoteResponse](#quoteresponse) | no | Where the request named next: a quote for each swap that follows, in its order, on the pools as the swaps before it leave them, with the quote's id and no routeTicket. Each is the quoteResponse its own build is sent, so that its otherAmountThreshold is the floor of its place in the bundle. |
 | `otherAmountThreshold` | string | no | The least out (ExactIn) or the most in (ExactOut) the slippage accepts. In an ExactIn cycle asked with minProfit, also at least inAmount plus minProfit; a cycle below that floor is no_cycle. |
 | `outAmount` | string | no | What reaches the wallet. |
 | `outputMint` | string | no |  |
