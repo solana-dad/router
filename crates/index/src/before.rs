@@ -285,6 +285,12 @@ pub(crate) struct Befores {
     /// The pools kept whose last publish the writer remembers
     /// ([`Keeping`]): one entry each, let go when the pool leaves.
     tracked: AtomicU64,
+    /// The publishes let go for room or age, and their bytes, to be
+    /// dropped off the writer ([`Befores::let_go`]): the last reference to
+    /// a state before is often the one kept, and dropping a state can cost
+    /// more than building it. Past [`Befores::pile_most`] bytes the writer
+    /// drops them itself.
+    pile: Mutex<(Vec<Kept>, u64)>,
 }
 
 /// **What the states kept did.**
@@ -327,7 +333,27 @@ impl Befores {
             kept: AtomicU64::new(0),
             evicted: AtomicU64::new(0),
             tracked: AtomicU64::new(0),
+            pile: Mutex::new((Vec::new(), 0)),
         }
+    }
+
+    /// The most bytes of publishes let go that wait for a look to drop
+    /// them: a sixteenth of the bound.
+    fn pile_most(&self) -> u64 {
+        self.bound / 16
+    }
+
+    /// **Drops the publishes let go since the last call**, on the caller's
+    /// thread: the self-check's, which looks the states before up, and not
+    /// the writer's.
+    pub(crate) fn let_go(&self) {
+        let dead = {
+            let mut pile = lock(&self.pile);
+            let room = pile.0.capacity();
+            pile.1 = 0;
+            std::mem::replace(&mut pile.0, Vec::with_capacity(room))
+        };
+        drop(dead);
     }
 
     /// Whether the pool at `key` is of those kept.
@@ -364,6 +390,7 @@ impl Befores {
         let bytes = kept.bytes;
         let mut held = lock(&self.held);
         let (mut gone, mut gone_bytes) = (0u32, 0u64);
+        let mut dead: Vec<Kept> = Vec::new();
         // Past the bound or the slots kept, the oldest go first.
         while let Some(&(key, slot)) = held.order.front() {
             let old = head.saturating_sub(slot) > BEFORE_SLOTS;
@@ -377,6 +404,7 @@ impl Befores {
                 if let Some(k) = list.pop_front() {
                     gone += 1;
                     freed = k.bytes;
+                    dead.push(k);
                 }
                 emptied = list.is_empty();
             }
@@ -412,6 +440,16 @@ impl Befores {
         held.bytes += bytes;
         self.count_waits(&mut held);
         drop(held);
+        // What was let go is dropped by the next look, not here, while
+        // the pile holds it.
+        if !dead.is_empty() {
+            let mut pile = lock(&self.pile);
+            if pile.1.saturating_add(gone_bytes) <= self.pile_most() {
+                pile.0.append(&mut dead);
+                pile.1 += gone_bytes;
+            }
+        }
+        drop(dead);
         self.kept.fetch_add(1, Ordering::Relaxed);
         if gone > 0 {
             self.evicted.fetch_add(u64::from(gone), Ordering::Relaxed);
@@ -919,6 +957,7 @@ impl Index {
         shown: &[BalanceWrite],
         vaults: &dyn Fn(&Account) -> Option<[Address; 2]>,
     ) -> Result<Before, NoBefore> {
+        self.befores.let_go();
         let held = lock(&self.befores.held);
         let list = held.by_pool.get(pool).ok_or(NoBefore::NotKept)?;
         let mut found: Option<&Kept> = None;
@@ -2502,6 +2541,29 @@ mod tests {
         );
         let s = b.stats();
         assert_eq!((s.held, s.bytes, s.evicted), (1, 10, 10), "the aged went");
+    }
+
+    /// **What is let go is dropped by the next look, not by the writer**:
+    /// it waits in the pile, up to a sixteenth of the bound in bytes;
+    /// past that the writer drops it itself. A look empties the pile.
+    #[test]
+    fn what_is_let_go_waits_in_the_pile_for_the_next_look() {
+        let mut b = Befores::new(None);
+        b.bound = 1_600;
+        for n in 0..34u8 {
+            b.push(Address::new_from_array([n; 32]), kept(10, 50), 10);
+        }
+        assert_eq!(b.stats().evicted, 2);
+        let piled = |b: &Befores| {
+            let pile = lock(&b.pile);
+            (pile.0.len(), pile.1)
+        };
+        assert_eq!(piled(&b), (2, 100), "let go, not dropped");
+        b.push(Address::new_from_array([0xAA; 32]), kept(10, 50), 10);
+        assert_eq!(b.stats().evicted, 3);
+        assert_eq!(piled(&b), (2, 100), "past the pile's bound, dropped");
+        b.let_go();
+        assert_eq!(piled(&b), (0, 0), "a look drops the pile");
     }
 
     /// **A state before is counted at what it alone holds**: rewriting the

@@ -6,6 +6,12 @@ follow [semantic versioning](https://semver.org/).
 
 ## Unreleased
 
+- The states the self-check keeps before trades and lets go for room or
+  age are dropped on the self-check's thread, at its next look, not on the
+  writer's: the last reference to a pool's earlier state is often the one
+  kept, and dropping it took a seventh of the writer's time on mainnet
+  with every pool kept. Up to a sixteenth of `selfcheck.kept_mib` waits
+  for the look; past that, or with no look, the writer drops it as before.
 - The self-check quotes a fill on the clock of the fill's own slot where
   the index found it since, not the one held at the fill's boundary: the
   feed can stream a transaction before its slot's clock, and a pool whose
