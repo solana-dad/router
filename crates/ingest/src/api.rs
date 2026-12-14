@@ -142,7 +142,9 @@ pub struct Report {
     /// Lost writes: writes expected, expectations forgotten as the queue
     /// was full, judged present, judged missing (read alone), not judged
     /// (the account not held), reads of them asked, and of those found
-    /// at or past the write.
+    /// at or past the write; and the mints a transaction named that the
+    /// store held older than [`MINT_AGE`](crate::lost::MINT_AGE), read
+    /// again.
     pub lost_expected: u64,
     pub lost_forgotten: u64,
     pub lost_covered: u64,
@@ -150,6 +152,7 @@ pub struct Report {
     pub lost_unjudged: u64,
     pub lost_asked: u64,
     pub lost_read: u64,
+    pub lost_aged_mints: u64,
     /// Events the loop dropped: a standby's, never merged; those left in
     /// a feed's queue when it stopped being of record; and how many times
     /// the standby became the feed of record.

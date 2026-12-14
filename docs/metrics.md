@@ -104,7 +104,7 @@ reads and the snapshot, whatever the feed's kind.
 | `dad_router_repair_backlog` | gauge | What waits to be read for a repair. |
 | `dad_router_repair_stalled_seconds` | gauge | How long a repair with a backlog has made no progress; at 300 readiness is red `reread_stalled`. |
 | `dad_router_dead_slots_total` | counter | Slots the chain left (said dead, or off the confirmed fork), their writes read again. |
-| `dad_router_lost_writes_total{outcome}` | counter | Writes transactions made, by what the check found: `expected`, `forgotten`, `covered`, `missed`, `unjudged`, `asked`, `read`. |
+| `dad_router_lost_writes_total{outcome}` | counter | Writes transactions made, by what the check found: `expected`, `forgotten`, `covered`, `missed`, `unjudged`, `asked`, `read`; and `aged_mint`, a mint whose tokens a transaction moved, held for longer than 750 slots, read again (a burn the feed does not stream moves its supply). |
 | `dad_router_watched_reads_total{input}` | counter | The `Clock` and `Rent` sysvars (`clock`, `rent`) asked of the node. |
 | `dad_router_watched_reads_failed_total` | counter | Reads of them the node did not answer. |
 | `dad_router_blockhash_age_ms` | gauge | Milliseconds since the blockhash held was taken; -1: none. |
