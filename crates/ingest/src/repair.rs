@@ -651,6 +651,14 @@ impl Plan {
         }
     }
 
+    /// **Whether the job `job` reads lost writes**: what its reads find is
+    /// judged against what the store held before they are put.
+    pub fn reads_lost(&self, job: u64) -> bool {
+        self.sent
+            .get(&job)
+            .is_some_and(|sent| sent.repair == Repair::Lost)
+    }
+
     /// A job's answer, its reads already put into the store: the job is
     /// no longer out.
     pub fn answered(&mut self, job: u64, answered: Answered, store: &Store) {

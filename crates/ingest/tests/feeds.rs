@@ -478,6 +478,82 @@ fn an_aged_mint_read_by_a_node_behind_the_feed_empties_the_backlog() {
     assert_eq!((r.lost_aged_mints, r.lost_read), (1, 1), "{r:?}");
 }
 
+/// **A lost write read as the store held it is counted unchanged**: the
+/// transaction passed the account writable and left it as it was, which
+/// no feed streams; a read of other bytes is not (red: every lost write
+/// read is one the feed lost).
+#[test]
+fn a_lost_write_read_as_held_is_counted_unchanged() {
+    for same in [true, false] {
+        let store = store();
+        let (queue, sink) = queue(QUEUE_BYTES);
+        let sink = Arc::new(Mutex::new(sink));
+        let mut feed = Keep(sink);
+        let (inbox, _poster) = inbox();
+        let repairs = inbox.repairs();
+        let stop = Stop::new();
+        std::thread::scope(|s| {
+            let _guard = StopOnDrop(stop.clone());
+            let looping = {
+                let (store, stop) = (store.clone(), stop.clone());
+                s.spawn(move || {
+                    let follower = Recorder::new().claims(OWNER, Role::Pool);
+                    run(queue, inbox, store.writer().unwrap(), follower, stop)
+                })
+            };
+            push(&mut feed, account(1, 10, 1));
+            push(&mut feed, slot(10));
+            let mut signature = [7u8; 64];
+            signature[0] = 20;
+            push(
+                &mut feed,
+                Event::Transaction(TxSeen {
+                    signature,
+                    slot: 20,
+                    index: 0,
+                    ok: true,
+                    keys: vec![key(1), OWNER],
+                    writable: vec![true, false],
+                    instructions: vec![IxSeen {
+                        program: 1,
+                        accounts: vec![0],
+                        data: Vec::new(),
+                        outer: 0,
+                        inner: None,
+                        stack_height: None,
+                    }],
+                    balances: Vec::new(),
+                }),
+            );
+            for n in 20..=84 {
+                push(&mut feed, slot(n));
+            }
+            let asked = job(&repairs);
+            assert_eq!(asked.repair(), Repair::Lost);
+            let Got::Present(held, ..) = store.get(&key(1)) else {
+                panic!("held")
+            };
+            let mut read = reads(&asked, 90, 0x77);
+            if same {
+                read[0].account = Some(held);
+            }
+            asked.read(read);
+            assert!(wait_until(5, || matches!(
+                store.get(&key(1)),
+                Got::Present(_, 90, _)
+            )));
+            stop.stop();
+            looping.join().unwrap();
+        });
+        let r = repairs.report();
+        assert_eq!(
+            (r.lost_read, r.lost_unchanged),
+            (1, u64::from(same)),
+            "{r:?}"
+        );
+    }
+}
+
 /// **A dead slot the journal no longer holds is read as a hole is**: what
 /// the store holds at it, found by a walk, unverified until read at a
 /// later slot; a read at the dead slot itself is asked again (red: such a
