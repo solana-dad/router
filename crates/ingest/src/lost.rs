@@ -13,11 +13,22 @@
 //!
 //! The expectations wait in a queue of [`EXPECTED`]: full, it forgets its
 //! oldest, counted, and the newest are judged.
+//!
+//! **A mint the store holds older than [`MINT_AGE`] slots**, whose tokens
+//! a transaction of the feed moved, is read again the same way, at most
+//! once every [`EVERY`] slots: no feed streams every mint, and a supply
+//! moves in transactions the feed does not stream (a holder's burn of its dust, a
+//! tool that burns and closes accounts), which the supplies the feed's
+//! own transactions move never show. Where a market cap picks a pool's
+//! fees, a supply held from before such a burn priced the pool on a
+//! cheaper row than the program charged.
 
 use std::collections::{BTreeMap, VecDeque};
 
 use dad_source::{AccountWrite, TxSeen, WriteOrder};
 use dad_store::{Address, Got, Role, Store};
+use dad_token::address::is_token_program;
+use dad_token::mint::supply;
 
 use crate::api::{Follower, Report};
 
@@ -30,6 +41,13 @@ pub const DELAY: u64 = 64;
 
 /// **The fewest slots between two reads of one lost account.**
 pub const EVERY: u64 = 75;
+
+/// **How old, in slots, a mint a transaction names may be held** before
+/// it is read again: about five minutes.
+pub const MINT_AGE: u64 = 750;
+
+/// The first byte of a token program's `TransferChecked`.
+const TRANSFER_CHECKED: u8 = 12;
 
 /// A lost account to read: the slot it must be read at or past, and the
 /// head from which it may be asked.
@@ -115,6 +133,38 @@ impl Lost {
                 seen.push(*key);
                 self.expect(*key, slot, r);
             }
+        }
+        self.aged_mints(tx, slot, store, r);
+    }
+
+    /// **The mints `tx` moved tokens of that the store holds older than
+    /// [`MINT_AGE`]**, wanted at `slot` and read at once, but one asked
+    /// within [`EVERY`] slots or already wanted. A mint is the one a
+    /// token program's `TransferChecked` names, second among its
+    /// accounts: the transfers of a trade on a venue name their mints so.
+    fn aged_mints(&mut self, tx: &TxSeen, slot: u64, store: &Store, r: &mut Report) {
+        let mints = tx.instructions.iter().filter_map(|ix| {
+            let program = tx.keys.get(usize::from(ix.program))?;
+            if !is_token_program(program) || ix.data.first() != Some(&TRANSFER_CHECKED) {
+                return None;
+            }
+            tx.keys.get(usize::from(*ix.accounts.get(1)?))
+        });
+        for key in mints {
+            if self.wanted.contains_key(key) || self.asked.contains_key(key) {
+                continue;
+            }
+            let Got::Present(account, held, _) = store.get(key) else {
+                continue;
+            };
+            if held.saturating_add(MINT_AGE) > slot
+                || !is_token_program(&account.owner)
+                || supply(&account.data).is_err()
+            {
+                continue;
+            }
+            self.wanted.insert(*key, Wanted { slot, from: 0 });
+            r.lost_aged_mints += 1;
         }
     }
 
@@ -322,6 +372,72 @@ mod tests {
         let failed = TxSeen { ok: false, ..t };
         lost.transaction(&failed, failed.slot, &store, &f, &mut r);
         assert_eq!(lost.expected.len(), 1);
+    }
+
+    /// **A mint a transaction moved tokens of, held older than
+    /// [`MINT_AGE`], is read again**, once: not one held since, not a token
+    /// account, not an account of another program shaped as a mint, not
+    /// one another program is passed; asked, it is not
+    /// wanted again by the next transaction (red: a mint is read once,
+    /// whatever burnt it since).
+    #[test]
+    fn a_mint_held_too_long_is_read_again_when_a_transaction_names_it() {
+        use dad_token::address::TOKEN_PROGRAM;
+        let store = store();
+        let mut w = store.writer().unwrap();
+        let mint = |n: u16, owner: Address, slot: u64| {
+            let mut d = vec![0u8; 82];
+            d[36..44].copy_from_slice(&1_000u64.to_le_bytes());
+            d[44] = 6;
+            d[45] = 1;
+            AccountWrite {
+                data: d.into(),
+                ..write(key(n), owner, slot)
+            }
+        };
+        let now = 10 + MINT_AGE;
+        w.put(mint(1, TOKEN_PROGRAM, 10), Some(Role::Pool), Origin::Feed);
+        w.put(
+            mint(2, TOKEN_PROGRAM, now - 1),
+            Some(Role::Pool),
+            Origin::Feed,
+        );
+        w.put(
+            write(key(3), TOKEN_PROGRAM, 10),
+            Some(Role::Pool),
+            Origin::Feed,
+        );
+        w.put(mint(4, PROGRAM, 10), Some(Role::Pool), Origin::Feed);
+        // A token program moves tokens of 1, 2, 3, 4 and 5 (not held), and
+        // another program is passed 1 as a mint would be.
+        let keys = vec![key(1), key(2), key(3), key(4), key(5), TOKEN_PROGRAM, OTHER];
+        let checked = |m: u8| (5, vec![0, m, 0, 0]);
+        let mut t = tx(
+            now,
+            keys,
+            vec![false; 7],
+            vec![
+                checked(0),
+                checked(1),
+                checked(2),
+                checked(3),
+                checked(4),
+                (6, vec![0, 0]),
+            ],
+        );
+        for ix in &mut t.instructions[..5] {
+            ix.data = vec![TRANSFER_CHECKED];
+        }
+        t.instructions[5].data = vec![TRANSFER_CHECKED];
+        let f = Recorder::new();
+        let mut lost = Lost::default();
+        let mut r = Report::default();
+        lost.transaction(&t, t.slot, &store, &f, &mut r);
+        assert_eq!(r.lost_aged_mints, 1);
+        assert_eq!(lost.next(now, &store, 100, &mut r), [key(1)]);
+        lost.transaction(&t, t.slot, &store, &f, &mut r);
+        assert_eq!(r.lost_aged_mints, 1, "asked, not wanted again");
+        assert!(lost.next(now, &store, 100, &mut r).is_empty());
     }
 
     /// **The check never stops when full.** A hundred thousand

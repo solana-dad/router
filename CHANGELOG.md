@@ -6,6 +6,16 @@ follow [semantic versioning](https://semver.org/).
 
 ## Unreleased
 
+- A mint the store holds for longer than 750 slots (about five minutes) is
+  read again from the node when a transaction of the feed moves its tokens
+  (a token program's `TransferChecked`), counted
+  `dad_router_lost_writes_total{outcome="aged_mint"}`. No feed streams
+  every mint, and a supply moves in transactions the feed does not stream
+  (a holder's burn of its dust, a tool that burns and closes accounts):
+  read once, a mint kept the supply of its first read. Where a market cap
+  picks a pool's fees, a pool priced on a supply from before such a burn
+  was quoted on a cheaper row than the program charged, 5 bps over at a
+  row's edge.
 - The states the self-check keeps before trades and lets go for room or
   age are dropped on the self-check's thread, at its next look, not on the
   writer's: the last reference to a pool's earlier state is often the one

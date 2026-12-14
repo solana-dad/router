@@ -258,6 +258,7 @@ impl Task for Repair {
             ("unjudged", r.lost_unjudged),
             ("asked", r.lost_asked),
             ("read", r.lost_read),
+            ("aged_mint", r.lost_aged_mints),
         ] {
             out.counter(
                 "lost_writes_total",
