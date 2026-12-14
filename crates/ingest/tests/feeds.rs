@@ -401,6 +401,83 @@ fn a_lost_write_is_read_alone_until_read() {
     );
 }
 
+/// **An aged mint read past the slot held is done, whatever the node's
+/// lag**: a transfer at slot 760 names a mint held since slot 10; the node,
+/// two slots behind the feed, answers at 758, and the backlog empties (red:
+/// the mint was wanted at the transfer's slot and waited 75 slots, and with
+/// one coming every second the backlog never emptied, and the repair, no
+/// hole nor dead slot making progress, read as stalled).
+#[test]
+fn an_aged_mint_read_by_a_node_behind_the_feed_empties_the_backlog() {
+    use dad_ingest::lost::MINT_AGE;
+    use dad_token::address::TOKEN_2022_PROGRAM;
+    let store = store();
+    let (queue, sink) = queue(QUEUE_BYTES);
+    let sink = Arc::new(Mutex::new(sink));
+    let mut feed = Keep(sink);
+    let (inbox, _poster) = inbox();
+    let repairs = inbox.repairs();
+    let stop = Stop::new();
+    let at = 10 + MINT_AGE;
+    std::thread::scope(|s| {
+        let _guard = StopOnDrop(stop.clone());
+        let looping = {
+            let (store, stop) = (store.clone(), stop.clone());
+            s.spawn(move || {
+                let follower = Recorder::new().claims(TOKEN_2022_PROGRAM, Role::Pool);
+                run(queue, inbox, store.writer().unwrap(), follower, stop)
+            })
+        };
+        push(
+            &mut feed,
+            Event::Account(AccountWrite {
+                key: key(5),
+                owner: TOKEN_2022_PROGRAM,
+                lamports: 1_461_600,
+                data: mint_bytes(1_000_000).into(),
+                slot: 10,
+                order: WriteOrder::UNKNOWN,
+                cause: None,
+            }),
+        );
+        push(&mut feed, slot(10));
+        for n in (100..at).step_by(100) {
+            push(&mut feed, slot(n));
+        }
+        push(&mut feed, slot(at - 1));
+        push(
+            &mut feed,
+            token_call(at, 0, true, TOKEN_2022_PROGRAM, call(12, 1), false),
+        );
+        push(&mut feed, slot(at));
+        let asked = job(&repairs);
+        assert_eq!(
+            (asked.repair(), asked.asked()),
+            (Repair::Lost, Asked::Accounts(&[key(5)]))
+        );
+        asked.read(vec![Read {
+            key: key(5),
+            slot: at - 2,
+            account: Some(Account {
+                data: mint_bytes(999_000).into(),
+                owner: TOKEN_2022_PROGRAM,
+                lamports: 1_461_600,
+            }),
+        }]);
+        assert!(wait_until(5, || supply_held(&store, 5) == Some((999_000, at - 2))));
+        push(&mut feed, slot(at + 1));
+        assert!(
+            wait_until(5, || repairs.report().backlog == 0),
+            "{:?}",
+            repairs.report()
+        );
+        stop.stop();
+        looping.join().unwrap();
+    });
+    let r = repairs.report();
+    assert_eq!((r.lost_aged_mints, r.lost_read), (1, 1), "{r:?}");
+}
+
 /// **A dead slot the journal no longer holds is read as a hole is**: what
 /// the store holds at it, found by a walk, unverified until read at a
 /// later slot; a read at the dead slot itself is asked again (red: such a

@@ -6,6 +6,13 @@ follow [semantic versioning](https://semver.org/).
 
 ## Unreleased
 
+- A mint read again for its age is wanted past the slot the store held it
+  at, not at the slot of the transfer that named it, and a lost write read
+  is progress for the repairs. Wanted at the transfer's slot, a mint read
+  by a node a slot or two behind the feed waited 75 slots to be asked
+  again; with one coming every second the backlog never emptied, and with
+  no hole nor dead slot to read for five minutes the repairs read as
+  stalled: every quote was refused `reread_stalled`.
 - The self-check does not judge a fill on a state that holds an account
   written past the fill's slot (`unproven`): a node ahead of a lagging
   writer read the pool's vaults, the trades that followed left balances

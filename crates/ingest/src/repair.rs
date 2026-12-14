@@ -672,8 +672,12 @@ impl Plan {
                     .collect();
                 for read in &reads {
                     match sent.repair {
+                        // A lost write read is progress: a backlog of them
+                        // answered as they come is not stalled.
                         Repair::Lost => {
-                            self.lost.read(&read.key, read.slot, head, &mut self.report);
+                            if self.lost.read(&read.key, read.slot, head, &mut self.report) {
+                                self.progress_at = Some(Instant::now());
+                            }
                         }
                         // A dead slot's write is replaced by a read of a
                         // later slot only.
