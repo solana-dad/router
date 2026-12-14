@@ -6,6 +6,19 @@ follow [semantic versioning](https://semver.org/).
 
 ## Unreleased
 
+- The self-check quotes a fill on the clock of the fill's own slot where
+  the index found it since, not the one held at the fill's boundary: the
+  feed can stream a transaction before its slot's clock, and a pool whose
+  fee moves with the time, judged a second early, read as a model quote 2
+  to 3% under its fill.
+- `SwapCalls` has a list `named` (`Named`: a call and where the amount it
+  pins is), and `Abstain` a variant `Short`, counted `short`: a fill that
+  moved less on the side its swap pins than the swap named is not judged.
+  A swap stopped at its price limit, judged on the dust it took, read as a
+  model over-quote of up to 79%; a trader paid part of its input back,
+  as a host's share of the fee sent to its own account, as a model quote
+  0.1 to 0.2% under its fill. A `SwapCalls` written field by field needs
+  the new one (`named: &[]` keeps today's judgments).
 - `selfcheck.kept_mib` (8 by default) sizes the memory the self-check keeps
   the states before trades in (`index.before`), until now a fixed 8 MiB.
   A router that keeps more pools (a lower `selfcheck.sample`) or sees many

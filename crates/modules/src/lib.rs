@@ -24,7 +24,7 @@
 #![forbid(unsafe_code)]
 #![doc(test(attr(forbid(unsafe_code))))]
 
-use dad_router::{Module, SideByte, SwapCalls};
+use dad_router::{Module, Named, SideByte, SwapCalls};
 
 /// **Every public module**, in the order of their folders under `venues/`,
 /// each with its decoder where its folder has one: what the self-check
@@ -90,6 +90,7 @@ const NONE: SwapCalls = SwapCalls {
     exact_in: &[],
     exact_out: &[],
     by_byte: &[],
+    named: &[],
     unquoted: &[],
     unquoted_routes: &[],
 };
@@ -123,9 +124,15 @@ const MANIFEST_SWAP: SwapCalls = SwapCalls {
 };
 
 /// **The first stable and constant-product pools**: `swap`, their one
-/// swap, pins its input.
+/// swap, pins its input, the amount past its first eight bytes; a trader
+/// that names its own account for a host's share of the fee is paid that
+/// share back, and sends less than the program priced.
 const ONE_SWAP: SwapCalls = SwapCalls {
     exact_in: &[&dad_venue_meteora_damm_v1::program::instruction::SWAP],
+    named: &[Named {
+        call: &dad_venue_meteora_damm_v1::program::instruction::SWAP,
+        at: 8,
+    }],
     ..NONE
 };
 
@@ -192,73 +199,66 @@ const SWAP_THEN_SWAP2: [SwapCalls; 2] = [
     },
 ];
 
-/// **The pools of ticks of the first concentrated program**: `swap` and
-/// `swap_v2` say which amount is pinned in one byte past their two
-/// amounts and their price limit, 1 where it is the input, 0 where it is
-/// the output.
+/// **The concentrated pools' `swap` and `swap_v2`**, `swap` and
+/// `swap_v2` the first bytes of the program's two: each says which amount
+/// is pinned in one byte past its amount, its threshold and its price
+/// limit, 1 where it is the input, 0 where it is the output.
+const fn sides_by_byte(swap: &'static [u8], swap_v2: &'static [u8]) -> [SideByte; 2] {
+    const fn side(call: &'static [u8]) -> SideByte {
+        SideByte {
+            call,
+            at: 40,
+            exact_in: 1,
+            exact_out: 0,
+        }
+    }
+    [side(swap), side(swap_v2)]
+}
+
+/// The amount each of the two pins is the first, and a swap that reached
+/// its price limit stopped short of it.
+const fn named_first(swap: &'static [u8], swap_v2: &'static [u8]) -> [Named; 2] {
+    [
+        Named { call: swap, at: 8 },
+        Named {
+            call: swap_v2,
+            at: 8,
+        },
+    ]
+}
+
+/// **The pools of ticks of the first concentrated program**.
 const WHIRLPOOLS: SwapCalls = {
     use dad_venue_orca_whirlpool::program::instruction as i;
+    const SIDES: [SideByte; 2] = sides_by_byte(&i::SWAP, &i::SWAP_V2);
+    const NAMED: [Named; 2] = named_first(&i::SWAP, &i::SWAP_V2);
     SwapCalls {
-        by_byte: &[
-            SideByte {
-                call: &i::SWAP,
-                at: 40,
-                exact_in: 1,
-                exact_out: 0,
-            },
-            SideByte {
-                call: &i::SWAP_V2,
-                at: 40,
-                exact_in: 1,
-                exact_out: 0,
-            },
-        ],
+        by_byte: &SIDES,
+        named: &NAMED,
         ..NONE
     }
 };
 
-/// **The concentrated pools of the second program**: `swap` and
-/// `swap_v2` say whether their amount is the input in the byte past it,
-/// its threshold and the price limit, 1 where it is, 0 where it is the
-/// output.
+/// **The concentrated pools of the second program**.
 const BYREAL: SwapCalls = {
     use dad_venue_byreal::program::instruction as i;
+    const SIDES: [SideByte; 2] = sides_by_byte(&i::SWAP, &i::SWAP_V2);
+    const NAMED: [Named; 2] = named_first(&i::SWAP, &i::SWAP_V2);
     SwapCalls {
-        by_byte: &[
-            SideByte {
-                call: &i::SWAP,
-                at: 40,
-                exact_in: 1,
-                exact_out: 0,
-            },
-            SideByte {
-                call: &i::SWAP_V2,
-                at: 40,
-                exact_in: 1,
-                exact_out: 0,
-            },
-        ],
+        by_byte: &SIDES,
+        named: &NAMED,
         ..NONE
     }
 };
 
+/// **The concentrated pools of the third program**.
 const CONCENTRATED: SwapCalls = {
     use dad_venue_raydium_clmm::program::instruction as i;
+    const SIDES: [SideByte; 2] = sides_by_byte(&i::SWAP, &i::SWAP_V2);
+    const NAMED: [Named; 2] = named_first(&i::SWAP, &i::SWAP_V2);
     SwapCalls {
-        by_byte: &[
-            SideByte {
-                call: &i::SWAP,
-                at: 40,
-                exact_in: 1,
-                exact_out: 0,
-            },
-            SideByte {
-                call: &i::SWAP_V2,
-                at: 40,
-                exact_in: 1,
-                exact_out: 0,
-            },
-        ],
+        by_byte: &SIDES,
+        named: &NAMED,
         ..NONE
     }
 };
@@ -282,6 +282,7 @@ const CURVES: SwapCalls = {
         ],
         exact_out: &[&d::BUY, &i::BUY_V2, &i::BUY_V3],
         by_byte: &[],
+        named: &[],
         unquoted: &[&d::MULTI_HOP_CURVE_SWAP],
         unquoted_routes: &[dad_venue_pumpfun::program::MAYHEM_PROGRAM],
     }
@@ -303,6 +304,7 @@ const CURVE_POOLS: SwapCalls = {
         ],
         exact_out: &[&i::BUY, &i::BUY_V2],
         by_byte: &[],
+        named: &[],
         unquoted: &[&d::MULTI_HOP_SWAP],
         unquoted_routes: &[dad_venue_pumpfun::program::MAYHEM_PROGRAM],
     }

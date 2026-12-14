@@ -837,6 +837,11 @@ fn fills_of(
             && calls.names(&ix.data)
     }) {
         (fill.side, fill.unquoted) = accuracy::stated(tx, ix.outer, ix.inner, program, &calls);
+        if fill.unquoted.is_none()
+            && accuracy::short(tx, ix.outer, ix.inner, program, &calls, &fill)
+        {
+            fill.unquoted = Some(Abstain::Short);
+        }
     }
     Ok(vec![fill])
 }

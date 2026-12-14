@@ -76,7 +76,10 @@
 //! each publish of a pool kept, the state before it (one reference to
 //! what the index held, the accounts its list holds by value), the
 //! accounts it reads live as they were at that boundary, the clock, and
-//! the slot and signature of the boundary. Past the bound, and past
+//! the slot and signature of the boundary. The clock a state before is
+//! given with is the one written for the fill's slot, where a boundary
+//! found it since (the feed can stream a transaction before its slot's
+//! clock), else the one held at the fill's boundary. Past the bound, and past
 //! [`BEFORE_SLOTS`] slots, the oldest go first, counted.
 //!
 //! [`Before`] reads as its module reads a state ([`Accounts`]): what the
@@ -248,6 +251,10 @@ struct Shelf {
     /// those let go.
     writers: VecDeque<(u64, ([u8; 8], Address))>,
     writers_lost: u64,
+    /// The clock written for each recent slot, as the boundaries found
+    /// it, the oldest first; and the highest slot of those let go.
+    clocks: VecDeque<(u64, Clock)>,
+    clocks_lost: u64,
     /// The entries of the tables and the bytes they take, as last
     /// counted in the ledger.
     waits: (u64, u64),
@@ -332,6 +339,25 @@ impl Befores {
         let mut first = [0u8; 8];
         first.copy_from_slice(&key.as_ref()[..8]);
         u64::from_le_bytes(first) % u64::from(every) == 0
+    }
+
+    /// **A boundary found `clock`**: remembered as its slot's, where it is
+    /// of a slot past the last remembered.
+    pub(crate) fn clocked(&self, clock: Clock) {
+        let mut held = lock(&self.held);
+        if held
+            .clocks
+            .back()
+            .is_some_and(|(slot, _)| *slot >= clock.slot)
+        {
+            return;
+        }
+        let Shelf {
+            clocks,
+            clocks_lost,
+            ..
+        } = &mut *held;
+        remember(clocks, clocks_lost, clock.slot, clock);
     }
 
     fn push(&self, pool: Address, kept: Kept, head: u64) {
@@ -508,6 +534,7 @@ fn waits_bytes(held: &Shelf) -> u64 {
         _ => (room * 8 / 7).next_power_of_two() * (size_of::<([u8; 8], u64)>() + 1) + 16,
     };
     let lists = held.waiting_order.capacity() * size_of::<(u64, [u8; 8], Address)>()
+        + held.clocks.capacity() * size_of::<(u64, Clock)>()
         + held.older.capacity() * size_of::<(u64, Address)>()
         + held.writers.capacity() * size_of::<(u64, ([u8; 8], Address))>();
     (lists + map) as u64
@@ -796,8 +823,9 @@ impl Before {
         self.published
     }
 
-    /// The chain's clock as the index held it at the transaction's
-    /// boundary.
+    /// The chain's clock of the transaction's slot, where the index found
+    /// it at a boundary since; else as the index held it at the
+    /// transaction's boundary.
     pub fn clock(&self) -> Option<Clock> {
         self.clock
     }
@@ -1129,7 +1157,15 @@ impl Index {
             shown: shown_vaults,
             published,
             lives: kept.lives.clone(),
-            clock: kept.clock,
+            // The clock of the fill's own slot, where a boundary found it
+            // since: a transaction can come before its slot's clock.
+            clock: held
+                .clocks
+                .iter()
+                .rev()
+                .find(|(at, _)| *at == slot)
+                .map(|(_, clock)| *clock)
+                .or(kept.clock),
             outside: AtomicBool::new(false),
         })
     }
@@ -1273,6 +1309,45 @@ mod tests {
             1,
             "one pool kept, its last publish remembered"
         );
+    }
+
+    /// The chain's clock written into the store at `slot`.
+    fn tick(w: &mut dad_ingest::Writer<'_>, f: &mut IndexFollower, slot: u64) {
+        let mut bytes = vec![0u8; 40];
+        bytes[..8].copy_from_slice(&slot.to_le_bytes());
+        bytes[16..24].copy_from_slice(&dad_testkit::CLOCK.epoch.to_le_bytes());
+        bytes[32..40].copy_from_slice(&(1_780_000_000 + slot as i64).to_le_bytes());
+        let mut chain = Chain::new();
+        let clock = dad_testkit::accounts::account(crate::bound::SYSVAR_OWNER, bytes, 1);
+        chain.put(dad_token::address::CLOCK_SYSVAR, clock);
+        feed(w, f, &chain, &[dad_token::address::CLOCK_SYSVAR], slot);
+    }
+
+    /// **A trade the feed streamed before its slot's clock is given its
+    /// slot's clock**, once a boundary found it: the one held at its
+    /// boundary was the slot before's, a second behind, on which a pool
+    /// whose fee moves with the time prices another fee than the program
+    /// did. A slot whose clock no boundary found keeps the one held at
+    /// its boundary.
+    #[test]
+    fn a_trade_streamed_before_its_slots_clock_is_given_its_slots_clock() {
+        let (store, index) = parts_kept(1);
+        let mut f = index.follower().unwrap();
+        let mut w = store.writer().unwrap();
+        let spec = VaultsSpec::new(pool_key(1), mint(1), mint(2), [1_000_000, 2_000_000]);
+        tick(&mut w, &mut f, 9);
+        trade(&mut w, &mut f, &spec, [1_000_000, 2_000_000], 10, Some(1));
+        tick(&mut w, &mut f, 10);
+        trade(&mut w, &mut f, &spec, [1_001_000, 1_998_000], 11, Some(2));
+        let slot_of = |slot, cause| {
+            let before = index.before(&spec.key, slot, cause).expect("proven");
+            before.clock().map(|c| (c.slot, c.unix_timestamp))
+        };
+        assert_eq!(slot_of(11, [2; 8]), Some((10, 1_780_000_010)), "held");
+        tick(&mut w, &mut f, 11);
+        trade(&mut w, &mut f, &spec, [1_002_000, 1_996_000], 12, Some(3));
+        assert_eq!(slot_of(11, [2; 8]), Some((11, 1_780_000_011)), "its slot's");
+        assert_eq!(slot_of(12, [3; 8]), Some((11, 1_780_000_011)), "none found");
     }
 
     /// Another transaction that published the pool in the slot, a state
