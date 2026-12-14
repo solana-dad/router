@@ -452,12 +452,18 @@ on its own path).
   served, a route that builds is answered 503 `blockhash_unavailable`,
   after its own refusals, if any.
 - **A priority fee the request delegates** (`prioritizationFeeLamports:
-  "auto"`, or a most in lamports) is a price a unit: the 75th percentile
-  of the chain's recent prioritization fees on three of its most written
-  accounts (two pools of the most traded pair, a launch venue's global
-  account), the zeros of the window kept, read every 20 s off any
-  request; at least 10,000 micro-lamports and at most 1,000,000, said
-  `chain`, `floor` or `ceiling`. A price read more than 300 s ago, or
+  "auto"`, or a most in lamports) is a price a unit, read every 20 s off
+  any request. Where the node offers each block's prices
+  (`getBlockStats`, the `block_stats` ability): of the newest 150 blocks,
+  the middle one's 90th percentile of what its non-vote transactions paid
+  a unit, the price that is ahead of nine in ten of a typical block's
+  transactions. Elsewhere, or where that read has no answer: the 75th
+  percentile of the chain's recent prioritization fees on three of its
+  most written accounts (two pools of the most traded pair, a launch
+  venue's global account), the zeros of the window kept. Those fees are
+  each slot's least, and a price there is mostly the floor. Either at
+  least 10,000 micro-lamports and at most 1,000,000, said `chain`,
+  `floor` or `ceiling`. A price read more than 300 s ago, or
   none read, is the floor, said `floor`. A number the request writes wins,
   said `client`, and a zero written stays zero: no priority fee, said
   `none`.

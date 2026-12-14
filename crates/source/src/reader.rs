@@ -79,6 +79,16 @@ pub trait Reader: Send + Sync {
     /// Recent priority fees of transactions that wrote `accounts`, in
     /// micro-lamports a compute unit.
     fn priority_fees<'a>(&'a self, accounts: &'a [Address]) -> Reading<'a, Vec<u64>>;
+
+    /// **The price nine in ten of each recent block's transactions paid at
+    /// most**, where the provider offers it ([`Abilities::block_stats`]): for
+    /// each of the newest `blocks` blocks it holds, the 90th percentile of
+    /// the price a compute unit its non-vote transactions paid, in
+    /// micro-lamports, in no order the caller relies on. Not offered by
+    /// default.
+    fn block_prices<'a>(&'a self, _blocks: u32) -> Reading<'a, Vec<u64>> {
+        Box::pin(async { Err(ReadError::NotOffered) })
+    }
 }
 
 /// Why a read has no answer.

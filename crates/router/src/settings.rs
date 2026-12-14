@@ -80,7 +80,7 @@ const fn key(section: &'static str, key: &'static str, default: &'static str) ->
 
 /// **Every key there is**, in the order of `docs/settings.md` and of what
 /// the start prints.
-pub const KEYS: [Key; 65] = [
+pub const KEYS: [Key; 66] = [
     key("feed", "kind", "yellowstone"),
     key("feed", "url", DEFAULT_FEED),
     key("feed", "token", "none"),
@@ -96,6 +96,7 @@ pub const KEYS: [Key; 65] = [
     key("rpc", "body_ms", "12000"),
     key("rpc", "market_lookup", "none"),
     key("rpc", "blocks", "none"),
+    key("rpc", "block_stats", "none"),
     key("profile", "kind", "full"),
     key("profile", "venues", "all"),
     key("profile", "exclude_venues", "none"),
@@ -301,6 +302,9 @@ pub struct Rpc {
     pub market_lookup: Option<bool>,
     /// State support for `getBlock`, or ask `rpc.discover` when unset.
     pub blocks: Option<bool>,
+    /// State support for `getBlockStats`, or ask `rpc.discover` when
+    /// unset.
+    pub block_stats: Option<bool>,
 }
 
 /// `[profile]`: what the router follows.
@@ -537,6 +541,7 @@ impl Default for Settings {
                 body_ms: 12_000,
                 market_lookup: None,
                 blocks: None,
+                block_stats: None,
             },
             profile: Profile {
                 kind: ProfileKind::Full,
@@ -1044,6 +1049,13 @@ impl Settings {
                     Some(switch(value)?)
                 }
             }
+            ("rpc", "block_stats") => {
+                self.rpc.block_stats = if unset(value) {
+                    None
+                } else {
+                    Some(switch(value)?)
+                }
+            }
             ("profile", "kind") => {
                 self.profile.kind = match value {
                     "full" => ProfileKind::Full,
@@ -1293,6 +1305,10 @@ impl Settings {
             ("rpc", "blocks") => self
                 .rpc
                 .blocks
+                .map_or_else(|| "none".to_string(), |b| b.to_string()),
+            ("rpc", "block_stats") => self
+                .rpc
+                .block_stats
                 .map_or_else(|| "none".to_string(), |b| b.to_string()),
             ("profile", "kind") => match self.profile.kind {
                 ProfileKind::Full => "full",

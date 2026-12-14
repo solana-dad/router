@@ -173,6 +173,7 @@ pub(crate) fn put_abilities(p: &mut Put, a: &Abilities) {
         a.market_lookup,
         a.retry_after_ms,
         a.trade_feed,
+        a.block_stats,
     ];
     let bits = flags
         .iter()
@@ -192,7 +193,7 @@ pub(crate) fn put_abilities(p: &mut Put, a: &Abilities) {
 pub(crate) fn take_abilities(t: &mut Take<'_>) -> Result<Abilities, Bad> {
     const WHAT: &str = "the abilities";
     let bits = t.u16(WHAT)?;
-    if bits >> 12 != 0 {
+    if bits >> 13 != 0 {
         return Err(Bad {
             at: t.at - 2,
             what: "an ability this format does not know",
@@ -221,6 +222,7 @@ pub(crate) fn take_abilities(t: &mut Take<'_>) -> Result<Abilities, Bad> {
         market_lookup: on(9),
         retry_after_ms: on(10),
         trade_feed: on(11),
+        block_stats: on(12),
         from_slot,
         max_keys,
         max_owner_filters,

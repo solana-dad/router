@@ -6,6 +6,18 @@ follow [semantic versioning](https://semver.org/).
 
 ## Unreleased
 
+- A build that delegates its priority fee (`"auto"`) is priced, where the
+  node offers each block's prices (`getBlockStats`: the reader's new
+  `block_stats` ability, from `rpc.discover` or `rpc.block_stats = true`),
+  at the middle of the newest 150 blocks' 90th percentiles of what their
+  non-vote transactions paid a compute unit: ahead of nine in ten of a
+  typical block's transactions. Before, and still on any other node, it
+  was the 75th percentile of the recent prioritization fees of three
+  accounts, each slot's least, which is mostly the floor: on mainnet the
+  floor, 10,000 micro-lamports, against about 600,000 now.
+  `dad_router_priority_read_from{from}` says which was read. A reader
+  that offers no block prices answers `Reader::block_prices` "not
+  offered", its default.
 - While a hole is read again (a start's, which reads every account a
   snapshot held, or a later one's), the writer gives the reads 20 ms every
   100 ms at least, a sixth of its time, whatever the feed. With 1 ms a

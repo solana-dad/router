@@ -67,8 +67,8 @@ error, a timeout and a server error are.
 ## Discovery and extensions on the wire
 
 The JSON-RPC reader calls `rpc.discover` once at startup. It reads the
-OpenRPC document's `methods[].name`: `getBlock`, `getProgramAccounts`
-and `getMarket` enable their corresponding abilities. If the endpoint
+OpenRPC document's `methods[].name`: `getBlock`, `getProgramAccounts`,
+`getMarket` and `getBlockStats` enable their corresponding abilities. If the endpoint
 answers that discovery is unavailable, the standard reader still starts.
 solana.dad answers it on mainnet, keyed or keyless, with the DAD methods
 the origin serves and the caller's plan allows, `getMarket` among them:
@@ -77,9 +77,11 @@ standard Solana methods, so `blocks` and `program_scan` stay off there,
 as on an endpoint without discovery. A plan without DAD methods gets an
 empty list, and devnet and testnet do not serve discovery.
 `rpc.market_lookup = true` enables only the market lookup on an endpoint
-that serves `getMarket` but not `rpc.discover`, and `rpc.blocks = true`
+that serves `getMarket` but not `rpc.discover`, `rpc.blocks = true`
 the repair by blocks on one that serves `getBlock` without naming it
-(solana.dad among them).
+(solana.dad among them), and `rpc.block_stats = true` the chain's price
+from each block's prices on one that serves `getBlockStats` without
+naming it.
 `false` disables the lookup even if advertised, and `none` (the default)
 uses discovery. No setting is needed for ordinary account, blockhash and
 priority fee reads.

@@ -372,3 +372,96 @@ fn a_loop_that_panics_turns_readiness_red() {
     assert!(counter(&router, "dad_router_task_panics_total") >= 1);
     router.stop();
 }
+
+/// A node that offers each block's priority prices (`block_stats`), its
+/// blocks' prices `blocks` (`None`: the read fails), its recent fees at
+/// 20,000 micro-lamports.
+struct Priced {
+    node: Arc<Node>,
+    blocks: Option<Vec<u64>>,
+}
+
+impl Reader for Priced {
+    fn abilities(&self) -> Abilities {
+        Abilities {
+            block_stats: true,
+            ..self.node.abilities()
+        }
+    }
+    fn accounts<'a>(
+        &'a self,
+        keys: &'a [Address],
+        lane: dad_source::Lane,
+    ) -> dad_source::Reading<'a, Vec<dad_source::Read>> {
+        self.node.accounts(keys, lane)
+    }
+    fn block_writes<'a>(&'a self, slot: u64) -> dad_source::Reading<'a, Option<Vec<Address>>> {
+        self.node.block_writes(slot)
+    }
+    fn scan<'a>(&'a self, f: &'a dad_source::ScanFilter) -> dad_source::Reading<'a, Vec<Address>> {
+        self.node.scan(f)
+    }
+    fn pools_of<'a>(
+        &'a self,
+        mint: &'a Address,
+    ) -> dad_source::Reading<'a, Option<Vec<dad_source::PoolNote>>> {
+        self.node.pools_of(mint)
+    }
+    fn blockhash<'a>(&'a self) -> dad_source::Reading<'a, dad_source::Blockhash> {
+        self.node.blockhash()
+    }
+    fn priority_fees<'a>(&'a self, _accounts: &'a [Address]) -> dad_source::Reading<'a, Vec<u64>> {
+        Box::pin(async { Ok(vec![20_000; 150]) })
+    }
+    fn block_prices<'a>(&'a self, blocks: u32) -> dad_source::Reading<'a, Vec<u64>> {
+        assert_eq!(blocks, 150);
+        let read = self
+            .blocks
+            .clone()
+            .ok_or(dad_source::ReadError::Transient("no answer".to_string()));
+        Box::pin(async move { read })
+    }
+}
+
+/// **Where the node offers each block's prices, the chain's price is the
+/// middle block's**, the price nine in ten of its transactions paid at
+/// most; where that read has no answer, the recent fees' (red: the fees
+/// read where the blocks answered, or no price where they did not).
+#[test]
+fn the_chain_price_is_the_middle_blocks_where_the_node_offers_them() {
+    for (blocks, price, from) in [
+        (Some(vec![243_169, 1_000_000, 596_491]), 596_491, "blocks"),
+        (None, 20_000, "fees"),
+        (Some(Vec::new()), 20_000, "fees"),
+    ] {
+        let (feed, hands) = hand(abilities());
+        let reader = Arc::new(Priced {
+            node: hands.node.clone(),
+            blocks,
+        });
+        let router = start_times(
+            Box::new(feed),
+            reader,
+            Times {
+                price_every: Duration::from_millis(50),
+                ..SHORT
+            },
+        );
+        hands.all(genesis());
+        let read = within(5, || {
+            counter(&router, "dad_router_priority_reads_total") >= 1
+        });
+        assert!(read, "the price was never read");
+        assert!(
+            within(5, || gauge(
+                &router,
+                "dad_router_priority_micro_lamports_per_cu"
+            ) == price),
+            "{from}: {}",
+            gauge(&router, "dad_router_priority_micro_lamports_per_cu")
+        );
+        let line = format!("dad_router_priority_read_from{{from=\"{from}\"}}");
+        assert_eq!(gauge(&router, &line), 1, "{from}");
+        router.stop();
+    }
+}

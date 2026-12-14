@@ -179,7 +179,7 @@ fn the_baseline_is_every_extra_off() {
     assert!(
         !(base.cause || base.gap_notice || base.blocks || base.program_scan || base.market_lookup)
     );
-    assert!(!(base.retry_after_ms || base.trade_feed));
+    assert!(!(base.retry_after_ms || base.trade_feed || base.block_stats));
     assert_eq!(
         (base.from_slot, base.max_keys, base.max_owner_filters),
         (None, 1000, 1)
