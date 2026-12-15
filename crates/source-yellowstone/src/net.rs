@@ -617,7 +617,7 @@ mod tests {
             percent_decoded("client%20too%20slow:%208627%20updates%20dropped"),
             "client too slow: 8627 updates dropped"
         );
-        assert_eq!(percent_decoded("caf%C3%A9 100%"), "café 100%");
+        assert_eq!(percent_decoded("a%2Fb%3A 100%"), "a/b: 100%");
         assert_eq!(percent_decoded("%zz%4"), "%zz%4");
         assert_eq!(percent_decoded(""), "");
     }

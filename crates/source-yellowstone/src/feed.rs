@@ -718,9 +718,9 @@ impl Driver {
 }
 
 /// Words a provider closes a stream with when its reader drains too
-/// slowly, read case-blind: dad-grpc's "client too slow: N updates
-/// dropped from send queue" and "... over this plan's byte budget",
-/// "lagged", Yellowstone's "slow consumer". Such a close comes with
+/// slowly, read case-blind: "client too slow: N updates dropped from send
+/// queue" and "... over this plan's byte budget", "lagged", "slow
+/// consumer". Such a close comes with
 /// `RESOURCE_EXHAUSTED`, the code of a subscription refused, but it
 /// refuses nothing that was asked: the same subscription is taken again
 /// at the next session.
