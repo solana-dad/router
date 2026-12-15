@@ -108,8 +108,9 @@ fn the_recorded_market_holds_its_spot() {
             },
         );
     }
-    // Not opened before the maps a swap reads are held: a build would
-    // count them as an account nobody holds, a 776 KB account at 1 KiB.
+    // Not opened before the maps a swap reads are held (read from the node:
+    // no feed streams them): a build would count them as an account nobody
+    // holds, a 776 KB account at 1 KiB.
     let without = Chain { held: held.clone() };
     assert!(matches!(
         MODULE.open(&Candidate::account(market), &without),
@@ -164,8 +165,10 @@ fn every_account_a_quote_reads_is_watched() {
     let mut token_state = state(addr("EPUHjseXG3izk3MVUJ1PcyWT9xeBhtAnq8gUpq3j8Uni"));
     token_state[..8].copy_from_slice(&[4, 0, 0, 0, 1, 0, 0, 0]);
     assert_eq!(role(&token_state), Some(Role::Other));
-    // The maps a swap reads, held for the bytes a build declares.
-    assert_eq!(role(&[10, 0, 0, 0, 1, 0, 0, 0, 0, 0]), Some(Role::Other));
-    // What the program owns of other kinds is not (the clients).
+    // What the program owns of other kinds is not: the clients, and the
+    // maps a swap reads, whose bytes no quote reads, read from the node
+    // when a pool opens and never streamed (776 to 803 KB rewritten twice a
+    // second: red, the maps watched).
     assert_eq!(role(&[12, 0, 0, 0, 1, 0, 0, 0, 0, 0]), None);
+    assert_eq!(role(&[10, 0, 0, 0, 1, 0, 0, 0, 0, 0]), None);
 }

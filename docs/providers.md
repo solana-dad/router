@@ -60,7 +60,14 @@ pushes no such account.
 And three numbers: the keys one subscription takes (`max_keys`, 1,000 in
 the baseline), the owner filters it takes (`max_owner_filters`, one until
 more were accepted), and the largest message the stream sends
-(`max_message_bytes`, 64 MiB). A provider may also list its own error codes
+(`max_message_bytes`, 64 MiB). Where every feed takes each owner filter
+the venues ask and three more, a full profile asks also for every mint
+of the two token programs (82 bytes and initialized, or a Token-2022
+mint with extensions, each by bytes a provider compares): a supply a
+burn the feed does not stream moved comes as the mint's write, and a
+mint held long is no longer read again where a transaction moves its
+tokens. Merged, the filters would be a token program's every account:
+past what a feed takes, no mint is asked. A provider may also list its own error codes
 that are worth asking again (`retry_codes`); without them only a transport
 error, a timeout and a server error are.
 

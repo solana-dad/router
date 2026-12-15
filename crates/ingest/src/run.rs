@@ -62,7 +62,8 @@ pub(crate) struct Loop {
 impl Loop {
     fn new(queue: Queue, inbox: Inbox) -> Loop {
         inbox.shared.ring_on(queue.bell.clone());
-        let plan = Plan::new(inbox.desk.clone(), queue.abilities.blocks);
+        let mut plan = Plan::new(inbox.desk.clone(), queue.abilities.blocks);
+        plan.lost.mints_streamed = queue.mints;
         Loop {
             pending: None,
             stopped: Stopped::default(),

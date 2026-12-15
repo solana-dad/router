@@ -42,6 +42,22 @@ follow [semantic versioning](https://semver.org/).
   refused or an endpoint with no subscription stop the feed. A status's
   `grpc-message` is read percent-decoded, as the provider wrote it (tonic
   sends each space as `%20`).
+- A full profile asks its feeds for every mint of the two token programs
+  (`dad_ingest::lost::mint_filters`: 82 bytes and initialized at byte
+  45, of either program, or a Token-2022 mint with extensions by its
+  account type at byte 165), where every feed takes each owner filter as
+  it is (`max_owner_filters`); `Queue::mints` then stops reading again
+  a mint held for longer than 750 slots where a transaction moves its
+  tokens, as the feed brings the burn that moved its supply. Merged, the
+  filters would be a token program's every account, so past what a feed
+  takes no mint is asked. `OwnerFilter::at` compares bytes of any length
+  (it took 32).
+- The order-book module that reads a program-wide map beside each swap
+  no longer watches it (776 to 803 KB, rewritten several times a second:
+  most of the account bytes a feed sent, which held up every write
+  behind them). The maps are read from the node when a pool opens, for
+  the bytes a build declares, and again by a repair.
+
 - A restart from a snapshot read whole no longer reads every account it
   held again. The snapshot's header now holds the slot the store followed
   the chain whole to when the save began (`Store::settled`: confirmed, no

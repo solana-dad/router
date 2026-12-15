@@ -7,14 +7,14 @@ use dad_cells::Cell;
 use dad_venue::Address;
 
 /// The accounts of one owner whose bytes start with `prefix` and, where
-/// given, are `len` long and carry 32 bytes `at` an offset (a mint, where
-/// a venue's pool keeps one).
+/// given, are `len` long and carry the bytes `at` an offset (a mint's 32,
+/// where a venue's pool keeps one; a token program's mark of a mint, one).
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct OwnerFilter {
     pub owner: Address,
     pub prefix: Vec<u8>,
     pub len: Option<u32>,
-    pub at: Option<(u16, [u8; 32])>,
+    pub at: Option<(u16, Vec<u8>)>,
 }
 
 impl OwnerFilter {
@@ -25,8 +25,9 @@ impl OwnerFilter {
             && self
                 .len
                 .is_none_or(|len| usize::try_from(len).is_ok_and(|len| len == data.len()))
-            && self.at.is_none_or(|(at, bytes)| {
-                data.get(usize::from(at)..usize::from(at) + 32) == Some(bytes.as_slice())
+            && self.at.as_ref().is_none_or(|(at, bytes)| {
+                let at = usize::from(*at);
+                data.get(at..at + bytes.len()) == Some(bytes.as_slice())
             })
     }
 }

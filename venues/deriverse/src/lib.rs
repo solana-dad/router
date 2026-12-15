@@ -48,9 +48,6 @@ const TOKEN_STATE: [u8; 8] = [4, 0, 0, 0, 1, 0, 0, 0];
 const BID_ORDERS: [u8; 8] = [16, 0, 0, 0, 1, 0, 0, 0];
 const ASK_ORDERS: [u8; 8] = [17, 0, 0, 0, 1, 0, 0, 0];
 const LINES: [u8; 8] = [18, 0, 0, 0, 1, 0, 0, 0];
-/// The maps the program reads beside a swap (776 KB on mainnet): held, so
-/// that a build declares its bytes, not those of an account nobody holds.
-const MAPS: [u8; 8] = [10, 0, 0, 0, 1, 0, 0, 0];
 
 static INFO: Info = Info {
     id: VenueId(132),
@@ -96,12 +93,6 @@ static INFO: Info = Info {
             owner: PROGRAM,
             role: Role::Array,
             prefix: &ASK_ORDERS,
-            len: None,
-        },
-        Watch {
-            owner: PROGRAM,
-            role: Role::Other,
-            prefix: &MAPS,
             len: None,
         },
     ],

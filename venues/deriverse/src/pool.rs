@@ -52,8 +52,13 @@ impl DeriversePool {
         let crncy_vault =
             accounts::vault_of(&accounts.owned(&instrument.crncy_state, &PROGRAM)?.data)
                 .ok_or(Refusal::Degenerate("no currency vault"))?;
-        // The maps a swap reads (776 KB on mainnet): held before the pool
-        // opens, so that a build counts their bytes among what it loads.
+        // The maps a swap reads (776 to 803 KB on mainnet): read from the
+        // node before the pool opens, so that a build counts their bytes
+        // among what it loads. Not watched: rewritten twice a second, they
+        // were two thirds of the bytes a feed sent the router, and held up
+        // every write behind them. Their length moves only where the program
+        // reallocates them; a repair reads them again, and a build's
+        // headroom (64 KiB) covers what they grew since.
         accounts.owned(&instrument.maps, &PROGRAM)?;
         Ok(Self {
             key,

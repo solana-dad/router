@@ -126,6 +126,7 @@ pub fn standby(bound: u64, want: Want) -> (Queue, Pair) {
             record_at: Instant::now(),
             standby_at: None,
         }),
+        mints: false,
     };
     let [a, b] = lanes;
     let sinks = [
