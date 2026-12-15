@@ -604,7 +604,18 @@ fn held_bytes(
                         }
                     }
                 }
-                if let Some(read) = first.filter(|read| !several && vault != Some(**read)) {
+                // One token account read, held by another than the owner of
+                // both vaults the account names, is not the pool's vault: a
+                // fee vault a leg reads where the pool reads none of its own.
+                let anothers = |read: &Address| match [holders[at], holders[1 - at]] {
+                    [Some(own), Some(other)] if own == other => {
+                        matches!(holder(Some(*read), side), Some(h) if h != own)
+                    }
+                    _ => false,
+                };
+                if let Some(read) =
+                    first.filter(|read| !several && vault != Some(**read) && !anothers(read))
+                {
                     return Err(format!(
                         "{name}: the pool reads {read}, a token account of {}, and its account \
                          names {} its vault",

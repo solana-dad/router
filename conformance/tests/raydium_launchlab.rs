@@ -1297,6 +1297,25 @@ fn vault_rent(bench: &Bench, len: usize) -> u64 {
     dad_token::rent::exempt(len, rate)
 }
 
+/// The length of a fee vault of the curve's quote: one on chain, else the
+/// one a swap creates. Since the vaults moved to prefixed addresses
+/// (2026-12-07) most curves have one or neither yet.
+fn vault_len(bench: &Bench, pool: &dyn Pool, vaults: &[Address; 2]) -> usize {
+    if let Some(vault) = vaults.iter().find_map(|vault| bench.account(vault)) {
+        return vault.data.len();
+    }
+    let pair = pool.pair();
+    let mut bench = bench.clone();
+    let input = [pair.quote.mint, pair.base.mint]
+        .into_iter()
+        .find(|input| priced(&bench, pool, input).is_some())
+        .expect("a curve that trades");
+    let (amount, _) = priced(&bench, pool, &input).unwrap();
+    let req = request(&bench, pool, &input, amount, 1, Mode::ExactIn);
+    swap_alone(&mut bench, pool, &req).unwrap().ran().unwrap();
+    bench.account(&vaults[0]).unwrap().data.len()
+}
+
 /// **Another wallet pays**: the fee, the token accounts and the rent of
 /// what the swap creates are the payer's, the swap's amounts the trader's,
 /// and the two of them are the only signers. Where both fee vaults are
@@ -1315,11 +1334,17 @@ fn a_swap_another_wallet_pays_for_costs_the_trader_its_amounts_only() {
         let own = typed(&fresh, &case);
         let pair = pool.pair();
         let vaults = [own.platform_fee_vault(), own.creator_fee_vault()];
-        for missing in [vec![], vec![vaults[0]], vec![vaults[1]], vaults.to_vec()] {
+        for removed in [vec![], vec![vaults[0]], vec![vaults[1]], vaults.to_vec()] {
+            // The vaults taken off, and those the chain does not have.
+            let missing: Vec<Address> = vaults
+                .into_iter()
+                .filter(|vault| removed.contains(vault) || fresh.account(vault).is_none())
+                .collect();
             for input in [pair.quote.mint, pair.base.mint] {
                 let Some((amount, pays)) = priced(&fresh, &*pool, &input) else {
                     continue;
                 };
+                let quote_len = vault_len(&fresh, &*pool, &vaults);
                 for (mode, amount, payer) in [
                     (Mode::ExactIn, amount, wallet(3)),
                     (Mode::ExactOut, pays, wallet(3)),
@@ -1344,10 +1369,6 @@ fn a_swap_another_wallet_pays_for_costs_the_trader_its_amounts_only() {
                     } else {
                         // What the module says a vault is, held below to
                         // what the program creates.
-                        let quote_len = match fresh.account(&vaults[0]) {
-                            Some(account) => account.data.len(),
-                            None => unreachable!(),
-                        };
                         vault_rent(&bench, quote_len) * missing.len() as u64
                     };
                     assert_eq!(leg.payer_rent, rent, "{what}: the rent declared");
@@ -1376,10 +1397,7 @@ fn a_swap_another_wallet_pays_for_costs_the_trader_its_amounts_only() {
                             made.lamports - if native { balance(&bench, vault) } else { 0 };
                         assert_eq!(
                             (made.data.len(), at_rent),
-                            (
-                                fresh.account(vault).unwrap().data.len(),
-                                rent / missing.len() as u64
-                            ),
+                            (quote_len, rent / missing.len() as u64),
                             "{what}: {vault} as created"
                         );
                         created += 1;
@@ -1411,7 +1429,7 @@ fn a_swap_another_wallet_pays_for_costs_the_trader_its_amounts_only() {
     }
     assert_eq!(
         (ran_all, created, not_held),
-        (396, 396, 363),
+        (396, 522, 378),
         "swaps another wallet paid for, fee vaults created, legs declined for an account not held"
     );
 }
@@ -1607,9 +1625,11 @@ fn a_swap_sent_alone_is_run_with_the_flags_its_leg_gives() {
                         .position(|m| m.pubkey == account)
                         .unwrap();
                     // A fee vault the swap pays no share into is not
-                    // written, and runs read-only.
-                    let unpaid =
-                        (at == 16 && shares.platform == 0) || (at == 17 && shares.creator == 0);
+                    // written, and runs read-only, where it is there: one
+                    // the chain lacks is created by the swap.
+                    let unpaid = fresh.account(&account).is_some()
+                        && ((at == 16 && shares.platform == 0)
+                            || (at == 17 && shares.creator == 0));
                     let Err(why) = bench.run_alone(&leg) else {
                         assert!(unpaid, "{what}: the swap ran with {account} read-only");
                         unwritten += 1;
@@ -1641,7 +1661,7 @@ fn a_swap_sent_alone_is_run_with_the_flags_its_leg_gives() {
     println!("{why_refused:?}");
     assert_eq!(
         (ran_all, refused, unwritten, no_price),
-        (66, 192, 39, 3),
+        (66, 206, 25, 3),
         "swaps sent alone, refused with an account read-only, run with a fee vault paid nothing \
          read-only, ways with no price"
     );
@@ -2075,7 +2095,7 @@ fn a_leg_declares_what_its_swap_burns_and_little_more() {
     );
     assert_eq!(
         (swaps, most, least_over, most_over, most_times),
-        (1176, 65_649, 414, 21_533, 137),
+        (1176, 84_900, 3_896, 21_682, 137),
         "swaps held to their legs' compute, the most one burnt, how far over their burn their \
          legs declared, and in hundredths of the burn at the most"
     );
@@ -2231,9 +2251,20 @@ fn a_fee_vault_funded_before_it_exists_is_created_at_what_it_lacks() {
         let pool = open(&fresh, &case);
         let own = typed(&fresh, &case);
         let pair = pool.pair();
-        for vault in [own.platform_fee_vault(), own.creator_fee_vault()] {
-            let len = fresh.account(&vault).unwrap().data.len();
-            let rent = vault_rent(&fresh, len);
+        let vaults = [own.platform_fee_vault(), own.creator_fee_vault()];
+        if !trades(&fresh, &case) {
+            continue;
+        }
+        let len = vault_len(&fresh, &*pool, &vaults);
+        let rent = vault_rent(&fresh, len);
+        for (at, vault) in vaults.into_iter().enumerate() {
+            // The other vault, where the chain does not have it, is
+            // created by the same swap at its rent.
+            let other = if fresh.account(&vaults[1 - at]).is_none() {
+                rent
+            } else {
+                0
+            };
             for funded in [1, rent, rent + 1_000_000] {
                 for input in [pair.quote.mint, pair.base.mint] {
                     let Some((amount, _)) = priced(&fresh, &*pool, &input) else {
@@ -2268,10 +2299,10 @@ fn a_fee_vault_funded_before_it_exists_is_created_at_what_it_lacks() {
                         checked.addresses += found.addresses;
                         checked.created += found.created;
                         let lacks = rent.saturating_sub(funded);
-                        assert_eq!(leg.payer_rent, lacks, "{what}: the rent declared");
+                        assert_eq!(leg.payer_rent, lacks + other, "{what}: the rent declared");
                         assert_eq!(
                             leg.before.len(),
-                            usize::from(lacks != 0 && payer != trader),
+                            usize::from(lacks + other != 0 && payer != trader),
                             "{what}"
                         );
                         held(&name, &case, &mut bench, &input, amount, Mode::ExactIn);
@@ -2300,7 +2331,7 @@ fn a_fee_vault_funded_before_it_exists_is_created_at_what_it_lacks() {
     );
     assert_eq!(
         (checked.addresses, checked.created),
-        (1512, 792),
+        (1764, 1044),
         "addresses of lamports alone held by the contract's check, of which the leg creates an \
          account at"
     );
