@@ -76,8 +76,10 @@ The body: `kernel` (1 byte), `max_legs` (1 byte, 1 to 4, read on the
 group's first candidate), two `u32` fee words, then eight 3-byte terms. A
 term is an account byte (0 absent; bit0-5 the index, bit6 subtract,
 bit7 reserved but in kernel 2) and the `u16` offset of a little-endian
-value in that account's data. Every term's account is among the
-candidate's metas `1..A` (`LegNotInStep`). Three kernels:
+value in that account's data. The account of every term of kernels 1
+and 2, and of kernel 3's `√P` and `L` reads, is among the candidate's
+metas `1..A` (`LegNotInStep`); kernel 3's position and tick reads and
+kernel 4's reads may name any account of the instruction. Three kernels:
 
 - **1, a constant product**: four terms for the input reserve and four for
   the output reserve (`u64` each, at least one a side), `fee_in_ppm` and

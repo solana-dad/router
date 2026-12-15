@@ -1,4 +1,4 @@
-//! **Four edges of the `swap` program** and how it holds them. Each test
+//! **Eight edges of the `swap` program** and how it holds them. Each test
 //! is one edge, run on the executable the source builds and the test-only
 //! venue, on a scene of its own: it holds what the program does, or, for
 //! the one left as a design, what the wallet is told of it.
@@ -13,6 +13,21 @@
 //!    §12.2, §19 rule 5).
 //! 4. With the guard on by the config's default, `describe` says so, and
 //!    the program runs it.
+//! 5. Two venues of one `JIT` group, each run on its share, land the
+//!    split the program priced (SPEC §4.6.1).
+//! 6. A candidate of a group that takes past its share is refused by the
+//!    source's box.
+//! 7. A candidate that pays less than its share, with no minimum of its
+//!    own, is refused by the group's rate, held on what the candidates
+//!    took and paid together (SPEC §10).
+//! 8. The program checks the accounts of a group's reads as SPEC §4.6.1
+//!    says: a reserve term and kernel 3's two reads among the candidate's
+//!    metas, and kernel 3's other reads and kernel 4's anywhere among the
+//!    instruction's accounts.
+//!
+//! Beside them, each public module's row is held to the row the reference
+//! deploy's config holds for its program, as recorded in the swap deploy's
+//! case.
 
 use std::collections::BTreeMap;
 
@@ -30,7 +45,9 @@ use dad_wire::consts;
 use dad_wire::describe::describe;
 use dad_wire::encode::SwapBuilder;
 use dad_wire::event::{builtin_tag, EventView};
-use dad_wire::wire::{AcctMeta, BuiltinKind, Claim};
+use dad_wire::wire::{
+    AcctMeta, BuiltinKind, Claim, JitBins, JitSpec, JitTerm, Patch, Pred, SwapView,
+};
 use dad_wire::SwapError;
 use litesvm::LiteSVM;
 use solana_address::Address;
@@ -58,9 +75,17 @@ const MALLORY_B: Address = Address::new_from_array([0x62; 32]);
 const VAULT_IN: Address = Address::new_from_array([0x71; 32]);
 const VAULT_OUT: Address = Address::new_from_array([0x72; 32]);
 const MSIG: Address = Address::new_from_array([0x3e; 32]);
+/// The stub loaded at a second id, with a row and a pool of its own: the
+/// second candidate of a group.
+const STUB2: Address = Address::new_from_array([0x58; 32]);
+const VAULT_IN2: Address = Address::new_from_array([0x73; 32]);
+const VAULT_OUT2: Address = Address::new_from_array([0x74; 32]);
 
 const A_IN: u64 = 1_000_000;
 const LIQ: u64 = 1_000_000_000_000;
+/// Each pool of a group holds this much of either side: shallow enough
+/// that the input is shared between the two.
+const GROUP_LIQ: u64 = 10_000_000;
 const DELEGATED: u64 = 7_000_000;
 const SLOT: u64 = 448_000_000;
 const NOW: i64 = 1_789_700_000;
@@ -83,9 +108,16 @@ const I_CAROL_A: u8 = 13;
 const I_MALLORY_A: u8 = 14;
 const I_MSIG: u8 = 15;
 const I_ALT_A: u8 = 16;
+/// A group's scene adds the second stub's accounts after the 18 above.
+const I_STUB2: u8 = 18;
+const I_POOL2: u8 = 19;
+const I_VIN2: u8 = 20;
+const I_VOUT2: u8 = 21;
 
 /// The stub's variants and its error for the minimum (program/stub-venue).
 const HONEST: u8 = 0;
+const GIVE_LESS: u8 = 1;
+const CONSUME_MORE: u8 = 2;
 const REENTER: u8 = 5;
 
 const fn rent(len: usize) -> u64 {
@@ -173,12 +205,36 @@ fn config() -> Vec<u8> {
     d
 }
 
+/// The config of a group's scene: the stub's row, and the second stub's
+/// at slot 1.
+fn group_config() -> Vec<u8> {
+    let mut d = config();
+    let mut c = ConfigMut::new(&mut d).expect("CONFIG_LEN");
+    let mut row = stub_row(STUB_VENUE_ID + 1);
+    row.program_id = STUB2.to_bytes();
+    assert!(c.set_row(1, &row.encode()));
+    c.set_n_slots(2);
+    d
+}
+
+fn pool2() -> Address {
+    pda::find(&[b"pool"], &STUB2)
+        .expect("the second pool's PDA")
+        .0
+}
+
 struct Scene {
     svm: LiteSVM,
     metas: Vec<AccountMeta>,
 }
 
 fn scene() -> Scene {
+    scene_with(false)
+}
+
+/// The scene; with `group`, the second stub, its row and its pool too,
+/// and both pools at [`GROUP_LIQ`].
+fn scene_with(group: bool) -> Scene {
     let swap_case = Case::load(&cases_dir().join(SWAP_CASE)).expect("the swap deploy's case");
     let token_case = Case::load(&cases_dir().join("raydium-cpmm-sol-usdc"))
         .expect("a case with the token programs");
@@ -195,7 +251,11 @@ fn scene() -> Scene {
             sha256: unhex(STUB_SHA256).expect("a hash"),
         },
     );
+    if group {
+        programs.insert(STUB2, programs[&STUB]);
+    }
     let pool = pool();
+    let liq = if group { GROUP_LIQ } else { LIQ };
     let (ata_a, _) = ata(&PAYER, &MINT_A);
     let (ata_b, _) = ata(&PAYER, &MINT_B);
     let wallet = |lamports| Recorded {
@@ -204,7 +264,8 @@ fn scene() -> Scene {
         data: Vec::new(),
     };
     let mut accounts: BTreeMap<Address, Recorded> = BTreeMap::new();
-    accounts.insert(CONFIG, owned(SWAP, config()));
+    let config = if group { group_config() } else { config() };
+    accounts.insert(CONFIG, owned(SWAP, config));
     accounts.insert(PAYER, wallet(1_000_000_000_000));
     accounts.insert(ADMIN, wallet(1_000_000_000));
     accounts.insert(MINT_A, mint(&pool));
@@ -223,11 +284,11 @@ fn scene() -> Scene {
     );
     accounts.insert(
         VAULT_IN,
-        owned(TOKEN_PROGRAM, token_account(&MINT_A, &pool, LIQ)),
+        owned(TOKEN_PROGRAM, token_account(&MINT_A, &pool, liq)),
     );
     accounts.insert(
         VAULT_OUT,
-        owned(TOKEN_PROGRAM, token_account(&MINT_B, &pool, LIQ)),
+        owned(TOKEN_PROGRAM, token_account(&MINT_B, &pool, liq)),
     );
     // Carol's account of A, with the payer as its delegate for all of it.
     let mut carol = token_account(&MINT_A, &CAROL, DELEGATED);
@@ -246,8 +307,19 @@ fn scene() -> Scene {
     // An account of the Token program of a multisig's length, not yet
     // initialised: anyone can make one and initialise it.
     accounts.insert(MSIG, owned(TOKEN_PROGRAM, vec![0u8; MULTISIG_LEN]));
+    let pool2 = pool2();
+    if group {
+        accounts.insert(
+            VAULT_IN2,
+            owned(TOKEN_PROGRAM, token_account(&MINT_A, &pool2, liq)),
+        );
+        accounts.insert(
+            VAULT_OUT2,
+            owned(TOKEN_PROGRAM, token_account(&MINT_B, &pool2, liq)),
+        );
+    }
 
-    let table: [(Address, bool); 18] = [
+    let mut table: Vec<(Address, bool)> = vec![
         (PAYER, true),
         (CONFIG, false),
         (STUB, false),
@@ -267,6 +339,14 @@ fn scene() -> Scene {
         (ALT_A, true),
         (MALLORY_B, true),
     ];
+    if group {
+        table.extend([
+            (STUB2, false),
+            (pool2, false),
+            (VAULT_IN2, true),
+            (VAULT_OUT2, true),
+        ]);
+    }
     let metas = table
         .iter()
         .map(|(key, writable)| AccountMeta {
@@ -678,4 +758,295 @@ fn the_guard_the_config_turns_on_is_described() {
         "{:#?}",
         run.logs
     );
+}
+
+/// A group of two candidates of kernel 1, A for B at 9/10 on the payer's
+/// two ATAs, one through each stub: candidate `k` is its stub's variant,
+/// its `extra`, and whether its minimum is patched. Without the patch the
+/// stub's minimum is zero, and only the program holds what it pays.
+fn group_route(candidates: [(u8, u64, bool); 2], floor: i64) -> Vec<u8> {
+    let (_, bump_a) = ata(&PAYER, &MINT_A);
+    let (_, bump_b) = ata(&PAYER, &MINT_B);
+    let mut b = SwapBuilder::new(A_IN, (NOW + 3_600) as u32);
+    b.ops_ver = consts::OPS_VER_JIT;
+    b.claim(
+        Claim::new(I_ATA_A, -(A_IN as i64), -(A_IN as i64))
+            .boundary()
+            .ata_gate(I_MINT_A, bump_a),
+    );
+    b.claim(
+        Claim::new(I_ATA_B, floor, i64::MAX)
+            .boundary()
+            .ata_gate(I_MINT_B, bump_b),
+    );
+    for (k, &(variant, extra, min_patched)) in candidates.iter().enumerate() {
+        let (program, pool, vin, vout) = if k == 0 {
+            (I_STUB, I_POOL, I_VIN, I_VOUT)
+        } else {
+            (I_STUB2, I_POOL2, I_VIN2, I_VOUT2)
+        };
+        let metas = [
+            AcctMeta::new(I_PAYER, true, true),
+            AcctMeta::new(I_ATA_A, true, false),
+            AcctMeta::new(I_ATA_B, true, false),
+            AcctMeta::new(vin, true, false),
+            AcctMeta::new(vout, true, false),
+            AcctMeta::new(pool, false, false),
+            AcctMeta::new(I_TOKEN, false, false),
+            AcctMeta::new(I_TOKEN, false, false),
+            AcctMeta::new(I_MINT_A, false, false),
+            AcctMeta::new(I_MINT_B, false, false),
+            AcctMeta::new(I_SYSTEM, false, false),
+        ];
+        let mut data = stub_data(variant, &[]);
+        data[25..33].copy_from_slice(&extra.to_le_bytes());
+        if !min_patched {
+            data[9..17].copy_from_slice(&0u64.to_le_bytes());
+        }
+        let mut jit = JitSpec {
+            kernel: consts::JIT_KERNEL_CP,
+            max_legs: 2,
+            fee_in_ppm: 0,
+            fee_out_ppm: 0,
+            terms: [0; 24],
+        };
+        jit.set_term(0, vin, false, consts::TA_AMOUNT as u16);
+        jit.set_term(4, vout, false, consts::TA_AMOUNT as u16);
+        let step = b.venue_step(k as u8, I_ATA_A, I_ATA_B, program, &metas, &data);
+        step.rate_amounts(9, 10).expect("a rate");
+        step.patch(Patch::running_in(1, A_IN));
+        if min_patched {
+            step.patch(Patch::hop_min_out(9, A_IN));
+        }
+        step.pred(Pred::Jit(jit));
+    }
+    b.try_build(22)
+        .expect("a wire the parse and the static checks take")
+}
+
+/// The group's run on a scene of its own: the run, then the payer's A
+/// and B and the two pools' A after it.
+fn group_run(candidates: [(u8, u64, bool); 2], floor: i64) -> (Run, [u64; 4]) {
+    let mut scene = scene_with(true);
+    let (ata_a, _) = ata(&PAYER, &MINT_A);
+    let (ata_b, _) = ata(&PAYER, &MINT_B);
+    let wire = group_route(candidates, floor);
+    let run = send(&mut scene.svm, &PAYER, &[swap_ix(&scene.metas, wire)]);
+    let after = [
+        amount(&scene.svm, &ata_a),
+        amount(&scene.svm, &ata_b),
+        amount(&scene.svm, &VAULT_IN),
+        amount(&scene.svm, &VAULT_IN2),
+    ];
+    (run, after)
+}
+
+/// **5. A group lands the split the program priced.** Two pools of the
+/// same depth: the program shares the input between them at equal
+/// marginal price, each stub is called on its half, and the payer gets
+/// what both paid.
+#[test]
+fn two_candidates_of_a_group_each_run_on_their_share() {
+    let (run, [a, b, in1, in2]) = group_run([(HONEST, 0, true), (HONEST, 0, true)], 900_000);
+    assert!(run.landed, "{:?}: {:#?}", run.swap_error(), run.logs);
+    assert_eq!(a, 9 * A_IN, "the payer spent the input once");
+    assert_eq!(b, A_IN, "and got what the two stubs paid");
+    assert_eq!(
+        (in1 - GROUP_LIQ, in2 - GROUP_LIQ),
+        (A_IN / 2, A_IN / 2),
+        "each pool took its share"
+    );
+}
+
+/// **6. A candidate that takes past its share** (the stub's
+/// `CONSUME_MORE`, five inputs more of the payer's A, with the payer's
+/// signature) is refused by the box of the source: the route spends the
+/// input exactly. Nothing moves.
+#[test]
+fn a_candidate_taking_past_its_share_is_refused_by_the_source_box() {
+    let (run, [a, b, ..]) = group_run(
+        [(HONEST, 0, true), (CONSUME_MORE, 5 * A_IN, false)],
+        900_000,
+    );
+    assert_eq!(
+        run.swap_error(),
+        Some(SwapError::ClaimBelowFloor),
+        "{:#?}",
+        run.logs
+    );
+    assert_eq!((a, b), (10 * A_IN, 0), "nothing moved");
+}
+
+/// **7. A candidate that pays less than its share** (the stub's
+/// `GIVE_LESS`, 300,000 short, its own minimum zero) is refused by the
+/// group's rate, `LegRate` of the group's first step, held on what both
+/// candidates took and paid: the destination's floor alone (one atom)
+/// would have let it land.
+#[test]
+fn a_candidate_paying_less_is_refused_by_the_group_rate() {
+    let (run, [a, b, ..]) = group_run([(HONEST, 0, true), (GIVE_LESS, 300_000, false)], 1);
+    assert_eq!(
+        run.swap_error(),
+        Some(SwapError::LegRate(0)),
+        "{:#?}",
+        run.logs
+    );
+    assert_eq!((a, b), (10 * A_IN, 0), "nothing moved");
+}
+
+/// The step check of a group's reads (`Step::check_jit_accounts`, which
+/// the program runs on every candidate) on a wire of one candidate whose
+/// metas are those of [`group_route`]'s first.
+fn reads_check(jit: JitSpec, range: bool) -> Result<(), SwapError> {
+    let (_, bump_a) = ata(&PAYER, &MINT_A);
+    let (_, bump_b) = ata(&PAYER, &MINT_B);
+    let mut b = SwapBuilder::new(A_IN, (NOW + 3_600) as u32);
+    b.ops_ver = consts::OPS_VER_JIT;
+    b.claim(
+        Claim::new(I_ATA_A, -(A_IN as i64), -(A_IN as i64))
+            .boundary()
+            .ata_gate(I_MINT_A, bump_a),
+    );
+    b.claim(
+        Claim::new(I_ATA_B, 1, i64::MAX)
+            .boundary()
+            .ata_gate(I_MINT_B, bump_b),
+    );
+    if range {
+        let mut lit = [0u8; 32];
+        lit[16..].copy_from_slice(&u128::MAX.to_le_bytes());
+        b.lit(lit);
+    }
+    let metas = [
+        AcctMeta::new(I_PAYER, true, true),
+        AcctMeta::new(I_ATA_A, true, false),
+        AcctMeta::new(I_ATA_B, true, false),
+        AcctMeta::new(I_VIN, true, false),
+        AcctMeta::new(I_VOUT, true, false),
+        AcctMeta::new(I_POOL, false, false),
+    ];
+    b.venue_step(0, I_ATA_A, I_ATA_B, I_STUB, &metas, &stub_data(HONEST, &[]))
+        .rate_amounts(1, 1)
+        .expect("a rate")
+        .pred(Pred::Jit(jit));
+    let wire = b.encode_unchecked();
+    let view = SwapView::parse(&wire, 22)?;
+    let step = view.steps().next().expect("the step");
+    step.check_jit_accounts()
+}
+
+/// **8. Where a group's reads may be.** A reserve term of kernel 1, and
+/// kernel 3's `√P`, name an account among the candidate's metas
+/// (`LegNotInStep` otherwise). Kernel 3's position read and kernel 4's
+/// reads (the pair, its fee block, its bin arrays) are not held to the
+/// metas: an account of the instruction the venue is not given passes the
+/// check. What a group pays is held by its rate and the claims either way
+/// (edges 6 and 7).
+#[test]
+fn a_groups_reads_are_checked_where_spec_4_6_1_says() {
+    let outside = I_MALLORY_A;
+    let empty = JitSpec {
+        kernel: consts::JIT_KERNEL_CP,
+        max_legs: 1,
+        fee_in_ppm: 0,
+        fee_out_ppm: 0,
+        terms: [0; 24],
+    };
+    let at = |acct_ix: u8, off: u16| JitTerm {
+        slot: 0,
+        out_side: false,
+        acct_ix,
+        neg: false,
+        signed: false,
+        off,
+    };
+
+    let mut reserve = empty;
+    reserve.set_term(0, outside, false, 64);
+    reserve.set_term(4, I_VOUT, false, 64);
+    assert_eq!(reads_check(reserve, false), Err(SwapError::LegNotInStep));
+    reserve.set_term(0, I_VIN, false, 64);
+    assert_eq!(reads_check(reserve, false), Ok(()), "the control");
+
+    let mut sqrt = empty;
+    sqrt.kernel = consts::JIT_KERNEL_CL;
+    sqrt.set_cl((outside, 64), (I_VOUT, 64), 0, true);
+    assert_eq!(reads_check(sqrt, true), Err(SwapError::LegNotInStep));
+
+    let mut position = empty;
+    position.kernel = consts::JIT_KERNEL_CL;
+    position.set_cl((I_VIN, 64), (I_VOUT, 64), 0, true);
+    position.set_cl_position((outside, 64));
+    assert_eq!(reads_check(position, true), Ok(()));
+
+    let mut bins = empty;
+    bins.set_bins(&JitBins {
+        active: at(outside, 0),
+        fees: at(outside, 8),
+        arrays: [Some(outside), None, None],
+        swap_for_y: true,
+        fee_on_input: false,
+        orders: false,
+        most_bins: 8,
+    });
+    assert_eq!(reads_check(bins, false), Ok(()));
+}
+
+/// The public modules this bench builds.
+fn public_modules() -> [&'static dyn dad_venue::Venue; 18] {
+    [
+        &dad_venue_archer::MODULE,
+        &dad_venue_byreal::MODULE,
+        &dad_venue_deriverse::MODULE,
+        &dad_venue_fluxbeam::MODULE,
+        &dad_venue_heaven::MODULE,
+        &dad_venue_manifest::MODULE,
+        &dad_venue_meteora_damm_v1::MODULE,
+        &dad_venue_meteora_damm_v2::MODULE,
+        &dad_venue_meteora_dbc::MODULE,
+        &dad_venue_meteora_dlmm::MODULE,
+        &dad_venue_moonit::MODULE,
+        &dad_venue_orca_whirlpool::MODULE,
+        &dad_venue_pumpfun::MODULE,
+        &dad_venue_pumpswap::MODULE,
+        &dad_venue_raydium_clmm::MODULE,
+        &dad_venue_raydium_cpmm::MODULE,
+        &dad_venue_raydium_launchlab::MODULE,
+        &dad_venue_raydium_v4::MODULE,
+    ]
+}
+
+/// **Each public module's row is the reference deploy's.** The swap
+/// deploy's case records, slot by slot, the row its config held for the
+/// program of each public module (`rows.txt`). Each module's row
+/// (`dad_swap_admin::row`) is that row byte for byte, and each recorded
+/// row is a module's: a module whose row changes is red here until the
+/// deploy's row is written again and recorded.
+#[test]
+fn each_public_module_row_is_the_one_the_reference_deploy_holds() {
+    let path = cases_dir().join(SWAP_CASE).join("rows.txt");
+    let text = std::fs::read_to_string(&path).expect("the recorded rows");
+    let held: Vec<(usize, Vec<u8>)> = text
+        .lines()
+        .filter(|line| !line.starts_with('#') && !line.trim().is_empty())
+        .map(|line| {
+            let (slot, hex) = line.split_once(' ').expect("a slot and a row");
+            let bytes = (0..hex.len())
+                .step_by(2)
+                .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).expect("hex"))
+                .collect();
+            (slot.parse().expect("a slot"), bytes)
+        })
+        .collect();
+    let modules = public_modules();
+    assert_eq!(held.len(), modules.len(), "one recorded row a module");
+    for venue in modules {
+        let name = venue.info().name;
+        let row = dad_swap_admin::row(venue).expect("the module's row");
+        let (slot, bytes) = held
+            .iter()
+            .find(|(_, bytes)| bytes[..32] == row[..32])
+            .unwrap_or_else(|| panic!("{name}: no recorded row for its program"));
+        assert_eq!(bytes[..], row[..], "{name}: slot {slot}");
+    }
 }
