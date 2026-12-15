@@ -75,10 +75,14 @@ const LADDER: [u64; 6] = [
 ];
 
 /// The lamports an address is given where the proof wants lamports there
-/// and no account: the rent of an account with no data, which is the
-/// least the chain lets anybody send to an address that has none, and
-/// short of the rent of any token account.
-const LAMPORTS_SENT: u64 = 890_880;
+/// and no account: the rent of an account with no data at the bench's
+/// rate, which is the least the chain lets anybody send to an address
+/// that has none, and short of the rent of any token account. 890,880 at
+/// the rate most cases were recorded at, less at the lower rate mainnet
+/// has charged since.
+fn lamports_sent(bench: &Bench) -> u64 {
+    bench.svm.minimum_balance_for_rent_exemption(0)
+}
 
 /// The pools of a case: every account the module calls a pool, opened
 /// from its address, or from the mint whose pool it is where the account
@@ -366,7 +370,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("pumpswap", 66_856),
             ("raydium-clmm", 58_059),
             ("raydium-cpmm", 25_500),
-            ("raydium-launchlab", 49_165),
+            ("raydium-launchlab", 62_465),
             ("raydium-v4", 20_000),
         ],
         "the least a leg of each module declared in the proof"
@@ -720,21 +724,21 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
                 "raydium-launchlab",
                 Before::There,
                 (60, 120, 0, 0),
-                room(14_569, 170),
+                room(20_788, 204),
                 0
             ),
             (
                 "raydium-launchlab",
                 Before::Absent,
                 (60, 60, 60, 0),
-                room(16_622, 174),
+                room(22_526, 200),
                 0
             ),
             (
                 "raydium-launchlab",
                 Before::Lamports,
                 (60, 60, 0, 60),
-                room(17_238, 174),
+                room(23_142, 198),
                 0
             ),
             (
@@ -1050,7 +1054,7 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 60,
                 16_229,
                 none,
-                Some(886)
+                Some(10_307)
             ),
             (
                 "found, and absent",
@@ -1193,8 +1197,8 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 "raydium-launchlab",
                 60,
                 19_310,
-                (2, 2_195),
-                Some(1_340)
+                none,
+                Some(7_226)
             ),
             (
                 "found, and lamports",
@@ -1338,7 +1342,7 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 60,
                 2_815,
                 none,
-                Some(12_225)
+                Some(18_043)
             ),
             (
                 "absent, and lamports",
@@ -1640,8 +1644,8 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 "raydium-launchlab",
                 20,
                 23_056,
-                (10, 8_657),
-                Some(1_707)
+                none,
+                Some(764)
             ),
             (
                 "found, and absent",
@@ -1768,8 +1772,8 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 "raydium-launchlab",
                 20,
                 29_218,
-                (15, 14_819),
-                Some(445)
+                (8, 5_398),
+                Some(161)
             ),
             (
                 "found, and lamports",
@@ -1897,7 +1901,7 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 20,
                 5_938,
                 none,
-                Some(13_929)
+                Some(16_235)
             ),
             (
                 "absent, and lamports",
@@ -1937,7 +1941,7 @@ fn put(
                     continue;
                 }
                 let lamports = Stored {
-                    lamports: LAMPORTS_SENT,
+                    lamports: lamports_sent(bench),
                     data: Vec::new(),
                     owner: SYSTEM_PROGRAM,
                     executable: false,
@@ -1986,7 +1990,7 @@ fn prepare(bench: &mut Bench, pool: &dyn Pool, req: &LegReq, before: Before, wha
                     continue;
                 }
                 let lamports = Stored {
-                    lamports: LAMPORTS_SENT,
+                    lamports: lamports_sent(bench),
                     data: Vec::new(),
                     owner: SYSTEM_PROGRAM,
                     executable: false,
@@ -2289,7 +2293,7 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("pumpswap", (76, 62), 961, 32, 722, 0),
             ("raydium-clmm", (32, 14), 389, 55, 2_732, 0),
             ("raydium-cpmm", (204, 48), 637, 34, 155, 0),
-            ("raydium-launchlab", (60, 32), 637, 34, 159, 0),
+            ("raydium-launchlab", (60, 32), 637, 34, 3_883, 0),
             ("raydium-v4", (48, 0), 36, 30, 3_631, 0),
         ],
         "by module: the swaps, those of a mint under Token-2022; what the accounts at their \

@@ -358,7 +358,8 @@ fn a_creation_burns_what_is_declared_for_it() {
                 let rent = bench
                     .svm
                     .minimum_balance_for_rent_exemption(bench.account(&at).unwrap().data.len());
-                for (kind, lamports) in [("short of the rent", 890_880), ("the rent", rent)] {
+                let short = fresh.svm.minimum_balance_for_rent_exemption(0);
+                for (kind, lamports) in [("short of the rent", short), ("the rent", rent)] {
                     let mut bench = fresh.clone();
                     lamports_at(&mut bench, at, lamports);
                     let (creation, besides) =
@@ -413,7 +414,8 @@ fn a_creation_burns_what_is_declared_for_it() {
             }
             let at = pda::ata(&owner, &token_program, mint).unwrap();
             let rent = bench.account(&at).unwrap().lamports;
-            for (kind, lamports) in [("short of the rent", 890_880), ("the rent", rent)] {
+            let short = fresh.svm.minimum_balance_for_rent_exemption(0);
+            for (kind, lamports) in [("short of the rent", short), ("the rent", rent)] {
                 let mut bench = fresh.clone();
                 lamports_at(&mut bench, at, lamports);
                 let (creation, besides) = create(&mut bench, &owner, mint, &token_program, &what);
@@ -446,7 +448,8 @@ fn a_creation_burns_what_is_declared_for_it() {
                 // with the rent there it sends nothing, and they are not.
                 let at = pda::ata(&owner, &token_program, mint).unwrap();
                 let rent = bench.account(&at).unwrap().lamports;
-                for (kind, lamports) in [("short of the rent", 890_880), ("the rent", rent)] {
+                let short = fresh.svm.minimum_balance_for_rent_exemption(0);
+                for (kind, lamports) in [("short of the rent", short), ("the rent", rent)] {
                     let mut bench = fresh.clone();
                     lamports_at(&mut bench, at, lamports);
                     let (creation, besides) =
@@ -689,7 +692,8 @@ fn a_creation_burns_by_what_it_finds_and_by_what_its_transaction_says() {
             sent(&mut with_the_account, &owner, mint, &token_program, &what);
             let made = with_the_account.account(&at).unwrap();
             let mut short = fresh.clone();
-            lamports_at(&mut short, at, 890_880);
+            let least = fresh.svm.minimum_balance_for_rent_exemption(0);
+            lamports_at(&mut short, at, least);
             let mut covered = fresh.clone();
             lamports_at(&mut covered, at, made.lamports);
             // What the account holds.
