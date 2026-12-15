@@ -22,6 +22,15 @@ use crate::base64;
 /// The standard code for a call's parameters that do not read: of
 /// `getMultipleAccounts`, a key that is not one, or too many of them.
 pub(crate) const INVALID_PARAMS: i64 = -32602;
+/// **Whether an endpoint's error says the answer was too large**: an
+/// endpoint that caps the size of an answer (solana.dad's `-32054`,
+/// "response exceeds this endpoint's size cap") or of a batch says so in
+/// words, under a code of its own. A block of fewer keys may get past it.
+pub(crate) fn says_too_large(message: &str) -> bool {
+    let words = message.to_ascii_lowercase();
+    words.contains("size") || words.contains("too large") || words.contains("too big")
+}
+
 /// A node's code for a block it does not have yet: worth asking again.
 pub(crate) const BLOCK_NOT_AVAILABLE: i64 = -32004;
 /// A node's codes for a slot that has no block: skipped, or skipped and

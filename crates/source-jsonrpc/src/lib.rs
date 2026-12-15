@@ -38,9 +38,12 @@
 //! - Only `null` means "not on chain". Too few or too many values, or a value
 //!   that does not parse, is an error, never an absence.
 //! - On the background lane, a block of keys the endpoint cannot answer
-//!   (too large, short, unreadable, or `-32602`) is retried in pieces of
-//!   [`PIECE`] (10) keys, then one key at a time, so one bad account does not
-//!   fail its block. Endpoint-wide failures are never split.
+//!   (too large, short, unreadable, `-32602`, or refused in words that say
+//!   the answer is too large: an endpoint that caps the size of an answer,
+//!   as solana.dad's `-32054` does) is retried in pieces of [`PIECE`] (10)
+//!   keys, then one key at a time, so one bad account or one large one does
+//!   not fail its block. Endpoint-wide failures are never split, nor is any
+//!   other refusal.
 //! - On the background lane, a program's data account one answer cannot
 //!   hold (too large, or refused whole by the endpoint) is read alone in
 //!   parts of [`PART`] (256 KiB) with `dataSlice`, and kept only if its
@@ -573,7 +576,8 @@ impl JsonRpc {
                             Err(ReadError::Failed("an answer with no result".to_string()).into())
                         }
                         Reply::Error { code, message }
-                            if code == answer::INVALID_PARAMS
+                            if (code == answer::INVALID_PARAMS
+                                || answer::says_too_large(&message))
                                 && !self.abilities.retry_codes.contains(&code) =>
                         {
                             Err(Missed::Smaller(format!(
@@ -1015,6 +1019,153 @@ mod tests {
             matches!(e, ReadError::Transient(ref why) if why.contains("header changed")),
             "{e:?}"
         );
+    }
+
+    /// **A node that answers `getMultipleAccounts` of `most` keys at
+    /// most**, and refuses a larger block with `code` and `message`; each
+    /// account it gives holds the first 8 bytes of its key. Its calls are
+    /// counted.
+    fn keys_capped_node(
+        most: usize,
+        code: i64,
+        message: &'static str,
+    ) -> (
+        std::net::SocketAddr,
+        std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    ) {
+        use std::io::{Read as _, Write as _};
+        use std::sync::atomic::AtomicUsize;
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+        let at = listener.local_addr().expect("its address");
+        let calls = std::sync::Arc::new(AtomicUsize::new(0));
+        let counted = calls.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { return };
+                let calls = calls.clone();
+                std::thread::spawn(move || {
+                    let mut got = Vec::new();
+                    let mut buf = [0u8; 4096];
+                    loop {
+                        let text = String::from_utf8_lossy(&got).to_string();
+                        let framed = text.find("\r\n\r\n").and_then(|head| {
+                            let length: usize = text[..head].lines().find_map(|l| {
+                                l.to_ascii_lowercase()
+                                    .strip_prefix("content-length:")
+                                    .map(|v| v.trim().parse().unwrap_or(0))
+                            })?;
+                            (got.len() >= head + 4 + length).then_some((head, length))
+                        });
+                        let Some((head, length)) = framed else {
+                            let Ok(n) = stream.read(&mut buf) else { return };
+                            if n == 0 {
+                                return;
+                            }
+                            got.extend_from_slice(&buf[..n]);
+                            continue;
+                        };
+                        let body = text[head + 4..head + 4 + length].to_string();
+                        got.drain(..head + 4 + length);
+                        calls.fetch_add(1, Ordering::SeqCst);
+                        let id: String = body
+                            .split("\"id\":")
+                            .nth(1)
+                            .unwrap_or("0")
+                            .chars()
+                            .take_while(char::is_ascii_digit)
+                            .collect();
+                        let list = body
+                            .split("[[")
+                            .nth(1)
+                            .and_then(|rest| rest.split(']').next())
+                            .unwrap_or("");
+                        let keys: Vec<&str> =
+                            list.split(',').map(|k| k.trim_matches('"')).collect();
+                        let answer = if keys.len() > most {
+                            format!(
+                                "{{\"jsonrpc\":\"2.0\",\"id\":{id},\"error\":{{\"code\":{code},\"message\":\"{message}\"}}}}"
+                            )
+                        } else {
+                            let values: Vec<String> = keys
+                                .iter()
+                                .map(|k| {
+                                    let key: Address = k.parse().expect("a key");
+                                    format!(
+                                        "{{\"data\":[\"{}\",\"base64\"],\"executable\":false,\"lamports\":1,\"owner\":\"11111111111111111111111111111111\",\"rentEpoch\":0,\"space\":8}}",
+                                        base64::encode(&key.to_bytes()[..8])
+                                    )
+                                })
+                                .collect();
+                            format!(
+                                "{{\"jsonrpc\":\"2.0\",\"id\":{id},\"result\":{{\"context\":{{\"slot\":7}},\"value\":[{}]}}}}",
+                                values.join(",")
+                            )
+                        };
+                        let out = format!(
+                            "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n{answer}",
+                            answer.len()
+                        );
+                        if stream.write_all(out.as_bytes()).is_err() {
+                            return;
+                        }
+                    }
+                });
+            }
+        });
+        (at, counted)
+    }
+
+    fn read_keys(at: std::net::SocketAddr, keys: &[Address]) -> Result<Vec<Read>, ReadError> {
+        let mut s = Settings::new(format!("http://{at}"));
+        s.abilities = Some(Abilities::baseline());
+        let reader = JsonRpc::new(s).expect("the reader");
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("a runtime");
+        rt.block_on(reader.accounts(keys, Lane::Background))
+    }
+
+    /// **A block refused for the size of its answer is read in pieces**:
+    /// 25 keys from a node that answers 4 at most, refusing more as
+    /// solana.dad refuses an answer past its cap: the block (1 call), its
+    /// pieces of 10, 10 and 5 (3), then each key alone (25), every
+    /// account read, each its own.
+    #[test]
+    fn a_block_refused_for_its_size_is_read_in_pieces() {
+        let (at, calls) = keys_capped_node(
+            4,
+            -32054,
+            "getMultipleAccounts response exceeds this endpoint's size cap",
+        );
+        let keys: Vec<Address> = (1..=25u8)
+            .map(|n| Address::new_from_array([n; 32]))
+            .collect();
+        let reads = read_keys(at, &keys).expect("read in pieces");
+        assert_eq!(reads.len(), keys.len());
+        for (read, key) in reads.iter().zip(&keys) {
+            assert_eq!(read.key, *key);
+            let account = read.account.as_ref().expect("on chain");
+            assert_eq!(account.data[..], key.to_bytes()[..8]);
+        }
+        assert_eq!(calls.load(Ordering::SeqCst), 1 + 3 + 25);
+    }
+
+    /// **Another refusal is not split**: a node that refuses every block
+    /// for a reason that is not its size (a key with no plan) is asked
+    /// once, and the refusal stands.
+    #[test]
+    fn a_refusal_that_is_not_of_size_is_not_split() {
+        let (at, calls) = keys_capped_node(0, -32056, "no RPC plan on this key");
+        let keys: Vec<Address> = (1..=25u8)
+            .map(|n| Address::new_from_array([n; 32]))
+            .collect();
+        let e = read_keys(at, &keys).expect_err("refused");
+        assert!(
+            matches!(e, ReadError::Failed(ref why) if why.contains("-32056")),
+            "{e:?}"
+        );
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
     }
 
     /// Any other account refused whole keeps the endpoint's refusal.
