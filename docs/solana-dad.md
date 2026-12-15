@@ -31,13 +31,13 @@ better checked; none is needed for a right answer.
 | The exact wait on a limited answer, `x-dad-retry-after-ms` | the reader waits as long as asked, in milliseconds | the standard header's seconds, else one second |
 | `getBlockStats`, each block's priority prices | a build that delegates its priority fee (`"auto"`) pays what is ahead of nine in ten of a typical block's transactions, read from the newest 150 blocks | the 75th percentile of the recent prioritization fees of three accounts: each slot's least, mostly the floor |
 
-Today `getMarket` is used where it is turned on: solana.dad does not
-answer `rpc.discover`, so set `rpc.market_lookup = true`. The other two
-are read in the stream and the answers themselves, with no setting.
+solana.dad answers `rpc.discover` with the methods it serves, `getMarket`
+and `getBlockStats` among them: the market lookup and the price of a
+delegated priority fee are used with no setting. The gap notice and the
+exact wait are read in the stream and the answers themselves.
 solana.dad serves `getBlock` as well, which its discovery does not name:
 `rpc.blocks = true` repairs a hole in the feed by its blocks, instead of
-reading the whole store again. `rpc.block_stats = true` reads the price
-of a delegated priority fee from `getBlockStats`.
+reading the whole store again.
 
 Beside the router, for what a client does with the transaction it signed,
 solana.dad's `sendTransaction` writes it to the slot's leaders as well
@@ -58,9 +58,7 @@ transactions = on
 [rpc]
 url = https://rpc.solana.dad
 calls_per_second = <what the plan allows>
-market_lookup = true
 blocks = true
-block_stats = true
 ```
 
 and the key in the environment, the same for both: it goes as `x-token`

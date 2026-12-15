@@ -145,8 +145,8 @@ pub struct Settings {
     /// Override only `getMarket`, without skipping standard discovery.
     pub market_lookup: Option<bool>,
     /// Override only `getBlock`, without skipping standard discovery: an
-    /// endpoint whose discovery lists its own methods alone (solana.dad)
-    /// serves blocks it does not name.
+    /// endpoint whose discovery lists its own methods alone, as
+    /// solana.dad's does, serves blocks it does not name.
     pub blocks: Option<bool>,
     /// Override only `getBlockStats`, without skipping standard discovery.
     pub block_stats: Option<bool>,
