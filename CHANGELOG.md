@@ -16,7 +16,9 @@ follow [semantic versioning](https://semver.org/).
   refused even halved is now asked again as it is after each wait (1 s
   doubling to 30 s), red `feed_refused` with the provider's words
   (`Report::refused_why`) until a session holds 10 s. Only a token
-  refused or an endpoint with no subscription stop the feed.
+  refused or an endpoint with no subscription stop the feed. A status's
+  `grpc-message` is read percent-decoded, as the provider wrote it (tonic
+  sends each space as `%20`).
 - `/quote` takes `next`, the amounts of the swaps of the same pair that
   follow the quote's own in a bundle, and answers a quote for each in
   `next`, priced on the pools as the swaps before it leave them
