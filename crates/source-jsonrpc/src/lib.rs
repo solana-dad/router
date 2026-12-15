@@ -43,7 +43,7 @@
 //!   fail its block. Endpoint-wide failures are never split.
 //! - On the background lane, a program's data account one answer cannot
 //!   hold (too large, or refused whole by the endpoint) is read alone in
-//!   parts of [`PART`] (1 MiB) with `dataSlice`, and kept only if its
+//!   parts of [`PART`] (256 KiB) with `dataSlice`, and kept only if its
 //!   header, read again after the last part, has not changed.
 //! - Answers are parsed straight into typed values with no JSON tree, and
 //!   account bytes are decoded from base64 directly into their `Arc<[u8]>`.
@@ -88,8 +88,11 @@ pub const KEYS_A_CALL: usize = 100;
 /// failed piece in ones.
 pub const PIECE: usize = 10;
 /// A program's data refused whole is read in parts of this many bytes:
-/// an answer of about 1.4 MB.
-pub const PART: usize = 1 << 20;
+/// an answer of about 350 KB, which an endpoint that caps its answers at
+/// half a megabyte (solana.dad's keyless one) still gives. A part of
+/// 1 MiB, an answer of 1.4 MB, was refused there, and no program was
+/// ever read.
+pub const PART: usize = 256 << 10;
 /// The most bytes an account holds, by the chain's rule.
 const ACCOUNT_MOST: usize = 10 << 20;
 /// The loader whose program data accounts are read in parts.
@@ -855,9 +858,14 @@ mod tests {
         a.headers[1].1 = "not a number".into();
         assert_eq!(reader.limited_wait(&a), Duration::from_secs(2));
     }
+    /// The most bytes of an account [`capped_node`] serves in one answer:
+    /// solana.dad's keyless endpoint served 256 KiB (an answer of
+    /// 349,792 bytes) and refused 512 KiB.
+    const CAPPED_MOST: usize = 384 << 10;
+
     /// **A node whose answers cannot hold a program's data**: a whole
-    /// read is refused as solana.dad refuses it (`-32054`), a part is
-    /// served. `header_after` > 0: a header read past that many calls sees
+    /// read, or a part past [`CAPPED_MOST`], is refused as solana.dad
+    /// refuses it (`-32054`); a part within it is served. `header_after` > 0: a header read past that many calls sees
     /// another deploy slot, as an upgrade between the parts would write.
     fn capped_node(
         account: Vec<u8>,
@@ -909,7 +917,9 @@ mod tests {
                         };
                         let id = number("\"id\":").unwrap_or(0);
                         let answer = match (number("\"offset\":"), number("\"length\":")) {
-                            (Some(offset), Some(len)) => {
+                            // A part whose answer would pass the cap is
+                            // refused as a whole read is.
+                            (Some(offset), Some(len)) if len <= CAPPED_MOST => {
                                 let mut bytes = account.get(offset.min(account.len())..(offset + len).min(account.len()))
                                     .unwrap_or(&[]).to_vec();
                                 if header_after > 0 && call > header_after && offset == 0 {
