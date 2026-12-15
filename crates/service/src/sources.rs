@@ -563,6 +563,10 @@ impl<R: Reader + 'static> Reader for OnRuntime<R> {
     fn block_prices<'a>(&'a self, blocks: u32) -> Reading<'a, Vec<u64>> {
         self.spawn(move |r| async move { r.block_prices(blocks).await })
     }
+
+    fn tally(&self) -> Option<dad_source::Tally> {
+        self.reader.tally()
+    }
 }
 
 #[cfg(test)]

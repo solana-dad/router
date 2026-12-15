@@ -70,13 +70,15 @@ mod market;
 
 use std::fmt;
 use std::num::NonZeroU32;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use dad_source::pacer::{self, Pacer};
 use dad_source::ScanFilter;
-use dad_source::{Abilities, Blockhash, Lane, PoolNote, Read, ReadError, Reader, Reading};
+use dad_source::{
+    Abilities, Blockhash, Lane, Outcome, PoolNote, Read, ReadError, Reader, Reading, Tally,
+};
 use dad_venue::{info::VenueId, Address};
 use serde::Deserialize;
 use tokio::time::Instant;
@@ -232,6 +234,39 @@ pub struct JsonRpc {
     call_in: Within,
     scan_in: Within,
     most: usize,
+    tallies: Tallies,
+}
+
+/// What the reader counts of its calls, as [`Tally`] says it.
+#[derive(Default)]
+struct Tallies {
+    calls: [[AtomicU64; 7]; 2],
+    limited_wait_ms: AtomicU64,
+    split: AtomicU64,
+    last_refusal: AtomicI64,
+}
+
+impl Tallies {
+    fn count(&self, lane: Lane, outcome: Outcome) {
+        let l = Lane::ALL.iter().position(|x| *x == lane).unwrap_or(0);
+        let o = Outcome::ALL.iter().position(|x| *x == outcome).unwrap_or(0);
+        self.calls[l][o].fetch_add(1, Ordering::Relaxed);
+    }
+
+    fn tally(&self) -> Tally {
+        let mut calls = [[0; 7]; 2];
+        for (lane, counts) in calls.iter_mut().zip(&self.calls) {
+            for (n, count) in lane.iter_mut().zip(counts) {
+                *n = count.load(Ordering::Relaxed);
+            }
+        }
+        Tally {
+            calls,
+            limited_wait_ms: self.limited_wait_ms.load(Ordering::Relaxed),
+            split: self.split.load(Ordering::Relaxed),
+            last_refusal: self.last_refusal.load(Ordering::Relaxed),
+        }
+    }
 }
 
 impl fmt::Debug for JsonRpc {
@@ -369,6 +404,7 @@ impl JsonRpc {
                 answer: settings.scan_in,
             },
             most: settings.answer_most,
+            tallies: Tallies::default(),
         })
     }
 
@@ -460,7 +496,10 @@ impl JsonRpc {
         within: Within,
         read: &impl Fn(&Answer, u64) -> Result<T, Missed>,
     ) -> Result<T, Missed> {
-        self.turn(lane).await?;
+        if let Err(busy) = self.turn(lane).await {
+            self.tallies.count(lane, Outcome::Busy);
+            return Err(busy.into());
+        }
         let mut taken = Taken {
             pacer: &self.pacer,
             sent: false,
@@ -477,26 +516,64 @@ impl JsonRpc {
         // Whatever came back, the call is spent: an endpoint that fails
         // before it answers is paced as one that answers.
         taken.sent = true;
-        let answer = answer.map_err(|f| match f {
-            Failure::Io(e) => Missed::Read(ReadError::Transient(e.to_string())),
-            Failure::Timeout => Missed::Read(ReadError::Timeout),
-            Failure::Garbled(why) => Missed::Read(ReadError::Failed(why)),
-            Failure::TooBig(why) => Missed::Smaller(why),
-        })?;
-        match answer.status {
+        let answer = match answer {
+            Ok(answer) => answer,
+            Err(f) => {
+                let (outcome, missed) = match f {
+                    Failure::Io(e) => (
+                        Outcome::Failed,
+                        Missed::Read(ReadError::Transient(e.to_string())),
+                    ),
+                    Failure::Timeout => (Outcome::Timeout, Missed::Read(ReadError::Timeout)),
+                    Failure::Garbled(why) => {
+                        (Outcome::Failed, Missed::Read(ReadError::Failed(why)))
+                    }
+                    Failure::TooBig(why) => (Outcome::TooLarge, Missed::Smaller(why)),
+                };
+                self.tallies.count(lane, outcome);
+                return Err(missed);
+            }
+        };
+        let ended = match answer.status {
             408 => Err(ReadError::Timeout.into()),
             429 => {
                 let wait = self.limited_wait(&answer);
                 lock(&self.pacer).limited(std::time::Instant::now(), wait);
-                Err(ReadError::Limited {
-                    wait_ms: u64::try_from(wait.as_millis()).unwrap_or(u64::MAX),
-                }
-                .into())
+                let wait_ms = u64::try_from(wait.as_millis()).unwrap_or(u64::MAX);
+                self.tallies
+                    .limited_wait_ms
+                    .fetch_add(wait_ms, Ordering::Relaxed);
+                Err(ReadError::Limited { wait_ms }.into())
             }
             500.. => {
                 Err(ReadError::Transient(format!("an answer of status {}", answer.status)).into())
             }
             _ => read(&answer, id),
+        };
+        self.tallies.count(lane, self.outcome(&answer, id, &ended));
+        ended
+    }
+
+    /// How a call that was answered ended, as it is counted; the code of a
+    /// refusal kept as the last.
+    fn outcome<T>(&self, answer: &Answer, id: u64, ended: &Result<T, Missed>) -> Outcome {
+        let missed = match ended {
+            Ok(_) => return Outcome::Answered,
+            Err(Missed::Read(ReadError::Limited { .. })) => return Outcome::Limited,
+            Err(Missed::Read(ReadError::Timeout)) => return Outcome::Timeout,
+            Err(missed) => missed,
+        };
+        let refused = match answer::reply::<serde::de::IgnoredAny>(&answer.body, id) {
+            Ok(Reply::Error { code, .. }) => {
+                self.tallies.last_refusal.store(code, Ordering::Relaxed);
+                true
+            }
+            _ => false,
+        };
+        match missed {
+            Missed::Smaller(_) => Outcome::TooLarge,
+            _ if refused => Outcome::Refused,
+            _ => Outcome::Failed,
         }
     }
 
@@ -593,6 +670,7 @@ impl JsonRpc {
                 Err(Missed::Smaller(_) | Missed::Unread(_))
                     if lane == Lane::Background && keys.len() > 1 =>
                 {
+                    self.tallies.split.fetch_add(1, Ordering::Relaxed);
                     let piece = if keys.len() > PIECE { PIECE } else { 1 };
                     let pieces = keys.chunks(piece).map(|p| self.block(p, lane)).collect();
                     join::all(pieces).await
@@ -706,6 +784,10 @@ impl From<Missed> for Parts {
 impl Reader for JsonRpc {
     fn abilities(&self) -> Abilities {
         self.abilities.clone()
+    }
+
+    fn tally(&self) -> Option<Tally> {
+        Some(self.tallies.tally())
     }
 
     fn accounts<'a>(&'a self, keys: &'a [Address], lane: Lane) -> Reading<'a, Vec<Read>> {
@@ -1115,7 +1197,12 @@ mod tests {
         (at, counted)
     }
 
-    fn read_keys(at: std::net::SocketAddr, keys: &[Address]) -> Result<Vec<Read>, ReadError> {
+    /// The accounts at `keys` on the background lane, and what the reader
+    /// counted of its calls.
+    fn read_keys(
+        at: std::net::SocketAddr,
+        keys: &[Address],
+    ) -> (Result<Vec<Read>, ReadError>, Tally) {
         let mut s = Settings::new(format!("http://{at}"));
         s.abilities = Some(Abilities::baseline());
         let reader = JsonRpc::new(s).expect("the reader");
@@ -1123,7 +1210,8 @@ mod tests {
             .enable_all()
             .build()
             .expect("a runtime");
-        rt.block_on(reader.accounts(keys, Lane::Background))
+        let read = rt.block_on(reader.accounts(keys, Lane::Background));
+        (read, reader.tally().expect("a tally"))
     }
 
     /// **A block refused for the size of its answer is read in pieces**:
@@ -1141,7 +1229,8 @@ mod tests {
         let keys: Vec<Address> = (1..=25u8)
             .map(|n| Address::new_from_array([n; 32]))
             .collect();
-        let reads = read_keys(at, &keys).expect("read in pieces");
+        let (reads, tally) = read_keys(at, &keys);
+        let reads = reads.expect("read in pieces");
         assert_eq!(reads.len(), keys.len());
         for (read, key) in reads.iter().zip(&keys) {
             assert_eq!(read.key, *key);
@@ -1149,6 +1238,20 @@ mod tests {
             assert_eq!(account.data[..], key.to_bytes()[..8]);
         }
         assert_eq!(calls.load(Ordering::SeqCst), 1 + 3 + 25);
+        // Counted: the block and its three pieces refused for their size,
+        // each split, and the 25 keys answered; the refusal's code kept.
+        let background = |outcome| tally.calls(Lane::Background, outcome);
+        assert_eq!(
+            (
+                background(Outcome::TooLarge),
+                background(Outcome::Answered),
+                tally.split,
+                tally.last_refusal
+            ),
+            (4, 25, 4, -32054)
+        );
+        let others: u64 = tally.calls.iter().flatten().sum();
+        assert_eq!(others, 29);
     }
 
     /// **Another refusal is not split**: a node that refuses every block
@@ -1160,12 +1263,21 @@ mod tests {
         let keys: Vec<Address> = (1..=25u8)
             .map(|n| Address::new_from_array([n; 32]))
             .collect();
-        let e = read_keys(at, &keys).expect_err("refused");
+        let (read, tally) = read_keys(at, &keys);
+        let e = read.expect_err("refused");
         assert!(
             matches!(e, ReadError::Failed(ref why) if why.contains("-32056")),
             "{e:?}"
         );
         assert_eq!(calls.load(Ordering::SeqCst), 1);
+        assert_eq!(
+            (
+                tally.calls(Lane::Background, Outcome::Refused),
+                tally.split,
+                tally.last_refusal
+            ),
+            (1, 0, -32056)
+        );
     }
 
     /// Any other account refused whole keeps the endpoint's refusal.
