@@ -285,7 +285,6 @@ impl Shard {
     }
 
     /// The keys it holds.
-    #[cfg(test)]
     pub fn len(&self) -> u32 {
         self.keys.len()
     }

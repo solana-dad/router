@@ -49,12 +49,14 @@ pub const MINT_AGE: u64 = 750;
 /// The first byte of a token program's `TransferChecked`.
 const TRANSFER_CHECKED: u8 = 12;
 
-/// A lost account to read: the slot it must be read at or past, and the
-/// head from which it may be asked.
+/// A lost account to read: the slot it must be read at or past, the
+/// head from which it may be asked, and whether a write was judged missed
+/// (an aged mint is not: no slot names its write).
 #[derive(Debug, Clone, Copy)]
 struct Wanted {
     slot: u64,
     from: u64,
+    missed: bool,
 }
 
 #[derive(Debug)]
@@ -171,6 +173,7 @@ impl Lost {
                 Wanted {
                     slot: held.saturating_add(1),
                     from: 0,
+                    missed: false,
                 },
             );
             r.lost_aged_mints += 1;
@@ -217,8 +220,13 @@ impl Lost {
                 .asked
                 .get(&key)
                 .map_or(head, |at| at.saturating_add(EVERY));
-            let wanted = self.wanted.entry(key).or_insert(Wanted { slot, from });
+            let wanted = self.wanted.entry(key).or_insert(Wanted {
+                slot,
+                from,
+                missed: true,
+            });
             wanted.slot = wanted.slot.max(slot);
+            wanted.missed = true;
         }
     }
 
@@ -284,6 +292,18 @@ impl Lost {
     /// Accounts waiting to be read.
     pub fn backlog(&self) -> usize {
         self.wanted.len()
+    }
+
+    /// **The least slot of a write judged missed and not read yet**: a
+    /// restart that resumes below it reads it again, by the block that
+    /// wrote it. An aged mint names no such slot, and is wanted again after
+    /// a restart as before it, at the next transaction that moves it.
+    pub fn missed_from(&self) -> Option<u64> {
+        self.wanted
+            .values()
+            .filter(|w| w.missed)
+            .map(|w| w.slot)
+            .min()
     }
 }
 
@@ -521,6 +541,39 @@ mod tests {
         lost.judge(30 + DELAY, &store, &mut r);
         assert_eq!(r.lost_missed, 3);
         assert!(lost.next(30 + DELAY, &store, 100, &mut r).is_empty());
+    }
+
+    /// **The least slot of a write judged missed and not read yet** is
+    /// named, for a restart to resume below it; an aged mint names none
+    /// (red: no slot named, or an aged mint's, held from long ago, which
+    /// would keep every restart reading everything again).
+    #[test]
+    fn the_least_missed_write_not_read_is_named_and_an_aged_mint_is_not() {
+        let store = store();
+        let mut w = store.writer().unwrap();
+        for n in 1..=3 {
+            w.put(write(key(n), PROGRAM, 10), Some(Role::Pool), Origin::Feed);
+        }
+        let mut lost = Lost::default();
+        let mut r = Report::default();
+        lost.wanted.insert(
+            key(3),
+            Wanted {
+                slot: 11,
+                from: 0,
+                missed: false,
+            },
+        );
+        assert_eq!(lost.missed_from(), None);
+        lost.expect(key(1), 30, &mut r);
+        lost.expect(key(2), 20, &mut r);
+        let h = 30 + DELAY;
+        lost.judge(h, &store, &mut r);
+        assert_eq!(lost.missed_from(), Some(20));
+        lost.read(&key(2), 25, h, &mut r);
+        assert_eq!(lost.missed_from(), Some(30));
+        lost.read(&key(1), 40, h, &mut r);
+        assert_eq!(lost.missed_from(), None);
     }
 
     /// **Two misses of one account within [`EVERY`] slots: the second is

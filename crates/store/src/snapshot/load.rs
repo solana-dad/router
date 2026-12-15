@@ -78,10 +78,10 @@ pub enum Source {
 pub struct Loaded {
     pub outcome: Outcome,
     pub source: Option<Source>,
-    /// The file's header, where the file is [`Outcome::Whole`]: the
-    /// store's head when it was saved (never the store's head now), and
-    /// when it was written.
-    pub head: Option<u64>,
+    /// The file's header, where the file is [`Outcome::Whole`]: the slot
+    /// the store followed the chain whole to when it was saved (0: none;
+    /// never the store's head now), and when it was written.
+    pub settled: Option<u64>,
     pub unix_s: Option<u64>,
     /// The blocks read whole.
     pub blocks: u32,
@@ -113,7 +113,7 @@ impl Loaded {
         Loaded {
             outcome: Outcome::Cold(why),
             source: None,
-            head: None,
+            settled: None,
             unix_s: None,
             blocks: 0,
             accounts: 0,
@@ -167,6 +167,23 @@ pub fn load(w: &mut Writer<'_>, load: &Load<'_>, pools: &mut dyn FnMut(Pool)) ->
     Loaded {
         source: Some(Source::Prev),
         ..prev
+    }
+}
+
+/// **A file read whole names the slot a restart resumes from**: the slot
+/// its header says settled, checked by the file's digest,
+/// [`super::RESUME_MARGIN`] slots below. Every account changed since was
+/// written by a block past it, and what the store holds above it is read
+/// again: the start's hole is the slots past it, read by their blocks
+/// where that costs less than reading everything again. A file cut short
+/// or bad names none, nor one saved with no slot settled: the start reads
+/// everything again.
+fn resume(w: &mut Writer<'_>, loaded: &Loaded) {
+    if !matches!(loaded.outcome, Outcome::Whole) || loaded.accounts == 0 {
+        return;
+    }
+    if let Some(settled) = loaded.settled.filter(|s| *s > super::RESUME_MARGIN) {
+        w.store.head.set_resume(settled - super::RESUME_MARGIN);
     }
 }
 
@@ -241,7 +258,7 @@ pub(crate) fn read<R: Read>(
                         records: f.left_records,
                         bytes: f.left_bytes,
                     });
-                    loaded.head = Some(header.head);
+                    loaded.settled = Some(header.settled);
                     loaded.unix_s = Some(header.unix_s);
                     break Outcome::Whole;
                 }
@@ -283,13 +300,14 @@ pub(crate) fn read<R: Read>(
         // What was loaded is as of the slots its blocks hold, the freshest
         // among them, each checked against its records: a hole from there
         // to the feed's first write, which the repair reads again. Never the
-        // header's head, which no check covers before the footer.
+        // header's slot, which no check covers before the footer.
         w.gap(&Gap {
             last: freshest,
             resume: freshest.saturating_add(1),
             cause: GapCause::Started,
         });
     }
+    resume(w, &loaded);
     loaded
 }
 

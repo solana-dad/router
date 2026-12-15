@@ -591,6 +591,39 @@ impl Store {
         self.head.get().unwrap_or(0)
     }
 
+    /// **The slot a restart resumes from**: set by a snapshot loaded whole,
+    /// [`crate::snapshot::RESUME_MARGIN`] slots below the slot it was
+    /// settled at ([`Store::settled`]); `None` on a cold start, after a file
+    /// not read whole, or one saved with no slot settled.
+    pub fn resume_from(&self) -> Option<u64> {
+        self.head.resume()
+    }
+
+    /// **The slot the store follows the chain whole to**, as a save writes
+    /// it: the slot the writer last said settled ([`Writer::settled`]), and
+    /// below the least slot the chain left whose writes are not read again
+    /// yet; 0 (none) while a repair runs, whose accounts held below the
+    /// hole's end may have missed a write.
+    pub fn settled(&self) -> u64 {
+        if self.cover.get().repairing() {
+            return 0;
+        }
+        let settled = self.head.settled();
+        match self.dead_slots().first() {
+            Some(dead) => settled.min(dead.saturating_sub(1)),
+            None => settled,
+        }
+    }
+
+    /// **The keys it holds**, accounts and absences and rows awaiting
+    /// their bytes: one lock of each shard.
+    pub fn keys_held(&self) -> u64 {
+        self.shards
+            .iter()
+            .map(|locked| u64::from(locked.read().len()))
+            .sum()
+    }
+
     /// The chain's clock, from the `Clock` sysvar held; `None` where it is
     /// not held, does not read, or is more than [`CLOCK_BEHIND`] slots
     /// behind the head.
@@ -849,6 +882,14 @@ impl<'s> Writer<'s> {
     /// is done ([`Writer::repaired`]).
     pub fn gap(&mut self, g: &Gap) {
         self.store.cover.gap(g);
+    }
+
+    /// **The store follows the chain whole to `slot`**: the chain will not
+    /// leave it (confirmed), and no write the store missed at or below it
+    /// waits to be read. What a save writes ([`Store::settled`]), for a
+    /// restart to resume from.
+    pub fn settled(&mut self, slot: u64) {
+        self.store.head.set_settled(slot);
     }
 
     /// **Forgets the least fresh once the store is over its bound**, at

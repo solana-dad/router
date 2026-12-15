@@ -266,6 +266,7 @@ fn every_field_and_the_lamports_come_back() {
     clock[..8].copy_from_slice(&49_990u64.to_le_bytes());
     w.put(account(CLOCK_SYSVAR, 49_990, &clock), None, Origin::Feed);
     assert!(a.clock().is_some());
+    w.settled(49_950);
     let pools = vec![
         Pool::Open {
             address: key(201),
@@ -315,13 +316,13 @@ fn every_field_and_the_lamports_come_back() {
         &mut |p| back.push(p),
     );
     assert_eq!(
-        (l.outcome, l.source, l.accounts, l.pools, l.head, l.unix_s),
+        (l.outcome, l.source, l.accounts, l.pools, l.settled, l.unix_s),
         (
             Outcome::Whole,
             Some(Source::Current),
             42,
             3,
-            Some(50_000),
+            Some(49_950),
             Some(7)
         )
     );
@@ -975,7 +976,7 @@ fn a_loaded_row_is_not_fresh_and_the_forgotten_do_not_come_back() {
         .max()
         .unwrap();
     assert_eq!(b.coverage().covered_since, freshest + 1);
-    let head = l.head.unwrap() + 20_000;
+    let head = a.head() + 20_000;
     let mut gone = Vec::new();
     for n in 0..150u32 {
         v.slot(&slot(head + u64::from(n)));
@@ -1235,14 +1236,14 @@ fn started(w: &mut Writer<'_>, first: u64) -> bool {
 }
 
 /// **Nothing a load uses is unchecked: the hole a load leaves ends past
-/// the accounts the checked blocks hold, never at the header's head.** A
-/// file whose header's head has one bit changed (bit 40) loads its blocks
+/// the accounts the checked blocks hold, never at the header's slot.** A
+/// file whose header's slot has one bit changed (bit 40) loads its blocks
 /// and is `Bad` at its footer, whose digest names the header as written;
-/// its head is not told; and once the loop's first session's hole is
+/// its slot is not told; and once the loop's first session's hole is
 /// repaired, a write of the feed is verified, as after the good file. An
-/// account the writer wrote while the save ran, past the head the header
+/// account the writer wrote while the save ran, past the slot the header
 /// holds, loads unverified with the others. Red: the hole taken from the
-/// header's head (the feed's writes unverified for ever after the
+/// header's slot (the feed's writes unverified for ever after the
 /// damaged file; the account written during the save loaded verified).
 #[test]
 fn the_hole_a_load_leaves_ends_past_what_its_checked_blocks_hold() {
@@ -1250,6 +1251,7 @@ fn the_hole_a_load_leaves_ends_past_what_its_checked_blocks_hold() {
     let mut w = a.writer().unwrap();
     let head = 1_000_000u64;
     w.slot(&slot(head));
+    w.settled(head);
     for n in 0..100u32 {
         w.put(
             account(acct(n), head - 1_000 + u64::from(n), &[3; 100]),
@@ -1265,7 +1267,7 @@ fn the_hole_a_load_leaves_ends_past_what_its_checked_blocks_hold() {
         let mut v = b.writer().unwrap();
         let (l, _) = loaded(&mut v, bytes);
         assert_eq!((l.outcome, l.accounts), (outcome, 100));
-        assert_eq!(l.head, (outcome == Outcome::Whole).then_some(head));
+        assert_eq!(l.settled, (outcome == Outcome::Whole).then_some(head));
         assert!(b.unverified(head - 901), "loaded, not repaired yet");
         assert!(
             started(&mut v, head + 100),
@@ -1287,7 +1289,7 @@ fn the_hole_a_load_leaves_ends_past_what_its_checked_blocks_hold() {
     let (b, _) = store();
     let mut v = b.writer().unwrap();
     let (l, _) = loaded(&mut v, &bytes);
-    assert_eq!(l.head, Some(head));
+    assert_eq!(l.settled, Some(head));
     assert!(matches!(b.get(&late), Got::Present(_, s, _) if s == head + 5));
     assert!(b.unverified(head + 5) && b.unverified(head - 1_000));
 }
@@ -1295,7 +1297,7 @@ fn the_hole_a_load_leaves_ends_past_what_its_checked_blocks_hold() {
 /// **What only a footer says is believed only when the file's digest
 /// checks**: one bit of the footer's count of records left out changed,
 /// the file loads its blocks, is `Bad`, and tells no count left out, no
-/// head and no time. Red: the digest not checked (the load `Whole`,
+/// slot and no time. Red: the digest not checked (the load `Whole`,
 /// 268,435,456 records said left out).
 #[test]
 fn what_a_footer_says_is_believed_only_when_the_digest_checks() {
@@ -1315,7 +1317,7 @@ fn what_a_footer_says_is_believed_only_when_the_digest_checks() {
     let mut v = b.writer().unwrap();
     let (l, _) = loaded(&mut v, &bytes);
     assert_eq!(
-        (l.outcome, l.accounts, l.left_out, l.head, l.unix_s),
+        (l.outcome, l.accounts, l.left_out, l.settled, l.unix_s),
         (Outcome::Bad, 50, None, None, None)
     );
 }
@@ -1401,7 +1403,7 @@ fn crafted(records: &[format::Record<'_>]) -> Vec<u8> {
     let header = format::Header {
         version: VERSION,
         flags: 0,
-        head: 0,
+        settled: 0,
         unix_s: 1,
         fingerprint: fp(),
     }
@@ -1721,4 +1723,62 @@ fn measure() {
         waits[waits.len() - 1],
         busy.1.longest_hold
     );
+}
+
+/// **A file read whole names the slot a restart resumes from**, 64 slots
+/// below the slot the writer last said settled; a file whose header was
+/// changed (its digest no longer checks) or cut short names none, nor does
+/// a cold store: their start reads everything again. Saved while a slot
+/// the chain left is not read again, it names one below that slot; saved
+/// while a repair runs, none. Red: the header's slot believed from a file
+/// not read whole, or a file saved mid-repair naming one.
+#[test]
+fn a_file_read_whole_names_the_slot_a_restart_resumes_from() {
+    let (a, _) = store();
+    let mut w = a.writer().unwrap();
+    let head = 1_000_000u64;
+    w.slot(&slot(head));
+    w.settled(head - 2);
+    for n in 0..100u32 {
+        w.put(
+            account(acct(n), head - 1_000 + u64::from(n), &[3; 100]),
+            Some(Role::Pool),
+            Origin::Feed,
+        );
+    }
+    let (_, good) = saved(&a, &[], None, BLOCK);
+    let mut damaged = good.clone();
+    damaged[12 + 5] ^= 0x01;
+    let cut = &good[..good.len() - 10];
+    let resume = head - 2 - crate::snapshot::RESUME_MARGIN;
+    let resumes = |bytes: &[u8]| {
+        let (b, _) = store();
+        let mut v = b.writer().unwrap();
+        let _ = loaded(&mut v, bytes);
+        b.resume_from()
+    };
+    assert_eq!(resumes(&good), Some(resume));
+    assert_eq!(resumes(&damaged), None);
+    assert_eq!(resumes(cut), None);
+    let (b, _) = store();
+    assert_eq!(b.resume_from(), None);
+    // A slot the chain left, not read again yet: below it.
+    assert!(w.dead(head - 300));
+    let (_, left) = saved(&a, &[], None, BLOCK);
+    assert_eq!(
+        resumes(&left),
+        Some(head - 301 - crate::snapshot::RESUME_MARGIN)
+    );
+    w.alive(head - 300);
+    // A repair under way: none.
+    w.gap(&Gap {
+        last: head - 1,
+        resume: head + 1,
+        cause: GapCause::Detached,
+    });
+    let (_, repairing) = saved(&a, &[], None, BLOCK);
+    assert_eq!(resumes(&repairing), None);
+    w.repaired(head + 1);
+    let (_, repaired) = saved(&a, &[], None, BLOCK);
+    assert_eq!(resumes(&repaired), Some(resume));
 }

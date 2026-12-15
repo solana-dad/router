@@ -457,8 +457,9 @@ impl Whole {
             loaded,
             held_at_load,
         };
-        // A loaded store is at the head it was saved at, or past it.
-        whole.slot = whole.loaded.as_ref().and_then(|l| l.head).unwrap_or(0) + 10;
+        // A loaded store holds nothing past the freshest account of its
+        // file, where its coverage begins (0 where nothing was loaded).
+        whole.slot = whole.store.coverage().covered_since + 10;
         whole.push(Event::Opened(SessionOpened {
             session: 1,
             replays_from: None,
