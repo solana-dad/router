@@ -138,8 +138,12 @@ number may change to one no other live row holds.
 ## Deploys, fees and protocol rows
 
 Upgrade authority can change the executable. Config admin can change the
-registry and config parameters. They are separate roles held by single keys
-outside the repository; initializing a deploy requires its upgrade authority.
+registry and config parameters. They are separate roles, each held by a
+single key outside the repository; initializing a deploy requires its
+upgrade authority. At the reference deploy one key holds both, held by the
+maintainers: `d7yEmvVxZqY3AyV9kYdKWWnvnQB1AUKrzQWmuGpfDAD`, the upgrade
+authority its ProgramData names and the admin its config names, as anyone
+can read on chain. No multisig stands behind either role.
 Users who do not want to depend on either role can run the same ELF at a
 separate address, with their own authorities and config. Give the router the
 address and config of that deploy; only its live rows are usable through it.
@@ -165,3 +169,9 @@ Once a protocol module is merged and stable:
    `admin compare`. Check that routes use the intended deploy and slot. An
    authorized config admin signs and applies a production registration
    separately; these build and proof steps do not apply it.
+4. Once the reference deploy holds the row, record it, its slot and its
+   96 bytes in hexadecimal, in
+   [`conformance/cases/swap-deploy/rows.txt`](../conformance/cases/swap-deploy/rows.txt):
+   the bench holds every public module's row to the row recorded for its
+   program (`conformance/tests/swap_edges.rs`), so a module whose row
+   changes is red until the deploy's row is written again.
