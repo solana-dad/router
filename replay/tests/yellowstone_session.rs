@@ -834,7 +834,10 @@ fn a_refused_subscription_is_halved_once_then_asked_again_until_a_session_holds(
     assert_eq!(second, first[..4], "halved, by rank");
     let left: Vec<String> = report.left_out.iter().map(Address::to_string).collect();
     assert_eq!(left, first[4..]);
-    assert_eq!(report.warnings(), ["keys_left_out", "subscription_narrowed"]);
+    assert_eq!(
+        report.warnings(),
+        ["keys_left_out", "subscription_narrowed"]
+    );
     assert_eq!(report.refused_why, None);
     let closed: Vec<Event> = held
         .into_iter()
