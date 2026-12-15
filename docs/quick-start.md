@@ -172,7 +172,7 @@ build: what a service that answers for any coin runs.
 ```sh
 cp docs/router.example.conf router.conf   # then fill in the feed and the reader
 DAD_ROUTER_SETTINGS=router.conf DAD_ROUTER_FEED_TOKEN=<your token> \
-    target/release/dad-router
+    DAD_ROUTER_RPC_TOKEN=<your token> target/release/dad-router
 ```
 
 Its metrics are on `127.0.0.1:9104/metrics` ([the metrics](metrics.md)),

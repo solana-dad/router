@@ -340,6 +340,10 @@ fn the_example_file_reads() {
     assert_eq!(s.memory.max_gb.map(|l| l.bytes()), Some(8 * GIB));
     assert!(s.state.dir.is_some());
     assert_eq!(s.feed.url.as_str(), "https://grpc.solana.dad");
+    // The full profile it runs is not pointed at the public endpoint's
+    // one call a second.
+    assert_eq!(s.rpc.url.as_str(), "https://rpc.solana.dad");
+    assert!(s.rpc.calls_per_second > 1);
 }
 
 /// **`feed.transactions` states what an endpoint did not say**: unset,
