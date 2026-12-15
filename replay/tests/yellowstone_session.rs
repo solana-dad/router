@@ -159,6 +159,8 @@ enum End {
     Open,
     /// The provider ended it with a status, at a time from its start.
     Provider(u32, u64),
+    /// The same, in the provider's own words.
+    Said(u32, u64, &'static str),
 }
 
 fn at(frames: Vec<Vec<u8>>) -> Vec<(u64, Vec<u8>)> {
@@ -213,6 +215,14 @@ fn recording(dir: &Path, version: Option<&str>, sessions: Vec<Session>) -> Recor
                 Ending {
                     code,
                     message: "made-up".to_string(),
+                    recorder: false,
+                },
+            ),
+            End::Said(code, t, words) => (
+                base + t,
+                Ending {
+                    code,
+                    message: words.to_string(),
                     recorder: false,
                 },
             ),
@@ -754,68 +764,136 @@ fn a_missing_parent_is_a_gap_and_a_skipped_slot_none() {
     );
 }
 
-/// a refused subscription is not asked again the same: it
-/// is halved once, and refused again the feed stops, red, saying so.
+/// The number of keys each subscription the double was sent asked for.
+fn asked(double: &GrpcDouble) -> Vec<usize> {
+    (0..double.subscriptions())
+        .map(|n| keys_of(&subscription(&double.sent(n)[0])).len())
+        .collect()
+}
+
+/// Waits until the feed's report says `done`, the feed running all along.
+fn until_report(feed: &Running, what: &str, done: impl Fn(&Report) -> bool) {
+    let began = Instant::now();
+    while !done(&feed.report()) {
+        assert!(!feed.thread.is_finished(), "{what}: the feed stopped");
+        assert!(
+            began.elapsed() < Duration::from_secs(10),
+            "{what}: never; {:?}",
+            feed.report()
+        );
+        std::thread::sleep(ms(5));
+    }
+}
+
+/// **A refused subscription is halved once, then asked again as it is**:
+/// refused, it is halved; the halved one refused too, the feed is red
+/// `feed_refused` with the provider's words and asks it again after each
+/// wait, never narrower; a session that holds clears the red. The feed
+/// never stops on a refusal.
 #[test]
-fn a_refused_subscription_is_halved_once_then_the_feed_stops() {
+fn a_refused_subscription_is_halved_once_then_asked_again_until_a_session_holds() {
     let refused = || Session {
         frames: Vec::new(),
         end: End::Provider(3, 200_000),
     };
-    let served = recording(&dir("refused"), None, vec![refused(), refused(), refused()]);
-    let rt = runtime();
-    let pace = Pace::Recorded {
-        speed: NonZeroU32::new(1).expect("one"),
+    let held = Session {
+        frames: (0..8)
+            .map(|i| (i * 50_000, slot(100 + i, 99 + i)))
+            .collect(),
+        end: End::Open,
     };
+    let served = recording(
+        &dir("refused"),
+        None,
+        vec![refused(), refused(), refused(), held],
+    );
+    let rt = runtime();
     let double = rt
-        .block_on(GrpcDouble::start(&served, pace))
+        .block_on(GrpcDouble::start(&served, paced()))
         .expect("serving");
     let feed = start(
         double.endpoint(),
         Some(protocol()),
         want(&[1, 3, 4, 5, 7, 8, 9, 10]),
     );
-    let began = Instant::now();
-    while !feed.thread.is_finished() {
-        assert!(
-            began.elapsed() < Duration::from_secs(10),
-            "it never stopped"
-        );
-        std::thread::sleep(ms(5));
-    }
+    until_report(&feed, "red", |r| r.refused);
+    let red = feed.report();
+    assert_eq!(
+        red.warnings(),
+        ["keys_left_out", "subscription_narrowed", "feed_refused"]
+    );
+    assert_eq!(red.refused_why.as_deref(), Some("made-up"));
+    feed.until("slot 107", |e| slots(e).contains(&107));
+    until_report(&feed, "green once a session held", |r| !r.refused);
     let report = feed.report();
-    let took = feed.want.took();
     let (out, held) = feed.stop();
-    assert!(matches!(out, Err(FeedError::Refused(_))), "{out:?}");
-    assert_eq!(double.subscriptions(), 2, "never a third");
+    assert!(out.is_ok(), "{out:?}");
+    assert_eq!(asked(&double), [8, 4, 4, 4], "halved once, then as it is");
     let first = keys_of(&subscription(&double.sent(0)[0]));
     let second = keys_of(&subscription(&double.sent(1)[0]));
-    assert_eq!(first.len(), 8);
     assert_eq!(second, first[..4], "halved, by rank");
-    assert!(report.narrowed && report.refused);
-    // The router is told the halved subscription, not the one refused,
-    // and it was never answered.
-    let mut said: Vec<String> = took.keys.iter().map(Address::to_string).collect();
-    said.sort_unstable();
-    let mut halved = second;
-    halved.sort_unstable();
-    assert_eq!((said, took.heard), (halved, Heard::Sent));
-    // What the halving left out is listed, as any key over the limit.
     let left: Vec<String> = report.left_out.iter().map(Address::to_string).collect();
     assert_eq!(left, first[4..]);
     assert_eq!(
         report.warnings(),
-        ["keys_left_out", "subscription_narrowed", "feed_refused"]
+        ["keys_left_out", "subscription_narrowed"]
     );
+    assert_eq!(report.refused_why, None);
     let closed: Vec<Event> = held
         .into_iter()
         .map(|(_, e)| e)
-        .filter(|e| matches!(e, Event::Closed(_)))
+        .filter(|e| matches!(e, Event::Closed(w) if *w != Why::Stopped))
         .collect();
-    assert_eq!(
-        closed,
-        [Event::Closed(Why::Refused), Event::Closed(Why::Refused)]
+    assert_eq!(closed, vec![Event::Closed(Why::Refused); 3]);
+}
+
+/// **A reader closed as too slow is asked again as it was**: a provider
+/// that closes the stream with `RESOURCE_EXHAUSTED` because its reader
+/// drained too slowly ("client too slow: N updates dropped from send
+/// queue") refused nothing that was asked. Two such closes within the wait
+/// that keeps a session were a narrowing and then the end of the feed;
+/// they are now two sessions ended, the same subscription asked again.
+#[test]
+fn a_reader_closed_as_too_slow_is_asked_again_as_it_was() {
+    let slow = |words: &'static str| Session {
+        frames: at(vec![slot(90, 89)]),
+        end: End::Said(8, 100_000, words),
+    };
+    let last = Session {
+        frames: at(vec![slot(200, 199)]),
+        end: End::Open,
+    };
+    let served = recording(
+        &dir("slow-reader"),
+        None,
+        vec![
+            slow("client too slow: 8627 updates dropped from send queue"),
+            slow("client too slow: send queue over this plan's byte budget"),
+            last,
+        ],
     );
+    let rt = runtime();
+    let double = rt
+        .block_on(GrpcDouble::start(&served, paced()))
+        .expect("serving");
+    let feed = start(
+        double.endpoint(),
+        Some(protocol()),
+        want(&[1, 3, 4, 5, 7, 8, 9, 10]),
+    );
+    feed.until("slot 200", |e| slots(e).contains(&200));
+    let report = feed.report();
+    let (out, held) = feed.stop();
+    assert!(out.is_ok(), "{out:?}");
+    assert_eq!(asked(&double), [8, 8, 8], "never narrowed");
+    assert!(!report.narrowed && !report.refused, "{report:?}");
+    assert!(report.warnings().is_empty(), "{:?}", report.warnings());
+    let closed: Vec<Event> = held
+        .into_iter()
+        .map(|(_, e)| e)
+        .filter(|e| matches!(e, Event::Closed(w) if *w != Why::Stopped))
+        .collect();
+    assert_eq!(closed, vec![Event::Closed(Why::Ended); 2]);
 }
 
 /// A provider that closes a stream whose client answers no ping: slots
@@ -1316,10 +1394,10 @@ fn a_gap_the_router_never_took_is_in_the_hole_of_the_cut() {
     );
 }
 
-/// **Only the halved request refused again is the end**: a session that
-/// held 10 s (here the tests' time) after the first refusal makes the
-/// next refusal one to halve again, and the third, of that halved
-/// request, the end.
+/// **A refusal after a session that held halves again**: a session that
+/// held 10 s (here the tests' time) after the first refusal makes the next
+/// refusal one to halve again; the halved request refused again is asked
+/// again as it is, not narrower, and the feed goes on.
 #[test]
 fn a_refusal_after_a_session_that_held_halves_again() {
     let refused = || Session {
@@ -1332,10 +1410,14 @@ fn a_refusal_after_a_session_that_held_halves_again() {
             .collect(),
         end: End::Provider(3, 450_000),
     };
+    let last = Session {
+        frames: at(vec![slot(200, 199)]),
+        end: End::Open,
+    };
     let served = recording(
         &dir("refused-again"),
         None,
-        vec![refused(), held, refused(), refused()],
+        vec![refused(), held, refused(), refused(), last],
     );
     let rt = runtime();
     let double = rt
@@ -1346,20 +1428,10 @@ fn a_refusal_after_a_session_that_held_halves_again() {
         Some(protocol()),
         want(&[1, 3, 4, 5, 7, 8, 9, 10]),
     );
-    let began = Instant::now();
-    while !feed.thread.is_finished() {
-        assert!(
-            began.elapsed() < Duration::from_secs(10),
-            "it never stopped"
-        );
-        std::thread::sleep(ms(5));
-    }
+    feed.until("slot 200", |e| slots(e).contains(&200));
     let (out, _) = feed.stop();
-    assert!(matches!(out, Err(FeedError::Refused(_))), "{out:?}");
-    let asked: Vec<usize> = (0..double.subscriptions())
-        .map(|n| keys_of(&subscription(&double.sent(n)[0])).len())
-        .collect();
-    assert_eq!(asked, [8, 4, 2]);
+    assert!(out.is_ok(), "{out:?}");
+    assert_eq!(asked(&double), [8, 4, 2, 2, 2]);
 }
 
 /// **The wait is the first again after a session that gave slots long

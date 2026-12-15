@@ -127,12 +127,36 @@ impl Status {
         let message = headers
             .get("grpc-message")
             .and_then(|m| m.to_str().ok())
-            .unwrap_or("")
+            .map(percent_decoded)
+            .unwrap_or_default()
             .chars()
             .take(256)
             .collect();
         Some(Status { code, message })
     }
+}
+
+/// `grpc-message` as the provider wrote it: the header carries it
+/// percent-encoded (gRPC over HTTP/2; tonic sends a space as `%20`), and
+/// the feed reads the provider's words in it. A `%` that starts no pair of
+/// hex digits is kept as it is.
+fn percent_decoded(raw: &str) -> String {
+    let b = raw.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        let hex = |c: u8| (c as char).to_digit(16);
+        if b[i] == b'%' && i + 2 < b.len() {
+            if let (Some(h), Some(l)) = (hex(b[i + 1]), hex(b[i + 2])) {
+                out.push(u8::try_from(h * 16 + l).unwrap_or(b'?'));
+                i += 3;
+                continue;
+            }
+        }
+        out.push(b[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 trait Io: AsyncRead + AsyncWrite + Unpin + Send {}
@@ -577,5 +601,24 @@ impl Frames {
         if self.pending.capacity() > GATHER_KEPT {
             self.pending = Vec::new();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::percent_decoded;
+
+    /// **A status's words are read as the provider wrote them**: tonic
+    /// sends "client too slow: 8627 updates dropped" with each space as
+    /// `%20`, and the feed looks for "too slow" in it.
+    #[test]
+    fn a_status_message_is_percent_decoded() {
+        assert_eq!(
+            percent_decoded("client%20too%20slow:%208627%20updates%20dropped"),
+            "client too slow: 8627 updates dropped"
+        );
+        assert_eq!(percent_decoded("caf%C3%A9 100%"), "café 100%");
+        assert_eq!(percent_decoded("%zz%4"), "%zz%4");
+        assert_eq!(percent_decoded(""), "");
     }
 }

@@ -6,6 +6,19 @@ follow [semantic versioning](https://semver.org/).
 
 ## Unreleased
 
+- The Yellowstone feed no longer stops on a refusal. A stream the
+  provider closes because its reader drained too slowly
+  (`RESOURCE_EXHAUSTED` with "too slow", "lagged" or "slow consumer") is
+  asked again as it was after the wait: before, it read as a
+  subscription refused, so each close halved the keys asked for (and
+  merged the owner filters), and a second close within 10 s stopped the
+  feed for good, red `feed_refused` until a restart. A subscription
+  refused even halved is now asked again as it is after each wait (1 s
+  doubling to 30 s), red `feed_refused` with the provider's words
+  (`Report::refused_why`) until a session holds 10 s. Only a token
+  refused or an endpoint with no subscription stop the feed. A status's
+  `grpc-message` is read percent-decoded, as the provider wrote it (tonic
+  sends each space as `%20`).
 - A restart from a snapshot read whole no longer reads every account it
   held again. The snapshot's header now holds the slot the store followed
   the chain whole to when the save began (`Store::settled`: confirmed, no

@@ -29,7 +29,8 @@ pub const KEYS_LEFT_OUT: &str = "keys_left_out";
 /// The warning once the provider refused the subscription and it was
 /// halved.
 pub const SUBSCRIPTION_NARROWED: &str = "subscription_narrowed";
-/// The red once it refused the halved one too: the feed stopped.
+/// The red while it refuses the halved one too: the feed asks again after
+/// each wait, and the red lasts until a session holds.
 pub const FEED_REFUSED: &str = "feed_refused";
 
 /// Where the feed reads from and how.
@@ -74,9 +75,11 @@ pub struct Report {
     pub merged: bool,
     /// The provider refused the subscription, and it was halved.
     pub narrowed: bool,
-    /// It refused the halved one too before a session held on it, and
-    /// the feed stopped.
+    /// It refused the halved one too before a session held on it: the
+    /// feed asks again after each wait, and a session that holds clears it.
     pub refused: bool,
+    /// The provider's words, the last time it refused, while `refused`.
+    pub refused_why: Option<String>,
     /// Accounts over the message limit: never subscribed by key again,
     /// read from the node.
     pub too_large: Vec<Address>,
@@ -219,6 +222,7 @@ impl Feed for Yellowstone {
             ping: 0,
             awaited: None,
             narrowed: false,
+            refused: false,
             too_large: Vec::new(),
         };
         rt.block_on(driver.run())
@@ -307,6 +311,8 @@ struct Driver {
     keys_most: u32,
     owners_most: u32,
     narrowed: bool,
+    /// Refused narrowed too, and no session held since.
+    refused: bool,
     too_large: Vec<Address>,
 }
 
@@ -373,39 +379,30 @@ impl Driver {
     }
 
     /// What a stream's status means: why the session ended, and whether
-    /// the feed can go on. A refusal halves the subscription; a refusal
-    /// of the halved one, before a session held on it, is the end.
+    /// the feed can go on ([`verdict`]). A refusal halves the subscription;
+    /// a refusal of the halved one, before a session held on it, is red
+    /// `feed_refused` and asked again as it is after each wait, until a
+    /// session holds. Only settings that cannot work stop the feed.
     fn status(&mut self, s: &Status, keys: usize) -> (Why, Option<FeedError>) {
-        match s.code {
-            0 => (Why::Ended, None),
-            16 => (
-                Why::Refused,
-                Some(FeedError::Setting(format!(
-                    "the endpoint refuses the token: {}",
-                    s.message
-                ))),
-            ),
-            12 => (
-                Why::Refused,
-                Some(FeedError::Failed(format!(
-                    "the endpoint has no subscription: {}",
-                    s.message
-                ))),
-            ),
-            // Invalid argument, permission denied, resource exhausted,
-            // failed precondition, out of range: what was asked.
-            3 | 7 | 8 | 9 | 11 => {
-                if self.narrowed {
-                    self.report(|r| r.refused = true);
-                    return (Why::Refused, Some(FeedError::Refused(s.message.clone())));
-                }
+        match verdict(s, self.narrowed) {
+            Verdict::Again(why) => (why, None),
+            Verdict::Narrow => {
                 self.narrowed = true;
                 self.keys_most = u32::try_from(keys / 2).unwrap_or(u32::MAX);
                 self.owners_most = (self.owners_most / 2).max(1);
                 self.report(|r| r.narrowed = true);
                 (Why::Refused, None)
             }
-            _ => (Why::Broken, None),
+            Verdict::StillRefused => {
+                self.refused = true;
+                let why = s.message.clone();
+                self.report(|r| {
+                    r.refused = true;
+                    r.refused_why = Some(why);
+                });
+                (Why::Refused, None)
+            }
+            Verdict::Fatal(e) => (Why::Refused, Some(e)),
         }
     }
 
@@ -708,7 +705,130 @@ impl Driver {
                 // halved again rather than the end.
                 self.backoff.kept();
                 self.narrowed = false;
+                if self.refused {
+                    self.refused = false;
+                    self.report(|r| {
+                        r.refused = false;
+                        r.refused_why = None;
+                    });
+                }
             }
         }
+    }
+}
+
+/// Words a provider closes a stream with when its reader drains too
+/// slowly, read case-blind: dad-grpc's "client too slow: N updates
+/// dropped from send queue" and "... over this plan's byte budget",
+/// "lagged", Yellowstone's "slow consumer". Such a close comes with
+/// `RESOURCE_EXHAUSTED`, the code of a subscription refused, but it
+/// refuses nothing that was asked: the same subscription is taken again
+/// at the next session.
+const SLOW_WORDS: [&str; 3] = ["too slow", "lagged", "slow consumer"];
+
+/// What a stream's status asks of the feed.
+#[derive(Debug, PartialEq, Eq)]
+enum Verdict {
+    /// The session ended as said: the same subscription is asked again
+    /// after the wait.
+    Again(Why),
+    /// What was asked was refused: halved, and asked again.
+    Narrow,
+    /// The halved one was refused too: asked again as it is, after the
+    /// wait, red `feed_refused` meanwhile.
+    StillRefused,
+    /// Settings that cannot work: the feed stops.
+    Fatal(FeedError),
+}
+
+/// The verdict of a stream's status `s`, the subscription narrowed or
+/// not since a session last held.
+fn verdict(s: &Status, narrowed: bool) -> Verdict {
+    match s.code {
+        0 => Verdict::Again(Why::Ended),
+        16 => Verdict::Fatal(FeedError::Setting(format!(
+            "the endpoint refuses the token: {}",
+            s.message
+        ))),
+        12 => Verdict::Fatal(FeedError::Failed(format!(
+            "the endpoint has no subscription: {}",
+            s.message
+        ))),
+        // Invalid argument, permission denied, resource exhausted,
+        // failed precondition, out of range: what was asked, unless the
+        // provider says its reader was too slow.
+        3 | 7 | 8 | 9 | 11 => {
+            let words = s.message.to_ascii_lowercase();
+            if SLOW_WORDS.iter().any(|w| words.contains(w)) {
+                Verdict::Again(Why::Ended)
+            } else if narrowed {
+                Verdict::StillRefused
+            } else {
+                Verdict::Narrow
+            }
+        }
+        _ => Verdict::Again(Why::Broken),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn status(code: u32, message: &str) -> Status {
+        Status {
+            code,
+            message: message.to_string(),
+        }
+    }
+
+    /// **A reader closed as too slow is asked again as it was**: neither
+    /// halved nor stopped, however often and however close together.
+    /// Without the rule each close halved the keys asked for, and a
+    /// second within 10 s stopped the feed for good: red `feed_refused`
+    /// until the router was restarted.
+    #[test]
+    fn a_reader_closed_as_too_slow_is_neither_narrowed_nor_stopped() {
+        for message in [
+            "client too slow: 8627 updates dropped from send queue",
+            "client too slow: send queue over this plan's byte budget",
+            "Lagged",
+            "slow consumer",
+        ] {
+            for narrowed in [false, true] {
+                assert_eq!(
+                    verdict(&status(8, message), narrowed),
+                    Verdict::Again(Why::Ended),
+                    "{message} narrowed {narrowed}"
+                );
+            }
+        }
+    }
+
+    /// **A subscription refused is halved once, then asked again as it
+    /// is**: the feed never stops on a refusal; only a token refused or
+    /// an endpoint with no subscription stop it.
+    #[test]
+    fn a_refusal_narrows_once_then_is_asked_again_and_only_settings_stop() {
+        let refused = status(8, "too many accounts in the filter");
+        assert_eq!(verdict(&refused, false), Verdict::Narrow);
+        assert_eq!(verdict(&refused, true), Verdict::StillRefused);
+        assert_eq!(
+            verdict(&status(3, "bad filter"), true),
+            Verdict::StillRefused
+        );
+        assert!(matches!(
+            verdict(&status(16, "no"), false),
+            Verdict::Fatal(FeedError::Setting(_))
+        ));
+        assert!(matches!(
+            verdict(&status(12, "no"), true),
+            Verdict::Fatal(FeedError::Failed(_))
+        ));
+        assert_eq!(verdict(&status(0, ""), true), Verdict::Again(Why::Ended));
+        assert_eq!(
+            verdict(&status(14, "gone"), true),
+            Verdict::Again(Why::Broken)
+        );
     }
 }
