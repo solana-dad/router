@@ -2333,6 +2333,7 @@ fn build_ask(lit: &Lit, json: serde_json::Value) -> dad_api::build::BuildAsk {
         tickets: &tickets,
         tip_account: address("calls tip account"),
         work: 1_024,
+        limits: dad_search::guard::Limits::DEFAULT,
     };
     dad_api::build::read(&req, &context).expect("reads")
 }

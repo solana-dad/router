@@ -84,14 +84,16 @@ impl Tickets for NoTickets {
 }
 
 /// **What a build request is read with**: the build's venues, its
-/// tickets, the account a tip named only by its lamports goes to, and the
-/// most pool quotes a pair's search may spend.
+/// tickets, the account a tip named only by its lamports goes to, the
+/// most pool quotes a pair's search may spend, and the limits a request
+/// that names none is held to.
 #[derive(Clone, Copy)]
 pub struct Context<'a> {
     pub venues: Venues<'a>,
     pub tickets: &'a dyn Tickets,
     pub tip_account: Address,
     pub work: u32,
+    pub limits: Limits,
 }
 
 /// **What a build request asks**: the plan, the wallets, and how to build
@@ -200,6 +202,7 @@ pub fn read(req: &BuildRequest, ctx: &Context<'_>) -> Result<BuildAsk, Refused> 
         req.max_fee_bps,
         req.max_impact_bps,
         req.accept_unknown_impact,
+        ctx.limits,
     );
     let mut pair_fee = None;
     let mut requested = None;
@@ -343,7 +346,7 @@ pub fn read_quote(
     mut build: BuildRequest,
     ctx: &Context<'_>,
 ) -> Result<BuildAsk, Refused> {
-    quote::read(quote, &ctx.venues, ctx.work)?;
+    quote::read_with(quote, &ctx.venues, ctx.work, ctx.limits)?;
     if !quote.next.is_empty() {
         return Err(Refused::bad("next: a quote that builds is one swap"));
     }

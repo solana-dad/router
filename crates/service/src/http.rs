@@ -441,8 +441,10 @@ async fn quote(
     }
     let dialect = router.dialect();
     let venues = router.wire_venues();
-    let read = dad_api::quote::read(&req, &venues, router.settings().route.work)
-        .and_then(|asked| dad_api::quote::next(&req).map(|next| (asked, next)));
+    let settings = router.settings();
+    let read =
+        dad_api::quote::read_with(&req, &venues, settings.route.work, settings.guard.limits())
+            .and_then(|asked| dad_api::quote::next(&req).map(|next| (asked, next)));
     let (asked, next) = match read {
         Ok(read) => read,
         Err(refused) => {
@@ -600,6 +602,7 @@ pub(crate) fn context<'a>(
         tickets,
         tip_account: settings.build.tip_account.unwrap_or_default(),
         work: settings.route.work,
+        limits: settings.guard.limits(),
     }
 }
 

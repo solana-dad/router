@@ -45,6 +45,7 @@
 //! (`declinedRoutes`). `priceImpactPct` is the measured impact as a
 //! fraction, `"0"` where nothing measured it.
 
+use dad_search::guard::Limits;
 use dad_search::route::{Answer, Ask, Deposit, NoAnswer, Route};
 use dad_venue::{Address, Mode};
 
@@ -175,8 +176,20 @@ pub struct QuoteAsk {
 }
 
 /// **A quote request, read**: what the search is asked, or the 400 it is
-/// refused with. `work` is the most pool quotes the search may spend.
+/// refused with. `work` is the most pool quotes the search may spend. A
+/// limit the request does not name is the default ([`Limits::DEFAULT`]).
 pub fn read(req: &QuoteRequest, venues: &Venues<'_>, work: u32) -> Result<QuoteAsk, Refused> {
+    read_with(req, venues, work, Limits::DEFAULT)
+}
+
+/// **A quote request, read**, a limit it does not name being the one of
+/// `defaults` (the router's `guard` settings).
+pub fn read_with(
+    req: &QuoteRequest,
+    venues: &Venues<'_>,
+    work: u32,
+    defaults: Limits,
+) -> Result<QuoteAsk, Refused> {
     let input = parse::address(&req.input_mint, "inputMint")?;
     let output = parse::address(&req.output_mint, "outputMint")?;
     let mode = parse::mode(req.swap_mode.as_deref())?;
@@ -210,6 +223,7 @@ pub fn read(req: &QuoteRequest, venues: &Venues<'_>, work: u32) -> Result<QuoteA
                 req.max_fee_bps,
                 req.max_impact_bps,
                 req.accept_unknown_impact,
+                defaults,
             ),
             work,
             until: None,

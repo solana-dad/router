@@ -409,6 +409,21 @@ pub struct Guard {
     pub stopped_slots: u64,
 }
 
+impl Guard {
+    /// **What a request that names no limit is held to**: these, each in
+    /// place of the default ([`Limits::DEFAULT`]), for every quote, build
+    /// and subscription that does not name its own.
+    ///
+    /// [`Limits::DEFAULT`]: dad_search::guard::Limits::DEFAULT
+    pub fn limits(&self) -> dad_search::guard::Limits {
+        dad_search::guard::Limits {
+            fee_bps: self.fee_bps,
+            impact_bps: self.impact_bps,
+            unknown_impact: self.unknown_impact == UnknownImpact::Serve,
+        }
+    }
+}
+
 /// `[build]`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Build {

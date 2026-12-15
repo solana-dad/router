@@ -61,6 +61,7 @@ fn read_with(body: Value, tickets: &dyn Tickets) -> Result<BuildAsk, Refused> {
         tickets,
         tip_account: TIP_ACCOUNT,
         work: 1_024,
+        limits: dad_search::guard::Limits::DEFAULT,
     };
     let req: BuildRequest = serde_json::from_value(body).unwrap();
     build::read(&req, &ctx)
@@ -1407,6 +1408,7 @@ fn a_pairs_min_profit_and_a_quote_with_its_wallet_are_read() {
         tickets: &NoTickets,
         tip_account: TIP_ACCOUNT,
         work: 1_024,
+        limits: dad_search::guard::Limits::DEFAULT,
     };
     let quote_and_build = |body: Value| {
         let quote: dad_api::shapes::QuoteRequest = serde_json::from_value(body.clone()).unwrap();
