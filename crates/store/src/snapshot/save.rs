@@ -466,7 +466,7 @@ pub(crate) fn write<O: Out>(
     let header = Header {
         version: VERSION,
         flags: 0,
-        head,
+        settled: store.settled(),
         unix_s: save.unix_s,
         fingerprint: super::fingerprint(&save.registry, &save.chain),
     };

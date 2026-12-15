@@ -19,6 +19,23 @@ follow [semantic versioning](https://semver.org/).
   refused or an endpoint with no subscription stop the feed. A status's
   `grpc-message` is read percent-decoded, as the provider wrote it (tonic
   sends each space as `%20`).
+- A restart from a snapshot read whole no longer reads every account it
+  held again. The snapshot's header now holds the slot the store followed
+  the chain whole to when the save began (`Store::settled`: confirmed, no
+  write it missed waiting to be read, no slot the chain left unread, no
+  repair running; 0 otherwise), where it held the head, which nothing
+  read. The start's hole begins 64 slots below it and is read by its
+  blocks where they cost less than reading everything again (a block
+  weighs 16 calls of 100 accounts), with what the store holds above that
+  slot read again too; a cold start, a file cut short or bad, or one saved
+  with no slot settled, is read again whole as before. The layout is the
+  same: an older router loads the file, and a file an older router wrote
+  is taken as settled at its head. At the end of every repair by blocks
+  each pair's pools are ranked again: a pair ranked while its pools were
+  held back by the repair kept them out until one of them moved.
+  `dad_router_repair_start_above_total` and
+  `dad_router_repair_start_reread_total` count the start's two paths.
+
 - `/quote` takes `next`, the amounts of the swaps of the same pair that
   follow the quote's own in a bundle, and answers a quote for each in
   `next`, priced on the pools as the swaps before it leave them

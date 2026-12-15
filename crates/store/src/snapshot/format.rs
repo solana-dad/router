@@ -56,8 +56,10 @@ pub const MAX_BLOCK: usize = ACCOUNT_FIXED + MAX_DATA;
 pub struct Header {
     pub version: u16,
     pub flags: u16,
-    /// The store's head when the save began; 0 where it had none.
-    pub head: u64,
+    /// The slot the store followed the chain whole to when the save began
+    /// ([`crate::Store::settled`]), which a restart resumes below; 0 where
+    /// it had none.
+    pub settled: u64,
     /// When it was written, in seconds since 1970.
     pub unix_s: u64,
     /// What the router that wrote it ran with: its registry of modules and
@@ -71,7 +73,7 @@ impl Header {
         b[0..8].copy_from_slice(&MAGIC);
         b[8..10].copy_from_slice(&self.version.to_le_bytes());
         b[10..12].copy_from_slice(&self.flags.to_le_bytes());
-        b[12..20].copy_from_slice(&self.head.to_le_bytes());
+        b[12..20].copy_from_slice(&self.settled.to_le_bytes());
         b[20..28].copy_from_slice(&self.unix_s.to_le_bytes());
         b[28..60].copy_from_slice(&self.fingerprint);
         b
@@ -82,7 +84,7 @@ impl Header {
         (b[0..8] == MAGIC).then(|| Header {
             version: u16_at(b, 8),
             flags: u16_at(b, 10),
-            head: u64_at(b, 12),
+            settled: u64_at(b, 12),
             unix_s: u64_at(b, 20),
             fingerprint: array_at(b, 28),
         })
@@ -606,7 +608,7 @@ mod tests {
         let h = Header {
             version: VERSION,
             flags: 0,
-            head: 7,
+            settled: 7,
             unix_s: 9,
             fingerprint: [3; 32],
         };

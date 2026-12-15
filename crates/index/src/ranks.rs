@@ -289,6 +289,14 @@ impl Graph {
         }
     }
 
+    /// **Every pair ranked moved**: the gate lifted on the pools a repair
+    /// held behind it, which no rank made meanwhile holds.
+    pub(crate) fn rank_all_moved(&self) {
+        for version in self.ranked.values() {
+            version.fetch_add(1, Ordering::Release);
+        }
+    }
+
     /// The map of pairs ranked, published where a pair came or left.
     pub(crate) fn publish_ranked(&mut self, index: &Index) {
         if std::mem::take(&mut self.ranked_changed) {

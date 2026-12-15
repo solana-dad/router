@@ -3,7 +3,7 @@
 //! before the feed has written everything again. The store's only I/O.
 //!
 //! ```text
-//! header  "DADSNAP1" | version u16 | flags u16 | head slot u64 | written unix s u64 | fingerprint [32]
+//! header  "DADSNAP1" | version u16 | flags u16 | settled slot u64 | written unix s u64 | fingerprint [32]
 //! block*  kind u8 | codec u8 | reserved u16 | records u32 | raw u32 | stored u32 | crc32c u32
 //!         | freshest u64 | least fresh u64 | its records
 //! kinds   1 account: key [32] | owner [32] | lamports u64 | slot u64 | flags u16 | len u32 | data
@@ -96,6 +96,14 @@ pub const BLOCK: usize = 4 << 20;
 /// **The bands of age a save writes in turn**, freshest first: an hour,
 /// six and a day of slots of 400 ms, then the rest.
 pub const BANDS: [u64; 3] = [9_000, 54_000, 216_000];
+
+/// **How far below the slot a whole snapshot was settled at a restart
+/// resumes from**, in slots: the delay after which the writer judges a
+/// write missed (`dad-ingest`'s lost writes), so that one the store missed
+/// and the writer had not judged yet is in a block the start reads. What
+/// the feed wrote since is the start's hole; what the store holds above it
+/// is read again, those of a fork the chain left since among them.
+pub const RESUME_MARGIN: u64 = 64;
 
 /// **The places of a shard a save looks at under one lock.**
 pub const HOLD: u32 = 256;

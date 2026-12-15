@@ -46,7 +46,7 @@ use std::fmt;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use dad_source::{Gap, Lane, Read, ReadError, Stop};
+use dad_source::{Gap, GapCause, Lane, Read, ReadError, Stop};
 use dad_store::{Address, Got, Store, Writer};
 
 use crate::api::{Ask, Follower, How, Report};
@@ -61,6 +61,11 @@ pub const IN_FLIGHT: usize = 8;
 pub const KEYS: usize = 100;
 /// **The longest hole repaired by its blocks**, in slots.
 pub const BLOCK_SLOTS: u64 = 600;
+/// **What one block weighs against one call of [`KEYS`] accounts** where a
+/// start from a snapshot weighs its hole's blocks against reading
+/// everything again: on solana.dad, where `getBlock` is a heavy read, 7-9
+/// blocks came a second where 140 calls of accounts did.
+pub const BLOCK_WEIGHT: u64 = 16;
 /// **How many times a block is asked** before the repair reads again.
 pub const BLOCK_TRIES: u32 = 3;
 /// **How far behind the head a hole's last slot is settled** where the
@@ -407,10 +412,29 @@ impl Plan {
         let low = self.hole.as_ref().map_or(g.last, |h| h.low.min(g.last));
         // A hole from slot 0 is one with nothing known before it: read
         // again.
-        let blocks = self.blocks && !reread && low != 0 && end.saturating_sub(low) <= BLOCK_SLOTS;
+        let mut blocks =
+            self.blocks && !reread && low != 0 && end.saturating_sub(low) <= BLOCK_SLOTS;
+        // A start from a snapshot: what it holds above the slot it resumes
+        // from may be of a fork the chain left since, which no block names,
+        // and is read again beside the blocks; where everything costs less
+        // to read again, it is.
+        let mut above = Vec::new();
+        if blocks && self.hole.is_none() && g.cause == GapCause::Started {
+            let mut shard = Some(0);
+            while let Some(s) = shard {
+                shard = store.held_in(s, low.saturating_add(1)..end, &mut above);
+            }
+            let by_blocks =
+                end.saturating_sub(low) * BLOCK_WEIGHT + above.len() as u64 / KEYS as u64;
+            blocks = by_blocks < store.keys_held() / KEYS as u64;
+            if !blocks {
+                above.clear();
+                self.report.start_reread += 1;
+            }
+        }
         match &mut self.hole {
             None => {
-                self.hole = Some(Hole {
+                let mut hole = Hole {
                     end,
                     low,
                     how: if blocks { How::Blocks } else { How::Reread },
@@ -424,7 +448,12 @@ impl Plan {
                     first: blocks,
                     keys: VecDeque::new(),
                     queued: BTreeSet::new(),
-                });
+                };
+                for key in above {
+                    hole.queue(key);
+                }
+                self.report.start_above += hole.keys.len() as u64;
+                self.hole = Some(hole);
             }
             Some(hole) => {
                 hole.end = hole.end.max(end);
@@ -910,5 +939,120 @@ mod tests {
             w.store().get(&Address::new_from_array([0; 32])),
             Got::Present(..)
         ));
+    }
+
+    /// A start from a snapshot over a store of `below` accounts at slot 10
+    /// and 5 at slot 79, resuming from slot 77 to the feed's first slot,
+    /// 80, every block empty and every account read at 90: the blocks
+    /// read, the accounts read, and the report.
+    fn start(below: u32) -> (Vec<u64>, Vec<Address>, Report) {
+        let (ledger, _) = Ledger::new(None, &PARTS).unwrap();
+        let store = Store::new(Arc::new(ledger), &[OWNER], 4);
+        let mut w = store.writer().unwrap();
+        for (n, slot) in (0..below)
+            .map(|n| (n, 10))
+            .chain((below..below + 5).map(|n| (n, 79)))
+        {
+            let write = AccountWrite {
+                key: numbered(n),
+                owner: OWNER,
+                lamports: 1,
+                data: vec![1; 8].into(),
+                slot,
+                order: WriteOrder::UNKNOWN,
+                cause: None,
+            };
+            assert!(w.put(write, Some(Role::Other), Origin::Feed).changed());
+        }
+        let (inbox, _) = inbox();
+        let repairs = inbox.repairs();
+        let mut plan = Plan::new(inbox.desk.clone(), true);
+        let mut f = Recorder::new();
+        let gap = Gap {
+            last: 77,
+            resume: 80,
+            cause: GapCause::Started,
+        };
+        plan.hole(&gap, w.store(), false);
+        let mut blocks = Vec::new();
+        let mut accounts = Vec::new();
+        for _ in 0..1_000 {
+            plan.refill(&mut w, &mut f, 100);
+            let mut any = false;
+            while let Some(job) = repairs.try_next() {
+                any = true;
+                match job.asked() {
+                    Asked::Block(slot) => {
+                        blocks.push(slot);
+                        job.block(Some(Vec::new()));
+                    }
+                    Asked::Accounts(keys) => {
+                        accounts.extend_from_slice(keys);
+                        let reads = keys
+                            .iter()
+                            .map(|k| Read {
+                                key: *k,
+                                slot: 90,
+                                account: None,
+                            })
+                            .collect();
+                        job.read(reads);
+                    }
+                }
+            }
+            while let Ok(Ask::Answer(answer)) = inbox.shared.take() {
+                let (job, answered) = answer.parts();
+                plan.answered(job, answered, w.store());
+            }
+            if !any && plan.hole.is_none() {
+                break;
+            }
+        }
+        blocks.sort_unstable();
+        accounts.sort_unstable();
+        (blocks, accounts, plan.report.clone())
+    }
+
+    fn numbered(n: u32) -> Address {
+        let mut k = [0u8; 32];
+        k[..4].copy_from_slice(&n.to_le_bytes());
+        Address::new_from_array(k)
+    }
+
+    /// **A start from a snapshot is read by its blocks, and what it
+    /// holds above the slot it resumes from is read again**, where the
+    /// blocks cost less than reading everything again: 3 blocks, weighing
+    /// 48 calls, against 6,005 accounts, 60 calls. The repair reads the
+    /// blocks past 77 and the 5 accounts held above it (a fork left since
+    /// may have written them, which no block names), never the 6,000
+    /// below. Red: a start hole from 0, read again whole, the 6,005
+    /// accounts and no block.
+    #[test]
+    fn a_start_from_a_snapshot_reads_its_blocks_and_what_it_holds_above() {
+        let (blocks, accounts, report) = start(6_000);
+        assert_eq!(blocks, [78, 79, 80]);
+        assert_eq!(
+            accounts,
+            (6_000..6_005u32).map(numbered).collect::<Vec<_>>()
+        );
+        assert_eq!(report.start_above, 5);
+        assert_eq!(report.start_reread, 0);
+        assert_eq!(report.repaired_by_blocks, 1);
+        assert_eq!(report.repaired_by_reread, 0);
+    }
+
+    /// **A start from a snapshot whose blocks cost more than reading
+    /// everything again reads everything again**: 3 blocks, weighing 48
+    /// calls, against 105 accounts, one call. Red: the blocks read for a
+    /// store that two calls read whole.
+    #[test]
+    fn a_small_store_starting_from_a_snapshot_reads_everything_again() {
+        let (blocks, accounts, report) = start(100);
+        assert!(blocks.is_empty());
+        assert_eq!(accounts, (0..105u32).map(numbered).collect::<Vec<_>>());
+        assert_eq!(report.start_above, 0);
+        assert_eq!(report.start_reread, 1);
+        assert_eq!(report.repaired_by_blocks, 0);
+        assert_eq!(report.repaired_by_reread, 1);
     }
 }

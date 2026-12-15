@@ -119,7 +119,13 @@ not ready until its feed speaks. Where accounts were loaded, the store's
 coverage begins after the freshest account of the blocks it read, each
 checked against its records, so that every one of them, one the writer
 wrote while the save ran among them, is unverified, and not served, until
-a repair is done.
+a repair is done. A file read whole also names the slot the store
+followed the chain whole to when its save began (confirmed, no write it
+missed waiting to be read, no repair running; none otherwise): the start's
+hole begins 64 slots below it, and is read by its blocks where they cost
+less than reading everything again (`rpc.blocks` in
+[the settings](settings.md)), what the store holds above that slot read
+again with them.
 
 **An absence loaded is believed by the same rule.** An account the
 store held as not on chain is saved and loaded as that, at the slot it
@@ -134,13 +140,13 @@ hide a pool created while the router was down.
 
 **Nothing a load uses is unchecked.** Each block is checked before it is
 used; the header and the footer are checked by the file's digest, and
-what only they say (the head the save began at, when it was written,
+what only they say (the slot settled when the save began, when it was written,
 what it left out) is told only where the digest checks.
 
 ## The file
 
 ```text
-header  "DADSNAP1" | version u16 | flags u16 | head slot u64 | written unix s u64 | fingerprint [32]
+header  "DADSNAP1" | version u16 | flags u16 | settled slot u64 | written unix s u64 | fingerprint [32]
 block*  kind u8 | codec u8 | reserved u16 | records u32 | raw u32 | stored u32 | crc32c u32
         | freshest u64 | least fresh u64 | its records
 kinds   1 account: key [32] | owner [32] | lamports u64 | slot u64 | flags u16 | len u32 | data
