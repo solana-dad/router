@@ -6,6 +6,29 @@ follow [semantic versioning](https://semver.org/).
 
 ## Unreleased
 
+- An exact-in quote that is no cycle and samples no four steps is first
+  looked at on its pair's pools alone: the look at every middle, held to
+  the price the guard would measure the best pool against (the best route
+  after it that shares no pool with it and carries the amount), prices a
+  route of two or three steps wherever what it can pay at most is above
+  that, and stops at the first that pays more. Where none does, the look
+  ended within its work (`ONE_STEP_LOOK`, 128 units, and `ONE_STEP_READS`
+  middles and pools) and met no pool that misses an account, the best
+  pool is held to the guard and served without the later tiers, unless a
+  split is looked for beside it. Anywhere else the ask is searched whole,
+  from the start: so too a pair whose pools take more than a quarter of
+  the work, or with an end that is a hub of a few pools, and for
+  `LOOKED_SLOTS` (1,024) a pair the look did not serve in the same search
+  buffers. The answer is the whole search's, its work aside (`Spent`):
+  fewer quotes, and no cut mark where the tiers it leaves out would have
+  been cut. A search the route memo keeps is whole. On a replay of
+  recorded mainnet asks, exact in with no split, the median quote took
+  half the time and every answer was the same.
+- A pool's place in the index keeps the mints and depths of what it
+  holds, copied by the writer at each replace of its state or asleep
+  record, so that the depth a ceiling reads is read in the place, with
+  no reference taken on the state. A place is counted at 32 bytes more
+  (`POOL_BYTES`, 328).
 - The Yellowstone feed no longer stops on a refusal. A stream the
   provider closes because its reader drained too slowly
   (`RESOURCE_EXHAUSTED` with "too slow", "lagged" or "slow consumer") is
@@ -35,7 +58,6 @@ follow [semantic versioning](https://semver.org/).
   held back by the repair kept them out until one of them moved.
   `dad_router_repair_start_above_total` and
   `dad_router_repair_start_reread_total` count the start's two paths.
-
 - `/quote` takes `next`, the amounts of the swaps of the same pair that
   follow the quote's own in a bundle, and answers a quote for each in
   `next`, priced on the pools as the swaps before it leave them

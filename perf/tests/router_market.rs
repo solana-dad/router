@@ -79,14 +79,21 @@ fn each_ask_spends_the_quotes_held_under_the_bound() {
 /// **What each ask reads of the market**: the pools of its pairs and the
 /// ranks of those of many, each once, the neighbours of a mint once, the
 /// states it pins one by one, and those a leg holds together
-/// ([`Market::hold`](dad_search::market::Market::hold)).
+/// ([`Market::hold`](dad_search::market::Market::hold)). A coin with one
+/// pool is served on it first: its pair and the neighbours of its two
+/// ends, no tier's lists (7 to 10 pairs and 4 neighbours' lists before
+/// the one step was looked at first). An ask a longer route serves is
+/// looked at on its pair's pools first, until the look at every middle
+/// prices one route that pays more, then searched whole: a third more
+/// states pinned for the coin reached through two hubs (887 before), a
+/// fiftieth more for the others.
 const READ: [(&str, Reads); 6] = [
-    ("market.buy.one-pool", reads(7, 0, 4, 1, 1)),
-    ("market.sell.one-pool", reads(10, 0, 4, 1, 1)),
-    ("market.buy.curve", reads(7, 0, 4, 1, 1)),
-    ("market.buy.two-hubs", reads(53, 20, 5, 887, 412)),
-    ("market.buy.every-hub", reads(85, 22, 8, 1264, 453)),
-    ("market.sell.every-hub", reads(89, 22, 8, 2382, 520)),
+    ("market.buy.one-pool", reads(1, 0, 2, 1, 1)),
+    ("market.sell.one-pool", reads(1, 0, 2, 1, 1)),
+    ("market.buy.curve", reads(1, 0, 2, 1, 1)),
+    ("market.buy.two-hubs", reads(56, 22, 6, 1184, 430)),
+    ("market.buy.every-hub", reads(88, 22, 9, 1295, 466)),
+    ("market.sell.every-hub", reads(92, 22, 9, 2413, 533)),
 ];
 
 const fn reads(pairs: u32, ranks: u32, nears: u32, pins: u32, held: u32) -> Reads {
@@ -142,12 +149,13 @@ fn a_question_asked_again_is_answered_from_the_memo() {
 
 /// **What a thread that answered every ask keeps in its search
 /// buffers.** One set of buffers searches every ask of the market, as a
-/// thread's does: it holds 295,032 bytes at its capacities
+/// thread's does: it holds 299,128 bytes at its capacities
 /// ([`Scratch::held`]), and the allocator holds the same: every buffer
 /// these asks grow is a list, the prices kept and the places that find
-/// them among them. The largest ask alone grows 287,888 of them, a coin
-/// with one pool 11,376. All of it is under a third of what a thread of
-/// the router keeps between two requests
+/// them among them, and the pairs the one step first looked at and did
+/// not serve, 4,096. The largest ask alone grows 291,984 of them, a coin
+/// with one pool, served on it first, 4,128. All of it is under a third of
+/// what a thread of the router keeps between two requests
 /// ([`dad_router::SEARCH_KEPT`]): no ask of this market has a thread
 /// let its buffers go.
 #[test]
@@ -161,7 +169,7 @@ fn the_buffers_a_thread_keeps_after_every_ask_hold_what_is_held() {
         }
         scratch
     });
-    assert_eq!((scratch.held(), allocated), (295_032, 295_032));
+    assert_eq!((scratch.held(), allocated), (299_128, 299_128));
     let each: Vec<usize> = asks
         .iter()
         .map(|(_, ask)| {
@@ -170,7 +178,7 @@ fn the_buffers_a_thread_keeps_after_every_ask_hold_what_is_held() {
             alone.held()
         })
         .collect();
-    assert_eq!(each, [11_376, 12_656, 11_376, 187_556, 213_964, 287_888]);
+    assert_eq!(each, [4_128, 4_128, 4_128, 191_588, 218_060, 291_984]);
     assert_eq!(dad_router::SEARCH_KEPT, 1 << 20);
     assert!(3 * scratch.held() < dad_router::SEARCH_KEPT);
 }

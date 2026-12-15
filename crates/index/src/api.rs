@@ -1950,7 +1950,7 @@ mod tests {
                 crate::STATE_BYTES,
                 crate::BOUND_BYTES
             ),
-            (296, 72, 328, 104)
+            (328, 72, 328, 104)
         );
         let (store, index, _) = parts();
         let mut w = store.writer().unwrap();

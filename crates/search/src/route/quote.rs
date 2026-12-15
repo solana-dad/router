@@ -34,6 +34,16 @@
 //! forwards once and ranked by what the wallet spends
 //! ([`super::exact_out`]).
 //!
+//! **The one step first.** An exact-in ask that is no cycle and samples
+//! no four steps is first looked at on its pair's pools alone, with the
+//! look at every middle ([`super::every`]) held to the price the guard
+//! would measure the best of them against: where no route of two or three
+//! steps pays more, nothing the tiers price changes the route served or
+//! its measures, and the best pool is held to the guard and served without
+//! them, unless a split is looked for beside it. Anywhere else the ask is
+//! searched whole, from the start ([`one_step_first`]). A search the route
+//! memo keeps is whole.
+//!
 //! **Four steps** are looked at only where no route of three or fewer is
 //! served, and never displace one: the route memo never serves them,
 //! since only a search of the shorter tiers tells that none of those
@@ -101,6 +111,9 @@ pub struct Scratch {
     /// What the middles read from the busy mints' rates can pay at most.
     pub(super) near_bounds: Vec<(f64, MintId)>,
     pub(super) far_bounds: Vec<(f64, MintId)>,
+    /// The pairs the one step first lately looked at and did not serve,
+    /// each with the head it looked at ([`one_step_first`]).
+    pub(super) looked: Vec<(u64, u64)>,
 }
 
 /// Two coins a cycle of three steps goes through, the first and the
@@ -158,7 +171,40 @@ impl Scratch {
             + list(&self.every)
             + list(&self.near_bounds)
             + list(&self.far_bounds)
+            + list(&self.looked)
     }
+
+    /// Whether the one step first looked at the pair `key` within
+    /// [`LOOKED_SLOTS`] of `head` and did not serve it.
+    fn looked_lately(&self, key: u64, head: u64) -> bool {
+        self.looked
+            .get(looked_at(key))
+            .is_some_and(|&(k, at)| k == key && head.saturating_sub(at) < LOOKED_SLOTS)
+    }
+
+    /// The one step first looked at the pair `key` at `head` and did not
+    /// serve it.
+    fn note_looked(&mut self, key: u64, head: u64) {
+        if self.looked.is_empty() {
+            self.looked.resize(LOOKED, (0, 0));
+        }
+        self.looked[looked_at(key)] = (key, head);
+    }
+}
+
+/// **The pairs a thread's buffers keep of the one step first**: where it
+/// lately looked and did not serve, one place a pair, by its numbers.
+const LOOKED: usize = 256;
+
+/// **How long a pair the one step first did not serve is searched whole
+/// at once**, in slots: the same pools say the same, and a look that does
+/// not serve costs what it read on top of the search. About seven
+/// minutes.
+pub const LOOKED_SLOTS: u64 = 1_024;
+
+/// The place of the pair `key` among the [`LOOKED`].
+fn looked_at(key: u64) -> usize {
+    (mix(key, 0) % LOOKED as u64) as usize
 }
 
 /// The best pools of a leg, the best first: each with what it pays.
@@ -249,6 +295,12 @@ pub(super) struct Search<'a, M: Market> {
     pub(super) whole: bool,
     /// What the ask began with, where it may be run ahead of.
     pub(super) begun: Option<&'a Begun>,
+    /// The look at every middle stops at the first route it adds
+    /// ([`Search::beats`]), and whether it added one.
+    pub(super) first_look: bool,
+    pub(super) beaten: bool,
+    /// The middles and pools that look read ([`super::every::ONE_STEP_READS`]).
+    pub(super) reads: u32,
 }
 
 /// **The route of a swap**, held to the guard. See the page of [the
@@ -277,7 +329,7 @@ pub fn quote<M: Market>(
     let _reading = Reading::new(m);
     let begun = begin(m, ask)?;
     let Some(memo) = cache.filter(|_| !ask.sample_deep) else {
-        return searched(m, b, ask, &begun, s).0;
+        return searched(m, b, ask, &begun, s, true).0;
     };
     let question = Question::of(ask);
     if let Some(answer) = recalled(m, b, ask, &begun, memo, &question, s) {
@@ -287,7 +339,8 @@ pub fn quote<M: Market>(
     // comes while it runs moves the epoch after the one kept.
     let ends = [begun.input, begun.output].map(|mint| (mint, m.epoch(mint)));
     let head = m.head();
-    let (answer, cut) = searched(m, b, ask, &begun, s);
+    // The memo keeps what the whole search priced: no one step first.
+    let (answer, cut) = searched(m, b, ask, &begun, s, false);
     match remember(m, ask, ends, head, &answer, cut, s) {
         Some(entry) => memo.keep(question, entry, head),
         None => memo.forget(&question),
@@ -413,6 +466,9 @@ impl<'a, M: Market> Search<'a, M> {
             alts: ALT_BUDGET,
             whole: false,
             begun: None,
+            first_look: false,
+            beaten: false,
+            reads: 0,
         }
     }
 }
@@ -456,14 +512,29 @@ pub(super) fn priced<M: Market>(m: &M, ask: &Ask, s: &mut Scratch) -> bool {
 /// amount that buys nothing: [`super::refusals::nothing`]): the first
 /// look does not read them, and such an ask is looked at again whole,
 /// every first leg priced, and answered as that look answers.
+///
+/// Where `first`, the one step is looked at first ([`one_step_first`]):
+/// where it is the answer the search would serve, it is served without the
+/// later tiers. A pair it looked at and did not serve is searched whole at
+/// once in these buffers for [`LOOKED_SLOTS`] after.
 fn searched<M: Market>(
     m: &M,
     b: &dyn Buildable,
     ask: &Ask,
     begun: &Begun,
     s: &mut Scratch,
+    first: bool,
 ) -> (Result<Answer, NoAnswer>, Option<Cut>) {
     let mut work = Work::new(ask);
+    let pair = (u64::from(begun.input.0) << 32) | u64::from(begun.output.0);
+    if first && !s.looked_lately(pair, m.head()) {
+        match one_step_first(m, b, ask, begun, &mut work, s) {
+            Ok(answer) => return (Ok(answer), work.cut()),
+            Err(Looked::Yes) => s.note_looked(pair, m.head()),
+            Err(Looked::No) => {}
+        }
+        work = Work::new(ask);
+    }
     let (answer, worded) = search_of(m, b, ask, begun, &mut work, s, false);
     if !worded {
         return (answer, work.cut());
@@ -527,6 +598,145 @@ pub(super) fn whole<M: Market>(
     let begun = begin(m, ask)?;
     let mut work = Work::new(ask);
     search_of(m, b, ask, &begun, &mut work, s, true).0
+}
+
+/// **Whether the one step first looked at the pair** before the ask was
+/// searched whole: where it priced its pools and did not serve, the pair
+/// is searched whole at once for a time ([`LOOKED_SLOTS`]).
+enum Looked {
+    Yes,
+    No,
+}
+
+/// **The most units of the work the look at the one step first spends**
+/// on routes of two and three steps: past it the look stops, and the ask
+/// is searched whole. On recorded mainnet asks, more than eight looks in
+/// ten that end with the one step spend under 128.
+pub const ONE_STEP_LOOK: u32 = 128;
+
+/// **The one step, where it is the answer the whole search serves**, found
+/// without the later tiers: the pools of the pair priced, then the look at
+/// every middle ([`super::every`]) held to the pair's price the guard
+/// would measure the best of them against, before any tier of two or
+/// three steps is priced.
+///
+/// The whole search serves the best route that passes the guard, measured
+/// against the best route after it that shares no pool with it and
+/// carries the amount ([`guarded::pair_of`]). Where the best is a pool of
+/// the pair and that route is one too, at `floor`, a route of two or
+/// three steps changes neither unless it pays more than `floor`: the
+/// routes are ranked by what they pay, a route of fewer steps first. The
+/// look at every middle prices a route of two or three steps wherever
+/// what it can pay at most is above `floor`, through every middle, and
+/// stops at the first that pays more ([`Search::beats`]); where it prices
+/// none that does, and was not cut, no route of the tiers does either
+/// (each is a route through some middles, priced on their best pools),
+/// whatever the work let the tiers price. The best is then held to the
+/// guard as the whole search holds it, on the same references.
+///
+/// `None`, and the ask is searched whole from the start, with fresh work,
+/// where anything else may differ or the look would not end within its
+/// work: an exact-out ask, a cycle, four steps sampled, a pair whose pools
+/// take more than a quarter of the ask's work, an end that is a hub of no
+/// more than
+/// [`BUSY`](crate::market::BUSY) pools (the look reads its neighbours as a
+/// plain mint's, from the list a market keeps of a hub's, which may not
+/// hold a pool read since it was worked out), no pool of the pair priced,
+/// a route of more steps paying more than `floor`, a pool the look met
+/// that misses an account (not bounded till it is read, and what a tier's
+/// quote of it names to read, [`Scratch::wanted`]), the look cut by the
+/// deadline, by the work or past [`ONE_STEP_LOOK`], the best not served,
+/// or a split looked for beside it (its candidates are the routes
+/// the tiers price, [`super::split_use`]). So the answer is the whole
+/// search's, its work aside ([`Answer::spent`]).
+fn one_step_first<M: Market>(
+    m: &M,
+    b: &dyn Buildable,
+    ask: &Ask,
+    begun: &Begun,
+    work: &mut Work,
+    s: &mut Scratch,
+) -> Result<Answer, Looked> {
+    if ask.mode != Mode::ExactIn || ask.max_steps < 2 || ask.sample_deep {
+        return Err(Looked::No);
+    }
+    let mut search = Search::new(m, ask, begun, work, s);
+    if search.ends.cycle() {
+        return Err(Looked::No);
+    }
+    // A hub of a few pools is read as a plain mint, its neighbours from
+    // the list the market keeps of a hub's, which may not hold a pool read
+    // since it was worked out: the tiers read its pairs as they are.
+    let Ends { input, output } = search.ends;
+    let small_hub = |mint| search.hub(mint) && m.degree(mint) <= crate::market::BUSY;
+    if small_hub(input) || small_hub(output) {
+        return Err(Looked::No);
+    }
+    // Each pool of the pair costs a unit of the work, two between hubs: a
+    // pair that takes more than a quarter of it leaves the look too little
+    // to end within the rest, and the whole search is made at once.
+    let list = search.lists.all(m, input, output);
+    let units =
+        search.lists.pools(list).len() * (1 + usize::from(search.hub(input) && search.hub(output)));
+    if units > ask.work as usize / 4 {
+        return Err(Looked::No);
+    }
+    search.begun = Some(begun);
+    exact_out::face(&mut search, true);
+    search.tier(Tier::Direct);
+    if search.routes.is_empty() {
+        return Err(Looked::Yes);
+    }
+    search.settle(0);
+    if ask.split
+        && split_use::own_impact_at(&mut search, 0)
+            .is_some_and(|bps| bps >= split_use::SPLIT_IMPACT_BPS)
+    {
+        // A split is looked for beside the best (the guard's impact is
+        // the largest of the route's): the whole search it is.
+        return Err(Looked::Yes);
+    }
+    search.chains.clear();
+    search.chains.resize(search.routes.len(), None);
+    let floor = guarded::pair_of(&mut search, 0).map_or(0, |(at, _)| search.routes[at].out());
+    search.p.capped = true;
+    search.p.work.limit(ONE_STEP_LOOK);
+    // A pool that misses an account is not bounded: it may pay more once
+    // that is read, and a quote of it by a tier names what to read.
+    if search.beats(floor)
+        || search.read_past()
+        || search.p.prices.met_unheld()
+        || search.p.work.cut().is_some()
+    {
+        return Err(Looked::Yes);
+    }
+    search.p.capped = false;
+    let best = search.routes[0];
+    let Ok(answer) = guarded::serve(&mut search, b, 0, Fixed::new()) else {
+        return Err(Looked::Yes);
+    };
+    let is_best = answer.routes.first().is_some_and(|served| {
+        served.steps.len() == 1 && served.steps[0].pool_id == best.hops[0].priced.pool
+    }) && answer.declined.is_empty();
+    if !is_best || split_use::looked_for(&mut search, &answer) {
+        return Err(Looked::Yes);
+    }
+    Ok(answer)
+}
+
+/// **The search with no look at the one step first** ([`searched`]): what
+/// the tests hold [`one_step_first`] to.
+#[cfg(test)]
+#[expect(clippy::result_large_err, reason = "the search's own answer")]
+pub(super) fn without_one_step_first<M: Market>(
+    m: &M,
+    b: &dyn Buildable,
+    ask: &Ask,
+    s: &mut Scratch,
+) -> Result<Answer, NoAnswer> {
+    let _reading = Reading::new(m);
+    let begun = begin(m, ask)?;
+    searched(m, b, ask, &begun, s, false).0
 }
 
 /// [`searched`], its work `work`: every first leg priced where `whole`.
@@ -2455,5 +2665,140 @@ mod tests {
             cut += usize::from(a.p.work.cut().is_some());
         }
         assert!(cut > 60, "{cut}");
+    }
+
+    /// The search's answer to `ask` on `market` with no look at the one
+    /// step first.
+    #[expect(clippy::result_large_err, reason = "the search's own answer")]
+    fn whole_search(market: &MemoryMarket, ask: &Ask) -> Result<Answer, NoAnswer> {
+        without_one_step_first(market, &kit::Builds::default(), ask, &mut Scratch::new())
+    }
+
+    /// An answer with its work aside: what the one step first may change.
+    #[expect(clippy::result_large_err, reason = "the search's own answer")]
+    fn work_aside(answer: Result<Answer, NoAnswer>) -> Result<Answer, NoAnswer> {
+        answer.map(|answer| Answer {
+            spent: crate::route::Spent::default(),
+            ..answer
+        })
+    }
+
+    /// **The one step served first, where no longer route can change
+    /// it.** Two pools of C against D, coins both, and a route of two
+    /// steps through the hub U at a fee of one percent a step, which pays
+    /// less than either pool. The best pool is served as the whole search
+    /// serves it, measured against the other pool, and the route through U
+    /// is never priced: the answer costs fewer quotes.
+    #[test]
+    fn the_one_step_is_served_first_where_no_longer_route_changes_it() {
+        let [_, u, ..] = kit::hubs();
+        let (c, d) = (mint("c"), mint("d"));
+        let e12 = 1_000_000_000_000;
+        let mut kit = Kit::default();
+        let best = kit.pool(c, d, [e12, e12], 30);
+        kit.pool(c, d, [e12 / 2, e12 / 2], 30);
+        kit.pool(c, u, [e12, e12], 100);
+        kit.pool(u, d, [e12, e12], 100);
+        let market = kit.market();
+        let asked = ask(c, d, 1_000_000_000, 3);
+        let first = kit::quote(&market, &asked).unwrap();
+        let whole = whole_search(&market, &asked).unwrap();
+        assert_eq!(pools(&first), [best]);
+        assert_eq!(work_aside(Ok(first.clone())), work_aside(Ok(whole.clone())));
+        assert!(
+            first.spent.quotes < whole.spent.quotes,
+            "{} {}",
+            first.spent.quotes,
+            whole.spent.quotes
+        );
+    }
+
+    /// **The pair's price read from a route of two steps is the whole
+    /// search's.** One pool of C against D, and a route through the hub U
+    /// whose shallow first pool makes it pay less than the pool, at a spot
+    /// price above it: the guard measures the pool against that route,
+    /// which the look at the one step first prices, so the ask is searched
+    /// whole, its work included.
+    #[test]
+    fn a_pair_price_of_two_steps_is_the_whole_search() {
+        let [_, u, ..] = kit::hubs();
+        let (c, d) = (mint("c"), mint("d"));
+        let e12 = 1_000_000_000_000;
+        let mut kit = Kit::default();
+        let direct = kit.pool(c, d, [e12, 280_000_000_000], 30);
+        kit.pool(c, u, [10_000_000_000, 10_000_000_000], 30);
+        kit.pool(u, d, [e12, 300_000_000_000], 30);
+        let market = kit.market();
+        let asked = ask(c, d, 1_000_000_000, 3);
+        let first = kit::quote(&market, &asked).unwrap();
+        assert_eq!(pools(&first), [direct]);
+        assert_eq!(
+            first.measured.impact.map(|impact| impact.against),
+            Some(crate::guard::Against::Pair)
+        );
+        assert_eq!(Ok(first), whole_search(&market, &asked));
+    }
+
+    /// **A split with a route of two steps is the whole search's.** One
+    /// pool of C against D, which the amount moves by about seventy basis
+    /// points, and a deep route through the hub U that pays less alone:
+    /// the split of the two is served, as the whole search serves it,
+    /// since a split's candidates are the routes the tiers price.
+    #[test]
+    fn a_split_with_a_route_of_two_steps_is_the_whole_search() {
+        let [_, u, ..] = kit::hubs();
+        let (c, d) = (mint("c"), mint("d"));
+        let e12 = 1_000_000_000_000;
+        let mut kit = Kit::default();
+        kit.pool(c, d, [3 * e12, 3 * e12], 30);
+        kit.pool(c, u, [10 * e12, 10 * e12], 30);
+        kit.pool(u, d, [10 * e12, 10 * e12], 30);
+        let market = kit.market();
+        let mut asked = ask(c, d, 20_000_000_000, 3);
+        asked.split = true;
+        let first = kit::quote(&market, &asked).unwrap();
+        assert_eq!(first.routes.len(), 2, "{first:?}");
+        assert_eq!(Ok(first), whole_search(&market, &asked));
+    }
+
+    /// **An end that is a hub of a few pools is searched whole**: its
+    /// neighbours are the list a market keeps of a hub's. The pools of
+    /// the first test, D a hub: the same answer, for the same quotes.
+    #[test]
+    fn an_end_that_is_a_hub_of_a_few_pools_is_searched_whole() {
+        let [s, u, ..] = kit::hubs();
+        let c = mint("c");
+        let e12 = 1_000_000_000_000;
+        let mut kit = Kit::default();
+        kit.pool(c, s, [e12, e12], 30);
+        kit.pool(c, s, [e12 / 2, e12 / 2], 30);
+        kit.pool(c, u, [e12, e12], 100);
+        kit.pool(u, s, [e12, e12], 100);
+        let market = kit.market();
+        let asked = ask(c, s, 1_000_000_000, 3);
+        assert_eq!(kit::quote(&market, &asked), whole_search(&market, &asked));
+    }
+
+    /// **A pair the look did not serve is searched whole at once for a
+    /// time**, in the buffers that looked: the pair's price of two steps
+    /// of the test above, noted at the market's head, and looked at again
+    /// [`LOOKED_SLOTS`] after.
+    #[test]
+    fn a_pair_the_look_did_not_serve_is_searched_whole_for_a_time() {
+        let [_, u, ..] = kit::hubs();
+        let (c, d) = (mint("c"), mint("d"));
+        let e12 = 1_000_000_000_000;
+        let mut kit = Kit::default();
+        kit.pool(c, d, [e12, 280_000_000_000], 30);
+        kit.pool(c, u, [10_000_000_000, 10_000_000_000], 30);
+        kit.pool(u, d, [e12, 300_000_000_000], 30);
+        let market = kit.market();
+        let asked = ask(c, d, 1_000_000_000, 3);
+        let mut s = Scratch::new();
+        let first = kit::quote_in(&market, &asked, &mut s);
+        let pair = (u64::from(kit::id(&market, c).0) << 32) | u64::from(kit::id(&market, d).0);
+        assert!(s.looked_lately(pair, market.head()));
+        assert!(!s.looked_lately(pair, market.head() + LOOKED_SLOTS));
+        assert_eq!(kit::quote_in(&market, &asked, &mut s), first);
     }
 }

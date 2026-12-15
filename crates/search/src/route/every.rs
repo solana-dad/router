@@ -92,6 +92,11 @@ const STEPS_DEEP: usize = 4;
 /// How many middles are read between two looks at the ask's deadline.
 const DEADLINE_EVERY: usize = 64;
 
+/// **The most middles and pools the look at the one step first reads**
+/// ([`Search::beats`]), its ceilings not counted as work: past them it
+/// stops, and the ask is searched whole.
+pub const ONE_STEP_READS: u32 = 1_024;
+
 impl<'a, M: Market> Search<'a, M> {
     /// **Every route of two and three steps that can beat the best priced**
     /// (see the [module](self)), each priced and added to the routes.
@@ -106,15 +111,57 @@ impl<'a, M: Market> Search<'a, M> {
         }
         // A cycle is served only where it pays more than it takes.
         let floor = if self.ends.cycle() { self.amount } else { 0 };
-        let mut best = self
+        let best = self
             .routes
             .iter()
             .map(|route| route.out())
             .max()
             .unwrap_or(0)
             .max(floor);
+        self.every_from(most, best);
+    }
+
+    /// **Whether a route of two or three steps pays more than `best`**,
+    /// exact in and no cycle, whatever the routes priced pay: the look at
+    /// every middle from `best`, which stops at the first route it prices
+    /// that does, and adds it to the routes, or at the first pool it meets
+    /// that misses an account ([`Prices::met_unheld`]). What the one step
+    /// first reads ([`super::quote`]).
+    ///
+    /// [`Prices::met_unheld`]: super::price::Prices::met_unheld
+    pub(super) fn beats(&mut self, best: u64) -> bool {
+        let most = steps(self.ask.max_steps).min(SHALLOW_STEPS);
+        if most < 2 || self.reverse {
+            return false;
+        }
+        self.first_look = true;
+        self.reads = 0;
+        self.every_from(most, best);
+        self.first_look = false;
+        std::mem::take(&mut self.beaten)
+    }
+
+    /// **Whether the look at the one step first read more than it may**
+    /// ([`ONE_STEP_READS`]): it stopped short, and saw only part of the
+    /// middles.
+    pub(super) fn read_past(&self) -> bool {
+        self.reads > ONE_STEP_READS
+    }
+
+    /// Whether the look at the one step first has its answer: a route
+    /// that pays more, or a pool it cannot bound ([`Search::beats`]).
+    fn done(&mut self) -> bool {
+        if !self.first_look {
+            return false;
+        }
+        self.reads += 1;
+        self.beaten || self.reads > ONE_STEP_READS || self.p.prices.met_unheld()
+    }
+
+    /// [`Search::every`] from `best`, for routes of at most `most` steps.
+    fn every_from(&mut self, most: u8, mut best: u64) {
         self.every_two(&mut best);
-        if most >= 3 && !self.p.work.late() {
+        if most >= 3 && !self.done() && !self.p.work.late() {
             self.every_three(&mut best);
         }
     }
@@ -177,6 +224,9 @@ impl<'a, M: Market> Search<'a, M> {
         };
         let input_low = input < output;
         for at in 0..read {
+            if self.done() {
+                return;
+            }
             if at % DEADLINE_EVERY == DEADLINE_EVERY - 1 && self.p.work.late() {
                 return;
             }
@@ -268,6 +318,9 @@ impl<'a, M: Market> Search<'a, M> {
         };
         let hubs = m.hubs();
         for place in 0..to.ids.len() {
+            if self.done() {
+                return;
+            }
             if place % DEADLINE_EVERY == DEADLINE_EVERY - 1 && self.p.work.late() {
                 return;
             }
@@ -336,6 +389,9 @@ impl<'a, M: Market> Search<'a, M> {
             };
             let input_low = input < b;
             for at in 0..read {
+                if self.done() {
+                    return;
+                }
                 if self
                     .far_bounds
                     .get(at)
@@ -505,6 +561,9 @@ impl<'a, M: Market> Search<'a, M> {
         let read = middles((self.near, self.near_bounds), m, (end, end), 0, 0);
         let mut looked = 0;
         for at in 0..read {
+            if self.done() {
+                return;
+            }
             let near = self.near[at];
             if self.ends.has(near) {
                 continue;
@@ -578,6 +637,9 @@ impl<'a, M: Market> Search<'a, M> {
                 (read, Some(needed))
             };
             for at2 in 0..read2 {
+                if self.done() {
+                    return;
+                }
                 looked += 1;
                 if looked % DEADLINE_EVERY == 0 && self.p.work.late() {
                     return;
@@ -732,6 +794,7 @@ impl<'a, M: Market> Search<'a, M> {
         if let Some(route) = self.path(&hops[..mints.len() - 1]) {
             *best = route.out();
             self.routes.push(route);
+            self.beaten = self.first_look;
         }
     }
 
@@ -769,6 +832,7 @@ impl<'a, M: Market> Search<'a, M> {
         over: u64,
     ) -> Option<u64> {
         let m = self.p.m;
+        self.reads += 1;
         let cap = depth_cap(m.depth(pool, to));
         if cap <= over {
             return None;

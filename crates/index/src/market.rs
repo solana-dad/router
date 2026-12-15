@@ -652,10 +652,10 @@ mod tests {
         ] {
             let (writing, index, at) = writing();
             let cell = index.pools.get(place(at)).unwrap();
-            let state = cell.state.replace(None).unwrap();
+            let state = cell.replace_state(None).unwrap();
             let mut state = Arc::try_unwrap(state).unwrap_or_else(|_| panic!("the place's alone"));
             state.status = says.clone();
-            cell.state.replace(Some(Arc::new(state)));
+            cell.replace_state(Some(Arc::new(state)));
             let pin = index.pool(at).unwrap();
             assert_eq!(*pin.held().status, says);
             raise(&mut writing.borrow_mut(), false);

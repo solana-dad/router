@@ -714,7 +714,7 @@ impl Graph {
             _ => 0,
         };
         let new = Arc::new(state);
-        let old = cell.state.replace(Some(new.clone()));
+        let old = cell.replace_state(Some(new.clone()));
         let key = self.pools[id.0 as usize].key;
         self.before
             .published(index, store, id, key, old.clone(), &new);
@@ -777,7 +777,7 @@ impl Graph {
         let old = index
             .pools
             .get(id.0)
-            .and_then(|cell| cell.state.replace(None));
+            .and_then(|cell| cell.replace_state(None));
         self.before.left(index, id);
         let entry = &mut self.pools[id.0 as usize];
         entry.known = false;
