@@ -312,6 +312,26 @@ pub fn names<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
     Ok(out)
 }
 
+/// The most names a list of venues holds (`includeDex`, `excludeDex`):
+/// as many as a set of venues has places, every spelling of every venue
+/// a router serves with room to spare, and a client that lists all a
+/// provider's labels to keep one out within it.
+pub const VENUES_MOST: usize = dad_search::route::VenueSet::PLACES as usize;
+
+/// **A list of venues**: a list ([`names`]) of [`VENUES_MOST`] names at
+/// most. A longer one refuses the request before a name is looked up,
+/// or repeated in an answer.
+pub fn venues<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    let names = names(d)?;
+    if names.len() > VENUES_MOST {
+        return Err(de::Error::custom(format!(
+            "{} venues named: {VENUES_MOST} at most",
+            names.len()
+        )));
+    }
+    Ok(names)
+}
+
 /// **A list of amounts**: an array whose items are amounts ([`amount`]),
 /// or text with commas between them; nothing or `null` is none. An item
 /// that is no amount refuses the request with [`amount`]'s sentence.
@@ -378,6 +398,8 @@ mod tests {
         on: Option<bool>,
         #[serde(default, deserialize_with = "names")]
         list: Vec<String>,
+        #[serde(default, deserialize_with = "venues")]
+        venues: Vec<String>,
         #[serde(default, deserialize_with = "amount_text_opt")]
         text: Option<String>,
     }
@@ -481,6 +503,31 @@ mod tests {
                 .unwrap()
                 .list,
             want
+        );
+    }
+
+    /// A list of venues longer than a set has places is refused, written
+    /// as an array or as text with commas.
+    #[test]
+    fn a_list_of_venues_has_a_most() {
+        let most = vec!["kit-walk"; VENUES_MOST];
+        let json = serde_json::json!({ "venues": most }).to_string();
+        assert_eq!(read(&json).unwrap().venues.len(), VENUES_MOST);
+        let over = vec!["kit-walk"; VENUES_MOST + 1];
+        for json in [
+            serde_json::json!({ "venues": over }).to_string(),
+            serde_json::json!({ "venues": over.join(",") }).to_string(),
+        ] {
+            assert!(read(&json)
+                .unwrap_err()
+                .starts_with("257 venues named: 256 at most"));
+        }
+        assert_eq!(
+            read(&serde_json::json!({ "list": over }).to_string())
+                .unwrap()
+                .list
+                .len(),
+            257
         );
     }
 

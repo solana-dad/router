@@ -62,8 +62,8 @@ The best route the router holds for the pair at the amount, priced on the pools'
 | `middleMints` | query | no | string | A cycle's stream: the middle mints (at most 8) whose pools with the mint, and among them, ring the subscription; a list, or comma text. On anything but a cycle a 400. |
 | `maxHops` | query | no | integer | The most steps a route may take, 1 to 4; it only tightens. |
 | `onlyDirectRoutes` | query | no | boolean |  |
-| `includeDex` | query | no | string | Venues a route may cross, by label or alias, without case or punctuation (alias dexes); an unknown name is a 400. |
-| `excludeDex` | query | no | string | Venues a route may not cross (alias excludeDexes). |
+| `includeDex` | query | no | string | Venues a route may cross, by label or alias, without case or punctuation (alias dexes); an unknown name is a 400, as is a list of more than 256 names. |
+| `excludeDex` | query | no | string | Venues a route may not cross (alias excludeDexes); 256 names at most. |
 | `platformFeeBps` | query | no | integer | The integrator's fee, priced into the amounts. |
 | `feeOnInput` | query | no | boolean |  |
 | `asLegacyTransaction` | query | no | boolean | true is a 400. |
@@ -461,11 +461,11 @@ Every code an answer can carry: one word a cause, beside the reason clients have
 | `amount` | string | yes | Atoms, as a number or text. |
 | `asLegacyTransaction` | boolean | no |  |
 | `dexes` | list of string | no |  |
-| `excludeDex` | list of string | no | Also excludeDexes. |
+| `excludeDex` | list of string | no | Also excludeDexes; 256 names at most. |
 | `excludeDexes` | list of string | no |  |
 | `feeOnInput` | boolean | no |  |
 | `forJitoBundle` | boolean | no |  |
-| `includeDex` | list of string | no | Also dexes; an array, comma text, or repeated in a query. |
+| `includeDex` | list of string | no | Also dexes; an array, comma text, or repeated in a query; 256 names at most. |
 | `inputMint` | string | yes |  |
 | `maxAmount` | string | no | The top of an ExactIn cycle's size range, from amount: the input in the range that pays most is answered. |
 | `maxFeeBps` | integer | no |  |
