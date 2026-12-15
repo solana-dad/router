@@ -107,15 +107,6 @@ pub(crate) struct Asleep {
 }
 
 impl Asleep {
-    /// Its depth on the side of `mint`: none for a mint not its own.
-    pub(crate) fn depth_of(&self, mint: MintId) -> u64 {
-        match self.mints {
-            [base, _] if base == mint => self.depth[0],
-            [_, quote] if quote == mint => self.depth[1],
-            _ => 0,
-        }
-    }
-
     /// What it pays at most for `mint` in: none for a mint not its own.
     pub(crate) fn spot_of(&self, mint: MintId) -> dad_search::market::Spot {
         match self.mints {
@@ -452,7 +443,7 @@ impl Graph {
         drop(state);
         let kept = kept_bytes(&asleep);
         index.set_asleep(id, Some(asleep));
-        cell.state.replace(None);
+        cell.replace_state(None);
         let entry = &mut self.pools[id.0 as usize];
         entry.bytes = None;
         entry.asleep = true;
@@ -623,7 +614,7 @@ impl Graph {
             // no ask that began before this still runs.
             index.set_asleep(id, None);
             let life = index.pools.get(id.0).map_or(LIVES, |cell| {
-                cell.state.replace(None);
+                cell.replace_state(None);
                 cell.used.store(0, Ordering::Relaxed);
                 cell.life.fetch_add(1, Ordering::Release) + 1
             });
@@ -703,7 +694,7 @@ impl Index {
         let cell = self.pools.get(id.0)?;
         let new = asleep.map(Arc::new);
         let charged = new.as_deref().map_or(0, kept_bytes);
-        let old = cell.asleep.replace(new);
+        let old = cell.replace_asleep(new);
         let credited = old.as_deref().map_or(0, kept_bytes);
         if let Some(c) = &self.counted {
             if charged > 0 {

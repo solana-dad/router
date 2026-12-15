@@ -392,15 +392,6 @@ impl PoolState {
             .map(|at| &self.bound[at])
     }
 
-    /// Its depth on the side of `mint`: none for a mint not its own.
-    pub(crate) fn depth_of(&self, mint: MintId) -> u64 {
-        match self.mints {
-            [base, _] if base == mint => self.depth[0],
-            [_, quote] if quote == mint => self.depth[1],
-            _ => 0,
-        }
-    }
-
     /// What it pays at most for `mint` in: none for a mint not its own.
     pub(crate) fn spot_of(&self, mint: MintId) -> dad_search::market::Spot {
         match self.mints {

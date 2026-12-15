@@ -24,6 +24,11 @@ follow [semantic versioning](https://semver.org/).
   been cut. A search the route memo keeps is whole. On a replay of
   recorded mainnet asks, exact in with no split, the median quote took
   half the time and every answer was the same.
+- A pool's place in the index keeps the mints and depths of what it
+  holds, copied by the writer at each replace of its state or asleep
+  record, so that the depth a ceiling reads is read in the place, with
+  no reference taken on the state. A place is counted at 32 bytes more
+  (`POOL_BYTES`, 328).
 - The Yellowstone feed no longer stops on a refusal. A stream the
   provider closes because its reader drained too slowly
   (`RESOURCE_EXHAUSTED` with "too slow", "lagged" or "slow consumer") is

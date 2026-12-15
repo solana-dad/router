@@ -20,7 +20,7 @@
 //! counted. Past [`PLACES`] a new pool is not held, and the part of the
 //! pools counts the refusal: readiness is red, and names the part.
 
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{fence, AtomicU32, AtomicU64, Ordering};
 use std::sync::Arc;
 
 use dad_cells::{Cell, Lent};
@@ -63,17 +63,102 @@ pub(crate) const USE_SLOTS: u64 = 64;
 /// the head at which a quote last used it.
 #[derive(Default)]
 pub(crate) struct PoolCell {
+    /// Replaced by [`PoolCell::replace_state`] alone.
     pub(crate) state: Cell<PoolState>,
     pub(crate) used: AtomicU64,
     /// A pool listed with no state: one whose state was let go, or that
-    /// was not opened for want of room ([`crate::forget`]).
+    /// was not opened for want of room ([`crate::forget`]). Replaced by
+    /// [`PoolCell::replace_asleep`] alone.
     pub(crate) asleep: Cell<Asleep>,
     /// How many pools the place held before the one it holds: a place
     /// given again moves it ([`number`]).
     pub(crate) life: AtomicU32,
+    /// The depths of what the cells hold, read by [`PoolCell::depth_of`].
+    depths: Depths,
+}
+
+/// **The mints and depths of what a place's cells hold**, copied out of
+/// the state, else the asleep record, each time the writer replaces one,
+/// so that [`PoolCell::depth_of`], the read the look at every middle makes
+/// most, reads the place itself and not the value its cell points to. One
+/// writer, the cells' own, writes them under a number that is odd while it
+/// writes; a reader reads them between two loads of the number, and again
+/// where it moved. Nothing held: depths of nothing.
+#[derive(Default)]
+struct Depths {
+    seq: AtomicU64,
+    mints: [AtomicU32; 2],
+    depth: [AtomicU64; 2],
+}
+
+impl Depths {
+    /// The depth on the side of `mint`: none for a mint not its own.
+    fn of(&self, mint: MintId) -> u64 {
+        loop {
+            let seq = self.seq.load(Ordering::Acquire);
+            if seq & 1 == 0 {
+                let mints = [
+                    self.mints[0].load(Ordering::Relaxed),
+                    self.mints[1].load(Ordering::Relaxed),
+                ];
+                let depth = [
+                    self.depth[0].load(Ordering::Relaxed),
+                    self.depth[1].load(Ordering::Relaxed),
+                ];
+                fence(Ordering::Acquire);
+                if self.seq.load(Ordering::Relaxed) == seq {
+                    return match mints {
+                        [base, _] if base == mint.0 => depth[0],
+                        [_, quote] if quote == mint.0 => depth[1],
+                        _ => 0,
+                    };
+                }
+            }
+            std::hint::spin_loop();
+        }
+    }
+
+    /// The writer's: `mints` and `depth` in.
+    fn write(&self, mints: [MintId; 2], depth: [u64; 2]) {
+        let seq = self.seq.load(Ordering::Relaxed);
+        self.seq.store(seq.wrapping_add(1), Ordering::Relaxed);
+        fence(Ordering::Release);
+        for side in 0..2 {
+            self.mints[side].store(mints[side].0, Ordering::Relaxed);
+            self.depth[side].store(depth[side], Ordering::Relaxed);
+        }
+        self.seq.store(seq.wrapping_add(2), Ordering::Release);
+    }
 }
 
 impl PoolCell {
+    /// **The writer puts `state` in the place** and gives back the one it
+    /// replaces; the depths follow.
+    pub(crate) fn replace_state(&self, state: Option<Arc<PoolState>>) -> Option<Arc<PoolState>> {
+        let old = self.state.replace(state);
+        self.copy_depths();
+        old
+    }
+
+    /// **The writer puts `asleep` in the place** and gives back the one
+    /// it replaces; the depths follow.
+    pub(crate) fn replace_asleep(&self, asleep: Option<Arc<Asleep>>) -> Option<Arc<Asleep>> {
+        let old = self.asleep.replace(asleep);
+        self.copy_depths();
+        old
+    }
+
+    /// The depths of the state, else of the asleep record, into
+    /// [`Depths`].
+    fn copy_depths(&self) {
+        let (mints, depth) = self
+            .state
+            .with(|s| s.map(|s| (s.mints, s.depth)))
+            .or_else(|| self.asleep.with(|a| a.map(|a| (a.mints, a.depth))))
+            .unwrap_or(([MintId(u32::MAX); 2], [0; 2]));
+        self.depths.write(mints, depth);
+    }
+
     /// The state, lent for the length of a quote.
     #[inline]
     pub(crate) fn lend(&self) -> Option<Lent<PoolState>> {
@@ -91,11 +176,7 @@ impl PoolCell {
     /// depth, else what was kept of it asleep; nothing where the place no
     /// longer holds the pool of `life`.
     pub(crate) fn depth_of(&self, mint: MintId, life: u32) -> u64 {
-        let depth = self
-            .state
-            .with(|s| s.map(|s| s.depth_of(mint)))
-            .or_else(|| self.asleep.with(|a| a.map(|a| a.depth_of(mint))))
-            .unwrap_or(0);
+        let depth = self.depths.of(mint);
         if self.holds(life) {
             depth
         } else {
