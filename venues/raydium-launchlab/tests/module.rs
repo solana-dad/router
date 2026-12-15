@@ -30,7 +30,7 @@ const fn key(n: u8) -> Address {
 }
 
 /// The rent of a byte at the slots of the cases.
-const RATE: u64 = 5_080;
+const RATE: u64 = 2_575;
 
 const TRADER: Address = key(50);
 const OTHER_WALLET: Address = key(51);
@@ -83,6 +83,25 @@ impl Chain {
 
 /// A recorded curve: the chain its case holds, its clock, and the curve's
 /// address.
+/// The length of the curve's fee vaults, as the one on chain says: each
+/// curve recorded holds one of its two.
+fn vault_len(chain: &Chain, vaults: &[Address; 2]) -> usize {
+    vaults
+        .iter()
+        .find_map(|vault| chain.held.get(vault))
+        .expect("a fee vault on chain")
+        .data
+        .len()
+}
+
+/// How many of `vaults` the chain says are not there.
+fn lacking(chain: &Chain, vaults: &[Address]) -> u64 {
+    vaults
+        .iter()
+        .filter(|vault| !chain.held.contains_key(vault))
+        .count() as u64
+}
+
 fn recorded(name: &str) -> (Chain, Clock, Address) {
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("tests/data")
@@ -545,8 +564,15 @@ fn the_leg_is_the_programs_instruction_and_the_descriptor_holds() {
                 "{name}"
             );
             assert_eq!(leg.amount_in_at, Some(trade::FIRST_AMOUNT_AT));
-            // Both fee vaults are there: nothing to pay ahead.
-            assert_eq!((leg.payer_rent, leg.before.len()), (0, 0), "{name}");
+            // The fee vault the chain lacks is created with the
+            // trader's lamports: its rent, and nothing to pay ahead.
+            let vaults = [pool.platform_fee_vault(), pool.creator_fee_vault()];
+            let rent = dad_token::rent::exempt(vault_len(&chain, &vaults), RATE);
+            assert_eq!(
+                (leg.payer_rent, leg.before.len()),
+                (rent * lacking(&chain, &vaults), 0),
+                "{name}"
+            );
         }
     }
 }
@@ -564,28 +590,30 @@ fn a_missing_fee_vault_is_the_payers_rent() {
         let pool = opened(&chain, &at);
         let input = pool.pair().quote.mint;
         let vaults = [pool.platform_fee_vault(), pool.creator_fee_vault()];
-        let len = chain.held[&vaults[0]].data.len();
+        let len = vault_len(&chain, &vaults);
         let at_rate = |rate: u64| dad_token::rent::exempt(len, rate);
+        let lacked = lacking(&chain, &vaults);
         let req = request(&pool, input, 1_000_000, 1, Mode::ExactIn);
         let sponsored = LegReq {
             payer: PAYER,
             ..req
         };
         let present = pool.leg(&req, &chain, &clock).unwrap();
-        for (missing, count) in [
-            (vec![vaults[0]], 1u64),
-            (vec![vaults[1]], 1),
-            (vaults.to_vec(), 2),
-        ] {
+        for missing in [vec![vaults[0]], vec![vaults[1]], vaults.to_vec()] {
             let mut less = chain.clone();
             for vault in &missing {
                 less = less.gone(vault);
             }
+            let count = lacking(&less, &vaults);
             let leg = pool.leg(&req, &less, &clock).unwrap();
             assert_eq!(leg.payer_rent, at_rate(RATE) * count, "{name}");
             assert!(leg.before.is_empty(), "{name}");
             assert_eq!(leg.rent_ahead, 0, "{name}");
-            assert!(leg.compute_units > present.compute_units, "{name}");
+            assert_eq!(
+                leg.compute_units > present.compute_units,
+                count > lacked,
+                "{name}"
+            );
             let theirs = pool.leg(&sponsored, &less, &clock).unwrap();
             assert_eq!(theirs.payer_rent, leg.payer_rent, "{name}");
             assert_eq!(theirs.before.len(), 1, "{name}");
@@ -617,9 +645,10 @@ fn a_missing_fee_vault_is_the_payers_rent() {
         // another payer.
         for vault in vaults {
             let unknown = chain.without(&vault);
+            let other = vaults.into_iter().find(|v| *v != vault).unwrap();
             assert_eq!(
                 pool.leg(&req, &unknown, &clock).unwrap().payer_rent,
-                at_rate(RATE)
+                at_rate(RATE) * (1 + lacking(&chain, &[other]))
             );
             assert_eq!(
                 pool.leg(&sponsored, &unknown, &clock),
@@ -677,10 +706,12 @@ fn a_pinned_buy_past_what_is_left_has_no_leg() {
 }
 
 /// **What a leg is declared at**, by its parts: on the curve quoted in
-/// wrapped SOL, whose two fee vaults the program finds at its fifth try
-/// in all and whose platform and creator are both paid, a buy with its
-/// input pinned is the swap, four tries, two fees paid into vaults and a
-/// fill in part, and the wallets' two accounts at their costliest: 6
+/// wrapped SOL, whose two fee vaults the program finds, at their
+/// addresses and at those of the bare seeds, at five tries past the first
+/// in all, whose platform and creator are both paid and whose creator's
+/// vault is not on chain yet, a buy with its input pinned is the swap,
+/// five tries, two fees paid into vaults, a fill in part and the
+/// creator's vault created, and the wallets' two accounts at their costliest: 6
 /// units for the transfer of wrapped SOL from the trader's, under SPL
 /// Token, and 1 for the delegate it can clear, nothing for the coin's to
 /// it, also under SPL Token, and 29 for each account the program reads; and each fee vault the swap
@@ -698,9 +729,11 @@ fn a_leg_is_declared_at_the_sum_of_its_parts() {
         )
         .unwrap();
     let wallets = 6 + 1 + 2 * 29;
+    // The creator's vault is not on chain: the swap creates it.
+    let creation = 11_400;
     assert_eq!(
         buy.compute_units,
-        47_200 + 4 * 3_000 + 2 * 1_900 + 2_800 + wallets
+        47_200 + 5 * 1_500 + 2 * 1_900 + 2_800 + wallets + creation
     );
     let pinned = pool
         .leg(
@@ -711,9 +744,9 @@ fn a_leg_is_declared_at_the_sum_of_its_parts() {
         .unwrap();
     assert_eq!(
         pinned.compute_units,
-        47_200 + 4 * 3_000 + 2 * 1_900 + 250 + wallets
+        47_200 + 5 * 1_500 + 2 * 1_900 + 250 + wallets + creation
     );
-    let less = chain.gone(&pool.creator_fee_vault());
+    let less = chain.gone(&pool.platform_fee_vault());
     let created = pool
         .leg(
             &request(&pool, input, 1_000_000, 1, Mode::ExactIn),
@@ -721,7 +754,7 @@ fn a_leg_is_declared_at_the_sum_of_its_parts() {
             &clock,
         )
         .unwrap();
-    assert_eq!(created.compute_units, buy.compute_units + 11_400);
+    assert_eq!(created.compute_units, buy.compute_units + creation);
 }
 
 /// **A followed curve derives nothing**: a quote derives no address and

@@ -28,6 +28,10 @@ pub mod seed {
     pub const EVENT_AUTHORITY: &[u8] = b"__event_authority";
     pub const PLATFORM_FEE_VAULT_AUTHORITY: &[u8] = b"platform_fee_vault_auth_seed";
     pub const CREATOR_FEE_VAULT_AUTHORITY: &[u8] = b"creator_fee_vault_auth_seed";
+    /// Followed by the platform's config and the quote mint.
+    pub const PLATFORM_FEE_VAULT: &[u8] = b"platform_fee_vault_seed";
+    /// Followed by the creator and the quote mint.
+    pub const CREATOR_FEE_VAULT: &[u8] = b"creator_fee_vault_seed";
     /// Followed by the coin and the quote mint, in that order.
     pub const POOL: &[u8] = b"pool";
     /// Followed by the curve and a mint of it.
@@ -94,15 +98,36 @@ pub fn global_config(quote_mint: &Address, curve_type: u8, index: u16) -> Option
 }
 
 /// **The token account a platform's fees in `quote_mint` are paid into**:
-/// the program's address for the platform's config and the mint.
+/// the program's address for [`seed::PLATFORM_FEE_VAULT`], the platform's
+/// config and the mint.
+///
+/// The program took the address without the seed's prefix until
+/// 2026-12-07 13:00 UTC, both from then, and only this one from
+/// 2026-12-21 13:00 UTC.
 pub fn platform_fee_vault(platform_config: &Address, quote_mint: &Address) -> Option<Address> {
-    derived(&[platform_config.as_ref(), quote_mint.as_ref()], &PROGRAM)
+    derived(
+        &[
+            seed::PLATFORM_FEE_VAULT,
+            platform_config.as_ref(),
+            quote_mint.as_ref(),
+        ],
+        &PROGRAM,
+    )
 }
 
 /// **The token account a creator's fees in `quote_mint` are paid into**:
-/// the program's address for the creator and the mint.
+/// the program's address for [`seed::CREATOR_FEE_VAULT`], the creator and
+/// the mint. Prefixed since the same day as
+/// [`platform_fee_vault`].
 pub fn creator_fee_vault(creator: &Address, quote_mint: &Address) -> Option<Address> {
-    derived(&[creator.as_ref(), quote_mint.as_ref()], &PROGRAM)
+    derived(
+        &[
+            seed::CREATOR_FEE_VAULT,
+            creator.as_ref(),
+            quote_mint.as_ref(),
+        ],
+        &PROGRAM,
+    )
 }
 
 /// **Where a complete curve migrates to.**
@@ -243,7 +268,8 @@ mod tests {
     }
 
     /// The two fee vaults of one curve are two addresses, and each is one a
-    /// quote mint.
+    /// quote mint. Their prefixes keep a platform's vault and a creator's
+    /// apart even where the platform's config and the creator are one key.
     #[test]
     fn a_fee_vault_is_its_owner_and_its_quote() {
         let key = |n: u8| Address::new_from_array([n; 32]);
@@ -251,8 +277,29 @@ mod tests {
         let theirs = platform_fee_vault(&platform, &quote).unwrap();
         assert_ne!(creator_fee_vault(&creator, &quote), Some(theirs));
         assert_ne!(platform_fee_vault(&platform, &key(8)), Some(theirs));
-        // The same seeds name the same address, whoever's they are.
-        assert_eq!(creator_fee_vault(&platform, &quote), Some(theirs));
+        assert_ne!(creator_fee_vault(&platform, &quote), Some(theirs));
+        assert_ne!(
+            pda::find(&[platform.as_ref(), quote.as_ref()], &PROGRAM).map(|(k, _)| k),
+            Some(theirs)
+        );
+    }
+
+    /// The fee vaults a buy on mainnet named at slot 481828790, on a curve
+    /// of the platform config `4Bu96…fV4` quoted in wrapped SOL, made by
+    /// `5xt71…7axu`: the prefixed addresses, not those of the bare seeds.
+    #[test]
+    fn the_fee_vaults_are_those_mainnet_trades_name() {
+        let quote = dad_token::address::WRAPPED_SOL_MINT;
+        let platform = at("4Bu96XjU84XjPDSpveTVf6LYGCkfW5FK7SNkREWcEfV4");
+        let creator = at("5xt71AuyLHauBnbfR3mQ8xY6E1hR9JbtpE9SoGws7axu");
+        assert_eq!(
+            platform_fee_vault(&platform, &quote),
+            Some(at("5WHMVd3SMtTUNeAtNPaRrJ53saqm9o2agoHQJNZMgem7"))
+        );
+        assert_eq!(
+            creator_fee_vault(&creator, &quote),
+            Some(at("Gmck3uYyBMSCfnriUmUoiiAFueq9gVsqk573rdWD47iL"))
+        );
     }
 
     /// A CPMM pool is one address a config and a pair, in either order of

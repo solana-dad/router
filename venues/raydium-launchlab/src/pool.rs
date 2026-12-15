@@ -21,7 +21,7 @@ use dad_venue::{
 
 use crate::accounts::{CurveType, GlobalConfig, MigrateType, PlatformConfig, PoolState, Status};
 use crate::price::{Curve, Priced, Rates};
-use crate::program::{self, PROGRAM};
+use crate::program::{self, seed, PROGRAM};
 use crate::trade::{self, Amounts};
 use crate::INFO;
 
@@ -34,9 +34,12 @@ use crate::INFO;
 /// program finds at its first try.
 const SWAP_COMPUTE_UNITS: u32 = 47_200;
 /// What the program spends on each further try at the address of a fee
-/// vault, which it derives again at every swap: twice since the build of
-/// slot 478 594 274, which also spends more on the swap itself.
-const TRY_COMPUTE_UNITS: u32 = 3_000;
+/// vault, which it derives again at every swap. The build of slot
+/// 478 594 274 derives each vault at two addresses, the prefixed one a
+/// swap names and the one of the bare seeds it took before 2026-12-07,
+/// and spends this on each further try at either
+/// ([`FeeVaults::tries`]); it also spends more on the swap itself.
+const TRY_COMPUTE_UNITS: u32 = 1_500;
 /// What each fee paid into a vault adds: the platform's and the
 /// creator's, where their rate is not zero; more where the quote is
 /// under Token-2022, and more again where it withholds a fee.
@@ -192,7 +195,7 @@ struct Read {
 
 /// The two token accounts a curve's swaps pay the platform's fee and the
 /// creator's into, and the tries past the first the program takes at
-/// their addresses, together.
+/// their addresses and at those of the bare seeds, together.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct FeeVaults {
     platform: Address,
@@ -325,22 +328,33 @@ impl LaunchLabPool {
     /// The token accounts the platform's fee and the creator's are paid
     /// into, for the curve's quote mint, and the tries past the first at
     /// each.
+    /// The token accounts the platform's fee and the creator's are paid
+    /// into, for the curve's quote mint, and the tries past the first the
+    /// program takes at their addresses and at those of the bare seeds.
     fn fee_vaults(state: &PoolState) -> Result<FeeVaults, Refusal> {
         let no_address = Refusal::Degenerate("a fee vault of the curve cannot be derived");
-        let (platform, platform_bump) = pda::find(
-            &[state.platform_config.as_ref(), state.quote_mint.as_ref()],
-            &PROGRAM,
-        )
-        .ok_or(no_address.clone())?;
-        let (creator, creator_bump) = pda::find(
-            &[state.creator.as_ref(), state.quote_mint.as_ref()],
-            &PROGRAM,
-        )
-        .ok_or(no_address)?;
+        let found = |seeds: &[&[u8]]| -> Result<(Address, u32), Refusal> {
+            pda::find(seeds, &PROGRAM)
+                .map(|(address, bump)| (address, u32::from(u8::MAX - bump)))
+                .ok_or(no_address.clone())
+        };
+        let (platform, platform_tries) = found(&[
+            seed::PLATFORM_FEE_VAULT,
+            state.platform_config.as_ref(),
+            state.quote_mint.as_ref(),
+        ])?;
+        let (creator, creator_tries) = found(&[
+            seed::CREATOR_FEE_VAULT,
+            state.creator.as_ref(),
+            state.quote_mint.as_ref(),
+        ])?;
+        let (_, platform_bare_tries) =
+            found(&[state.platform_config.as_ref(), state.quote_mint.as_ref()])?;
+        let (_, creator_bare_tries) = found(&[state.creator.as_ref(), state.quote_mint.as_ref()])?;
         Ok(FeeVaults {
             platform,
             creator,
-            tries: u32::from(u8::MAX - platform_bump) + u32::from(u8::MAX - creator_bump),
+            tries: platform_tries + creator_tries + platform_bare_tries + creator_bare_tries,
         })
     }
 
