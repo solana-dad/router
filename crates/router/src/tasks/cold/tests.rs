@@ -106,6 +106,9 @@ struct Node {
     /// Whether the background lane's calls are held, as a pacer that
     /// gives way to immediate calls holds them.
     slow_background: AtomicBool,
+    /// Whether the immediate lane's calls are refused at once, as a
+    /// pacer with no call left to lend refuses them.
+    busy: AtomicBool,
     fail: AtomicBool,
     answered: AtomicU64,
     /// Reads dropped before their answer: their pacer debt given back.
@@ -149,6 +152,7 @@ impl Node {
             lanes: Mutex::new(Vec::new()),
             shut: Mutex::new((false, Vec::new())),
             slow_background: AtomicBool::new(false),
+            busy: AtomicBool::new(false),
             fail: AtomicBool::new(false),
             answered: AtomicU64::new(0),
             dropped: AtomicU64::new(0),
@@ -256,6 +260,9 @@ impl Reader for Node {
             let mut calls = self.calls.lock().unwrap();
             calls.push(keys.to_vec());
             self.lanes.lock().unwrap().push(lane);
+        }
+        if !sysvars && lane == Lane::Immediate && self.busy.load(Ordering::Relaxed) {
+            return Box::pin(async { Err(ReadError::Busy) });
         }
         Box::pin(async move {
             let mut armed = Dropped(&self.dropped, !sysvars);
@@ -1155,6 +1162,29 @@ fn a_read_that_fails_is_not_an_absence() {
     let answer = block_on(w.router.quote_cold(&ask())).expect("priced");
     assert_eq!(pools(&answer), [w.pool.key]);
     assert_eq!(w.node.calls().len(), 2);
+    w.router.stop();
+}
+
+/// **A read the pacer has no call for waits its turn behind.** A
+/// provider of a few calls a second (the free endpoint's one) has none
+/// to lend a request once the lookup before took it: the read is asked
+/// again on the background lane, which waits its turn, and the request
+/// is priced by it.
+///
+/// Red (the refusal ends the fetch): the request is answered `fetching`
+/// with nothing read, and so is every request after it for as long as
+/// the provider's calls are taken.
+#[test]
+fn a_read_the_pacer_has_no_call_for_waits_its_turn_behind() {
+    let w = noted();
+    w.node.busy.store(true, Ordering::Relaxed);
+    let answer = block_on(w.router.quote_cold(&ask())).expect("priced");
+    assert_eq!(pools(&answer), [w.pool.key]);
+    assert_eq!(
+        *w.node.lanes.lock().unwrap(),
+        [Lane::Immediate, Lane::Background],
+        "refused at once, then read behind"
+    );
     w.router.stop();
 }
 

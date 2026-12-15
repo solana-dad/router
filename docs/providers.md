@@ -172,7 +172,12 @@ two lanes:
 - **immediate**, for a request somebody waits on: it never waits and is
   never asked again. It takes a call at once, into debt if the bucket is
   empty, as far as one second of calls; past that, or while the provider
-  asked to wait, the request is told the provider is busy;
+  asked to wait, the request is told the provider is busy. A request's
+  read of pools the router does not hold is the exception: refused so, it
+  goes on on the background lane, the request waits for it within
+  `request.cold_ms`, and past that it runs to its end, so that the next
+  request finds the pools read. On a provider of one call a second, the
+  lookup before it has taken the call this lane lends;
 - **background**, for work nobody waits on: it waits for a whole call in
   the bucket, for the end of a wait the provider asked for, and for 100 ms
   after an immediate call found the bucket short. A block that fails is
