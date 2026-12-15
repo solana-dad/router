@@ -222,6 +222,16 @@ impl Task for Repair {
                 r.blocks_read,
             ),
             (
+                "repair_start_above_total",
+                "Accounts a start from a snapshot held above the slot it resumes from, read again.",
+                r.start_above,
+            ),
+            (
+                "repair_start_reread_total",
+                "Starts from a snapshot whose hole was read again whole, costing less than its blocks.",
+                r.start_reread,
+            ),
+            (
                 "repair_reads_total",
                 "Accounts read for a repair at or past the hole's end.",
                 r.reads,

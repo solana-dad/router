@@ -17,6 +17,13 @@ use crate::api::{SlotVerdict, AHEAD};
 pub(crate) struct Head {
     slot: AtomicU64,
     seen: AtomicBool,
+    /// The slot a restart resumes from, set by a snapshot loaded whole
+    /// ([`crate::snapshot::RESUME_MARGIN`] below the slot its header says
+    /// settled); 0: none.
+    resume: AtomicU64,
+    /// The slot the writer last said the store follows the chain whole to
+    /// ([`crate::Writer::settled`]); 0: none.
+    settled: AtomicU64,
 }
 
 impl Head {
@@ -48,6 +55,27 @@ impl Head {
             advanced,
             dead: false,
         }
+    }
+
+    /// **The slot a restart resumes from**: what the feed wrote after it
+    /// is the start's hole, read by its blocks where it is short.
+    pub fn resume(&self) -> Option<u64> {
+        Some(self.resume.load(Ordering::Acquire)).filter(|s| *s != 0)
+    }
+
+    /// Sets [`Head::resume`].
+    pub fn set_resume(&self, slot: u64) {
+        self.resume.store(slot, Ordering::Release);
+    }
+
+    /// The slot the writer last said settled; 0: none.
+    pub fn settled(&self) -> u64 {
+        self.settled.load(Ordering::Acquire)
+    }
+
+    /// Sets [`Head::settled`].
+    pub fn set_settled(&self, slot: u64) {
+        self.settled.store(slot, Ordering::Release);
     }
 
     /// **A write's slot as the store takes it**, and whether it was

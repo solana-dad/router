@@ -240,6 +240,13 @@ impl Graph {
                 .reads
                 .reread_done_to
                 .store(moment.1.reread_done_to, Ordering::Release);
+            // The gate lifted on every pool at once: a pair ranked while
+            // its pools were behind it left them out, and no pool of it
+            // need be published again for it to move. Every pair ranked is
+            // ranked again at the ranker's next pass, and the busy mints'
+            // neighbours worked out whole at the next boundary.
+            self.rank_all_moved();
+            index.settle();
         }
         self.seen = moment;
         if self.dead || store.has_dead() {

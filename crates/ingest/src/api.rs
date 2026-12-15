@@ -121,6 +121,12 @@ pub struct Report {
     pub blocks_given_up: u64,
     /// The slots whose blocks were read for a repair.
     pub blocks_read: u64,
+    /// Accounts a start from a snapshot held above the slot it resumes
+    /// from, queued to be read again beside the hole's blocks.
+    pub start_above: u64,
+    /// Starts from a snapshot whose hole was read again whole, its blocks
+    /// weighing more than everything the store held.
+    pub start_reread: u64,
     /// Accounts read for a repair at or past the hole's end, and below
     /// it (asked again).
     pub reads: u64,

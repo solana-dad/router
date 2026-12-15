@@ -418,3 +418,48 @@ fn a_pool_behind_the_gate_is_in_no_rank() {
         }
     }
 }
+
+/// **A pair ranked while a pool was behind the gate is ranked again when
+/// the gate lifts**, though no pool of it was published again: a repair
+/// done (a restart's, by its blocks) lifts the gate on every pool at once.
+/// The pool that pays most is in the ranks at the ranker's next pass. Red:
+/// the pair's number not moved by the repair (the pass ranks nothing, and
+/// the ranks leave the pool out until one of the pair's pools is written).
+#[test]
+fn a_pair_is_ranked_again_when_the_gate_lifts() {
+    let (store, index, _) = parts(16 << 20);
+    let (mut w, mut f) = (store.writer().unwrap(), index.follower().unwrap());
+    let mut chain = Chain::new();
+    let (a, b) = (address("ranked mint a"), address("ranked mint b"));
+    let gated = VaultsSpec::new(
+        address("ranked behind the gate"),
+        a,
+        b,
+        [100_000_000_000_000_000, 200_000_000_000_000_000],
+    )
+    .fee(0);
+    gated.put(&mut chain);
+    let (specs, [ia, ib]) = fill(&mut w, &mut f, &index, &mut chain, 30, 10);
+    feed(&mut w, &mut f, &chain, &accounts(&gated), 10);
+    w.gap(&Gap {
+        last: 10,
+        resume: 20,
+        cause: GapCause::Detached,
+    });
+    let keys: Vec<Address> = specs.iter().flat_map(accounts).collect();
+    feed(&mut w, &mut f, &chain, &keys, 30);
+    let at = id_of(&index, ia, ib, &gated.key).unwrap();
+    let mut ranker = ranker(&index);
+    assert_eq!(ranker.pass(Instant::now()), 1);
+    assert!(!top(&index, ia, ib, ia, 0).contains(&at));
+    // The repair is done, the gated pool not written again.
+    w.repaired(30);
+    f.boundary(&mut w);
+    assert_eq!(*index.pool(at).unwrap().held().status, Status::Trades);
+    assert_eq!(ranker.pass(Instant::now()), 1, "ranked again");
+    for band in 0..RANK_AMOUNTS.len() as u8 {
+        let amount = RANK_AMOUNTS[usize::from(band)];
+        assert_eq!(best(&index, ia, ib, ia, amount)[0], at, "it pays most");
+        assert_eq!(top(&index, ia, ib, ia, band)[0], at, "band {band}");
+    }
+}

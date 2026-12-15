@@ -97,6 +97,8 @@ reads and the snapshot, whatever the feed's kind.
 | `dad_router_repairs_total{how}` | counter | Repairs of holes done, `blocks` (by the keys their blocks wrote) or `reread` (by reading again what is held). |
 | `dad_router_repair_blocks_given_up_total` | counter | Repairs by blocks that read again instead: a block the node failed to give three times, or a second hole that made the whole too long. |
 | `dad_router_repair_blocks_read_total` | counter | Blocks read for a repair. |
+| `dad_router_repair_start_above_total` | counter | Accounts a start from a snapshot held above the slot it resumes from, read again beside the start hole's blocks. |
+| `dad_router_repair_start_reread_total` | counter | Starts from a snapshot whose hole was read again whole: its blocks (one weighing 16 calls) cost more than reading everything the store held. |
 | `dad_router_repair_reads_total` | counter | Accounts read for a repair at or past the hole's end. |
 | `dad_router_repair_reads_below_total` | counter | Accounts read for a repair below the hole's end: asked again. |
 | `dad_router_repair_jobs_failed_total` | counter | Reads of a repair that failed: each asked again after a wait. |

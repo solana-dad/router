@@ -16,7 +16,7 @@ use crate::api::{Ask, Follower, Stopped, SWEEP_ROWS};
 use crate::inbox::Inbox;
 use crate::journal::Journal;
 use crate::queue::{Bell, Queue};
-use crate::repair::{Answered, Plan};
+use crate::repair::{Answered, Plan, SETTLED};
 use crate::supply::Supplied;
 
 /// How long the loop sleeps at most with nothing to take, before it looks
@@ -274,6 +274,7 @@ impl Loop {
                 if verdict.advanced {
                     let plan = &mut self.plan;
                     plan.lost.judge(verdict.head, w.store(), &mut plan.report);
+                    self.settle(w, verdict.head);
                     self.journal.trim(verdict.head);
                     self.moment(s.slot);
                 }
@@ -299,13 +300,33 @@ impl Loop {
             }
             Event::Opened(o) => {
                 self.boundary(w, f);
-                self.journal.opened(&o, Loop::head(w));
+                // Before the slot lane's first word, a snapshot loaded whole
+                // says where the store is known to follow the chain from:
+                // the start's hole begins there, not at slot 0.
+                let head = Loop::head(w).or_else(|| w.store().resume_from());
+                self.journal.opened(&o, head);
             }
             Event::Closed(why) => {
                 self.boundary(w, f);
                 self.journal.closed(why, Loop::head(w), self.written);
             }
         }
+    }
+
+    /// **Tells the store the slot it follows the chain whole to**, for a
+    /// save to write: the highest confirmed (or [`SETTLED`] slots behind
+    /// the head where the provider says none), below the least write
+    /// judged missed and not read yet.
+    fn settle(&self, w: &mut Writer<'_>, head: u64) {
+        let confirmed = match self.confirmed {
+            0 => head.saturating_sub(SETTLED),
+            c => c.min(head),
+        };
+        let settled = match self.plan.lost.missed_from() {
+            Some(slot) => confirmed.min(slot.saturating_sub(1)),
+            None => confirmed,
+        };
+        w.settled(settled);
     }
 
     /// The feed of record gave a slot.
