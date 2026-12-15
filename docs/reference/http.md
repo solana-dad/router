@@ -70,8 +70,8 @@ The best route the router holds for the pair at the amount, priced on the pools'
 | `allowSplit` | query | no | boolean | Whether the amount may be served over several routes, at most four, where that pays at least a basis point more than one: yes unless false. A split takes an integrator's fee route by route: on the input, each route's deposit is the least that leaves its first step what it takes, so inAmount can be a few atoms under the amount asked. |
 | `reserveKeys` | query | no | integer | Keys of the transaction kept for the caller's own accounts. |
 | `forJitoBundle` | query | no | boolean | The route is sent in a bundle with a tip; venues not safe in one are left out. |
-| `maxFeeBps` | query | no | integer | The most the venues of the trade may keep of it. |
-| `maxImpactBps` | query | no | integer | The most the trade may lose against a reference outside its route. |
+| `maxFeeBps` | query | no | integer | The most the venues of the trade may keep of it, in bps: 1000 (a tenth) unless set. |
+| `maxImpactBps` | query | no | integer | The most the trade may lose against a reference outside its route, in bps: 1000 (a tenth) unless set. Over it, 422 impact_over_limit with the measure. |
 | `acceptUnknownImpact` | query | no | boolean |  |
 | `next` | query | no | string | The amounts of the swaps of the same pair that follow this one in a bundle, in their order, exact in, at most 31: each is quoted on the pools as the swaps before it leave them, in next of the answer. One route serves them all (no split); a route through a pool whose module does not say the pool a swap leaves is unsupported. Not with userPublicKey. Repeated, or with commas. |
 | `userPublicKey` | query | no | string | The wallet (alias wallet): the quote is answered with its build in build, and the fields of BuildRequest are read as a build of the pair reads them. |

@@ -135,7 +135,7 @@ pub const KEYS: [Key; 66] = [
     key("route", "helpers", "0"),
     key("route", "between_busy", "on"),
     key("guard", "fee_bps", "1000"),
-    key("guard", "impact_bps", "5000"),
+    key("guard", "impact_bps", "1000"),
     key("guard", "unknown_impact", "decline"),
     key("guard", "stopped_slots", "1500"),
     key("build", "read_wallet", "on"),
@@ -580,7 +580,7 @@ impl Default for Settings {
             },
             guard: Guard {
                 fee_bps: 1_000,
-                impact_bps: 5_000,
+                impact_bps: 1_000,
                 unknown_impact: UnknownImpact::Decline,
                 stopped_slots: 1_500,
             },

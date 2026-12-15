@@ -270,8 +270,10 @@ const SCALE: u128 = 1_000_000_000_000_000_000;
 pub const FEE_LIMIT_BPS: u16 = 1_000;
 
 /// The impact over which a trade is declined, unless the request raises
-/// it: half the reference price.
-pub const IMPACT_LIMIT_BPS: u16 = 5_000;
+/// it: a tenth of the reference price, as for the fee. A pool whose state
+/// is off the market, or a thin one, quotes a few percent to tens of
+/// percent below it; an ordinary trade pays far less than a tenth.
+pub const IMPACT_LIMIT_BPS: u16 = 1_000;
 
 /// The atoms of a step's fee that are taken for its venue's rounding when
 /// the fee is held to the limit.
@@ -782,6 +784,13 @@ mod tests {
         }
     }
 
+    /// The default fee limit, and half the price as the impact's: these
+    /// measures read up to half, and are served.
+    const HALF: Limits = Limits {
+        impact_bps: 5_000,
+        ..Limits::DEFAULT
+    };
+
     fn amounts(amount_in: u64, amount_out: u64) -> Amounts {
         Amounts {
             amount_in,
@@ -872,7 +881,7 @@ mod tests {
         let by = |bps, against| {
             Err(Declined::Impact {
                 bps,
-                limit: 5_000,
+                limit: IMPACT_LIMIT_BPS,
                 against,
             })
         };
@@ -936,7 +945,7 @@ mod tests {
             check(&[&[bad]], trade, &[own, WHILE_IT_TRADED], Limits::DEFAULT),
             Err(Declined::Impact {
                 bps: 9_900,
-                limit: 5_000,
+                limit: IMPACT_LIMIT_BPS,
                 against: Against::Stopped,
             })
         );
@@ -1050,7 +1059,7 @@ mod tests {
             check(&[&[DEAR]], SOLD, &[own], fee_accepted),
             Err(Declined::Impact {
                 bps: 9_090,
-                limit: 5_000,
+                limit: IMPACT_LIMIT_BPS,
                 against: Against::Own,
             })
         );
@@ -1126,21 +1135,21 @@ mod tests {
         }]);
         assert_eq!(both, own);
         assert_eq!(
-            check(&[&[thin(3_000)]], few, &[both], Limits::DEFAULT).map(|m| m.impact),
+            check(&[&[thin(3_000)]], few, &[both], HALF).map(|m| m.impact),
             Ok(Some(Impact {
                 bps: 5_000,
                 against: Against::Own
             }))
         );
         // Over a half only where worth more than twice what it is paid:
-        // the atom alone declines nothing at the limit, on every trade
+        // the atom alone declines nothing at a half, on every trade
         // from the first paid an atom to a hundred thousand tokens.
         for v in 1_999..=100_000u64 {
             let trade = amounts(v, pays(v));
             let reads = impact_bps(trade, forward(trade, at_spot(v, tokens, quote, 0)).price);
             let twice = 2 * u128::from(trade.amount_out) * u128::from(tokens);
             let within = twice >= u128::from(v) * u128::from(quote);
-            assert_eq!(reads.unwrap() <= IMPACT_LIMIT_BPS, within, "{v}");
+            assert_eq!(reads.unwrap() <= HALF.impact_bps, within, "{v}");
         }
     }
 
@@ -1277,7 +1286,7 @@ mod tests {
             check(&[&[priced]], trade, &[own], Limits::DEFAULT),
             Err(Declined::Impact {
                 bps: 9_900,
-                limit: 5_000,
+                limit: IMPACT_LIMIT_BPS,
                 against: Against::Own,
             })
         );
@@ -1399,7 +1408,7 @@ mod tests {
             assert_eq!(impact_bps(trade, own.price), Some(reads), "{n}");
             let pinned = step(spent, n, 0, Output);
             assert_eq!(
-                check(&[&[pinned]], trade, &[own], Limits::DEFAULT).map(|m| m.impact),
+                check(&[&[pinned]], trade, &[own], HALF).map(|m| m.impact),
                 Ok(Some(Impact {
                     bps: reads,
                     against: Against::Own
@@ -1438,7 +1447,7 @@ mod tests {
             step(middle, trade.amount_out, 0, Output),
         ];
         assert_eq!(
-            check(&[&steps], trade, &[own], Limits::DEFAULT),
+            check(&[&steps], trade, &[own], HALF),
             Err(Declined::Impact {
                 bps: 5_001,
                 limit: 5_000,
@@ -1569,13 +1578,13 @@ mod tests {
                 whole,
                 impact_bps(whole, own.price),
                 impact_bps(whole, amounts(whole.amount_in, worth)),
-                check(&steps, whole, &[own], Limits::DEFAULT).map(|m| m.impact.map(|i| i.bps)),
+                check(&steps, whole, &[own], HALF).map(|m| m.impact.map(|i| i.bps)),
             )
         };
         let declined = |bps| {
             Err(Declined::Impact {
                 bps,
-                limit: IMPACT_LIMIT_BPS,
+                limit: HALF.impact_bps,
                 against: Against::Own,
             })
         };
@@ -1816,7 +1825,7 @@ mod tests {
             ..route
         }]);
         assert_eq!(
-            check(&[&steps], trade, &[said], Limits::DEFAULT),
+            check(&[&steps], trade, &[said], HALF),
             Ok(Measured {
                 fee_bps: 973,
                 impact: Some(Impact {
@@ -2218,7 +2227,7 @@ mod tests {
                 &[&[charged(fee_bps)]],
                 amounts(10_000, 10_000 - lost_bps),
                 &[reference],
-                Limits::DEFAULT,
+                HALF,
             )
         };
         let impact = |bps| {
@@ -2294,9 +2303,7 @@ mod tests {
         // Of impacts that are equal, the first reference's.
         let two = [against(Against::Own, 2, 2), reference];
         assert_eq!(
-            check(&[&[]], amounts(4, 3), &two, Limits::DEFAULT)
-                .unwrap()
-                .impact,
+            check(&[&[]], amounts(4, 3), &two, HALF).unwrap().impact,
             Some(Impact {
                 bps: 2_500,
                 against: Against::Own
@@ -2315,7 +2322,7 @@ mod tests {
                 Limits::DEFAULT.impact_bps,
                 Limits::DEFAULT.unknown_impact
             ),
-            (1_000, 5_000, false)
+            (1_000, 1_000, false)
         );
         let all_fee = step(1, 0, 1 + FEE_SLACK, Input);
         let nothing_paid = amounts(1, 0);

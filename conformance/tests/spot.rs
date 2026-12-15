@@ -2045,7 +2045,7 @@ mod raydium_v4 {
                 Some(9_900),
                 Err(Declined::Impact {
                     bps: 9_900,
-                    limit: 5_000,
+                    limit: 1_000,
                     against: Against::Own
                 })
             ),
@@ -2926,6 +2926,13 @@ mod guard {
 
     use super::*;
 
+    /// The default fee limit, and half the price as the impact's: what the
+    /// measures of every recorded pool below were read at.
+    const HALF: Limits = Limits {
+        impact_bps: 5_000,
+        ..Limits::DEFAULT
+    };
+
     /// The modules of the repository, each with the prefix of its cases.
     fn modules() -> [(&'static str, &'static dyn Venue); 15] {
         [
@@ -3250,7 +3257,7 @@ mod guard {
                                 fee_side: FeeSide::Input,
                             };
                             assert_eq!(
-                                check(&[&[step]], trade, &[own], Limits::DEFAULT),
+                                check(&[&[step]], trade, &[own], HALF),
                                 Err(Declined::ImpactUnknown)
                             );
                             all.unmeasured += 1;
@@ -3264,8 +3271,8 @@ mod guard {
                         let dust = paid.amount < 1_000;
                         all.dust += u32::from(dust);
 
-                        // Held to the limits of a request that says
-                        // nothing.
+                        // Held to the default fee limit, and half the
+                        // price as the impact's.
                         let step = Step {
                             amount_in: amount,
                             amount_out: paid.amount,
@@ -3276,13 +3283,13 @@ mod guard {
                                 FeeSide::Output
                             },
                         };
-                        let verdict = check(&[&[step]], trade, &[own], Limits::DEFAULT);
+                        let verdict = check(&[&[step]], trade, &[own], HALF);
                         if backward_less {
                             let by_the_cost = Reference {
                                 against: Against::Own,
                                 price: amounts(cost, paid.amount),
                             };
-                            let other = check(&[&[step]], trade, &[by_the_cost], Limits::DEFAULT);
+                            let other = check(&[&[step]], trade, &[by_the_cost], HALF);
                             all.decided_otherwise_backward +=
                                 u32::from(other.is_ok() != verdict.is_ok());
                         }
@@ -3307,7 +3314,7 @@ mod guard {
                             price: amounts(amount, worth),
                         };
                         if worth == u64::MAX
-                            && check(&[&[step]], trade, &[as_a_number], Limits::DEFAULT).is_ok()
+                            && check(&[&[step]], trade, &[as_a_number], HALF).is_ok()
                         {
                             assert!(
                                 matches!(verdict, Err(Declined::Impact { .. })),

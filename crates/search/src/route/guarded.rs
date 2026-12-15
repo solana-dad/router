@@ -460,9 +460,13 @@ mod tests {
         let dear = kit.pool(c, s, [E12, E12], 7_000);
         let honest = kit.pool(c, s, [E12, E12 / 4], 30);
         let market = kit.market();
-        let answer = kit::quote(&market, &ask(c, s, 1_000_000_000, 1)).unwrap();
+        let mut asked = ask(c, s, 1_000_000_000, 1);
+        asked.limits = kit::HALF;
+        let answer = kit::quote(&market, &asked).unwrap();
         assert_eq!(pools(&answer), [honest]);
-        assert!(answer.flags.is_empty(), "{:?}", answer.flags);
+        // Its impact is over the default limit, which the ask raised: a
+        // build acknowledges it.
+        assert_eq!(answer.flags, Flags::IMPACT_OVER_LIMIT, "{:?}", answer.flags);
         assert_eq!(answer.declined.len(), 1);
         let offered = answer.declined[0];
         assert_eq!(offered.routes[0].steps[0].pool, dear);
