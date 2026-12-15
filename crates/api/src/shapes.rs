@@ -74,10 +74,10 @@ pub struct QuoteRequest {
     #[serde(default, deserialize_with = "lenient::number")]
     pub max_hops: Option<u8>,
     /// Only these venues, by any of their spellings.
-    #[serde(default, alias = "dexes", deserialize_with = "lenient::names")]
+    #[serde(default, alias = "dexes", deserialize_with = "lenient::venues")]
     pub include_dex: Vec<String>,
     /// Never these venues.
-    #[serde(default, alias = "excludeDexes", deserialize_with = "lenient::names")]
+    #[serde(default, alias = "excludeDexes", deserialize_with = "lenient::venues")]
     pub exclude_dex: Vec<String>,
     #[serde(default, deserialize_with = "lenient::switch")]
     pub only_direct_routes: Option<bool>,
@@ -456,9 +456,9 @@ pub struct BuildRequest {
     pub max_amount: Option<u64>,
     #[serde(default, deserialize_with = "lenient::number")]
     pub max_hops: Option<u8>,
-    #[serde(default, alias = "dexes", deserialize_with = "lenient::names")]
+    #[serde(default, alias = "dexes", deserialize_with = "lenient::venues")]
     pub include_dex: Vec<String>,
-    #[serde(default, alias = "excludeDexes", deserialize_with = "lenient::names")]
+    #[serde(default, alias = "excludeDexes", deserialize_with = "lenient::venues")]
     pub exclude_dex: Vec<String>,
     #[serde(default, deserialize_with = "lenient::switch")]
     pub only_direct_routes: Option<bool>,

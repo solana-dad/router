@@ -80,12 +80,12 @@ paths:
             type: boolean
         - name: includeDex
           in: query
-          description: "Venues a route may cross, by label or alias, without case or punctuation (alias dexes); an unknown name is a 400."
+          description: "Venues a route may cross, by label or alias, without case or punctuation (alias dexes); an unknown name is a 400, as is a list of more than 256 names."
           schema:
             type: string
         - name: excludeDex
           in: query
-          description: Venues a route may not cross (alias excludeDexes).
+          description: "Venues a route may not cross (alias excludeDexes); 256 names at most."
           schema:
             type: string
         - name: platformFeeBps
@@ -500,7 +500,7 @@ components:
           type: integer
         includeDex:
           type: array
-          description: Also dexes; an array, comma text, or repeated in a query.
+          description: Also dexes; an array, comma text, or repeated in a query; 256 names at most.
           items:
             type: string
         dexes:
@@ -509,7 +509,7 @@ components:
             type: string
         excludeDex:
           type: array
-          description: Also excludeDexes.
+          description: Also excludeDexes; 256 names at most.
           items:
             type: string
         excludeDexes:

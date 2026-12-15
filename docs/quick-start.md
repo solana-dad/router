@@ -133,8 +133,8 @@ through any provider ([the HTTP reference](reference/http.md)).
 `memory_unlimited` without `memory.max_gb`; `directory_in_memory`
 without `state.dir`, where nothing is kept across a restart;
 `feed_without_transactions` where the feed did not say it streams
-transactions. Where it does, and its version answer does
-not say so, as solana.dad's does not, state it with
+transactions. solana.dad's feed says so in its version answer. Where a
+feed streams them and does not say so, state it with
 `feed.transactions = on`: the light profile then reads the vaults'
 balances from the coins' transactions and checks its own quotes against
 the trades ([readiness](readiness.md)).
@@ -172,7 +172,7 @@ build: what a service that answers for any coin runs.
 ```sh
 cp docs/router.example.conf router.conf   # then fill in the feed and the reader
 DAD_ROUTER_SETTINGS=router.conf DAD_ROUTER_FEED_TOKEN=<your token> \
-    target/release/dad-router
+    DAD_ROUTER_RPC_TOKEN=<your token> target/release/dad-router
 ```
 
 Its metrics are on `127.0.0.1:9104/metrics` ([the metrics](metrics.md)),
