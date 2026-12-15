@@ -433,6 +433,9 @@ fn pushed_applied(router: &Router) -> bool {
     applied
 }
 
+/// How long a [`wait`] lasts at most, the writer done or not.
+const WAIT_MOST: Duration = Duration::from_secs(600);
+
 /// `until` of the router, waited for while the writer applies what this
 /// thread pushed, and [`AT_LAST`] more once it did: a writer that
 /// applies tens of thousands of pools on a loaded machine takes its time
@@ -441,18 +444,16 @@ fn pushed_applied(router: &Router) -> bool {
 /// write pushed, held at its slot, and not in the store's count of
 /// writes, which the router's own tasks move with nothing pushed. Where
 /// that write is never seen held (a write the store does not keep at its
-/// slot, or one let go before a look), the wait gives up at [`MOST`]:
+/// slot, or one let go before a look), the wait gives up at [`WAIT_MOST`]:
 /// far past what the largest fill here takes on a loaded machine.
 pub(crate) fn wait(router: &Router, until: impl Fn(&Router) -> bool) -> bool {
-    /// How long the wait lasts at most, the writer done or not.
-    const MOST: Duration = Duration::from_secs(600);
     let began = Instant::now();
     let mut applied = None;
     while !until(router) {
         if applied.is_none() && pushed_applied(router) {
             applied = Some(Instant::now());
         }
-        if applied.is_some_and(|at| at.elapsed() >= AT_LAST) || began.elapsed() >= MOST {
+        if applied.is_some_and(|at| at.elapsed() >= AT_LAST) || began.elapsed() >= WAIT_MOST {
             return false;
         }
         std::thread::sleep(LOOK);
@@ -2658,6 +2659,31 @@ fn wait_most(router: &Router, most: Duration, until: impl Fn(&Router) -> bool) -
 /// How long a test waits for the reader behind the requests.
 const BEHIND: Duration = Duration::from_secs(20);
 
+/// **`until` of the router, `most` counted from the store's last write**,
+/// not from the call: what can come only once the writer is still (a pool
+/// asleep opened by a reader of a moment, which it is only while the
+/// store holds what the writer last published) waits while the writer
+/// works, however slowly the machine runs it, and `most` more once the
+/// store stops moving. A writer that never stops is given up at the
+/// [`wait`]'s own most.
+fn wait_still(router: &Router, most: Duration, until: impl Fn(&Router) -> bool) -> bool {
+    let began = Instant::now();
+    let mut writes = router.store().writes();
+    let mut still = Instant::now();
+    while !until(router) {
+        let now = router.store().writes();
+        if now != writes {
+            writes = now;
+            still = Instant::now();
+        }
+        if still.elapsed() >= most || began.elapsed() >= WAIT_MOST {
+            return until(router);
+        }
+        std::thread::sleep(LOOK);
+    }
+    true
+}
+
 /// `keys` asked of the reader behind the requests at no slot.
 fn asks(keys: &[Address]) -> Vec<dad_index::ReadAsk> {
     keys.iter()
@@ -3379,10 +3405,13 @@ fn what_a_pools_open_read_is_kept_with_the_pool() {
         matches!(w.router.store().get(&CONFIG), Got::Present(..)),
         "the config kept with its pool"
     );
-    // A pool asleep is woken by a reader of a moment: asked again
-    // until the writer is still.
+    // A pool asleep is woken by a reader of a moment, as the census is,
+    // only while the store holds what the writer last published: asked
+    // again until the writer is still. It is not when the last write is
+    // applied: it goes on forgetting the fills' states, a step of rows
+    // a turn, each a write of the store.
     assert!(
-        wait_most(&w.router, BEHIND, |r| status_of(r, &spec.key)
+        wait_still(&w.router, BEHIND, |r| status_of(r, &spec.key)
             == Some(Status::Trades)),
         "{:?}",
         status_of(&w.router, &spec.key)
