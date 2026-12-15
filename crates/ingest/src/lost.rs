@@ -21,14 +21,17 @@
 //! tool that burns and closes accounts), which the supplies the feed's
 //! own transactions move never show. Where a market cap picks a pool's
 //! fees, a supply held from before such a burn priced the pool on a
-//! cheaper row than the program charged.
+//! cheaper row than the program charged. A feed that streams every mint
+//! ([`mint_filters`], [`crate::Queue::mints`]) brings each such burn as
+//! a write of the mint, and none is read again so.
 
 use std::collections::{BTreeMap, VecDeque};
 
-use dad_source::{AccountWrite, TxSeen, WriteOrder};
+use dad_source::{AccountWrite, OwnerFilter, TxSeen, WriteOrder};
 use dad_store::{Address, Got, Role, Store};
-use dad_token::address::is_token_program;
+use dad_token::address::{is_token_program, TOKEN_2022_PROGRAM, TOKEN_PROGRAM};
 use dad_token::mint::supply;
+use dad_token::mint::MINT_LEN;
 
 use crate::api::{Follower, Report};
 
@@ -45,6 +48,40 @@ pub const EVERY: u64 = 75;
 /// **How old, in slots, a mint a transaction names may be held** before
 /// it is read again: about five minutes.
 pub const MINT_AGE: u64 = 750;
+
+/// Where a mint says it is initialized, `1`: before its extensions, of
+/// either token program.
+const MINT_INITIALIZED_AT: u16 = 45;
+/// Where a Token-2022 account with extensions says what it is: `1`, a
+/// mint (a token account says `2`).
+const ACCOUNT_TYPE_AT: u16 = 165;
+
+/// **Every mint of the two token programs, as a feed is asked for them**,
+/// where it takes each filter as it is ([`crate::Queue::mints`]): a mint
+/// of either program with no extensions, 82 bytes and initialized, and a
+/// Token-2022 mint with extensions, by its account type. Each compares
+/// bytes, which a provider can ask upstream: by its length alone a
+/// filter is its owner's every account there, the token accounts too. The
+/// byte 45 of a token account is one of its owner's: the one in 256 a
+/// provider may pass upstream is not 82 bytes long.
+pub fn mint_filters() -> [OwnerFilter; 3] {
+    let plain = |owner| OwnerFilter {
+        owner,
+        prefix: Vec::new(),
+        len: Some(MINT_LEN as u32),
+        at: Some((MINT_INITIALIZED_AT, vec![1])),
+    };
+    [
+        plain(TOKEN_PROGRAM),
+        plain(TOKEN_2022_PROGRAM),
+        OwnerFilter {
+            owner: TOKEN_2022_PROGRAM,
+            prefix: Vec::new(),
+            len: None,
+            at: Some((ACCOUNT_TYPE_AT, vec![1])),
+        },
+    ]
+}
 
 /// The first byte of a token program's `TransferChecked`.
 const TRANSFER_CHECKED: u8 = 12;
@@ -69,6 +106,9 @@ pub(crate) struct Lost {
     /// The head each account was last asked at: none asked again within
     /// [`EVERY`] slots.
     asked: BTreeMap<Address, u64>,
+    /// The feed streams every mint ([`mint_filters`]): none held long is
+    /// read again.
+    pub mints_streamed: bool,
 }
 
 impl Default for Lost {
@@ -84,6 +124,7 @@ impl Lost {
             expected: VecDeque::new(),
             wanted: BTreeMap::new(),
             asked: BTreeMap::new(),
+            mints_streamed: false,
         }
     }
 
@@ -136,7 +177,9 @@ impl Lost {
                 self.expect(*key, slot, r);
             }
         }
-        self.aged_mints(tx, slot, store, r);
+        if !self.mints_streamed {
+            self.aged_mints(tx, slot, store, r);
+        }
     }
 
     /// **The mints `tx` moved tokens of that the store holds older than
@@ -468,6 +511,78 @@ mod tests {
         assert_eq!(lost.next(now, &store, 100, &mut r), [key(1)]);
         lost.transaction(&t, t.slot, &store, &f, &mut r);
         assert_eq!(r.lost_aged_mints, 1, "asked, not wanted again");
+        assert!(lost.next(now, &store, 100, &mut r).is_empty());
+    }
+
+    /// **A feed that streams every mint reads none held long again**, and
+    /// its filters take every mint of both programs and no token account:
+    /// a mint of 82 bytes initialized, of either program, and a Token-2022
+    /// mint with extensions; not one uninitialized, nor a token account of
+    /// either program, its byte 45 one. Red: the mint read again though the
+    /// feed brings its writes; a token account taken.
+    #[test]
+    fn a_feed_that_streams_every_mint_reads_none_again_and_takes_no_token_account() {
+        use dad_token::address::TOKEN_PROGRAM;
+        let filters = mint_filters();
+        let takes = |owner: Address, data: &[u8]| filters.iter().any(|f| f.takes(&owner, data));
+        let mut plain = vec![0u8; 82];
+        plain[45] = 1;
+        assert!(takes(TOKEN_PROGRAM, &plain));
+        assert!(takes(TOKEN_2022_PROGRAM, &plain));
+        let mut unset = plain.clone();
+        unset[45] = 0;
+        assert!(!takes(TOKEN_PROGRAM, &unset), "not initialized");
+        let mut extended = vec![0u8; 234];
+        extended[45] = 1;
+        extended[165] = 1;
+        assert!(takes(TOKEN_2022_PROGRAM, &extended));
+        assert!(!takes(TOKEN_PROGRAM, &extended));
+        let mut account = vec![0u8; 165];
+        account[45] = 1;
+        assert!(!takes(TOKEN_PROGRAM, &account));
+        assert!(!takes(TOKEN_2022_PROGRAM, &account));
+        let mut account = vec![0u8; 182];
+        account[45] = 1;
+        account[165] = 2;
+        assert!(!takes(TOKEN_2022_PROGRAM, &account));
+
+        let store = store();
+        let mut w = store.writer().unwrap();
+        let mut d = vec![0u8; 82];
+        d[36..44].copy_from_slice(&1_000u64.to_le_bytes());
+        d[44] = 6;
+        d[45] = 1;
+        w.put(
+            AccountWrite {
+                data: d.into(),
+                ..write(key(1), TOKEN_PROGRAM, 10)
+            },
+            Some(Role::Pool),
+            Origin::Feed,
+        );
+        let now = 10 + MINT_AGE;
+        let mut t = tx(
+            now,
+            vec![key(1), TOKEN_PROGRAM],
+            vec![false; 2],
+            vec![(1, vec![0, 0, 0, 0])],
+        );
+        t.instructions[0].data = vec![TRANSFER_CHECKED];
+        let f = Recorder::new();
+        let mut r = Report::default();
+        let mut lost = Lost::default();
+        lost.transaction(&t, t.slot, &store, &f, &mut r);
+        assert_eq!(
+            r.lost_aged_mints, 1,
+            "read again where the feed streams none"
+        );
+        let mut lost = Lost {
+            mints_streamed: true,
+            ..Lost::default()
+        };
+        let mut r = Report::default();
+        lost.transaction(&t, t.slot, &store, &f, &mut r);
+        assert_eq!(r.lost_aged_mints, 0);
         assert!(lost.next(now, &store, 100, &mut r).is_empty());
     }
 

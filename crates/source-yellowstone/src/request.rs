@@ -192,7 +192,7 @@ pub fn subscribe(
                     f.message(4, |m| m.varint(2, u64::from(len)));
                 }
                 if let Some((at, bytes)) = &o.at {
-                    // memcmp at `at` of the 32 bytes.
+                    // memcmp at `at` of its bytes.
                     f.message(4, |m| {
                         m.message(1, |c| {
                             c.varint(1, u64::from(*at));

@@ -194,7 +194,7 @@ impl Allow {
                     push(
                         want,
                         OwnerFilter {
-                            at: Some(scan.at),
+                            at: Some((scan.at.0, scan.at.1.to_vec())),
                             ..filter.clone()
                         },
                     );
@@ -415,7 +415,12 @@ mod tests {
         assert!(of_vaults.iter().all(|f| f.at.is_some()), "{of_vaults:?}");
         for mint in [SOL, coin] {
             for scan in KIT_VAULTS.scan(&mint) {
-                assert!(of_vaults.iter().any(|f| f.at == Some(scan.at)), "{mint}");
+                assert!(
+                    of_vaults
+                        .iter()
+                        .any(|f| f.at == Some((scan.at.0, scan.at.1.to_vec()))),
+                    "{mint}"
+                );
             }
         }
         for c in KIT_VAULTS.derive(&coin) {
@@ -447,7 +452,7 @@ mod tests {
             owner: vaults.owner,
             prefix: Vec::new(),
             len: None,
-            at: Some((2, coin.to_bytes())),
+            at: Some((2, coin.to_bytes().to_vec())),
         };
         let mut data = vec![0u8; 40];
         data[2..34].copy_from_slice(&coin.to_bytes());

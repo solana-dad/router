@@ -203,6 +203,7 @@ pub struct Queue {
     pub(crate) bell: Arc<Bell>,
     pub(crate) abilities: Abilities,
     pub(crate) standby: Option<crate::standby::Standby>,
+    pub(crate) mints: bool,
 }
 
 impl Queue {
@@ -212,6 +213,14 @@ impl Queue {
     /// held.
     pub fn abilities(mut self, abilities: Abilities) -> Queue {
         self.abilities = abilities;
+        self
+    }
+
+    /// **The feed streams every mint** ([`crate::lost::mint_filters`]):
+    /// a mint held long is not read again where a transaction moves its
+    /// tokens, as the feed brings each write of it. Not by default.
+    pub fn mints(mut self, streamed: bool) -> Queue {
+        self.mints = streamed;
         self
     }
 
@@ -247,6 +256,7 @@ pub fn queue(bound: u64) -> (Queue, QueueSink) {
             bell,
             abilities: Abilities::baseline(),
             standby: None,
+            mints: false,
         },
         QueueSink { shared, bound },
     )

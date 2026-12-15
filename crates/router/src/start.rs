@@ -446,6 +446,7 @@ pub(crate) fn begin(
     for task in tasks.each() {
         task.watch(&mut want);
     }
+    let mints = ask_mints(&mut want, &abilities);
     // The router holds the queue's sending side as long as it lives: a
     // feed that ends does not end the writer, which applies what other
     // threads post until it is told to stop.
@@ -455,10 +456,12 @@ pub(crate) fn begin(
     // them: whether it does is the reader's to say.
     let record = abilities.first().cloned().unwrap_or_default();
     let (queue, sink) = queue(QUEUE_BYTES);
-    let queue = queue.abilities(Abilities {
-        blocks: reader.abilities().blocks,
-        ..record
-    });
+    let queue = queue
+        .abilities(Abilities {
+            blocks: reader.abilities().blocks,
+            ..record
+        })
+        .mints(mints);
     let (inbox, poster) = inbox();
     let repairs = inbox.repairs();
     let panics = Arc::new(AtomicU64::new(0));
@@ -595,11 +598,68 @@ fn ranks(ctx: &Arc<Ctx>) {
     });
 }
 
+/// **Asks the feeds for every mint** ([`dad_ingest::lost::mint_filters`]),
+/// so that a supply a transaction the feed does not stream moved (a burn)
+/// comes as the mint's write, where the router follows the venues'
+/// accounts by owner and every feed takes each filter as it is. Past a
+/// feed's owner filters they are merged to their owners whole, and a
+/// token program's whole is every token account: no mint is asked there,
+/// and a mint held long is read again where a transaction moves its
+/// tokens, as before. Whether it asked.
+fn ask_mints(want: &mut Want, abilities: &[Abilities]) -> bool {
+    let mints = dad_ingest::lost::mint_filters();
+    let needed = want.owners.len() + mints.len();
+    let ask = !want.owners.is_empty()
+        && !abilities.is_empty()
+        && abilities
+            .iter()
+            .all(|a| usize::try_from(a.max_owner_filters).is_ok_and(|most| needed <= most));
+    if ask {
+        want.owners.extend(mints);
+    }
+    ask
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     use dad_testkit::{KIT_CURVE, KIT_VAULTS, KIT_WALK};
+
+    /// **Every mint is asked of the feeds only where each takes every
+    /// filter as it is**: one more than they take, and a standby that takes
+    /// fewer, ask none (red: the filters merged into every token account);
+    /// a light profile, with no filter by owner, none either.
+    #[test]
+    fn every_mint_is_asked_only_where_each_feed_takes_every_filter() {
+        use dad_source::OwnerFilter;
+        let venue = OwnerFilter {
+            owner: SYSTEM_PROGRAM,
+            prefix: vec![1],
+            len: None,
+            at: None,
+        };
+        let full = Want {
+            owners: vec![venue],
+            ..Want::default()
+        };
+        let taking = |n: u32| Abilities {
+            max_owner_filters: n,
+            ..Abilities::baseline()
+        };
+        let mut want = full.clone();
+        assert!(ask_mints(&mut want, &[taking(4)]));
+        assert_eq!(want.owners.len(), 4);
+        assert_eq!(want.owners[1..], dad_ingest::lost::mint_filters());
+        for feeds in [vec![taking(3)], vec![taking(64), taking(3)], vec![]] {
+            let mut want = full.clone();
+            assert!(!ask_mints(&mut want, &feeds), "{feeds:?}");
+            assert_eq!(want, full);
+        }
+        let mut light = Want::default();
+        assert!(!ask_mints(&mut light, &[taking(64)]));
+        assert!(light.owners.is_empty());
+    }
 
     fn registry() -> Arc<Registry> {
         let venues: [&'static dyn dad_venue::Venue; 3] = [&KIT_CURVE, &KIT_VAULTS, &KIT_WALK];
