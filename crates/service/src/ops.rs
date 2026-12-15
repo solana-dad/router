@@ -298,6 +298,15 @@ impl Ops {
                     detail: String::new(),
                 });
             }
+            // Refused narrowed too: the feed asks again after each wait,
+            // and the red lasts until a session holds.
+            if report.refused && !view.reds.iter().any(|r| r.code == Code::FeedRefused) {
+                view.reds.push(Said {
+                    code: Code::FeedRefused,
+                    name: None,
+                    detail: report.refused_why.unwrap_or_default(),
+                });
+            }
         }
         view
     }

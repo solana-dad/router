@@ -6,6 +6,17 @@ follow [semantic versioning](https://semver.org/).
 
 ## Unreleased
 
+- The Yellowstone feed no longer stops on a refusal. A stream the
+  provider closes because its reader drained too slowly
+  (`RESOURCE_EXHAUSTED` with "too slow", "lagged" or "slow consumer") is
+  asked again as it was after the wait: before, it read as a
+  subscription refused, so each close halved the keys asked for (and
+  merged the owner filters), and a second close within 10 s stopped the
+  feed for good, red `feed_refused` until a restart. A subscription
+  refused even halved is now asked again as it is after each wait (1 s
+  doubling to 30 s), red `feed_refused` with the provider's words
+  (`Report::refused_why`) until a session holds 10 s. Only a token
+  refused or an endpoint with no subscription stop the feed.
 - `/quote` takes `next`, the amounts of the swaps of the same pair that
   follow the quote's own in a bundle, and answers a quote for each in
   `next`, priced on the pools as the swaps before it leave them
