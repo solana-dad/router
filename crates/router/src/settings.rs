@@ -161,7 +161,7 @@ pub const KEYS: [Key; 66] = [
     key("verify", "accept", "none"),
     key("verify", "accept_file", "none"),
     key("log", "level", "info"),
-    key("log", "quotes", "all"),
+    key("log", "quotes", "none"),
     key("log", "format", "json"),
 ];
 
@@ -616,7 +616,7 @@ impl Default for Settings {
             },
             log: Log {
                 level: LogLevel::Info,
-                quotes: LogQuotes::All,
+                quotes: LogQuotes::None,
                 format: LogFormat::Json,
             },
         }

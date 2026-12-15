@@ -176,7 +176,7 @@ the size.
 | `verify.accept` | `DAD_ROUTER_VERIFY_ACCEPT` | `none` | More builds of venues' programs accepted, by the SHA-256 of their executable, in hexadecimal. |
 | `verify.accept_file` | `DAD_ROUTER_VERIFY_ACCEPT_FILE` | `none` | A file of more builds of venues' programs accepted: one SHA-256 of an executable a line, in hexadecimal; an empty line, or one that starts with `#`, says nothing. It is read at the start, where a line that does not read stops the start, and read again every 2 s while the router runs: a build it lists is accepted, and one it no longer lists is not, within seconds and without a restart. A file that does not read then keeps the builds it last listed, with the warning `accept_unread`. The builds of `verify.accept` are accepted beside it. |
 | `log.level` | `DAD_ROUTER_LOG_LEVEL` | `info` | `error`, `warn`, `info` or `debug`: the events of the process the log keeps. |
-| `log.quotes` | `DAD_ROUTER_LOG_QUOTES` | `all` | Which requests the log keeps a record of, whatever `log.level` says: `all` or `none`. |
+| `log.quotes` | `DAD_ROUTER_LOG_QUOTES` | `none` | Which requests the log keeps a record of, whatever `log.level` says: `all` or `none`. A record is about 580 bytes, so at a thousand quotes a second `all` writes about 50 GB a day, and a quote waits for room in the log's ring: one that finds it full is answered 503 `log_behind`. |
 | `log.format` | `DAD_ROUTER_LOG_FORMAT` | `json` | One JSON object a line (`json`), or text for a person (`text`). |
 
 [`router.example.conf`](router.example.conf) is a file to start from: it

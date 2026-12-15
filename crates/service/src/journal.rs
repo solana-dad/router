@@ -134,6 +134,14 @@ pub fn line(quote: &Quote, venues: &[&'static str]) -> Record {
 mod tests {
     use super::*;
 
+    /// The settings by default, every request's record kept: what these
+    /// tests read.
+    fn quoting() -> dad_router::Settings {
+        let mut settings = dad_router::Settings::default();
+        settings.log.quotes = dad_router::settings::LogQuotes::All;
+        settings
+    }
+
     use std::time::{Duration, Instant};
 
     use dad_router::{Journal as _, Kind};
@@ -183,13 +191,8 @@ mod tests {
     /// `wait` for room where it waits.
     fn stuck(room: u64, wait: Duration) -> (Journal, Log, Gate) {
         let gate = Gate::closed();
-        let log = Log::with(
-            &dad_router::Settings::default(),
-            Box::new(gate.clone()),
-            RESERVE + room,
-            wait,
-        )
-        .expect("the log");
+        let log =
+            Log::with(&quoting(), Box::new(gate.clone()), RESERVE + room, wait).expect("the log");
         (Journal::new(log.clone(), Vec::new()), log, gate)
     }
 

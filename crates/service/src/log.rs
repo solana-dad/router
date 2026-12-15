@@ -1079,6 +1079,14 @@ fn civil(days: u64) -> (u64, u64, u64) {
 pub(crate) mod tests {
     use super::*;
 
+    /// The settings by default, every request's record kept: what these
+    /// tests read.
+    fn quoting() -> dad_router::Settings {
+        let mut settings = dad_router::Settings::default();
+        settings.log.quotes = dad_router::settings::LogQuotes::All;
+        settings
+    }
+
     use std::sync::atomic::AtomicBool;
 
     /// An output a test opens and closes: while closed, a write waits.
@@ -1209,7 +1217,7 @@ pub(crate) mod tests {
         let gate = Gate::closed();
         let block = Record::new(Level::Info, "request").bytes();
         let log = Log::with(
-            &Settings::default(),
+            &quoting(),
             Box::new(gate.clone()),
             RESERVE + 8 * block,
             WAIT,
@@ -1294,7 +1302,7 @@ pub(crate) mod tests {
         let block = record(0).bytes();
         let gate = Gate::opened();
         let log = Log::with(
-            &Settings::default(),
+            &quoting(),
             Box::new(gate.clone()),
             RESERVE + 10_001 * block,
             WAIT,
@@ -1309,7 +1317,7 @@ pub(crate) mod tests {
 
         let gate = Gate::opened();
         let log = Log::with(
-            &Settings::default(),
+            &quoting(),
             Box::new(gate.clone()),
             RESERVE + 16 * block,
             WAIT,
@@ -1337,13 +1345,7 @@ pub(crate) mod tests {
     fn an_event_waits_a_second_for_a_full_ring_then_is_counted_lost() {
         let gate = Gate::closed();
         let block = Record::new(Level::Info, "x").bytes();
-        let log = Log::with(
-            &Settings::default(),
-            Box::new(gate.clone()),
-            4 * block,
-            WAIT,
-        )
-        .expect("the log");
+        let log = Log::with(&quoting(), Box::new(gate.clone()), 4 * block, WAIT).expect("the log");
         log.event(Record::new(Level::Info, "x"));
         until(|| gate.waiting.load(Ordering::Acquire));
         for _ in 0..3 {
@@ -1366,7 +1368,7 @@ pub(crate) mod tests {
     #[test]
     fn the_ring_is_counted_in_its_part_of_the_ledger_once_attached() {
         let gate = Gate::closed();
-        let log = Log::start(&Settings::default(), Box::new(gate.clone())).expect("the log");
+        let log = Log::start(&quoting(), Box::new(gate.clone())).expect("the log");
         assert_eq!(log.request(record(0)), Ok(()));
         until(|| gate.waiting.load(Ordering::Acquire));
         assert_eq!(log.request(record(1)), Ok(()));
@@ -1393,7 +1395,7 @@ pub(crate) mod tests {
     fn an_event_under_the_level_or_a_request_with_quotes_off_is_not_kept() {
         // A request's record is kept by `log.quotes` alone: at `warn`, an
         // event of `info` is not, a request's is.
-        let text = "[log]\nlevel = warn\n";
+        let text = "[log]\nlevel = warn\nquotes = all\n";
         let settings = Settings::read(text, Vec::<(String, String)>::new()).expect("settings");
         let gate = Gate::opened();
         let log = Log::start(&settings, Box::new(gate.clone())).expect("the log");
@@ -1475,13 +1477,7 @@ pub(crate) mod tests {
             }
         }
         let gate = Gate::opened();
-        let log = Log::with(
-            &Settings::default(),
-            Box::new(gate.clone()),
-            RING_BYTES,
-            WAIT,
-        )
-        .expect("the log");
+        let log = Log::with(&quoting(), Box::new(gate.clone()), RING_BYTES, WAIT).expect("the log");
         let seen = Arc::new(Mutex::new(Vec::new()));
         log.set_layer(Box::new(Seen(Arc::clone(&seen))));
         log.event(Record::new(Level::Debug, "under"));
