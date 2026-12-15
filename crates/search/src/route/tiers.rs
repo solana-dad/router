@@ -8,7 +8,7 @@
 //! | 3 | both orders of two core hubs; a neighbour then a core hub, a core hub then a neighbour; one step and two, and two and one, through the quote assets near both ends | [`NEIGHBOURS_TRIED`] neighbours a side of the first [`NEIGHBOUR_SCAN`], dead ends passed over; [`QUOTE_ASSETS`] quote assets an end of at most [`QUOTE_END_POOLS`] pools |
 //! | 4 | two halves of at most two steps meeting in a core hub or a quote asset | [`HALF_MIDDLES`] small-side middles a half; looked at only where no shorter route is served |
 //! | cycles | out and back through a neighbour; three steps through two | [`CYCLE_MIDDLES`] neighbours, [`CYCLE_THIRDS`] a quote asset of [`CYCLE_QUOTE_ASSETS`]; a losing cycle is `no_cycle`, and the [`LOSING_CYCLES`] best are for the route memo to keep |
-//! | every | after the tiers, two and three steps through every middle the market holds, hub or not ([`super::every`]) | none: a route is priced where what it can pay at most beats the best the tiers priced; between two busy mints, the hubs |
+//! | every | after the tiers, two and three steps through every middle the market holds, hub or not ([`super::every`]); before them where the one step may be the answer ([`super::quote`]) | none: a route is priced where what it can pay at most beats the best the tiers priced; between two busy mints, the hubs |
 //!
 //! The limits of the tiers above say which routes are priced first, not
 //! which are seen: after them every middle of the ask is read, and a route

@@ -85,7 +85,7 @@ mod tests {
     use dad_venue::{Address, Mode};
 
     use super::super::quote::kit::{self, ask, mint, Builds, Kit};
-    use super::super::quote::whole;
+    use super::super::quote::{whole, without_one_step_first};
     use super::super::{quote, Answer, NoAnswer, Scratch, VenueSet};
     use crate::market::memory::MemoryMarket;
     use crate::market::Status;
@@ -462,13 +462,15 @@ mod tests {
         );
         // 16,184 asks; the whole look serves 8,554 of them uncut, 6,487
         // at a work under the router's; the search spends fewer quotes on
-        // 4,884 of those. (Fewer than with the tiers' lists alone: the
+        // 4,926 of those (4,884 before the one step was looked at first,
+        // which leaves the tiers out where it is the answer). (Fewer than
+        // with the tiers' lists alone: the
         // routes the look prices past them are work, and cut the whole
         // look at a small work more often. More than while a half of two
         // steps still crossed the ask's ends: those halves spent quotes.
         // More than while four steps met only in the tiers' meets: every
         // mint two steps from both ends serves routes they missed.)
-        assert_eq!((asked, uncut, under, fewer), (16_184, 8_554, 6_487, 4_884));
+        assert_eq!((asked, uncut, under, fewer), (16_184, 8_554, 6_487, 4_926));
         // Where the whole look is cut or refuses, at a work under the
         // router's, the search answers otherwise on 1,817 asks, in
         // either direction.
@@ -781,5 +783,71 @@ mod tests {
         let whole = whole(&market, &Builds::default(), &asked, &mut Scratch::new());
         assert_eq!(whole, Err(NoAnswer::Gated));
         assert_eq!(kit::quote(&market, &asked), whole);
+    }
+
+    /// **The one step looked at first answers as the search without it**:
+    /// every pair of the three drawn markets' mints, exact in and exact
+    /// out, two steps to four, split or not, at the default limits and at
+    /// none, at the router's work and at two works that cut the search.
+    /// Where the one step is served first, the answer is the search's to
+    /// the byte, its work aside, for fewer quotes on 24 of 25,200 asks
+    /// (the one step served without the tiers: the hubs of these markets
+    /// have few pools, and an ask with a hub at an end is searched whole);
+    /// anywhere else the search is made whole, its work too.
+    #[test]
+    fn the_one_step_first_answers_as_the_search_without_it() {
+        let builds = Builds::default();
+        let mut other = Scratch::new();
+        let (mut asked, mut fewer) = (0u32, 0u32);
+        let mut wrong = Vec::new();
+        for (w, (market, mints)) in [world(), far_world(), busy_world()].into_iter().enumerate() {
+            for (i, &input) in mints.iter().enumerate() {
+                for (o, &output) in mints.iter().enumerate() {
+                    for case in 0..8usize {
+                        let amount = [3_000_000, 70 * E9][case % 2];
+                        let mut asked_of = ask(input, output, amount, [2, 3, 4][case % 3]);
+                        if case % 4 == 3 {
+                            asked_of.mode = Mode::ExactOut;
+                        }
+                        asked_of.split = case % 4 == 1;
+                        if case >= 4 {
+                            asked_of.limits = crate::guard::Limits::NONE;
+                        }
+                        for work in [1_024u32, 24, 8] {
+                            asked_of.work = work;
+                            // Buffers of their own: a pair the look did not
+                            // serve is not looked at again in the same.
+                            let first =
+                                quote(&market, &builds, &asked_of, None, &mut Scratch::new());
+                            let without =
+                                without_one_step_first(&market, &builds, &asked_of, &mut other);
+                            asked += 1;
+                            let same = match (&first, &without) {
+                                (Ok(a), Ok(b)) => {
+                                    fewer += u32::from(a.spent.quotes < b.spent.quotes);
+                                    Answer {
+                                        spent: b.spent,
+                                        ..a.clone()
+                                    } == *b
+                                }
+                                _ => first == without,
+                            };
+                            if !same {
+                                wrong.push(format!(
+                                    "market {w}, {i} to {o}, case {case}, work {work}: {first:?} against {without:?}"
+                                ));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(
+            wrong.is_empty(),
+            "{} of {asked}: {:#?}",
+            wrong.len(),
+            &wrong[..wrong.len().min(2)]
+        );
+        assert_eq!((asked, fewer), (25_200, 24));
     }
 }

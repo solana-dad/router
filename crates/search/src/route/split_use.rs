@@ -118,16 +118,7 @@ pub(super) fn split<M: Market>(
     answer: Answer,
 ) -> Result<Answer, NoAnswer> {
     let ask = search.ask;
-    if !ask.split || ask.mode != Mode::ExactIn || search.ends.cycle() {
-        return Ok(answer);
-    }
-    // The impact the guard measured is the largest of the route's: under
-    // the least, nothing else is worked out.
-    let impact = match answer.measured.impact {
-        Some(impact) => Some(impact.bps),
-        None => own_impact(search, &answer),
-    };
-    if impact.is_none_or(|bps| bps < SPLIT_IMPACT_BPS) {
+    if !looked_for(search, &answer) {
         return Ok(answer);
     }
     // Fewer than two routes found and pools of the pair, or one route that
@@ -257,11 +248,27 @@ fn swapped(deposit: u64, fee_bps: u16) -> u64 {
     deposit - (u128::from(deposit) * u128::from(fee_bps) / 10_000) as u64
 }
 
+/// **Whether a split is looked for beside `answer`**: the ask allows it,
+/// is exact in, is no cycle, and the route served moves a price by at
+/// least [`SPLIT_IMPACT_BPS`]. The impact the guard measured is the
+/// largest of the route's: under the least, nothing else is worked out.
+pub(super) fn looked_for<M: Market>(search: &mut Search<'_, M>, answer: &Answer) -> bool {
+    let ask = search.ask;
+    if !ask.split || ask.mode != Mode::ExactIn || search.ends.cycle() {
+        return false;
+    }
+    let impact = match answer.measured.impact {
+        Some(impact) => Some(impact.bps),
+        None => own_impact(search, answer),
+    };
+    impact.is_some_and(|bps| bps >= SPLIT_IMPACT_BPS)
+}
+
 /// **The impact of the route served against its own price**, in bps:
 /// `None` where it has none.
 fn own_impact<M: Market>(search: &mut Search<'_, M>, answer: &Answer) -> Option<u16> {
     let served = &answer.routes.first()?.steps;
-    let route = *search.routes.iter().find(|route| {
+    let at = search.routes.iter().position(|route| {
         route.hops.len() == served.len()
             && route
                 .hops
@@ -269,6 +276,13 @@ fn own_impact<M: Market>(search: &mut Search<'_, M>, answer: &Answer) -> Option<
                 .zip(served.iter())
                 .all(|(hop, step)| hop.priced.pool == step.pool_id)
     })?;
+    own_impact_at(search, at)
+}
+
+/// **The impact of the route at `at` against its own price**, in bps:
+/// `None` where it has none.
+pub(super) fn own_impact_at<M: Market>(search: &mut Search<'_, M>, at: usize) -> Option<u16> {
+    let route = *search.routes.get(at)?;
     let epoch = search.p.clock.epoch;
     let route = said(search, &route);
     let proportional = fees::proportional(search.p.m, epoch, &route).ok()?;

@@ -134,6 +134,9 @@ pub(super) struct Prices {
     /// What a pool can pay at most for an amount ([`Pricer::ceiling`]):
     /// none where it has no spot answer.
     ceilings: Kept<Key, Option<u64>>,
+    /// Whether a ceiling read met an account the market does not hold:
+    /// the pool may pay more once it is read, and a quote of it says so.
+    unheld: bool,
 }
 
 impl Prices {
@@ -143,6 +146,14 @@ impl Prices {
         self.refused.clear();
         self.spots.clear();
         self.ceilings.clear();
+        self.unheld = false;
+    }
+
+    /// **Whether a ceiling read met an account not held** since the ask
+    /// began ([`Pricer::ceiling`]): what a look that bounds routes by their
+    /// ceilings cannot bound.
+    pub(super) fn met_unheld(&self) -> bool {
+        self.unheld
     }
 
     /// The bytes the lists and their tables hold, at their capacities.
@@ -468,19 +479,18 @@ impl<'p, M: Market> Pricer<'p, M> {
             };
             let worth = match held.pool.at_spot(&query) {
                 Ok(worth) => worth,
-                // A mint of the pool, which every quote of it reads: no
-                // quote prices it till that is read.
-                Err(Refusal::NotHeld(key))
-                    if key == input
+                Err(Refusal::NotHeld(key)) => {
+                    self.prices.unheld = true;
+                    // A mint of the pool, which every quote of it reads: no
+                    // quote prices it till that is read.
+                    let mint = key == input
                         || held
                             .pool
                             .pair()
                             .other(&input)
-                            .is_some_and(|side| side.mint == key) =>
-                {
-                    return None
+                            .is_some_and(|side| side.mint == key);
+                    return (!mint && self.m.keeps_ladders()).then_some(u64::MAX);
                 }
-                Err(Refusal::NotHeld(_)) if self.m.keeps_ladders() => return Some(u64::MAX),
                 Err(_) => return None,
             };
             Some(worth.saturating_add(held.pool.small_trade_bound(&query)))

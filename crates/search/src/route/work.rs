@@ -113,6 +113,12 @@ impl Work {
         self.spent
     }
 
+    /// **At most `more` units more**: the cap lowered to them where it was
+    /// higher. What a look before the search is held to.
+    pub(super) fn limit(&mut self, more: u32) {
+        self.cap = self.cap.min(self.spent.saturating_add(more));
+    }
+
     pub(super) fn cut(&self) -> Option<Cut> {
         self.cut
     }

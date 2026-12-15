@@ -59,6 +59,34 @@ fn chains_of<M: Market>(
     Some((chains, proportional))
 }
 
+/// **The pair's price of the route at `at`**, and the place of the route
+/// it is read from: the best route sharing no pool with it that carries
+/// the trade's amount ([`references::pair`]), in the routes' order. Each
+/// route looked at has its chains read once an ask ([`chains_of`]).
+pub(super) fn pair_of<M: Market>(
+    search: &mut Search<'_, M>,
+    at: usize,
+) -> Option<(usize, Reference)> {
+    let epoch = search.p.clock.epoch;
+    let ends = (search.ask.input, search.ask.output);
+    let found = search.routes[at];
+    for j in 0..search.routes.len() {
+        if j == at || search.routes[j].shares_a_pool(&found) {
+            continue;
+        }
+        let Some((chains, proportional)) =
+            chains_of(&mut search.p, epoch, search.routes, search.chains, ends, j)
+        else {
+            continue;
+        };
+        let other = search.routes[j].said(search.p.prices, ends.0, ends.1);
+        if let Some(pair) = references::pair(&other, &chains, proportional) {
+            return Some((j, pair));
+        }
+    }
+    None
+}
+
 /// **The flags of a route the ask's limits let pass**: each limit it is
 /// over at the defaults, and an impact nothing measured.
 pub(super) fn flags(
@@ -145,23 +173,8 @@ pub(super) fn judge<M: Market>(
         proportional,
     )]));
     references::stopped(&mut search.p, &route, &mut refs);
-    // The pair's price: the best route sharing no pool that carries the
-    // trade's amount (`references::pair`).
-    let found = search.routes[at];
-    for j in 0..search.routes.len() {
-        if j == at || search.routes[j].shares_a_pool(&found) {
-            continue;
-        }
-        let Some((chains, proportional)) =
-            chains_of(&mut search.p, epoch, search.routes, search.chains, ends, j)
-        else {
-            continue;
-        };
-        let other = search.routes[j].said(search.p.prices, ends.0, ends.1);
-        if let Some(pair) = references::pair(&other, &chains, proportional) {
-            refs.push(pair);
-            break;
-        }
+    if let Some((_, pair)) = pair_of(search, at) {
+        refs.push(pair);
     }
     let m = search.p.m;
     let migrating = route.mints().any(|mint| m.migrating(mint));
