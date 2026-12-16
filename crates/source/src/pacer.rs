@@ -7,8 +7,9 @@
 //!
 //! - an **immediate** call never waits and is never asked again: it takes
 //!   a call at once, into debt where the bucket is empty, as far as one
-//!   second of calls; past that, or while the provider asked to wait, it
-//!   is refused ([`Shut`]) and the request it serves answers so;
+//!   second of calls and [`DEBT_LEAST`] calls at least; past that, or
+//!   while the provider asked to wait, it is refused ([`Shut`]) and the
+//!   request it serves answers so;
 //! - a **background** call waits: for a whole call in the bucket, for the
 //!   end of a wait the provider asked for, and for [`YIELD`] after an
 //!   immediate call found the bucket short, so that work nobody waits on
@@ -37,6 +38,13 @@ use std::time::{Duration, Instant};
 pub const RESERVE: Duration = Duration::from_secs(1);
 /// An immediate call may take this much of the rate in debt.
 pub const DEBT: Duration = Duration::from_secs(1);
+/// **And this many calls at least**, at a rate below it. A request for a
+/// coin the router does not hold reads what it knows of the coin, asks
+/// the provider's lookup, then reads the pools found: at one call a
+/// second (the free endpoint's rate, which takes a burst of five), a
+/// second of debt is one call, and the lookup after the first read was
+/// refused every time.
+pub const DEBT_LEAST: u32 = 4;
 /// A background call waits this long after an immediate call found the
 /// bucket short.
 pub const YIELD: Duration = Duration::from_millis(100);
@@ -168,7 +176,8 @@ impl Pacer {
     }
 
     fn debt(&self) -> i128 {
-        self.per_second * CALL * i128::from(DEBT.as_millis() as u64) / 1000
+        let rate = self.per_second * CALL * i128::from(DEBT.as_millis() as u64) / 1000;
+        rate.max(i128::from(DEBT_LEAST) * CALL)
     }
 
     /// The bucket filled from its time to `now`; a time before its own

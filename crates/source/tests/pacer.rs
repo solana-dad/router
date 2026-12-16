@@ -3,7 +3,9 @@
 use std::num::NonZeroU32;
 use std::time::{Duration, Instant};
 
-use dad_source::pacer::{backoff, limited_wait, Pacer, Shut, ATTEMPTS, LIMITED_MOST, YIELD};
+use dad_source::pacer::{
+    backoff, limited_wait, Pacer, Shut, ATTEMPTS, DEBT_LEAST, LIMITED_MOST, YIELD,
+};
 
 fn rate(n: u32) -> NonZeroU32 {
     NonZeroU32::new(n).expect("a rate")
@@ -56,6 +58,30 @@ fn an_immediate_call_never_waits_and_goes_a_second_into_debt() {
         })
     );
     assert_eq!(pacer.immediate(t0 + ns(CALL_120)), Ok(()));
+}
+
+/// **At a few calls a second, a request still has its few calls.** One
+/// call a second lends one call of debt by the rate alone: a request
+/// that read once had nothing left for the lookup after it. Four calls
+/// go at once, the fifth a call later; a background call waits until
+/// the debt is paid and a call is in the bucket.
+#[test]
+fn at_one_call_a_second_an_immediate_call_goes_four_calls_into_debt() {
+    let t0 = Instant::now();
+    let second = Duration::from_secs(1);
+    let mut pacer = Pacer::new(rate(1), t0);
+    assert_eq!(pacer.background(t0), Ok(()), "the bucket's one call");
+    for i in 0..DEBT_LEAST {
+        assert_eq!(pacer.immediate(t0), Ok(()), "immediate call {i}");
+    }
+    assert_eq!(pacer.balance(t0), -4);
+    assert_eq!(
+        pacer.immediate(t0),
+        Err(Shut::Spent { until: t0 + second }),
+        "past four calls of debt"
+    );
+    assert_eq!(pacer.background(t0), Err(t0 + 5 * second));
+    assert_eq!(pacer.immediate(t0 + second), Ok(()));
 }
 
 #[test]
