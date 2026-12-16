@@ -246,6 +246,8 @@ pub struct JsonRpc {
     /// The programs' data read in parts, each as last read: read again
     /// by its header alone while the header holds ([`JsonRpc::held_again`]).
     programs: Mutex<HashMap<Address, Held>>,
+    /// Whose turn it is to read each of them in parts.
+    turns: Mutex<HashMap<Address, std::sync::Arc<tokio::sync::Mutex<()>>>>,
 }
 
 /// A program's data as it was read in parts: its header (the slot of its
@@ -430,6 +432,7 @@ impl JsonRpc {
             most: settings.answer_most,
             tallies: Tallies::default(),
             programs: Mutex::new(HashMap::new()),
+            turns: Mutex::new(HashMap::new()),
         })
     }
 
@@ -732,7 +735,17 @@ impl JsonRpc {
     /// what rewrites it, and where the parts are as long as the node says
     /// the account is. The read is at the slot of the first part. An
     /// account that is not a program's data is not read so.
+    ///
+    /// One read in parts of an account at a time: a caller that comes
+    /// while another reads it waits, then takes the bytes that read held
+    /// by their header, and the parts are asked for once.
     async fn in_parts(&self, key: &Address) -> Result<Read, Parts> {
+        let turn = (self.turns.lock())
+            .unwrap_or_else(PoisonError::into_inner)
+            .entry(*key)
+            .or_default()
+            .clone();
+        let _turn = turn.lock().await;
         if let Some(read) = self.held_again(key).await? {
             return Ok(read);
         }
@@ -1183,6 +1196,35 @@ mod tests {
             matches!(e, ReadError::Transient(ref why) if why.contains("header changed")),
             "{e:?}"
         );
+    }
+
+    /// **Two callers at once read a program's data in parts once**: the
+    /// second waits for the first, then reads the header alone.
+    #[test]
+    fn a_program_data_two_callers_want_is_read_in_parts_once() {
+        let at = capped_node(
+            program_data(2 * PART + 1000),
+            "BPFLoaderUpgradeab1e11111111111111111111111",
+            0,
+        );
+        let mut s = Settings::new(format!("http://{at}"));
+        s.abilities = Some(Abilities::baseline());
+        let reader = JsonRpc::new(s).expect("the reader");
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("a runtime");
+        let key = [Address::new_from_array([9; 32])];
+        let both = (0..2)
+            .map(|_| reader.accounts(&key, Lane::Background))
+            .collect();
+        let read = rt.block_on(join::all(both)).expect("read");
+        let data = |n: usize| &read[n].account.as_ref().expect("on chain").data;
+        assert!(std::sync::Arc::ptr_eq(data(0), data(1)));
+        let tally = reader.tally().expect("counted");
+        assert_eq!(tally.calls(Lane::Background, Outcome::TooLarge), 2);
+        // Three parts and the header, then the header.
+        assert_eq!(tally.calls(Lane::Background, Outcome::Answered), 5);
     }
 
     /// **A program's data read in parts is read again by its header
