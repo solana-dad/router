@@ -62,18 +62,17 @@ pub(crate) fn multiple_accounts(id: u64, keys: &[Address]) -> Vec<u8> {
     request(id, "getMultipleAccounts", &params)
 }
 
-/// `getMultipleAccounts` of the one `key`, at `processed`, in base64,
-/// `len` of its bytes from `offset`: a part of an account too large for
-/// one answer of the endpoint.
-pub(crate) fn account_part(id: u64, key: &Address, offset: usize, len: usize) -> Vec<u8> {
-    request(
-        id,
-        "getMultipleAccounts",
-        &format!(
-            "[[\"{key}\"],{{\"commitment\":\"processed\",\"encoding\":\"base64\",\
-             \"dataSlice\":{{\"offset\":{offset},\"length\":{len}}}}}]"
-        ),
-    )
+/// `getMultipleAccounts` of `keys`, at `processed`, in base64, `len` of
+/// the bytes of each from `offset`: a part of accounts too large for one
+/// answer of the endpoint.
+pub(crate) fn account_parts(id: u64, keys: &[Address], offset: usize, len: usize) -> Vec<u8> {
+    let mut params = String::from("[");
+    keys_list(&mut params, keys);
+    params.push_str(&format!(
+        ",{{\"commitment\":\"processed\",\"encoding\":\"base64\",\
+         \"dataSlice\":{{\"offset\":{offset},\"length\":{len}}}}}]"
+    ));
+    request(id, "getMultipleAccounts", &params)
 }
 
 /// `getBlock` of `slot` with each transaction's account list, at
@@ -298,38 +297,39 @@ pub(crate) struct Part {
     pub(crate) space: Option<u64>,
 }
 
-/// The part in `m`, an answer for one key.
-pub(crate) fn part(m: Multiple<'_>) -> Result<Part, String> {
-    let [value] = m.value[..] else {
-        return Err(format!(
-            "{} accounts in an answer for one key",
-            m.value.len()
-        ));
-    };
+/// The parts in `m`, an answer for `asked` keys, in their order.
+pub(crate) fn parts(asked: usize, m: Multiple<'_>) -> Result<Vec<Part>, String> {
+    if m.value.len() != asked {
+        let n = m.value.len();
+        return Err(format!("{n} accounts in an answer for {asked} keys"));
+    }
     let slot = m.context.slot;
-    if value.get() == "null" {
-        return Ok(Part {
+    let part = |value: &RawValue| {
+        if value.get() == "null" {
+            return Ok(Part {
+                slot,
+                account: None,
+                space: None,
+            });
+        }
+        let a: UiAccount<'_> = serde_json::from_str(value.get())
+            .map_err(|e| format!("a value that is not an account: {e}"))?;
+        let Data(text, encoding) = a.data;
+        if encoding != "base64" {
+            return Err(format!("an account's bytes in {encoding:?}, not base64"));
+        }
+        let data = base64::decode(&text).ok_or("an account's bytes that are not base64")?;
+        Ok(Part {
             slot,
-            account: None,
-            space: None,
-        });
-    }
-    let a: UiAccount<'_> = serde_json::from_str(value.get())
-        .map_err(|e| format!("a value that is not an account: {e}"))?;
-    let Data(text, encoding) = a.data;
-    if encoding != "base64" {
-        return Err(format!("an account's bytes in {encoding:?}, not base64"));
-    }
-    let data = base64::decode(&text).ok_or("an account's bytes that are not base64")?;
-    Ok(Part {
-        slot,
-        account: Some(Account {
-            data,
-            owner: address(&a.owner, "an owner")?,
-            lamports: a.lamports,
-        }),
-        space: a.space,
-    })
+            account: Some(Account {
+                data,
+                owner: address(&a.owner, "an owner")?,
+                lamports: a.lamports,
+            }),
+            space: a.space,
+        })
+    };
+    m.value.into_iter().map(part).collect()
 }
 
 /// `getBlock`'s result, each transaction with its accounts.
