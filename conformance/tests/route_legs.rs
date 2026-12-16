@@ -622,6 +622,58 @@ fn a_manifest_market_of_a_token_2022_coin_lands_through_the_swap_program() {
     }
 }
 
+/// **JupLend inside a route, through the `swap` program.** Its priced pools
+/// trade no SOL, so each is the second step after a pool of SOL and USDC,
+/// and the first before it: both ways land and pay their quote to the atom.
+#[test]
+fn juplend_goes_beside_a_pool_of_sol() {
+    let venue: &dyn Venue = &dad_venue_juplend::MODULE;
+    let connector: &dyn Venue = &dad_venue_raydium_cpmm::MODULE;
+    let mut ran = 0;
+    for case in [
+        "juplend-asym",
+        "juplend-debt",
+        "juplend-jupusd",
+        "juplend-usdg",
+    ] {
+        let mut market = Market::of(&[case, "raydium-cpmm-sol-usdc"]);
+        let deploy = market.deploy(&[venue, connector]);
+        let own: Arc<dyn Pool> = market.pool(venue);
+        let other: Arc<dyn Pool> = market.pool(connector);
+        let (own, other): (&dyn Pool, &dyn Pool) = (&*own, &*other);
+        let x = own.pair().other(&USDC).expect("a pool of USDC");
+        let there = chain(&market.bench, &[other, own], WRAPPED_SOL_MINT, SOL);
+        let a = holds(
+            &market,
+            &deploy,
+            &[other, own],
+            &there,
+            Ask::EXACT_IN,
+            &format!("{case}: SOL to USDC to X"),
+        );
+        let held = there[1].amount_out;
+        let trader = market.bench.trader;
+        market
+            .bench
+            .fund(&trader, &x.mint, &x.token_program, held)
+            .unwrap();
+        let back = chain(&market.bench, &[own, other], x.mint, held);
+        let b = holds(
+            &market,
+            &deploy,
+            &[own, other],
+            &back,
+            Ask::EXACT_IN,
+            &format!("{case}: X to USDC to SOL"),
+        );
+        for r in [a, b] {
+            println!("{}: burnt {} of {}", r.what, r.burnt, r.declared);
+            ran += 1;
+        }
+    }
+    assert_eq!(ran, 8, "routes");
+}
+
 /// **Archer, whose program counts its amounts in lots, with a row of the
 /// `swap` program.** On the recorded SOL/USDC market a lot of SOL is
 /// 1,000,000 lamports. A route writes the atoms it feeds a leg into the
