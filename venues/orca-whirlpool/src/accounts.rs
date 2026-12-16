@@ -6,6 +6,7 @@
 //! none reads a default for bytes that do not read. Whoever calls a
 //! decoder checks the owner.
 
+pub use dad_token::account::requires_memo;
 use dad_venue::Address;
 
 use crate::program::account;
@@ -342,48 +343,6 @@ impl<'a> TickArray<'a> {
             Some(None)
         }
     }
-}
-
-/// The bytes of a token account before its extensions, and the byte after
-/// them that says "account".
-const TOKEN_ACCOUNT_LEN: usize = 165;
-const ACCOUNT_TYPE_ACCOUNT: u8 = 2;
-/// The extension by which an account requires a memo on what it receives:
-/// its type, and its one byte.
-const MEMO_TRANSFER: u16 = 8;
-
-/// **Whether a token account requires a memo on what it receives**: its
-/// memo-transfer extension, set. `None` for bytes that are not a token
-/// account's with its extensions well laid out: what they require is not
-/// known.
-pub fn requires_memo(data: &[u8]) -> Option<bool> {
-    if data.len() == TOKEN_ACCOUNT_LEN {
-        return Some(false);
-    }
-    if data.len() < TOKEN_ACCOUNT_LEN || data.get(TOKEN_ACCOUNT_LEN) != Some(&ACCOUNT_TYPE_ACCOUNT)
-    {
-        return None;
-    }
-    let mut rest = data.get(TOKEN_ACCOUNT_LEN + 1..)?;
-    // An extension is its type, its length and its value; a type of zero,
-    // or fewer bytes than a type and a length, is the end.
-    while rest.len() >= 4 {
-        let kind = u16_at(rest, 0)?;
-        if kind == 0 {
-            break;
-        }
-        let len = usize::from(u16_at(rest, 2)?);
-        let value = rest.get(4..4usize.checked_add(len)?)?;
-        if kind == MEMO_TRANSFER {
-            return match value {
-                [0] => Some(false),
-                [1] => Some(true),
-                _ => None,
-            };
-        }
-        rest = rest.get(4 + len..)?;
-    }
-    Some(false)
 }
 
 /// The pool a tick array or an oracle names: what

@@ -96,7 +96,7 @@ static INFO: Info = Info {
     id: VenueId(134),
     name: "MeteoraDlmmPro",
     label: "Meteora DLMM Pro",
-    aliases: &["dlmm-pro"],
+    aliases: &[],
     program: PROGRAM,
     image: Image::Upgradeable(1_652_565),
     also_loads: &[(MEMO_PROGRAM, Image::Account(74_800))],

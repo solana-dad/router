@@ -240,7 +240,7 @@ fn the_token_programs_builds_are_the_ones_every_case_runs() {
             "{name}"
         );
     }
-    assert_eq!((held, all.len()), (175, 176), "the cases that run them");
+    assert_eq!((held, all.len()), (187, 188), "the cases that run them");
     assert!(TOKEN_BUILDS.iter().all(|b| b.program != ata));
 }
 
@@ -307,5 +307,5 @@ fn an_upgraded_token_program_holds_out_the_pools_that_move_its_tokens() {
         }
     }
     println!("{pools} pools: SPL Token holds out {spl}, Token-2022 {t22}");
-    assert_eq!((pools, spl, t22), (175, 164, 67));
+    assert_eq!((pools, spl, t22), (187, 176, 71));
 }

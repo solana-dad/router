@@ -1018,12 +1018,18 @@ fn public_modules() -> [&'static dyn dad_venue::Venue; 20] {
     ]
 }
 
+/// The modules the reference deploy has no row for yet: a row is written
+/// once its module is merged (`program/README.md`). Until then their pools
+/// are swapped on directly, and not inside a route.
+const NO_ROW_YET: [&str; 2] = ["MeteoraDlmmPro", "PancakeSwap"];
+
 /// **Each public module's row is the reference deploy's.** The swap
 /// deploy's case records, slot by slot, the row its config held for the
 /// program of each public module (`rows.txt`). Each module's row
 /// (`dad_swap_admin::row`) is that row byte for byte, and each recorded
 /// row is a module's: a module whose row changes is red here until the
-/// deploy's row is written again and recorded.
+/// deploy's row is written again and recorded. A module of
+/// [`NO_ROW_YET`] has none to compare, and leaves that list with its row.
 #[test]
 fn each_public_module_row_is_the_one_the_reference_deploy_holds() {
     let path = cases_dir().join(SWAP_CASE).join("rows.txt");
@@ -1041,9 +1047,16 @@ fn each_public_module_row_is_the_one_the_reference_deploy_holds() {
         })
         .collect();
     let modules = public_modules();
-    assert_eq!(held.len(), modules.len(), "one recorded row a module");
+    assert_eq!(
+        held.len() + NO_ROW_YET.len(),
+        modules.len(),
+        "one recorded row a module"
+    );
     for venue in modules {
         let name = venue.info().name;
+        if NO_ROW_YET.contains(&name) {
+            continue;
+        }
         let row = dad_swap_admin::row(venue).expect("the module's row");
         let (slot, bytes) = held
             .iter()

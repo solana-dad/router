@@ -1,8 +1,9 @@
 //! **A pool, opened**: what its account said when it was written, ready to
 //! be quoted and built on.
 
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
+use dad_token::account::requires_memo;
 use dad_token::address::{TOKEN_2022_PROGRAM, TOKEN_PROGRAM};
 use dad_token::fee::TransferFeeConfig;
 use dad_token::mint::MintOf;
@@ -40,6 +41,9 @@ pub struct DlmmPro {
     y: Side,
     /// The pool's bitmap extension, where it has one.
     extension: Option<Address>,
+    /// The pool's oracle, which only a leg names: derived by the first, and
+    /// shared as the arrays' addresses are.
+    oracle: Arc<OnceLock<Address>>,
     /// The addresses of the arrays its swaps came to, by their index: each
     /// derived the first time a walk comes to it, and shared by every state
     /// of the pool opened from the one before ([`Pool::reopen`]).
@@ -113,6 +117,7 @@ impl DlmmPro {
             y: side(state.mint_y, state.y_2022),
             state,
             extension,
+            oracle: before.map_or_else(Arc::default, |before| Arc::clone(&before.oracle)),
             arrays: match before {
                 Some(before) => Arc::clone(&before.arrays),
                 None => Arc::new(Mutex::new(Vec::with_capacity(ARRAYS_KEPT))),
@@ -136,6 +141,15 @@ impl DlmmPro {
         }
         kept.push((index, key));
         Ok(key)
+    }
+
+    /// The address of the pool's oracle.
+    fn oracle(&self) -> Option<Address> {
+        if let Some(kept) = self.oracle.get() {
+            return Some(*kept);
+        }
+        let derived = program::oracle(&self.key)?;
+        Some(*self.oracle.get_or_init(|| derived))
     }
 
     /// The pool as its account had it.
@@ -630,7 +644,7 @@ impl Pool for DlmmPro {
                 user_out: destination,
                 mint_x: self.x.mint,
                 mint_y: self.y.mint,
-                oracle: program::oracle(&self.key).ok_or(no_address)?,
+                oracle: self.oracle().ok_or(no_address)?,
                 token_program_x: self.x.token_program,
                 token_program_y: self.y.token_program,
                 arrays: &arrays,
@@ -664,9 +678,12 @@ impl Pool for DlmmPro {
                 ticks: req.walk_steps,
                 orders,
                 mints,
-                // An account under Token-2022 may ask for one.
                 memo: output.token_program != TOKEN_PROGRAM
-                    && !matches!(accounts.get(&destination), Held::Absent),
+                    && match accounts.get(&destination) {
+                        Held::Present(account) => requires_memo(&account.data).unwrap_or(true),
+                        Held::Absent => false,
+                        Held::NotHeld => true,
+                    },
             }),
         })
     }

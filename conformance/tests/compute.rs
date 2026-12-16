@@ -299,6 +299,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("archer", 1),
             ("byreal", 2),
             ("deriverse", 1),
+            ("dlmm-pro", 9),
             ("fluxbeam", 11),
             ("heaven", 5),
             ("manifest", 3),
@@ -308,12 +309,13 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("meteora-dlmm", 15),
             ("moonit", 9),
             ("orca-whirlpool", 10),
+            ("pancakeswap", 3),
             ("pumpfun", 12),
             ("pumpswap", 14),
             ("raydium-clmm", 5),
             ("raydium-cpmm", 26),
             ("raydium-launchlab", 11),
-            ("raydium-v4", 9),
+            ("raydium-v4", 9)
         ]
     );
     assert_eq!(
@@ -321,6 +323,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
         [
             ("archer", 2),
             ("deriverse", 2),
+            ("dlmm-pro", 21),
             ("fluxbeam", 26),
             ("heaven", 10),
             ("manifest", 6),
@@ -328,12 +331,13 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("meteora-dbc", 22),
             ("meteora-dlmm", 6),
             ("moonit", 12),
+            ("pancakeswap", 1),
             ("pumpfun", 19),
             ("pumpswap", 18),
             ("raydium-clmm", 3),
             ("raydium-cpmm", 2),
             ("raydium-launchlab", 14),
-            ("raydium-v4", 12),
+            ("raydium-v4", 12)
         ],
         "the ways and modes with no swap"
     );
@@ -344,6 +348,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
         [
             ("meteora-dlmm", 3),
             ("orca-whirlpool", 3),
+            ("pancakeswap", 6),
             ("raydium-clmm", 6)
         ]
     );
@@ -356,6 +361,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("archer", 40_000),
             ("byreal", 81_066),
             ("deriverse", 80_000),
+            ("dlmm-pro", 44_000),
             ("fluxbeam", 100_000),
             ("heaven", 43_070),
             ("manifest", 16_000),
@@ -365,15 +371,13 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("meteora-dlmm", 35_040),
             ("moonit", 33_000),
             ("orca-whirlpool", 27_145),
-            // With the creation of the account the venue keeps of the
-            // trader, which a wallet's first trade carries: the proof's
-            // wallets have none.
+            ("pancakeswap", 90_569),
             ("pumpfun", 62_528),
             ("pumpswap", 66_856),
             ("raydium-clmm", 58_059),
             ("raydium-cpmm", 25_500),
             ("raydium-launchlab", 62_465),
-            ("raydium-v4", 20_000),
+            ("raydium-v4", 20_000)
         ],
         "the least a leg of each module declared in the proof"
     );
@@ -447,6 +451,27 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
                 Before::Lamports,
                 (4, 4, 0, 4),
                 room(35_137, 273),
+                0
+            ),
+            (
+                "dlmm-pro",
+                Before::There,
+                (29, 58, 0, 0),
+                room(24_269, 323),
+                0
+            ),
+            (
+                "dlmm-pro",
+                Before::Absent,
+                (29, 29, 29, 0),
+                room(26_007, 302),
+                0
+            ),
+            (
+                "dlmm-pro",
+                Before::Lamports,
+                (29, 29, 0, 29),
+                room(26_623, 297),
                 0
             ),
             (
@@ -636,6 +661,27 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
                 Before::Lamports,
                 (79, 79, 0, 79),
                 room(16_004, 192),
+                0
+            ),
+            (
+                "pancakeswap",
+                Before::There,
+                (20, 40, 0, 0),
+                room(187_570, 318),
+                0
+            ),
+            (
+                "pancakeswap",
+                Before::Absent,
+                (20, 20, 20, 0),
+                room(189_308, 315),
+                0
+            ),
+            (
+                "pancakeswap",
+                Before::Lamports,
+                (20, 20, 0, 20),
+                room(189_924, 314),
                 0
             ),
             (
@@ -840,15 +886,17 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                             // caller's leg, sent where the chain has moved.
                             // A leg is the same on the two but where its
                             // module reads the trader's account: Orca
-                            // Whirlpool's and Meteora DLMM's the account
-                            // it pays into, for the memo it asks, and
+                            // Whirlpool's, Meteora DLMM's and Meteora DLMM
+                            // Pro's the account it pays into, for the memo it asks, and
                             // Heaven's the account of the coin, for the
                             // extensions it carries.
                             let mut bench = fresh.clone();
                             prepare(&mut bench, &*pool, &req, is, &what);
                             let on_the_chain = swap(&mut bench.clone(), &*pool, &req)
                                 .unwrap_or_else(|decline| panic!("{what}: {decline}"));
-                            if !["heaven", "meteora-dlmm", "orca-whirlpool"].contains(&module) {
+                            if !["dlmm-pro", "heaven", "meteora-dlmm", "orca-whirlpool"]
+                                .contains(&module)
+                            {
                                 assert_eq!(on_the_chain.leg, declared.leg, "{what}: the same leg");
                             }
                             let side = pair.side(&req.input).expect("a mint of the pool");
@@ -962,6 +1010,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             ),
             (
                 "found, and absent",
+                "dlmm-pro",
+                29,
+                13_353,
+                none,
+                Some(11_432)
+            ),
+            (
+                "found, and absent",
                 "fluxbeam",
                 36,
                 13_982,
@@ -1017,6 +1073,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 16_211,
                 none,
                 Some(1_672)
+            ),
+            (
+                "found, and absent",
+                "pancakeswap",
+                20,
+                13_985,
+                none,
+                Some(35_778)
             ),
             (
                 "found, and absent",
@@ -1092,6 +1156,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             ),
             (
                 "found, and lamports",
+                "dlmm-pro",
+                29,
+                16_434,
+                none,
+                Some(8_351)
+            ),
+            (
+                "found, and lamports",
                 "fluxbeam",
                 36,
                 17_063,
@@ -1161,6 +1233,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 19_292,
                 (5, 1_409),
                 Some(228)
+            ),
+            (
+                "found, and lamports",
+                "pancakeswap",
+                20,
+                17_066,
+                none,
+                Some(32_697)
             ),
             (
                 "found, and lamports",
@@ -1236,6 +1316,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             ),
             (
                 "absent, and lamports",
+                "dlmm-pro",
+                29,
+                2_811,
+                none,
+                Some(21_916)
+            ),
+            (
+                "absent, and lamports",
                 "fluxbeam",
                 36,
                 2_815,
@@ -1305,6 +1393,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 2_815,
                 none,
                 Some(9_407)
+            ),
+            (
+                "absent, and lamports",
+                "pancakeswap",
+                20,
+                2_811,
+                none,
+                Some(43_513)
             ),
             (
                 "absent, and lamports",
@@ -1535,7 +1631,8 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
     // of Raydium CLMM, half of Orca Whirlpool's and 14 of 22 of PumpSwap are
     // past their limit, and none of Meteora DAMM v1. Said there and
     // lamports: all of them but seven of Meteora DAMM v1, fifteen of
-    // Meteora DLMM, four of Raydium CLMM and fourteen of Orca Whirlpool.
+    // Meteora DLMM, eight of Meteora DLMM Pro, four of Raydium CLMM,
+    // fourteen of Orca Whirlpool and every one of PancakeSwap.
     // Said absent and lamports: none. Archer's swaps are past their limit
     // in none of the three, and one of Manifest's two in each of the first
     // two, by up to 3,635 and 9,797 units.
@@ -1552,6 +1649,14 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 17_804,
                 none,
                 Some(14_161)
+            ),
+            (
+                "found, and absent",
+                "dlmm-pro",
+                14,
+                22_427,
+                none,
+                Some(1_889)
             ),
             (
                 "found, and absent",
@@ -1619,6 +1724,14 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
             ),
             (
                 "found, and absent",
+                "pancakeswap",
+                10,
+                23_059,
+                none,
+                Some(28_063)
+            ),
+            (
+                "found, and absent",
                 "pumpswap",
                 22,
                 22_427,
@@ -1680,6 +1793,14 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 23_966,
                 none,
                 Some(7_999)
+            ),
+            (
+                "found, and lamports",
+                "dlmm-pro",
+                14,
+                28_589,
+                (6, 4_273),
+                Some(302)
             ),
             (
                 "found, and lamports",
@@ -1747,6 +1868,14 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
             ),
             (
                 "found, and lamports",
+                "pancakeswap",
+                10,
+                29_221,
+                none,
+                Some(21_901)
+            ),
+            (
+                "found, and lamports",
                 "pumpswap",
                 22,
                 28_589,
@@ -1811,6 +1940,14 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
             ),
             (
                 "absent, and lamports",
+                "dlmm-pro",
+                14,
+                5_938,
+                none,
+                Some(21_118)
+            ),
+            (
+                "absent, and lamports",
                 "fluxbeam",
                 14,
                 5_938,
@@ -1872,6 +2009,14 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 5_938,
                 none,
                 Some(7_600)
+            ),
+            (
+                "absent, and lamports",
+                "pancakeswap",
+                10,
+                5_938,
+                none,
+                Some(43_534)
             ),
             (
                 "absent, and lamports",
@@ -2030,7 +2175,7 @@ struct Own {
 
 /// The modules whose programs look through the account they pay into for
 /// the memo it wants, and burn more there than [`OWN_READ_UNITS`] counts.
-const LOOK_FOR_THE_MEMO: [&str; 2] = ["meteora-dlmm", "orca-whirlpool"];
+const LOOK_FOR_THE_MEMO: [&str; 3] = ["dlmm-pro", "meteora-dlmm", "orca-whirlpool"];
 
 /// **What the trader's own token accounts cost a swap at their
 /// costliest, on every module.** The owner of a token account can leave
@@ -2233,6 +2378,7 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("archer", 12, 0),
             ("byreal", 28, 0),
             ("deriverse", 0, 0),
+            ("dlmm-pro", 134, 0),
             ("fluxbeam", 2, 0),
             ("heaven", 43, 0),
             ("manifest", 2, 0),
@@ -2242,12 +2388,13 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("meteora-dlmm", 150, 0),
             ("moonit", 12, 12),
             ("orca-whirlpool", 214, 0),
+            ("pancakeswap", 28, 0),
             ("pumpfun", 17, 15),
             ("pumpswap", 17, 0),
             ("raydium-clmm", 32, 0),
             ("raydium-cpmm", 17, 0),
             ("raydium-launchlab", 17, 0),
-            ("raydium-v4", 15, 0),
+            ("raydium-v4", 15, 0)
         ],
         "by module: what the venue's program burnt more beside the calls with one account \
          alone at its costliest, the other as made, at the most; and with both on a leg of one \
@@ -2282,6 +2429,7 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("archer", (4, 0), 30, 24, 14_852, 0),
             ("byreal", (16, 8), 382, 48, 15_231, 0),
             ("deriverse", (4, 0), 6, 0, 13_873, 0),
+            ("dlmm-pro", (29, 4), 425, 149, 11_817, 0),
             ("fluxbeam", (36, 24), 336, 2, 22_577, 0),
             ("heaven", (20, 20), 362, 56, 6_344, 0),
             ("manifest", (12, 4), 336, 2, 4_657, 0),
@@ -2291,12 +2439,13 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("meteora-dlmm", (107, 40), 441, 165, 1_359, 0),
             ("moonit", (48, 0), 19, 12, 2_097, 0),
             ("orca-whirlpool", (79, 23), 503, 227, 2_216, 0),
+            ("pancakeswap", (20, 14), 382, 48, 23_781, 0),
             ("pumpfun", (58, 58), 961, 32, 612, 0),
             ("pumpswap", (76, 62), 961, 32, 722, 0),
             ("raydium-clmm", (32, 14), 389, 55, 2_732, 0),
             ("raydium-cpmm", (204, 48), 637, 34, 155, 0),
             ("raydium-launchlab", (60, 32), 637, 34, 3_883, 0),
-            ("raydium-v4", (48, 0), 36, 30, 3_631, 0),
+            ("raydium-v4", (48, 0), 36, 30, 3_631, 0)
         ],
         "by module: the swaps, those of a mint under Token-2022; what the accounts at their \
          costliest cost a leg at the most, and of it the venue's program beside the calls; \

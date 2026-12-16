@@ -104,6 +104,10 @@ pub fn decoders() -> Vec<Listed> {
             folder: "byreal",
             decoder: &dad_venue_byreal::decode::DECODER,
         },
+        Listed {
+            folder: "pancakeswap",
+            decoder: &dad_venue_pancakeswap::decode::DECODER,
+        },
     ]
 }
 

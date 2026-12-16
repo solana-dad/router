@@ -577,6 +577,46 @@ Not proved: an exact-out leg, which the module does not quote; the spot page, be
 |---|---:|---|
 | Deriverse | 475,835,000 | `3caf34bb0f320703b087a104537df75e16dba6489cc987f72186b7a69c78a8d2` |
 
+### Meteora DLMM Pro
+
+`tests/dlmm_pro.rs`, on nine pools. A swap pays the module's quote to the atom each way, and the program refuses the same swap asked for one atom more.
+
+Also proved, on states written over the recorded ones: every kind of base fee (one that stands, one that falls with time, one that falls with the price; linear and compound) before the pool's point, along its schedule and past it, with the part that grows with volatility inside its filter, its decay and past both, and the fee taken from the output or always in token Y (1,060 swaps, and 540 refused by both); limit orders among liquidity on the same ticks, begun and not, on either side (480 swaps, and 192 refused by both); another wallet named to pay; a pool whose swaps are off, one that is not open yet and one that opens by a rule the program does not know, refused by both.
+
+Not proved: the swap the program's published interface adds that fills in part, and its switch for every pool, which the build below does not have.
+
+| Case | Recorded at slot | What it is for |
+|---|---:|---|
+| `dlmm-pro-curve` | 482,193,746 | a launch pool whose fee falls as the price rises |
+| `dlmm-pro-extension` | 482,195,898 | limit orders in arrays the bitmap extension holds |
+| `dlmm-pro-falling-fee` | 482,194,129 | a fee that falls with time and compounds, counted in slots, a mint under Token-2022 |
+| `dlmm-pro-frontier` | 482,192,870 | liquidity under a dynamic fee, few ticks far apart |
+| `dlmm-pro-orders` | 482,193,303 | SOL against USDC on limit orders alone, opened at a point |
+| `dlmm-pro-rewards` | 482,192,934 | a pool that pays rewards, whose ticks are longer |
+| `dlmm-pro-sol-usdc` | 482,194,314 | SOL against USDC, dense, the fee always in USDC |
+| `dlmm-pro-timed` | 482,194,251 | liquidity and limit orders, a fee that fell with time |
+| `dlmm-pro-token-2022` | 482,193,367 | limit orders against a mint under Token-2022 |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---:|---|
+| Meteora DLMM Pro | 480,098,866 | `b33b1439be71e57f069a04d19c5158b80875ffc21b314dd405ff85475615d823` |
+
+### PancakeSwap
+
+`tests/pancakeswap.rs`, on three pools. A swap pays the module's quote to the atom each way, exact input and exact output, and the program refuses the same swap asked for one atom more.
+
+Also proved: the bytes other builds of the program read as a fee of the pool's own are padding to this one; an exact output whose mint withholds a transfer fee, refused by the module and by the program; another wallet named to pay; a pool whose swaps are off, refused by both.
+
+| Case | Recorded at slot | What it is for |
+|---|---:|---|
+| `pancakeswap-fee-on-token-1` | 482,175,187 | a coin whose mint withholds a transfer fee |
+| `pancakeswap-sol-pump` | 482,175,694 | SOL against a Token-2022 mint, ticks close together |
+| `pancakeswap-sol-usdc` | 482,174,793 | SOL against USDC, deep |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---:|---|
+| PancakeSwap | 432,564,695 | `9ce4a4342cc1bf1dbc7f94da433811593ebd8bcb3ae47487c74421726c0d1978` |
+
 ## A route through the `swap` program
 
 `tests/route.rs` runs what `dad-assembler` builds for a route, unchanged, on

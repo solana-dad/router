@@ -516,9 +516,12 @@ fn orders_among_liquidity_fill_as_the_program_fills_them() {
                         held[95] = u8::from(match sides {
                             0 => over,
                             1 => !over,
-                            _ => nth % 2 == 0,
+                            _ => nth.is_multiple_of(2),
                         });
-                        let (open, begun) = (1_013 * nth, if nth % 3 == 0 { 0 } else { 307 * nth });
+                        let (open, begun) = (
+                            1_013 * nth,
+                            if nth.is_multiple_of(3) { 0 } else { 307 * nth },
+                        );
                         held[96..104].copy_from_slice(&open.to_le_bytes());
                         held[104..112].copy_from_slice(&(begun + 99).to_le_bytes());
                         held[112..120].copy_from_slice(&begun.to_le_bytes());

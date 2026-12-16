@@ -47,7 +47,7 @@ const ROWS: [Row; 20] = [
     Row {
         folder: "dlmm-pro",
         dex: "Meteora DLMM Pro",
-        aliases: &["dlmm-pro"],
+        aliases: &[],
         words: ["walk", "tick_walk", "numeric", "none", "walk"],
     },
     Row {

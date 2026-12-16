@@ -86,6 +86,42 @@ pub fn balance(accounts: &dyn Accounts, key: &Address) -> Result<u64, Refusal> {
     read(accounts, key).map(|account| account.amount)
 }
 
+/// **Whether a token account requires a memo on what it receives**: a
+/// Token-2022 account whose memo-transfer extension is set. An account of
+/// the base length has no extension. `None` for bytes that are not a token
+/// account's with its extensions well laid out: what they require is not
+/// known.
+pub fn requires_memo(data: &[u8]) -> Option<bool> {
+    const MEMO_TRANSFER: u16 = 8;
+    if data.len() == TOKEN_ACCOUNT_LEN {
+        return Some(false);
+    }
+    if data.get(TOKEN_ACCOUNT_LEN) != Some(&ACCOUNT_TYPE_ACCOUNT) {
+        return None;
+    }
+    let mut rest = data.get(TOKEN_ACCOUNT_LEN + 1..)?;
+    // An extension is its type, its length and its value; a type of zero,
+    // or fewer bytes than a type and a length, is the end.
+    while let Some((head, values)) = rest.split_first_chunk::<4>() {
+        let [kind_low, kind_high, len_low, len_high] = *head;
+        let kind = u16::from_le_bytes([kind_low, kind_high]);
+        if kind == 0 {
+            break;
+        }
+        let len = usize::from(u16::from_le_bytes([len_low, len_high]));
+        let (value, after) = values.split_at_checked(len)?;
+        if kind == MEMO_TRANSFER {
+            return match value {
+                [0] => Some(false),
+                [1] => Some(true),
+                _ => None,
+            };
+        }
+        rest = after;
+    }
+    Some(false)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

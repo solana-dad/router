@@ -276,8 +276,7 @@ fn an_exact_out_of_a_mint_that_withholds_is_refused_by_both() {
             let why = swap(&mut bench, &*pool, &req)
                 .unwrap_or_else(|decline| panic!("{name}: {decline}"))
                 .outcome
-                .err()
-                .expect("the program swapped");
+                .expect_err("the program swapped");
             assert!(
                 is_the_venues(&why, &program::PROGRAM, NOT_EQUAL),
                 "{name}: {why}"

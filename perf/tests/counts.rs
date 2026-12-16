@@ -29,7 +29,7 @@ use dad_venue_raydium_clmm::accounts::TickArray;
 
 /// The operation, its allocations, their bytes, the accounts it reads,
 /// the addresses it derives.
-static HELD: [(&str, u64, u64, u64, u64); 524] = [
+static HELD: [(&str, u64, u64, u64, u64); 572] = [
     ("pda.find", 0, 0, 0, 1),
     ("pda.create", 0, 0, 0, 1),
     ("account.read", 0, 0, 1, 0),
@@ -107,6 +107,30 @@ static HELD: [(&str, u64, u64, u64, u64); 524] = [
     ("deriverse.build.new-wallet", 20, 6811, 31, 2),
     ("deriverse.shape.sell", 29, 7188, 31, 0),
     ("deriverse.build.sell", 24, 6926, 31, 0),
+    ("dlmm-pro.open", 4, 1760, 1, 0),
+    ("dlmm-pro.reopen", 1, 1008, 1, 0),
+    ("dlmm-pro.reads", 1, 384, 0, 0),
+    ("dlmm-pro.quote.buy", 0, 0, 1, 0),
+    ("dlmm-pro.quote.buy.opened", 0, 0, 1, 1),
+    ("dlmm-pro.leg.buy.warm", 4, 1456, 9, 0),
+    ("dlmm-pro.leg.buy", 4, 1456, 9, 2),
+    ("dlmm-pro.quote.sell", 0, 0, 1, 0),
+    ("dlmm-pro.quote.sell.opened", 0, 0, 1, 1),
+    ("dlmm-pro.leg.sell.warm", 4, 1354, 6, 0),
+    ("dlmm-pro.leg.sell", 4, 1354, 6, 2),
+    ("dlmm-pro.row", 0, 0, 0, 0),
+    ("dlmm-pro.at_spot.buy", 0, 0, 1, 0),
+    ("dlmm-pro.at_spot.sell", 0, 0, 1, 0),
+    ("dlmm-pro.work_out", 15, 24256, 13, 0),
+    ("dlmm-pro.quote.buy.worked", 0, 0, 0, 0),
+    ("dlmm-pro.at_spot.buy.worked", 0, 0, 0, 0),
+    ("dlmm-pro.quote.sell.worked", 0, 0, 0, 0),
+    ("dlmm-pro.at_spot.sell.worked", 0, 0, 0, 0),
+    ("dlmm-pro.shape.buy", 25, 7169, 59, 0),
+    ("dlmm-pro.build.buy", 22, 9595, 59, 0),
+    ("dlmm-pro.build.new-wallet", 22, 9595, 59, 2),
+    ("dlmm-pro.shape.sell", 30, 7810, 50, 0),
+    ("dlmm-pro.build.sell", 26, 9596, 50, 0),
     ("fluxbeam.open", 1, 680, 3, 1),
     ("fluxbeam.reopen", 1, 680, 3, 0),
     ("fluxbeam.reads", 1, 128, 0, 0),
@@ -334,6 +358,30 @@ static HELD: [(&str, u64, u64, u64, u64); 524] = [
     ("orca-whirlpool.quote.buy.followed", 0, 0, 1, 0),
     ("orca-whirlpool.quote.sell.followed", 0, 0, 1, 0),
     ("orca-whirlpool.reopen.followed", 2, 992, 8, 0),
+    ("pancakeswap.open", 2, 4824, 3, 1),
+    ("pancakeswap.reopen", 60, 40296, 33, 0),
+    ("pancakeswap.reads", 7, 7296, 21, 0),
+    ("pancakeswap.quote.buy", 0, 0, 3, 0),
+    ("pancakeswap.quote.buy.opened", 0, 0, 3, 1),
+    ("pancakeswap.leg.buy.warm", 8, 8333, 21, 0),
+    ("pancakeswap.leg.buy", 8, 8333, 21, 2),
+    ("pancakeswap.quote.sell", 0, 0, 3, 0),
+    ("pancakeswap.quote.sell.opened", 0, 0, 3, 1),
+    ("pancakeswap.leg.sell.warm", 7, 4345, 11, 0),
+    ("pancakeswap.leg.sell", 7, 4345, 11, 2),
+    ("pancakeswap.row", 0, 0, 0, 0),
+    ("pancakeswap.at_spot.buy", 0, 0, 3, 0),
+    ("pancakeswap.at_spot.sell", 0, 0, 3, 0),
+    ("pancakeswap.work_out", 4, 3168, 35, 0),
+    ("pancakeswap.quote.buy.worked", 0, 0, 0, 0),
+    ("pancakeswap.at_spot.buy.worked", 0, 0, 0, 0),
+    ("pancakeswap.quote.sell.worked", 0, 0, 0, 0),
+    ("pancakeswap.at_spot.sell.worked", 0, 0, 0, 0),
+    ("pancakeswap.shape.buy", 29, 14091, 90, 0),
+    ("pancakeswap.build.buy", 26, 16517, 90, 0),
+    ("pancakeswap.build.new-wallet", 26, 16517, 90, 2),
+    ("pancakeswap.shape.sell", 33, 10818, 60, 0),
+    ("pancakeswap.build.sell", 29, 12604, 60, 0),
     ("pumpfun.open", 1, 864, 2, 3),
     ("pumpfun.reopen", 1, 864, 2, 0),
     ("pumpfun.reads", 2, 192, 0, 0),
@@ -742,7 +790,7 @@ fn a_spot_answer_costs_no_more_than_its_quote() {
             looked_at += 1;
         }
     }
-    assert_eq!(looked_at, 36);
+    assert_eq!(looked_at, 40);
     // And on the kinds of pool a module's own case is not.
     for kind in ["product", "withheld"] {
         let (spot, read) = op(&mut ops, &format!("meteora-damm-v2.at_spot.{kind}")).counted();
@@ -909,7 +957,7 @@ fn a_pool_worked_out_reads_nothing() {
             assert_eq!(held(&counts), (0, 0, 0, 0), "{}", op.name);
         }
     }
-    assert_eq!(looked_at, 18 * 4 + 8 + 2);
+    assert_eq!(looked_at, 20 * 4 + 8 + 2);
     let mut read = 0;
     for module in ops::modules() {
         for side in ["buy", "sell"] {
@@ -947,7 +995,7 @@ fn a_route_on_a_pool_that_is_followed_derives_nothing() {
         }
     }
     // Each module's two sides, and two more kinds of curve.
-    assert_eq!((shapes, builds), (38, 38));
+    assert_eq!((shapes, builds), (42, 42));
 }
 
 /// **Opening a pool again never derives more than opening it**: a module

@@ -62,10 +62,11 @@ use dad_venue::{Address, Mode, Pool, Venue};
 use dad_wire::SwapError;
 
 /// Each public venue, and the recorded case of one of its pools of SOL.
-fn venues() -> [(&'static dyn Venue, &'static str); 16] {
+fn venues() -> [(&'static dyn Venue, &'static str); 18] {
     [
         (&dad_venue_byreal::MODULE, "byreal-sol-usd1"),
         (&dad_venue_deriverse::MODULE, "deriverse-sol-usdc"),
+        (&dad_venue_dlmm_pro::MODULE, "dlmm-pro-sol-usdc"),
         (&dad_venue_manifest::MODULE, "manifest-sol-usdc"),
         (&dad_venue_heaven::MODULE, "heaven-sol"),
         (
@@ -80,6 +81,7 @@ fn venues() -> [(&'static dyn Venue, &'static str); 16] {
         (&dad_venue_meteora_dlmm::MODULE, "meteora-dlmm-sol-usdc"),
         (&dad_venue_moonit::MODULE, "moonit-flat"),
         (&dad_venue_orca_whirlpool::MODULE, "orca-whirlpool-sol-usdc"),
+        (&dad_venue_pancakeswap::MODULE, "pancakeswap-sol-usdc"),
         // A curve of today's length: one of 166 bytes takes the rent of
         // the forty more in a trade, and its sale is no leg before another
         // (`route_allowance.rs`).
@@ -515,7 +517,7 @@ fn every_venues_leg_inside_a_route_pays_its_quote() {
     assert_eq!(ran.len(), 4 * venues().len() + exact_out);
     assert_eq!(fed.len(), venues().len());
     // Every venue that pins an output pins a buy of its coin here.
-    assert_eq!((exact_out, pinning), (12, 12));
+    assert_eq!((exact_out, pinning), (13, 13));
 }
 
 /// **A leg second in a route is fed what the leg before it delivered**:

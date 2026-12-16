@@ -113,10 +113,7 @@ const SPELLINGS: [(&str, &[&str]); 20] = [
     ("Archer", &["Archer"]),
     ("Byreal", &["Byreal", "byreal"]),
     ("PancakeSwap", &["PancakeSwap", "pancakeswap"]),
-    (
-        "Meteora DLMM Pro",
-        &["Meteora DLMM Pro", "MeteoraDlmmPro", "dlmm-pro"],
-    ),
+    ("Meteora DLMM Pro", &["Meteora DLMM Pro", "MeteoraDlmmPro"]),
     ("Deriverse", &["Deriverse"]),
     ("FluxBeam", &["FluxBeam"]),
     ("Heaven", &["Heaven"]),
