@@ -596,6 +596,7 @@ Not proved: a leg inside a route, as no pool the module prices trades SOL; a poo
 |---|---:|---|
 | JupLend, the pools | 473,720,900 | `69d328bc3a73321f13cb9eabdb400f128fb972fb8357dcdaa923e0465751cb84` |
 | JupLend, the market | 453,953,579 | `afc2ffb48042500766b47dada39603d2aeb36caab3751ad37b4ffafcd437883b` |
+| JupLend, the oracle | 466,022,647 | `d6d7592619a15e7a6c7e39185eb27b99fa3c79dfbbfd1b15fc6204c969aa8cac` |
 
 ### Meteora DLMM Pro
 

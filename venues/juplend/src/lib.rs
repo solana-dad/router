@@ -132,6 +132,12 @@ static INFO: Info = Info {
             "afc2ffb48042500766b47dada39603d2aeb36caab3751ad37b4ffafcd437883b",
             453_953_579,
         ),
+        // Named by every swap, and called by none of a pool priced here.
+        ProgramBuild::new(
+            ORACLE_PROGRAM,
+            "d6d7592619a15e7a6c7e39185eb27b99fa3c79dfbbfd1b15fc6204c969aa8cac",
+            466_022_647,
+        ),
     ],
     // What a list of venues says of it: a pool's depth is its position in a
     // market that the pools of a token share, and a split through two of them

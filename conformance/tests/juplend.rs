@@ -613,7 +613,11 @@ fn the_module_names_the_builds_and_the_images_the_cases_ran() {
         for (program, build) in &case.programs {
             assert!(build.deployed_slot <= case.slot, "{name}: {program}");
         }
-        for program in [program::PROGRAM, program::MARKET_PROGRAM] {
+        for program in [
+            program::PROGRAM,
+            program::MARKET_PROGRAM,
+            program::ORACLE_PROGRAM,
+        ] {
             let ran = case
                 .programs
                 .get(&program)
