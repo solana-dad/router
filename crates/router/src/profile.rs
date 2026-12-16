@@ -130,7 +130,10 @@
 //!   asked of the feed: behind the gate once [`FRESH_SLOTS`] old, they
 //!   are read for the requests whose search reaches them, as any pool
 //!   the feed does not follow, so that a route `coin → SOL → USDC` has
-//!   its second leg. One the store lets go is read again.
+//!   its second leg. One the store lets go is read again. Of two core
+//!   hubs a search reads the [`HUB_POOLS`] deepest pools: the chain has
+//!   dozens, nearly all dust, and they alone would be more than a
+//!   request reads.
 //!
 //! A light profile names coins: one that names none, more than
 //! [`MOST_COINS`], a hub (a hub's pools are never found from the hub:
@@ -155,7 +158,8 @@ use dad_ingest::{AccountWrite, Ask as Post, Writer};
 use dad_metrics::Report;
 use dad_search::guard::Limits;
 use dad_search::market::{
-    Edges, Held, Looked, Market, MintId, MintInfo, Pinned, Pins, PoolId, Reading, Status, HELD, TOP,
+    Edge, Edges, Held, Looked, Market, MintId, MintInfo, Pinned, Pins, PoolId, Reading, Status,
+    HELD, TOP,
 };
 use dad_search::route::{Answer, Ask, NoAnswer, Scratch, VenueSet, CORE_HUBS};
 use dad_source::{Abilities, Event, Heard, Lane, OwnerFilter, PoolNote, Took, Want};
@@ -238,6 +242,12 @@ pub const SECOND_WAITING: usize = 4 * CHUNK;
 /// be when a quote from memory serves it**: the slots between the read
 /// that brought it and the head. Eight slots are about three seconds.
 pub const FRESH_SLOTS: u64 = 8;
+
+/// **The pools of two core hubs a search under the light profile
+/// reads**, the deepest by what each holds as last read. No feed follows
+/// them, so a request pays a read for each: the chain has dozens between
+/// SOL, USDC and USDT, of which a few hold nearly everything.
+pub const HUB_POOLS: usize = 8;
 
 /// **How many times a request reads again** the pools the feed does not
 /// follow: what it read may name an account the store does not hold, or
@@ -1181,6 +1191,11 @@ impl View<'_> {
         let reads = pin.keys().chain(pin.mints());
         !serves(age, reads, self.keys.as_deref(), self.word.as_deref())
     }
+
+    /// Whether `mint` is one of the core hubs.
+    fn core(&self, mint: MintId) -> bool {
+        self.index.hubs().iter().take(CORE_HUBS).any(|h| *h == mint)
+    }
 }
 
 impl Market for View<'_> {
@@ -1201,8 +1216,31 @@ impl Market for View<'_> {
         self.index.edges(mint, out)
     }
 
+    /// The pools of a pair; of two core hubs, the [`HUB_POOLS`] deepest,
+    /// in the order the index lists them.
     fn pair(&self, a: MintId, b: MintId, out: &mut Edges) -> usize {
-        self.index.pair(a, b, out)
+        let n = self.index.pair(a, b, out);
+        if n <= HUB_POOLS || !(self.core(a) && self.core(b)) {
+            return n;
+        }
+        // The deepest so far, deepest first, each with its place.
+        let mut kept = [(0, 0, Edge::default()); HUB_POOLS];
+        let mut held = 0;
+        for (place, edge) in out.iter().enumerate() {
+            let depth = self.index.depth(edge.pool, a);
+            let at = kept[..held].partition_point(|(d, ..)| *d >= depth);
+            if at < HUB_POOLS {
+                held = (held + 1).min(HUB_POOLS);
+                kept[at..held].rotate_right(1);
+                kept[at] = (depth, place, *edge);
+            }
+        }
+        kept.sort_unstable_by_key(|(_, place, _)| *place);
+        out.clear();
+        for (.., edge) in kept {
+            out.push(edge);
+        }
+        HUB_POOLS
     }
 
     /// **Ranks that hold a pool behind the gate rank nothing**: the
@@ -1457,7 +1495,7 @@ impl Light {
             }
         };
         if let [Some(input), Some(output)] = ends {
-            index.pair(input, output, &mut edges);
+            view.pair(input, output, &mut edges);
             look(&edges);
         }
         for mint in ends.into_iter().flatten() {
