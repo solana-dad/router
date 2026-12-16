@@ -134,6 +134,9 @@ pub enum FeeLayout {
     /// `swap_v2` does not read, bit 4 a dynamic fee. A pool with either
     /// fee on is not quoted.
     Own,
+    /// The config's rate, taken from the input: bytes 390 and 1,096 on are
+    /// padding.
+    Plain,
 }
 
 /// A pool's dynamic fee: a volatility accumulator over the groups of
@@ -279,7 +282,9 @@ impl PoolState {
             tick_current: i32_at(d, 269)?,
             status: *d.get(389)?,
             fee_on: match (fee, *d.get(390)?) {
-                (FeeLayout::Own, _) | (FeeLayout::Config, 0) => Some(FeeOn::Input),
+                (FeeLayout::Own | FeeLayout::Plain, _) | (FeeLayout::Config, 0) => {
+                    Some(FeeOn::Input)
+                }
                 (FeeLayout::Config, 1) => Some(FeeOn::Token0),
                 (FeeLayout::Config, 2) => Some(FeeOn::Token1),
                 (FeeLayout::Config, _) => None,
@@ -290,10 +295,10 @@ impl PoolState {
                 FeeLayout::Config => DynamicFee::decode(
                     d.get(Self::DYNAMIC_FEE_AT..Self::DYNAMIC_FEE_AT + DynamicFee::LEN)?,
                 ),
-                FeeLayout::Own => None,
+                FeeLayout::Own | FeeLayout::Plain => None,
             },
             fee_rate: match fee {
-                FeeLayout::Config => 0,
+                FeeLayout::Config | FeeLayout::Plain => 0,
                 FeeLayout::Own => u32_at(d, 393)?,
             },
             decay_fee: fee == FeeLayout::Own

@@ -993,7 +993,7 @@ fn a_groups_reads_are_checked_where_spec_4_6_1_says() {
 }
 
 /// The public modules this bench builds.
-fn public_modules() -> [&'static dyn dad_venue::Venue; 18] {
+fn public_modules() -> [&'static dyn dad_venue::Venue; 19] {
     [
         &dad_venue_archer::MODULE,
         &dad_venue_byreal::MODULE,
@@ -1007,6 +1007,7 @@ fn public_modules() -> [&'static dyn dad_venue::Venue; 18] {
         &dad_venue_meteora_dlmm::MODULE,
         &dad_venue_moonit::MODULE,
         &dad_venue_orca_whirlpool::MODULE,
+        &dad_venue_pancakeswap::MODULE,
         &dad_venue_pumpfun::MODULE,
         &dad_venue_pumpswap::MODULE,
         &dad_venue_raydium_clmm::MODULE,

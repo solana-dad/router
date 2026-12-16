@@ -64,6 +64,7 @@ crates=(
     "dad-venue-meteora-dlmm|-"
     "dad-venue-moonit|-"
     "dad-venue-orca-whirlpool|-|count"
+    "dad-venue-pancakeswap|-"
     "dad-venue-pumpfun|-"
     "dad-venue-pumpswap|-"
     "dad-venue-raydium-clmm|-|count"

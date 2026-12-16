@@ -246,7 +246,7 @@ fn the_token_programs_builds_are_the_ones_every_case_runs() {
 
 /// The modules, by the name of their folder, which their cases' names
 /// start with.
-fn modules() -> [(&'static str, &'static dyn Venue); 18] {
+fn modules() -> [(&'static str, &'static dyn Venue); 19] {
     [
         ("archer", &dad_venue_archer::MODULE),
         ("byreal", &dad_venue_byreal::MODULE),
@@ -260,6 +260,7 @@ fn modules() -> [(&'static str, &'static dyn Venue); 18] {
         ("meteora-dlmm", &dad_venue_meteora_dlmm::MODULE),
         ("moonit", &dad_venue_moonit::MODULE),
         ("orca-whirlpool", &dad_venue_orca_whirlpool::MODULE),
+        ("pancakeswap", &dad_venue_pancakeswap::MODULE),
         ("pumpfun", &dad_venue_pumpfun::MODULE),
         ("pumpswap", &dad_venue_pumpswap::MODULE),
         ("raydium-clmm", &dad_venue_raydium_clmm::MODULE),

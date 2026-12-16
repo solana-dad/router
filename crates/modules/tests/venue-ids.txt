@@ -10,6 +10,7 @@ meteora-dbc 9
 meteora-dlmm 8
 moonit 12
 orca-whirlpool 10
+pancakeswap 133
 pumpfun 0
 pumpswap 1
 raydium-clmm 4

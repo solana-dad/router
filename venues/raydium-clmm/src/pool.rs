@@ -24,7 +24,7 @@ use crate::price::{sqrt_of, Regime, Start, Swap, Walked as Traded, REGIMES};
 use crate::program;
 use crate::trade::{self, Amounts};
 use crate::worked::{Found, Read, Way};
-use crate::{Concentrated, DynamicArrays};
+use crate::{Concentrated, DynamicArrays, MoreUnits};
 
 mod spot;
 
@@ -326,6 +326,19 @@ fn look_through(side: &Side, mint: &Account) -> Result<u32, Refusal> {
     Ok(units)
 }
 
+/// Whether the mint of `side` withholds a fee of its transfers, now or at
+/// the epoch its next schedule starts.
+fn withholds(side: &Side, mint: &Account) -> Result<bool, Refusal> {
+    if side.token_program == TOKEN_PROGRAM {
+        return Ok(false);
+    }
+    Ok(
+        token_mint::transfer_fee_config(&mint.data)?.is_some_and(|fee| {
+            fee.older.transfer_fee_basis_points != 0 || fee.newer.transfer_fee_basis_points != 0
+        }),
+    )
+}
+
 /// **What filling a tick's limit orders burns.** A turn that comes to a
 /// tick with orders fills them before it crosses the tick's liquidity,
 /// and burns more than a turn that crosses liquidity alone. Measured on
@@ -357,6 +370,8 @@ struct Walked {
     /// turns that read one.
     dynamic: Option<DynamicArrays>,
     dynamic_ticks: u32,
+    /// What the program's build burns more.
+    more: MoreUnits,
 }
 
 impl Walked {
@@ -412,6 +427,7 @@ impl Walked {
     fn units(&self) -> u32 {
         let dynamic = self.dynamic.map_or(0, |d| d.turn_units);
         STEP_COMPUTE_UNITS
+            .saturating_add(self.more.array)
             .saturating_mul(self.steps)
             .saturating_add(SCAN_INWARD_COMPUTE_UNITS.saturating_mul(self.read.inward))
             .saturating_add(SCAN_WORD_COMPUTE_UNITS.saturating_mul(self.read.outward))
@@ -460,6 +476,10 @@ pub struct Clmm {
     /// ([`own_of`]).
     own_0: (u32, u32),
     own_1: (u32, u32),
+    /// Whether a schedule of each token's mint names a transfer fee, from
+    /// the mints as they were when the pool was opened ([`withholds`]).
+    withholds_0: bool,
+    withholds_1: bool,
 }
 
 /// The wallets' token accounts a swap reads and moves tokens from and to:
@@ -573,6 +593,8 @@ impl Clmm {
             look_1: look_through(&token_1, &mint_1)?,
             own_0: own_of(&token_0, &mint_0)?,
             own_1: own_of(&token_1, &mint_1)?,
+            withholds_0: withholds(&token_0, &mint_0)?,
+            withholds_1: withholds(&token_1, &mint_1)?,
             token_0,
             token_1,
             state,
@@ -751,6 +773,7 @@ impl Clmm {
             read: Step::default(),
             orders: 0,
             dynamic: self.module.dynamic_arrays,
+            more: self.module.more,
             dynamic_ticks: 0,
         }
     }
@@ -770,6 +793,17 @@ impl Clmm {
     /// `None` on a pool whose fee mode this module does not know.
     fn fee_on_input(&self, zero_for_one: bool) -> Option<bool> {
         self.state.fee_on.map(|fee_on| fee_on.input(zero_for_one))
+    }
+
+    /// `true` where `swap_v2` pins the output of a swap this way
+    /// ([`Concentrated::pins_withheld_output`]).
+    fn pins(&self, zero_for_one: bool) -> bool {
+        let withholds = if zero_for_one {
+            self.withholds_1
+        } else {
+            self.withholds_0
+        };
+        self.module.pins_withheld_output || !withholds
     }
 
     /// The extension as the caller holds it. The account is the pool's
@@ -1421,11 +1455,14 @@ impl Pool for Clmm {
     /// An exact-out is priced where the fee comes from the swap's input.
     /// On a pool that takes it from the output the instruction that pins
     /// the output exists all the same, and what it takes is not computed
-    /// here.
+    /// here. A build that refuses to pin an output its mint withholds a fee
+    /// of is asked for none ([`Concentrated::pins_withheld_output`]).
     fn quotes_exact_out(&self, input: &Address) -> bool {
         self.zero_for_one(input)
             .ok()
-            .and_then(|zero_for_one| self.fee_on_input(zero_for_one))
+            .and_then(|zero_for_one| {
+                Some(self.fee_on_input(zero_for_one)? && self.pins(zero_for_one))
+            })
             .unwrap_or(false)
     }
 
@@ -1502,6 +1539,11 @@ impl Pool for Clmm {
         if !exact_in && !fee_on_input {
             return Err(Refusal::Unsupported(
                 "an exact-out on a pool that takes its fee from the output",
+            ));
+        }
+        if !exact_in && !self.pins(zero_for_one) {
+            return Err(Refusal::Unsupported(
+                "swap_v2 refuses an exact-out whose output's mint withholds a transfer fee",
             ));
         }
 
@@ -1699,8 +1741,10 @@ impl Pool for Clmm {
                         COMPUTE_UNITS_A_TURN
                     };
                     let turns = u32::from(turns);
+                    let more = self.module.more;
                     COMPUTE_UNITS_FIXED
-                        .saturating_add(a_turn.saturating_mul(turns))
+                        .saturating_add(more.swap)
+                        .saturating_add(a_turn.saturating_add(more.turn).saturating_mul(turns))
                         .saturating_add(self.mints_units(zero_for_one, req.mode))
                         .saturating_add(self.rewards_units(turns))
                         .saturating_add(walked.units())

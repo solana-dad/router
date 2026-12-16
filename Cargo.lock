@@ -307,6 +307,7 @@ dependencies = [
  "dad-venue-meteora-dlmm",
  "dad-venue-moonit",
  "dad-venue-orca-whirlpool",
+ "dad-venue-pancakeswap",
  "dad-venue-pumpfun",
  "dad-venue-pumpswap",
  "dad-venue-raydium-clmm",
@@ -651,6 +652,16 @@ dependencies = [
  "dad-token",
  "dad-venue",
  "dad-wire",
+]
+
+[[package]]
+name = "dad-venue-pancakeswap"
+version = "0.1.0"
+dependencies = [
+ "dad-decode",
+ "dad-token",
+ "dad-venue",
+ "dad-venue-raydium-clmm",
 ]
 
 [[package]]

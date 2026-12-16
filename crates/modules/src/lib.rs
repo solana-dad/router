@@ -64,6 +64,10 @@ pub fn public() -> Vec<Module> {
         Module::new(&dad_venue_orca_whirlpool::MODULE)
             .decoder(&dad_venue_orca_whirlpool::decode::DECODER)
             .swap_calls(WHIRLPOOLS),
+        Module::new(&dad_venue_pancakeswap::MODULE)
+            .decoder(&dad_venue_pancakeswap::decode::DECODER)
+            .swap_calls(PANCAKESWAP)
+            .experimental(),
         Module::new(&dad_venue_pumpfun::MODULE)
             .decoder(&dad_venue_pumpfun::decode::DECODER)
             .swap_calls(CURVES),
@@ -252,6 +256,18 @@ const BYREAL: SwapCalls = {
 };
 
 /// **The concentrated pools of the third program**.
+const PANCAKESWAP: SwapCalls = {
+    use dad_venue_pancakeswap::program::instruction as i;
+    const SIDES: [SideByte; 2] = sides_by_byte(&i::SWAP, &i::SWAP_V2);
+    const NAMED: [Named; 2] = named_first(&i::SWAP, &i::SWAP_V2);
+    SwapCalls {
+        by_byte: &SIDES,
+        named: &NAMED,
+        ..NONE
+    }
+};
+
+/// **The concentrated pools of the fourth program**.
 const CONCENTRATED: SwapCalls = {
     use dad_venue_raydium_clmm::program::instruction as i;
     const SIDES: [SideByte; 2] = sides_by_byte(&i::SWAP, &i::SWAP_V2);
@@ -359,7 +375,7 @@ mod tests {
                 Some(m.venue().info().name)
             })
             .collect();
-        assert_eq!(decoded.len(), 14, "{decoded:?}");
+        assert_eq!(decoded.len(), 15, "{decoded:?}");
         assert!(dad_decode::Decoders::new(modules.iter().filter_map(|m| m.decoded())).is_ok());
     }
 }

@@ -35,6 +35,9 @@
 //!   `swap_v2` refuses it (`SwapDynamicFeeEnabled`, 6048), so only
 //!   `swap_v3_dyn` trades it.
 //! - Not priced: `swap_v3_dyn`.
+//! - Not priced: an exact-out whose output's mint withholds a transfer fee.
+//!   `swap_v2` holds the output asked for to what leaves the vault, which is
+//!   more by the fee, and refuses it.
 //! - No reads for a swap priced on chain ([`dad_venue::Pool::jit`]).
 //! - No quote and no leg where the extension address holds an account the
 //!   program would refuse (another owner, or the program's own of the wrong
@@ -50,7 +53,7 @@ use dad_venue::{
     Image, Info, Inverse, Kind, PinsOutput, ProgramBuild, Role, SignerBound, VenueId, Watch,
 };
 use dad_venue_raydium_clmm::accounts::FeeLayout;
-use dad_venue_raydium_clmm::{Concentrated, DynamicArrays};
+use dad_venue_raydium_clmm::{Concentrated, DynamicArrays, MoreUnits};
 
 pub use dad_venue_raydium_clmm::{accounts, tick, ARRAYS_MOST};
 
@@ -70,6 +73,8 @@ pub static MODULE: Concentrated = Concentrated {
         turn_units: 23_000,
     }),
     jit: false,
+    pins_withheld_output: false,
+    more: MoreUnits::NONE,
 };
 
 static INFO: Info = Info {

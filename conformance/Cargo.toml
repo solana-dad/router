@@ -48,6 +48,7 @@ dad-venue-meteora-dbc = { path = "../venues/meteora-dbc" }
 dad-venue-meteora-dlmm = { path = "../venues/meteora-dlmm" }
 dad-venue-moonit = { path = "../venues/moonit" }
 dad-venue-orca-whirlpool = { path = "../venues/orca-whirlpool" }
+dad-venue-pancakeswap = { path = "../venues/pancakeswap" }
 dad-venue-pumpswap = { path = "../venues/pumpswap" }
 dad-venue-raydium-clmm = { path = "../venues/raydium-clmm" }
 dad-venue-raydium-cpmm = { path = "../venues/raydium-cpmm" }

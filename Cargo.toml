@@ -44,6 +44,7 @@ members = [
     "venues/meteora-dlmm",
     "venues/moonit",
     "venues/orca-whirlpool",
+    "venues/pancakeswap",
     "venues/pumpfun",
     "venues/pumpswap",
     "venues/raydium-clmm",

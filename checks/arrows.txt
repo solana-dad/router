@@ -39,6 +39,7 @@ venues/*        -> dad-decode
 # crate: the walk, the quote, the leg and the decoder are its, given what
 # the build reads differently.
 venues/byreal   -> dad-venue-raydium-clmm
+venues/pancakeswap -> dad-venue-raydium-clmm
 
 # Layer 0.
 dad-cells       ->

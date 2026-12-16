@@ -55,6 +55,7 @@ fn modules() -> Vec<(&'static str, &'static dyn Venue)> {
         ("meteora-dlmm", &dad_venue_meteora_dlmm::MODULE),
         ("moonit", &dad_venue_moonit::MODULE),
         ("orca-whirlpool", &dad_venue_orca_whirlpool::MODULE),
+        ("pancakeswap", &dad_venue_pancakeswap::MODULE),
         ("pumpfun", &dad_venue_pumpfun::MODULE),
         ("pumpswap", &dad_venue_pumpswap::MODULE),
         ("raydium-clmm", &dad_venue_raydium_clmm::MODULE),

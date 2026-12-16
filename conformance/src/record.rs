@@ -234,6 +234,7 @@ pub fn record(
         &dad_venue_meteora_dlmm::MODULE,
         &dad_venue_moonit::MODULE,
         &dad_venue_orca_whirlpool::MODULE,
+        &dad_venue_pancakeswap::MODULE,
         &dad_venue_pumpfun::MODULE,
         &dad_venue_pumpswap::MODULE,
         &dad_venue_raydium_clmm::MODULE,
