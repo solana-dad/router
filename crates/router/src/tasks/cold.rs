@@ -191,8 +191,12 @@
 //! **One deadline** for the wait and the work of a request that waits,
 //! `request.cold_ms` (500): past it the request is answered from memory,
 //! `fetching` where nothing prices, and its fetch is handed to the
-//! background workers and runs to its end. A request dropped before (its
-//! client gone) drops its fetch: its read gives back its pacer debt, its
+//! background workers and runs to its end. A request's fetch reads on
+//! the immediate lane; a read the pacer has no call for at once (a
+//! provider of a few calls a second, the lookup before it took the one it
+//! lends) moves it to the background lane, where it waits its turn,
+//! within the deadline and then past it, rather than ending with nothing
+//! read. A request dropped before (its client gone) drops its fetch: its read gives back its pacer debt, its
 //! flights are given back and who waited for them woken. A fetch behind
 //! an answer already given runs to its end whatever becomes of the
 //! request. Past the most flights, the request is answered from memory
@@ -1423,7 +1427,7 @@ async fn run(ctx: Arc<Ctx>, lead: Lead, first: First, ask: Asked, lane: Lane) ->
     .await
 }
 
-async fn fetch(ctx: Arc<Ctx>, first: First, ask: Asked, lane: Lane) -> Fetched {
+async fn fetch(ctx: Arc<Ctx>, first: First, ask: Asked, mut lane: Lane) -> Fetched {
     let timer = ctx.threads.timer();
     let counts = &ctx.tasks.cold.counts;
     let mut plan = Plan::new();
@@ -1466,7 +1470,15 @@ async fn fetch(ctx: Arc<Ctx>, first: First, ask: Asked, lane: Lane) -> Fetched {
         };
         add(&counts.rounds, 1);
         add(&counts.keys, keys.len() as u64);
-        let reads = match ctx.reader.accounts(&keys, lane).await {
+        let mut read = ctx.reader.accounts(&keys, lane).await;
+        if lane == Lane::Immediate && matches!(read, Err(ReadError::Busy)) {
+            // The pacer has no call for it now (a provider of a few calls
+            // a second, its calls all taken): the fetch waits its turn on
+            // the background lane, from this read to its end.
+            lane = Lane::Background;
+            read = ctx.reader.accounts(&keys, lane).await;
+        }
+        let reads = match read {
             Ok(reads) if reads.len() == keys.len() => reads,
             Ok(_) => {
                 outcome = Fetched::Failed(ReadError::Failed(

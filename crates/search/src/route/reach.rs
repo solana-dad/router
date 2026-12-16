@@ -417,6 +417,7 @@ mod tests {
             for (o, &output) in mints.iter().enumerate() {
                 for case in 0..8usize {
                     let mut asked_of = ask(input, output, [10_000_000, 3 * E9][case % 2], 0);
+                    asked_of.limits = kit::HALF;
                     asked_of.max_steps = [4, 4, 3, 4][case % 4];
                     if case % 4 == 3 {
                         asked_of.mode = Mode::ExactOut;
@@ -481,8 +482,8 @@ mod tests {
                 ("a worse amount", 15),
                 ("another refusal", 36),
                 ("served, where refused", 761),
-                ("the cut mark alone", 652),
-                ("the same amounts", 68),
+                ("the cut mark alone", 656),
+                ("the same amounts", 64),
             ]
         );
     }

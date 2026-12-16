@@ -346,6 +346,24 @@ fn the_example_file_reads() {
     assert!(s.rpc.calls_per_second > 1);
 }
 
+/// **The guard's settings are the limits of a request that names none**,
+/// and say the built-in ones by default.
+#[test]
+fn the_guards_settings_are_a_requests_limits() {
+    use dad_search::guard::Limits;
+    assert_eq!(read("").expect("it reads").guard.limits(), Limits::DEFAULT);
+    let set =
+        read("[guard]\nfee_bps = 200\nimpact_bps = 500\nunknown_impact = serve").expect("it reads");
+    assert_eq!(
+        set.guard.limits(),
+        Limits {
+            fee_bps: 200,
+            impact_bps: 500,
+            unknown_impact: true,
+        }
+    );
+}
+
 /// **`feed.transactions` states what an endpoint did not say**: unset,
 /// nothing is stated and the provider's word stands; a switch states it
 /// either way, in the file or in the environment.

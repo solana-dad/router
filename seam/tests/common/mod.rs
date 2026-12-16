@@ -390,6 +390,8 @@ fn settings() -> Settings {
             // programs: unverified for good, they are quoted as an
             // operator's `warn` has them.
             ("DAD_ROUTER_VERIFY_ON_UNVERIFIED", "warn"),
+            // The journal and the log are read of every quote.
+            ("DAD_ROUTER_LOG_QUOTES", "all"),
         ],
     )
     .expect("settings")

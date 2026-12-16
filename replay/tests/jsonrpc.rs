@@ -640,7 +640,7 @@ async fn mute(keep: bool) -> (std::net::SocketAddr, Arc<AtomicUsize>) {
 fn an_endpoint_that_fails_before_it_answers_is_paced() {
     runtime().block_on(async {
         // Refused: each call is spent. At one a second, the bucket's call
-        // and the second of debt go; the others are refused unasked.
+        // and the debt of four calls go; the others are refused unasked.
         let gone = TcpListener::bind("127.0.0.1:0").await.expect("a port");
         let at = gone.local_addr().expect("its address");
         drop(gone);
@@ -653,7 +653,7 @@ fn an_endpoint_that_fails_before_it_answers_is_paced() {
                 other => panic!("{other:?}"),
             }
         }
-        assert!(failed <= 3 && busy >= 47, "{failed} went, {busy} refused");
+        assert!(failed <= 6 && busy >= 44, "{failed} went, {busy} refused");
 
         // TLS that fails: the endpoint takes each connection and closes it.
         let (at, conns) = mute(false).await;
@@ -663,7 +663,7 @@ fn an_endpoint_that_fails_before_it_answers_is_paced() {
         }
         let immediate = conns.load(Ordering::SeqCst);
         assert!(
-            immediate <= 5,
+            immediate <= 7,
             "{immediate} connections for 50 immediate calls at 2 a second"
         );
         let keys: Vec<Address> = (0..1_000).map(key).collect();
@@ -892,9 +892,9 @@ fn a_read_ends_at_its_first_failure_and_its_other_calls_are_given_back() {
         // TLS: a block that took a call waits on it with its request
         // unwritten, however soon its connection is ready.
         let (at, _) = mute(true).await;
-        let keys: Vec<Address> = (0..300).map(key).collect();
-        // One a second: the bucket's call and the second of debt, and a
-        // third block refused, while the bucket has not filled a call: a
+        let keys: Vec<Address> = (0..600).map(key).collect();
+        // One a second: the bucket's call and the debt of four calls, and a
+        // sixth block refused, while the bucket has not filled a call: a
         // try that took a second says nothing, and is made again.
         for _ in 0..10 {
             let began = Instant::now();
@@ -911,7 +911,7 @@ fn a_read_ends_at_its_first_failure_and_its_other_calls_are_given_back() {
                 Poll::Ready(Err(ReadError::Busy)),
                 "the read ends at its first poll"
             );
-            assert_eq!(left, 1, "and both calls it took are given back as it ends");
+            assert_eq!(left, 1, "and the calls it took are given back as it ends");
             return;
         }
         panic!("no try within a second");

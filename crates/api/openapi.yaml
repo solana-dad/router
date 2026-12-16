@@ -119,12 +119,12 @@ paths:
             type: boolean
         - name: maxFeeBps
           in: query
-          description: The most the venues of the trade may keep of it.
+          description: "The most the venues of the trade may keep of it, in bps: 1000 (a tenth) unless set."
           schema:
             type: integer
         - name: maxImpactBps
           in: query
-          description: The most the trade may lose against a reference outside its route.
+          description: "The most the trade may lose against a reference outside its route, in bps: 1000 (a tenth) unless set. Over it, 422 impact_over_limit with the measure."
           schema:
             type: integer
         - name: acceptUnknownImpact

@@ -624,6 +624,8 @@ mod tests {
             ("DAD_ROUTER_LISTEN_API", "127.0.0.1:0"),
             ("DAD_ROUTER_LISTEN_METRICS", "127.0.0.1:0"),
             ("DAD_ROUTER_SWAP_ACCEPT_BUILDS", build.as_str()),
+            // Every request's record, which the tests read.
+            ("DAD_ROUTER_LOG_QUOTES", "all"),
         ];
         vars.extend_from_slice(env);
         Settings::read("", vars).expect("settings")

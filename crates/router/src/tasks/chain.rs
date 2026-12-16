@@ -52,7 +52,7 @@ use std::time::{Duration, Instant};
 use dad_api::{Code, ReadyView, Said};
 use dad_ingest::{AccountWrite, Ask, Writer};
 use dad_metrics::Report;
-use dad_source::{Event, Feed, FeedError, Lane};
+use dad_source::{Event, Feed, FeedError, Lane, Outcome, Tally};
 use dad_store::{Got, Put};
 use dad_token::address::{CLOCK_SYSVAR, RENT_SYSVAR};
 use dad_venue::Address;
@@ -453,8 +453,44 @@ impl Task for Chain {
             &[],
             self.failed.load(Ordering::Relaxed),
         );
-        let _ = ctx;
+        if let Some(tally) = ctx.reader.tally() {
+            reader_report(&tally, out);
+        }
     }
+}
+
+/// **What the reader counted of its calls to the node**: an endpoint that
+/// refuses, cuts or limits every call shows here, where readiness says only
+/// what is not read yet.
+fn reader_report(tally: &Tally, out: &mut dyn Report) {
+    for lane in Lane::ALL {
+        for outcome in Outcome::ALL {
+            out.counter(
+                "reader_calls_total",
+                "Calls the reader made to the node, by lane and by how each ended.",
+                &[("lane", lane.word()), ("outcome", outcome.word())],
+                tally.calls(lane, outcome),
+            );
+        }
+    }
+    out.counter(
+        "reader_limited_wait_ms_total",
+        "Milliseconds the node's limited answers asked the reader to wait, all told.",
+        &[],
+        tally.limited_wait_ms,
+    );
+    out.counter(
+        "reader_splits_total",
+        "Blocks of accounts the node refused whole, or answered unread, asked again in pieces.",
+        &[],
+        tally.split,
+    );
+    out.gauge(
+        "reader_last_refusal_code",
+        "The code of the node's last refusal; 0: none since the start.",
+        &[],
+        tally.last_refusal,
+    );
 }
 
 #[cfg(test)]
@@ -462,6 +498,33 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
+
+    /// **The reader's tally is reported** by lane and outcome, with its
+    /// waits, its splits and the code of its last refusal.
+    #[test]
+    fn the_readers_tally_is_reported() {
+        let mut tally = Tally::default();
+        tally.calls[1][0] = 25;
+        tally.calls[1][2] = 4;
+        tally.calls[0][6] = 3;
+        tally.split = 4;
+        tally.limited_wait_ms = 1_500;
+        tally.last_refusal = -32_054;
+        let mut text = dad_metrics::Text::new("dad_router_");
+        reader_report(&tally, &mut text);
+        let text = text.finish().expect("the report");
+        for line in [
+            "dad_router_reader_calls_total{lane=\"background\",outcome=\"answered\"} 25",
+            "dad_router_reader_calls_total{lane=\"background\",outcome=\"too_large\"} 4",
+            "dad_router_reader_calls_total{lane=\"immediate\",outcome=\"busy\"} 3",
+            "dad_router_reader_calls_total{lane=\"immediate\",outcome=\"limited\"} 0",
+            "dad_router_reader_limited_wait_ms_total 1500",
+            "dad_router_reader_splits_total 4",
+            "dad_router_reader_last_refusal_code -32054",
+        ] {
+            assert!(text.lines().any(|l| l == line), "{line}\n{text}");
+        }
+    }
 
     /// **`store_behind` at its constants**: green while the feed was quiet
     /// under a second, or the node is at most 8 slots past the store's

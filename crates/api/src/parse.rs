@@ -342,13 +342,19 @@ pub fn steps(max_hops: Option<u8>, only_direct: Option<bool>) -> u8 {
     max_hops.map_or(STEPS, |hops| hops.clamp(1, STEPS))
 }
 
-/// **What a trade is held to**: the request's limits, the defaults for
+/// **What a trade is held to**: the request's limits, `defaults` (the
+/// router's settings, [`Limits::DEFAULT`] unless they say otherwise) for
 /// each it does not name.
-pub fn limits(fee_bps: Option<u16>, impact_bps: Option<u16>, unknown: Option<bool>) -> Limits {
+pub fn limits(
+    fee_bps: Option<u16>,
+    impact_bps: Option<u16>,
+    unknown: Option<bool>,
+    defaults: Limits,
+) -> Limits {
     Limits {
-        fee_bps: fee_bps.unwrap_or(Limits::DEFAULT.fee_bps),
-        impact_bps: impact_bps.unwrap_or(Limits::DEFAULT.impact_bps),
-        unknown_impact: unknown.unwrap_or(Limits::DEFAULT.unknown_impact),
+        fee_bps: fee_bps.unwrap_or(defaults.fee_bps),
+        impact_bps: impact_bps.unwrap_or(defaults.impact_bps),
+        unknown_impact: unknown.unwrap_or(defaults.unknown_impact),
     }
 }
 

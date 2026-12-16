@@ -135,7 +135,7 @@ pub const KEYS: [Key; 66] = [
     key("route", "helpers", "0"),
     key("route", "between_busy", "on"),
     key("guard", "fee_bps", "1000"),
-    key("guard", "impact_bps", "5000"),
+    key("guard", "impact_bps", "1000"),
     key("guard", "unknown_impact", "decline"),
     key("guard", "stopped_slots", "1500"),
     key("build", "read_wallet", "on"),
@@ -161,7 +161,7 @@ pub const KEYS: [Key; 66] = [
     key("verify", "accept", "none"),
     key("verify", "accept_file", "none"),
     key("log", "level", "info"),
-    key("log", "quotes", "all"),
+    key("log", "quotes", "none"),
     key("log", "format", "json"),
 ];
 
@@ -409,6 +409,21 @@ pub struct Guard {
     pub stopped_slots: u64,
 }
 
+impl Guard {
+    /// **What a request that names no limit is held to**: these, each in
+    /// place of the default ([`Limits::DEFAULT`]), for every quote, build
+    /// and subscription that does not name its own.
+    ///
+    /// [`Limits::DEFAULT`]: dad_search::guard::Limits::DEFAULT
+    pub fn limits(&self) -> dad_search::guard::Limits {
+        dad_search::guard::Limits {
+            fee_bps: self.fee_bps,
+            impact_bps: self.impact_bps,
+            unknown_impact: self.unknown_impact == UnknownImpact::Serve,
+        }
+    }
+}
+
 /// `[build]`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Build {
@@ -580,7 +595,7 @@ impl Default for Settings {
             },
             guard: Guard {
                 fee_bps: 1_000,
-                impact_bps: 5_000,
+                impact_bps: 1_000,
                 unknown_impact: UnknownImpact::Decline,
                 stopped_slots: 1_500,
             },
@@ -616,7 +631,7 @@ impl Default for Settings {
             },
             log: Log {
                 level: LogLevel::Info,
-                quotes: LogQuotes::All,
+                quotes: LogQuotes::None,
                 format: LogFormat::Json,
             },
         }

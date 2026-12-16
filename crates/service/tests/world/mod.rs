@@ -300,6 +300,8 @@ pub fn settings(env: &[(&str, &str)]) -> Settings {
         // The kit's modules name no build of their programs: unverified
         // for good, they are quoted as an operator's `warn` has them.
         ("DAD_ROUTER_VERIFY_ON_UNVERIFIED", "warn"),
+        // Every request's record, which the tests read.
+        ("DAD_ROUTER_LOG_QUOTES", "all"),
     ];
     vars.extend_from_slice(env);
     Settings::read("", vars).expect("settings")

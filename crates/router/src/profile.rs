@@ -30,7 +30,13 @@
 //!   path: derived pools, those the directory notes, what the provider
 //!   finds, and successors when no market was found), each coin asked
 //!   again every [`LOOK_EVERY`] until every pool it can have was looked
-//!   at, and again whenever the store let one go.
+//!   at, and again whenever the store let one go. The provider's lookup
+//!   and the build's sources are asked of each chosen coin besides,
+//!   whatever already routes it, and what they find is read: a pool
+//!   derived from the coin's mint routes it, and a request looks up only
+//!   a coin nothing routes, so the coin's main pools would never be
+//!   found. Again [`LOOK_UP_AGAIN`] after a lookup that answered,
+//!   [`LOOK_UP_FAILED`] after one that did not.
 //! - **What is asked of the feed, in this order**: the keys the router's
 //!   other tasks ask for; then, coin by coin, the accounts of the chosen
 //!   coins (the mint and the derived pools and successors held; each
@@ -256,6 +262,14 @@ fn rereads(limit: usize) -> usize {
 /// lookup is a failure, looked for again at the next look, and a read
 /// runs to its end.
 pub const HUB_LOOK: Duration = Duration::from_secs(10);
+
+/// **A chosen coin is looked up again this long after a lookup that
+/// answered**: the provider's lookup and the build's sources, whatever
+/// already routes the coin, so that a pool made since is found.
+pub const LOOK_UP_AGAIN: Duration = Duration::from_secs(600);
+
+/// **A lookup that failed is made again this long after.**
+pub const LOOK_UP_FAILED: Duration = Duration::from_secs(10);
 
 /// **An account a chosen coin's pool reads and the store does not hold
 /// is read again this long after** a read that did not bring it.
@@ -615,6 +629,8 @@ struct Light {
     /// (`profile.reread_limit`), and the reads it makes at most.
     reread_limit: usize,
     rereads: usize,
+    /// When each chosen coin is next looked up ([`LOOK_UP_AGAIN`]).
+    lookups: Mutex<BTreeMap<Address, Instant>>,
 }
 
 /// The profile's task.
@@ -705,6 +721,7 @@ impl Profile {
                     limited: AtomicU64::new(0),
                     reread_limit: p.reread_limit as usize,
                     rereads: rereads(p.reread_limit as usize),
+                    lookups: Mutex::new(BTreeMap::new()),
                 })
             }
         };
@@ -1947,6 +1964,27 @@ impl Light {
         }
     }
 
+    /// The chosen coins whose lookup is due.
+    fn lookups_due(&self, now: Instant) -> Vec<Address> {
+        let next = lock(&self.lookups);
+        self.mints
+            .iter()
+            .filter(|coin| next.get(coin).is_none_or(|at| *at <= now))
+            .copied()
+            .collect()
+    }
+
+    /// `coin` looked up: next [`LOOK_UP_AGAIN`] after a lookup that
+    /// answered, [`LOOK_UP_FAILED`] after one that did not.
+    fn looked_up(&self, coin: Address, answered: bool, now: Instant) {
+        let wait = if answered {
+            LOOK_UP_AGAIN
+        } else {
+            LOOK_UP_FAILED
+        };
+        lock(&self.lookups).insert(coin, now + wait);
+    }
+
     /// The chosen coins not looked at in full.
     fn unlooked(&self, ctx: &Ctx) -> Vec<Address> {
         self.mints
@@ -2217,6 +2255,17 @@ impl Task for Profile {
                             let _ =
                                 crate::tasks::cold::quote(&ctx, &asked, crate::quote::Kind::Quote)
                                     .await;
+                        }
+                    }
+                    // The provider's lookup of each chosen coin, whatever
+                    // already routes it.
+                    for coin in light.lookups_due(Instant::now()) {
+                        if let Some(asked) = look_for(&ctx, coin) {
+                            let until = Instant::now() + HUB_LOOK;
+                            let answered =
+                                crate::tasks::cold::discover::chosen(&ctx, coin, &asked, until)
+                                    .await;
+                            light.looked_up(coin, answered, Instant::now());
                         }
                     }
                     // The pools between the core hubs: looked for until a

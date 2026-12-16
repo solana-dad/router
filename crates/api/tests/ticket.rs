@@ -621,6 +621,7 @@ fn read_build(more: Value) -> Result<BuildAsk, Refused> {
         tickets: &verifier,
         tip_account: TIP_ACCOUNT,
         work: 1_024,
+        limits: dad_search::guard::Limits::DEFAULT,
     };
     let mut body = json!({"userPublicKey": WALLET, "feeAccount": WALLET});
     for (field, value) in more.as_object().unwrap() {

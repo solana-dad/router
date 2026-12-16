@@ -415,10 +415,13 @@ fn a_quote_serves_only_a_route_that_builds() {
         ]
     };
     let curve = dad_testkit::curve::CurveSpec::new(c);
+    // The one step pays a third under the two, which it is measured
+    // against: the ask accepts half.
     let ask = json!({
         "inputMint": SOL.to_string(),
         "outputMint": c.to_string(),
         "amount": "1000000",
+        "maxImpactBps": 5000,
     });
     let served = |w: &World| {
         let found = block_on(w.router.quote_request(&w.quote_ask(ask.clone())))

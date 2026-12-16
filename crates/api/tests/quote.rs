@@ -954,6 +954,45 @@ fn a_bundle_leaves_out_what_is_not_safe_in_one() {
     assert!(set.has(WALK));
 }
 
+/// **A limit the request does not name is the router's**: the defaults
+/// `read_with` is given (the `guard` settings) where the request names
+/// none, the request's own where it does, and the built-in ones by `read`.
+#[test]
+fn a_limit_the_request_does_not_name_is_the_routers() {
+    use dad_search::guard::Limits;
+    let infos = infos();
+    let venues = Venues::new(&infos, &English);
+    let routers = Limits {
+        fee_bps: 300,
+        impact_bps: 500,
+        unknown_impact: true,
+    };
+    let plain = get(&format!("inputMint={SOL}&outputMint={USDC}&amount=1"));
+    let limits = |req: &QuoteRequest, defaults| {
+        quote::read_with(req, &venues, 1, defaults)
+            .unwrap()
+            .ask
+            .limits
+    };
+    assert_eq!(limits(&plain, routers), routers);
+    assert_eq!(limits(&plain, Limits::DEFAULT), Limits::DEFAULT);
+    assert_eq!(
+        quote::read(&plain, &venues, 1).unwrap().ask.limits,
+        Limits::DEFAULT
+    );
+    let named = get(&format!(
+        "inputMint={SOL}&outputMint={USDC}&amount=1&maxImpactBps=2000&acceptUnknownImpact=false"
+    ));
+    assert_eq!(
+        limits(&named, routers),
+        Limits {
+            fee_bps: 300,
+            impact_bps: 2_000,
+            unknown_impact: false,
+        }
+    );
+}
+
 /// **A cycle that pays on the net and loses on the gross is no cycle**:
 /// with a fee, what comes back must be more than what was given.
 #[test]

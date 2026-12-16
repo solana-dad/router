@@ -926,7 +926,10 @@ mod tests {
         kit.pool(s, kit::hubs()[1], [E12, E12], 30);
         let market = kit.market();
         let amount = 19_750_000_000;
-        let asked = ask(coin, s, amount, 1);
+        let asked = Ask {
+            limits: kit::HALF,
+            ..ask(coin, s, amount, 1)
+        };
         let answer = kit::quote(&market, &asked);
         assert_eq!(answer, Err(NoAnswer::NoDepth), "{answer:?}");
         let mut tight = asked;

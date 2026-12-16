@@ -139,6 +139,7 @@ mod tests {
         let amount = 1_000_000_000;
         for mode in [Mode::ExactIn, Mode::ExactOut] {
             let mut asked = ask(a, b, amount, 4);
+            asked.limits = kit::HALF;
             asked.mode = mode;
             let answer =
                 kit::quote(&market, &asked).unwrap_or_else(|no| panic!("{mode:?}: {no:?}"));

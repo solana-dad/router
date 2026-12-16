@@ -1120,6 +1120,14 @@ async fn connection(
 mod tests {
     use super::*;
 
+    /// The settings by default, every request's record kept: what these
+    /// tests read.
+    fn quoting() -> dad_router::Settings {
+        let mut settings = dad_router::Settings::default();
+        settings.log.quotes = dad_router::settings::LogQuotes::All;
+        settings
+    }
+
     use std::io::{Read, Write};
     use std::time::Instant;
 
@@ -1193,7 +1201,7 @@ mod tests {
     }
 
     fn quiet() -> Log {
-        Log::start(&dad_router::Settings::default(), Box::new(std::io::sink())).expect("the log")
+        Log::start(&quoting(), Box::new(std::io::sink())).expect("the log")
     }
 
     /// `pieces` written to `port` `pause` apart, and what came back until
@@ -1543,7 +1551,7 @@ mod tests {
     fn health_is_answered_while_a_request_waits_for_the_log() {
         let gate = Gate::closed();
         let block = Record::new(Level::Info, "x").bytes();
-        let settings = dad_router::Settings::default();
+        let settings = quoting();
         let log = Log::with(
             &settings,
             Box::new(gate.clone()),

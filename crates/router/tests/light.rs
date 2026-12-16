@@ -1135,6 +1135,37 @@ fn successor_key(mint: &Address) -> Address {
         .0
 }
 
+/// **A chosen coin is looked up though a derived pool routes it.** The
+/// coin's pool at its canonical address, thin, routes it from the start;
+/// its deep pool, which only a source names, is found all the same, read
+/// and quoted.
+///
+/// Red (a chosen coin looked up only where nothing routes it): the thin
+/// pool alone, for good.
+#[test]
+fn a_chosen_coin_is_looked_up_though_a_derived_pool_routes_it() {
+    let mint = coin("looked up");
+    let mut chain = Chain::new();
+    VaultsSpec::canonical(mint, [E9, E9]).put(&mut chain);
+    let deep = VaultsSpec::new(address("the deep pool"), mint, SOL, [1_000 * E9; 2]);
+    deep.put(&mut chain);
+    let notes = vec![PoolNote::new(
+        deep.key,
+        KIT_VAULTS.info().id,
+        [mint, SOL],
+        vec![deep.state.base_vault, deep.state.quote_vault],
+        START,
+    )];
+    let lit = lit_noted(chain, &[mint], notes, vec![], |_| {});
+    assert!(
+        lit.until(|l| l
+            .quote(SOL, mint)
+            .is_some_and(|answer| answer.routes[0].steps[0].pool == deep.key)),
+        "{:?}",
+        lit.quote(SOL, mint).map(|a| a.routes[0].steps[0].pool)
+    );
+}
+
 #[test]
 fn a_light_coin_follows_a_successor_after_its_derived_curve_stops() {
     follows_a_late_successor(true);
@@ -2333,6 +2364,7 @@ fn build_ask(lit: &Lit, json: serde_json::Value) -> dad_api::build::BuildAsk {
         tickets: &tickets,
         tip_account: address("calls tip account"),
         work: 1_024,
+        limits: dad_search::guard::Limits::DEFAULT,
     };
     dad_api::build::read(&req, &context).expect("reads")
 }

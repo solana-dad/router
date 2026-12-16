@@ -23,6 +23,13 @@ use dad_venue::{Address, Direction, Mode, Registry, Venue};
 
 const E9: u64 = 1_000_000_000;
 
+/// A buy or a sale of several SOL moves a launch curve by a tenth and
+/// more: half the price as the impact's limit.
+const LIMITS: Limits = Limits {
+    impact_bps: 5_000,
+    ..Limits::DEFAULT
+};
+
 /// A build that takes every route.
 struct Builds;
 
@@ -88,7 +95,7 @@ fn ask(input: Address, output: Address, amount: u64) -> Ask {
         split: false,
         deposit: None,
         reserve_keys: 0,
-        limits: Limits::DEFAULT,
+        limits: LIMITS,
         work: 4_096,
         until: None,
         sample_deep: false,
@@ -116,7 +123,7 @@ fn each_buy_is_paid_what_the_curve_pays_at_its_place() {
     let m = market(CurveState::LAUNCH);
     let amounts = [E9, 2 * E9, E9 / 2, 3 * E9];
     let first = served(&m, &ask(WRAPPED_SOL_MINT, coin(), amounts[0]));
-    let answers = next(&m, &first.routes, &amounts[1..], Limits::DEFAULT).unwrap();
+    let answers = next(&m, &first.routes, &amounts[1..], LIMITS).unwrap();
     let truth = paid(CurveState::LAUNCH, Direction::Buy, &amounts);
     assert_eq!(first.amount_out, truth[0]);
     for (at, judged) in answers.iter().enumerate() {
@@ -148,7 +155,7 @@ fn each_sale_is_paid_what_the_curve_pays_at_its_place() {
     let tokens = bought.amount / 10;
     let amounts = [tokens, 2 * tokens, tokens / 3];
     let first = served(&m, &ask(coin(), WRAPPED_SOL_MINT, amounts[0]));
-    let answers = next(&m, &first.routes, &amounts[1..], Limits::DEFAULT).unwrap();
+    let answers = next(&m, &first.routes, &amounts[1..], LIMITS).unwrap();
     let truth = paid(bought.after, Direction::Sell, &amounts);
     assert_eq!(first.amount_out, truth[0]);
     let outs: Vec<u64> = answers.iter().map(|judged| judged.amount_out).collect();
@@ -175,7 +182,7 @@ fn a_buy_past_the_last_token_is_refused_at_its_place() {
         )
         .unwrap();
     let first = served(&m, &ask(WRAPPED_SOL_MINT, coin(), amounts[0]));
-    let refused = next(&m, &first.routes, &amounts[1..], Limits::DEFAULT).unwrap_err();
+    let refused = next(&m, &first.routes, &amounts[1..], LIMITS).unwrap_err();
     assert!(
         matches!(refused, Unchained::Unjudged { at, why: Unjudged::Refused(_) } if at == past),
         "{past} {refused:?}"
@@ -186,7 +193,7 @@ fn a_buy_past_the_last_token_is_refused_at_its_place() {
 fn a_pool_that_does_not_say_what_a_swap_leaves_is_not_chained() {
     let m = market(CurveState::LAUNCH);
     let first = served(&m, &ask(WRAPPED_SOL_MINT, other(), E9));
-    let refused = next(&m, &first.routes, &[E9], Limits::DEFAULT).unwrap_err();
+    let refused = next(&m, &first.routes, &[E9], LIMITS).unwrap_err();
     assert!(
         matches!(refused, Unchained::Unmodelled { pool, .. } if pool == address("next vaults"))
     );
@@ -203,8 +210,5 @@ fn a_split_is_not_chained() {
             ..first.routes[0]
         });
     }
-    assert_eq!(
-        next(&m, &two, &[E9], Limits::DEFAULT).unwrap_err(),
-        Unchained::Split
-    );
+    assert_eq!(next(&m, &two, &[E9], LIMITS).unwrap_err(), Unchained::Split);
 }

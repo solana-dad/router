@@ -872,6 +872,7 @@ mod tests {
         let market = kit.market();
         let amount = 16 * E12;
         let mut asked = ask(s, x, amount, 2);
+        asked.limits = kit::HALF;
         asked.split = true;
         let answer = kit::quote(&market, &asked).unwrap();
         assert_eq!(answer.routes.len(), 2, "{answer:?}");
@@ -917,6 +918,7 @@ mod tests {
         kit.pool(a, b, [E12, 13 * E12 / 8], 2_000);
         let market = kit.market();
         let mut asked = ask(a, b, 20_000_000_000, 2);
+        asked.limits = kit::HALF;
         asked.split = true;
         let answer = kit::quote(&market, &asked).unwrap();
         assert_eq!(answer.routes.len(), 1, "{answer:?}");

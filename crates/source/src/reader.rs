@@ -45,6 +45,77 @@ impl Lane {
     }
 }
 
+/// **How a call to the provider ended**, as a reader counts it ([`Tally`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Outcome {
+    /// It answered what was asked.
+    Answered,
+    /// It refused with an error of its own ([`Tally::last_refusal`] holds
+    /// the code), other than for the size of the answer.
+    Refused,
+    /// It refused, or cut, an answer for its size.
+    TooLarge,
+    /// It answered that it is limited, and to wait.
+    Limited,
+    /// No answer in time.
+    Timeout,
+    /// No answer that reads: the connection, a server's error, a body that
+    /// is not the call's answer.
+    Failed,
+    /// An immediate call the pacer did not let go: never sent.
+    Busy,
+}
+
+impl Outcome {
+    pub const ALL: [Outcome; 7] = [
+        Outcome::Answered,
+        Outcome::Refused,
+        Outcome::TooLarge,
+        Outcome::Limited,
+        Outcome::Timeout,
+        Outcome::Failed,
+        Outcome::Busy,
+    ];
+
+    /// Its word, as a label says it.
+    pub fn word(self) -> &'static str {
+        match self {
+            Outcome::Answered => "answered",
+            Outcome::Refused => "refused",
+            Outcome::TooLarge => "too_large",
+            Outcome::Limited => "limited",
+            Outcome::Timeout => "timeout",
+            Outcome::Failed => "failed",
+            Outcome::Busy => "busy",
+        }
+    }
+}
+
+/// **What a reader counts of its calls** since it was made, for the
+/// router's metrics: an endpoint that refuses or limits every call shows
+/// here before anything else says why.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Tally {
+    /// Calls by lane, in the order of [`Lane::ALL`], and by outcome, in the
+    /// order of [`Outcome::ALL`]. A call asked again counts each time.
+    pub calls: [[u64; 7]; 2],
+    /// The milliseconds the limited answers asked to wait, all told.
+    pub limited_wait_ms: u64,
+    /// Blocks of keys refused whole and asked again in pieces.
+    pub split: u64,
+    /// The code of the provider's last refusal; 0: none yet.
+    pub last_refusal: i64,
+}
+
+impl Tally {
+    /// The calls of `lane` that ended `outcome`.
+    pub fn calls(&self, lane: Lane, outcome: Outcome) -> u64 {
+        let l = Lane::ALL.iter().position(|x| *x == lane).unwrap_or(0);
+        let o = Outcome::ALL.iter().position(|x| *x == outcome).unwrap_or(0);
+        self.calls[l][o]
+    }
+}
+
 /// The latest blockhash, and how long it lives.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Blockhash {
@@ -88,6 +159,12 @@ pub trait Reader: Send + Sync {
     /// default.
     fn block_prices<'a>(&'a self, _blocks: u32) -> Reading<'a, Vec<u64>> {
         Box::pin(async { Err(ReadError::NotOffered) })
+    }
+
+    /// **What it counted of its calls**, where it counts them; `None` by
+    /// default.
+    fn tally(&self) -> Option<Tally> {
+        None
     }
 }
 

@@ -370,7 +370,7 @@ fn served_router(log: &Log) -> Result<Router, String> {
             .silent(HEARTBEAT)
             .slot(slot, Some(slot - 1), SlotStatus::Processed);
     }
-    let mut settings = Settings::default();
+    let mut settings = quoting();
     settings.build.read_wallet = false;
     settings.swap.accept_builds = Accepted::These(vec![deploy::build()]);
     // The kit's modules name no build of their programs: unverified
@@ -456,6 +456,15 @@ fn served(router: &Router, query: &str) -> Result<Vec<u8>, String> {
     ))
 }
 
+/// The settings the served requests run on: the defaults, and the log's
+/// record of every quote (`log.quotes = all`), whose cost each request
+/// counted here carries.
+fn quoting() -> Settings {
+    let mut settings = Settings::default();
+    settings.log.quotes = dad_router::settings::LogQuotes::All;
+    settings
+}
+
 /// **A build request as the service serves it**, with blockhash held and
 /// no request-time wallet read. The response includes the v1 transaction.
 fn served_build(router: &Router, body: &[u8]) -> Result<Vec<u8>, String> {
@@ -469,6 +478,7 @@ fn served_build(router: &Router, body: &[u8]) -> Result<Vec<u8>, String> {
             tickets: &NoTickets,
             tip_account: settings.build.tip_account.unwrap_or_default(),
             work: settings.route.work,
+            limits: settings.guard.limits(),
         },
     )
     .map_err(|why| why.detail)?;
@@ -496,8 +506,7 @@ fn served_build(router: &Router, body: &[u8]) -> Result<Vec<u8>, String> {
 
 /// Adds the served quote and build request operations.
 pub fn served_ops(ops: &mut Vec<Op>) -> Result<(), String> {
-    let log =
-        Log::start(&Settings::default(), Box::new(std::io::sink())).map_err(|e| e.to_string())?;
+    let log = Log::start(&quoting(), Box::new(std::io::sink())).map_err(|e| e.to_string())?;
     let router = Arc::new(served_router(&log)?);
     let one = format!(
         "inputMint={WRAPPED_SOL_MINT}&outputMint={}&amount=1000000000&slippageBps=50&maxHops=1",

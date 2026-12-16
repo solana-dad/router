@@ -2330,6 +2330,14 @@ pub(super) mod kit {
         }
     }
 
+    /// The default fee limit, and half the price as the impact's: the
+    /// limit a market here was built under where a route reads a sixth or
+    /// more against another pool of its pair, or deep into a curve.
+    pub(crate) const HALF: Limits = Limits {
+        impact_bps: 5_000,
+        ..Limits::DEFAULT
+    };
+
     /// **A build that takes every route**, but those crossing a pool it
     /// is told to refuse.
     #[derive(Default)]

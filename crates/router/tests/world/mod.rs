@@ -791,6 +791,7 @@ impl World {
                 tickets: &tickets,
                 tip_account: address("calls tip account"),
                 work: 1_024,
+                limits: dad_search::guard::Limits::DEFAULT,
             },
         )
     }
