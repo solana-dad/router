@@ -116,6 +116,11 @@ pub fn modules() -> Vec<Module> {
             case: "heaven-deep",
         },
         Module {
+            name: "juplend",
+            venue: &dad_venue_juplend::MODULE,
+            case: "juplend-jupusd",
+        },
+        Module {
             name: "meteora-damm-v2",
             venue: &dad_venue_meteora_damm_v2::MODULE,
             case: "meteora-damm-v2-only-b",

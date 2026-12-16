@@ -224,6 +224,7 @@ pub fn record(
     let registry = Registry::new([
         &dad_venue_meteora_damm_v1::MODULE as &'static dyn Venue,
         &dad_venue_heaven::MODULE,
+        &dad_venue_juplend::MODULE,
         &dad_venue_archer::MODULE,
         &dad_venue_manifest::MODULE,
         &dad_venue_byreal::MODULE,

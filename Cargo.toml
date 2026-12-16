@@ -39,6 +39,7 @@ members = [
     "venues/fluxbeam",
     "venues/meteora-damm-v1",
     "venues/heaven",
+    "venues/juplend",
     "venues/meteora-damm-v2",
     "venues/meteora-dbc",
     "venues/manifest",

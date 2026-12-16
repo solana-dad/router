@@ -195,6 +195,22 @@ fn dlmm_pro() {
     );
 }
 
+/// A pool trades by its bytes: its swaps are on. Its vaults are the
+/// market's, which no pool names.
+#[test]
+fn juplend() {
+    assert_eq!(
+        said("juplend-", &dad_venue_juplend::MODULE),
+        Said {
+            pools: 4,
+            named: 4,
+            vaults: 0,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
 /// A pool trades by its bytes: its swaps are on.
 #[test]
 fn pancakeswap() {

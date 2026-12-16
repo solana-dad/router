@@ -49,6 +49,7 @@ fn modules() -> Vec<(&'static str, &'static dyn Venue)> {
         ("dlmm-pro", &dad_venue_dlmm_pro::MODULE),
         ("fluxbeam", &dad_venue_fluxbeam::MODULE),
         ("heaven", &dad_venue_heaven::MODULE),
+        ("juplend", &dad_venue_juplend::MODULE),
         ("manifest", &dad_venue_manifest::MODULE),
         ("meteora-damm-v1", &dad_venue_meteora_damm_v1::MODULE),
         ("meteora-damm-v2", &dad_venue_meteora_damm_v2::MODULE),
@@ -302,6 +303,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("dlmm-pro", 9),
             ("fluxbeam", 11),
             ("heaven", 5),
+            ("juplend", 4),
             ("manifest", 3),
             ("meteora-damm-v1", 7),
             ("meteora-damm-v2", 16),
@@ -364,6 +366,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("dlmm-pro", 44_000),
             ("fluxbeam", 100_000),
             ("heaven", 43_070),
+            ("juplend", 260_000),
             ("manifest", 16_000),
             ("meteora-damm-v1", 86_000),
             ("meteora-damm-v2", 16_425),
@@ -514,6 +517,27 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
                 Before::Lamports,
                 (20, 20, 0, 20),
                 room(22_786, 229),
+                0
+            ),
+            (
+                "juplend",
+                Before::There,
+                (24, 48, 0, 0),
+                room(101_832, 315),
+                0
+            ),
+            (
+                "juplend",
+                Before::Absent,
+                (24, 24, 24, 0),
+                room(103_570, 310),
+                0
+            ),
+            (
+                "juplend",
+                Before::Lamports,
+                (24, 24, 0, 24),
+                room(104_186, 308),
                 0
             ),
             (
@@ -1027,6 +1051,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             ("found, and absent", "heaven", 20, 13_332, none, Some(7_365)),
             (
                 "found, and absent",
+                "juplend",
+                24,
+                15_746,
+                none,
+                Some(92_753)
+            ),
+            (
+                "found, and absent",
                 "manifest",
                 12,
                 13_353,
@@ -1177,6 +1209,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 16_413,
                 none,
                 Some(4_284)
+            ),
+            (
+                "found, and lamports",
+                "juplend",
+                24,
+                18_827,
+                none,
+                Some(89_672)
             ),
             (
                 "found, and lamports",
@@ -1337,6 +1377,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 2_811,
                 none,
                 Some(17_398)
+            ),
+            (
+                "absent, and lamports",
+                "juplend",
+                24,
+                2_815,
+                none,
+                Some(100_489)
             ),
             (
                 "absent, and lamports",
@@ -2174,8 +2222,9 @@ struct Own {
 }
 
 /// The modules whose programs look through the account they pay into for
-/// the memo it wants, and burn more there than [`OWN_READ_UNITS`] counts.
-const LOOK_FOR_THE_MEMO: [&str; 3] = ["dlmm-pro", "meteora-dlmm", "orca-whirlpool"];
+/// the memo it wants, or hand the two accounts to a market that reads them
+/// again, and burn more there than [`OWN_READ_UNITS`] counts.
+const LOOK_FOR_THE_MEMO: [&str; 4] = ["dlmm-pro", "juplend", "meteora-dlmm", "orca-whirlpool"];
 
 /// **What the trader's own token accounts cost a swap at their
 /// costliest, on every module.** The owner of a token account can leave
@@ -2381,6 +2430,7 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("dlmm-pro", 134, 0),
             ("fluxbeam", 2, 0),
             ("heaven", 43, 0),
+            ("juplend", 312, 0),
             ("manifest", 2, 0),
             ("meteora-damm-v1", 32, 0),
             ("meteora-damm-v2", 2, 0),
@@ -2432,6 +2482,7 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("dlmm-pro", (29, 4), 425, 149, 11_817, 0),
             ("fluxbeam", (36, 24), 336, 2, 22_577, 0),
             ("heaven", (20, 20), 362, 56, 6_344, 0),
+            ("juplend", (24, 6), 388, 325, 48_068, 0),
             ("manifest", (12, 4), 336, 2, 4_657, 0),
             ("meteora-damm-v1", (24, 0), 63, 58, 3_496, 0),
             ("meteora-damm-v2", (128, 32), 336, 2, 1_771, 0),

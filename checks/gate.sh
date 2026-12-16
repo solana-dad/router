@@ -59,6 +59,7 @@ crates=(
     "dad-venue-fluxbeam|-"
     "dad-venue-meteora-damm-v1|-"
     "dad-venue-heaven|-"
+    "dad-venue-juplend|-"
     "dad-venue-manifest|-"
     "dad-venue-meteora-damm-v2|-"
     "dad-venue-meteora-dbc|-"

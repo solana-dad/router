@@ -301,6 +301,7 @@ dependencies = [
  "dad-venue-dlmm-pro",
  "dad-venue-fluxbeam",
  "dad-venue-heaven",
+ "dad-venue-juplend",
  "dad-venue-manifest",
  "dad-venue-meteora-damm-v1",
  "dad-venue-meteora-damm-v2",
@@ -575,6 +576,16 @@ name = "dad-venue-heaven"
 version = "0.1.0"
 dependencies = [
  "dad-decode",
+ "dad-num",
+ "dad-token",
+ "dad-venue",
+ "dad-wire",
+]
+
+[[package]]
+name = "dad-venue-juplend"
+version = "0.1.0"
+dependencies = [
  "dad-num",
  "dad-token",
  "dad-venue",

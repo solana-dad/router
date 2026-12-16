@@ -31,6 +31,7 @@ dad-venue-deriverse    # a module that is measured
 dad-venue-dlmm-pro  # a module that is measured
 dad-venue-fluxbeam      # a module that is measured
 dad-venue-heaven        # a module that is measured
+dad-venue-juplend       # a module that is measured
 dad-venue-manifest      # a module that is measured
 dad-venue-meteora-damm-v2  # a module that is measured
 dad-venue-meteora-dbc   # a module that is measured

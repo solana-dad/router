@@ -35,4 +35,4 @@ pub mod rate;
 mod short;
 mod u256;
 
-pub use u256::{div_rem_u128, mul_div_ceil, mul_div_floor, U256};
+pub use u256::{div_rem_u128, mul_div_ceil, mul_div_floor, sqrt_floor, U256};

@@ -1,0 +1,20 @@
+# dad-venue-juplend: JupLend's pools as a module. Everything the rest of the
+# code knows of the protocol is in this folder.
+[package]
+name = "dad-venue-juplend"
+description = "JupLend as a protocol module: a pool whose reserves are its position in a lending market, what it supplied and what it owes there, its range around a center price, its swaps both ways, and the limits the market holds it to."
+version = "0.1.0"
+edition.workspace = true
+rust-version = "1.98"
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+
+[dependencies]
+dad-num = { version = "0.1.0", path = "../../crates/num" }
+dad-token = { version = "0.1.0", path = "../../crates/token" }
+dad-venue = { version = "0.1.0", path = "../../crates/venue" }
+
+[dev-dependencies]
+# SHA-256, to hash each discriminator again from its name.
+dad-wire = { path = "../../crates/wire", features = ["alloc"] }
