@@ -47,7 +47,14 @@
 //! - On the background lane, a program's data account one answer cannot
 //!   hold (too large, or refused whole by the endpoint) is read alone in
 //!   parts of [`PART`] (256 KiB) with `dataSlice`, and kept only if its
-//!   header, read again after the last part, has not changed.
+//!   header, read again after the last part, has not changed. The reader
+//!   keeps what it so read, and the next read of the account is of its
+//!   header alone (45 bytes, one call): where the header and the size
+//!   are the same, the bytes kept are answered at that call's slot. The
+//!   programs of a build's venues are read again at every start, every
+//!   repair of a hole in the feed and every subscription that takes them,
+//!   tens of megabytes each time, which at one call a second is minutes
+//!   of a provider's budget.
 //! - Answers are parsed straight into typed values with no JSON tree, and
 //!   account bytes are decoded from base64 directly into their `Arc<[u8]>`.
 //! - The endpoint URL may hold a key; nothing here prints it. The default
@@ -68,6 +75,7 @@ mod http;
 mod join;
 mod market;
 
+use std::collections::HashMap;
 use std::fmt;
 use std::num::NonZeroU32;
 use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
@@ -235,6 +243,18 @@ pub struct JsonRpc {
     scan_in: Within,
     most: usize,
     tallies: Tallies,
+    /// The programs' data read in parts, each as last read: read again
+    /// by its header alone while the header holds ([`JsonRpc::held_again`]).
+    programs: Mutex<HashMap<Address, Held>>,
+}
+
+/// A program's data as it was read in parts: its header (the slot of its
+/// deploy and its authority), the account's size, and its bytes.
+#[derive(Clone)]
+struct Held {
+    head: std::sync::Arc<[u8]>,
+    space: u64,
+    data: std::sync::Arc<[u8]>,
 }
 
 /// What the reader counts of its calls, as [`Tally`] says it.
@@ -296,6 +316,10 @@ impl Drop for Taken<'_> {
 
 fn lock(pacer: &Mutex<Pacer>) -> MutexGuard<'_, Pacer> {
     pacer.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn held(programs: &Mutex<HashMap<Address, Held>>) -> MutexGuard<'_, HashMap<Address, Held>> {
+    programs.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// `d` after `at`, or a far time short of it where the clock cannot hold
@@ -405,6 +429,7 @@ impl JsonRpc {
             },
             most: settings.answer_most,
             tallies: Tallies::default(),
+            programs: Mutex::new(HashMap::new()),
         })
     }
 
@@ -642,6 +667,17 @@ impl JsonRpc {
         lane: Lane,
     ) -> Boxed<'a, Result<Vec<Read>, ReadError>> {
         Box::pin(async move {
+            // A program's data read in parts before: its header first, with
+            // no whole read the endpoint refused.
+            if let ([key], Lane::Background) = (keys, lane) {
+                if held(&self.programs).contains_key(key) {
+                    match self.in_parts(key).await {
+                        Ok(read) => return Ok(vec![read]),
+                        Err(Parts::Missed(m)) => return Err(m.told()),
+                        Err(Parts::NotProgramData) => {}
+                    }
+                }
+            }
             let read = self
                 .call(
                     |id| answer::multiple_accounts(id, keys),
@@ -697,6 +733,9 @@ impl JsonRpc {
     /// the account is. The read is at the slot of the first part. An
     /// account that is not a program's data is not read so.
     async fn in_parts(&self, key: &Address) -> Result<Read, Parts> {
+        if let Some(read) = self.held_again(key).await? {
+            return Ok(read);
+        }
         let first = self.part(key, 0, PART).await?;
         let Some(head) = first.account else {
             return Ok(Read {
@@ -738,15 +777,58 @@ impl JsonRpc {
         if again.account.map(|a| a.data) != Some(data[..PROGRAM_DATA_HEADER].into()) {
             return Err(torn("its header changed"));
         }
+        let data: std::sync::Arc<[u8]> = data.into();
+        if let Some(space) = first.space {
+            held(&self.programs).insert(
+                *key,
+                Held {
+                    head: data[..PROGRAM_DATA_HEADER].into(),
+                    space,
+                    data: data.clone(),
+                },
+            );
+        }
         Ok(Read {
             key: *key,
             slot: first.slot,
             account: Some(dad_venue::Account {
-                data: data.into(),
+                data,
                 owner: head.owner,
                 lamports: head.lamports,
             }),
         })
+    }
+
+    /// **A program's data read in parts before, read again by its header
+    /// alone**: one call of [`PROGRAM_DATA_HEADER`] bytes. Where the
+    /// header and the account's size are those of the bytes held, nothing
+    /// was written since (a deploy, an upgrade or an extension rewrites
+    /// the slot in the header, as the read in parts already holds between
+    /// its parts), and the bytes held are the account's at the slot of
+    /// this call. `None` where nothing is held, or the header or the size
+    /// moved: what was held is let go, and the account is read in parts.
+    async fn held_again(&self, key: &Address) -> Result<Option<Read>, Parts> {
+        let Some(was) = held(&self.programs).get(key).cloned() else {
+            return Ok(None);
+        };
+        let now = self.part(key, 0, PROGRAM_DATA_HEADER).await?;
+        match now.account {
+            Some(a) if a.owner == LOADER && a.data == was.head && now.space == Some(was.space) => {
+                Ok(Some(Read {
+                    key: *key,
+                    slot: now.slot,
+                    account: Some(dad_venue::Account {
+                        data: was.data,
+                        owner: a.owner,
+                        lamports: a.lamports,
+                    }),
+                }))
+            }
+            _ => {
+                held(&self.programs).remove(key);
+                Ok(None)
+            }
+        }
     }
 
     /// `len` bytes of the account at `key` from `offset`, on the
@@ -1101,6 +1183,56 @@ mod tests {
             matches!(e, ReadError::Transient(ref why) if why.contains("header changed")),
             "{e:?}"
         );
+    }
+
+    /// **A program's data read in parts is read again by its header
+    /// alone** while the header holds: one call, no whole read, the bytes
+    /// kept, at that call's slot. An upgrade rewrites the header, and the
+    /// data is read in parts again.
+    #[test]
+    fn a_program_data_read_again_is_its_header_alone_until_an_upgrade() {
+        let account = program_data(2 * PART + 1000);
+        // From call 7 on, the header reads as an upgrade wrote it.
+        let at = capped_node(
+            account.clone(),
+            "BPFLoaderUpgradeab1e11111111111111111111111",
+            6,
+        );
+        let mut s = Settings::new(format!("http://{at}"));
+        s.abilities = Some(Abilities::baseline());
+        let reader = JsonRpc::new(s).expect("the reader");
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("a runtime");
+        let key = Address::new_from_array([9; 32]);
+        let read = || {
+            let mut read = rt
+                .block_on(reader.accounts(&[key], Lane::Background))
+                .expect("read");
+            read.remove(0)
+        };
+        // Calls 1 to 5: refused whole, three parts, the header again.
+        let first = read();
+        assert_eq!(first.slot, 102);
+        // Call 6: the header alone, as it was.
+        let again = read();
+        assert_eq!(again.slot, 106, "one call");
+        let kept = |r: &Read| r.account.as_ref().expect("on chain").data.clone();
+        assert!(std::sync::Arc::ptr_eq(&kept(&first), &kept(&again)));
+        // Call 7: the header moved; calls 8 to 11 read the parts again.
+        let upgraded = read();
+        assert_eq!(upgraded.slot, 108);
+        let data = kept(&upgraded);
+        assert_eq!(data[4], account[4] ^ 1);
+        assert!(data[PROGRAM_DATA_HEADER..] == account[PROGRAM_DATA_HEADER..]);
+        let tally = reader.tally().expect("counted");
+        assert_eq!(
+            tally.calls(Lane::Background, Outcome::TooLarge),
+            1,
+            "one whole read"
+        );
+        assert_eq!(tally.calls(Lane::Background, Outcome::Answered), 10);
     }
 
     /// **A node that answers `getMultipleAccounts` of `most` keys at

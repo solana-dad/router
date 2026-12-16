@@ -34,9 +34,13 @@ reader call that reads part of an account (see [the deploy](deploy.md)).
 The reads are one call for all; where it fails, each account is read
 alone, asked again every 10 s, holding back no other. A program's data
 that one answer of the endpoint cannot hold (a program takes up to
-10 MiB; solana.dad, for one, refuses an answer past a few) is read alone
-in parts of 1 MiB (`dataSlice`), and held only where its header, read
-again after the last part, did not change. A read is taken only
+10 MiB; solana.dad refuses an answer past one MiB, and its keyless
+endpoint past half of one) is read alone in parts of 256 KiB
+(`dataSlice`), and held only where its header, read again after the
+last part, did not change. The reader keeps what it so read: the next
+read of that account is of its header alone, one call, and where the
+header and the length are the same it answers the bytes kept, at that
+call's slot. A read is taken only
 at a later slot than the one held; one that finds the deploy held (the
 same slot of deploy in its header, the same length) is the same build, and
 marks nothing: only an upgrade writes a program's code, with its slot, at
