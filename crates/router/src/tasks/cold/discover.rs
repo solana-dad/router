@@ -291,6 +291,8 @@ fn unseen(ctx: &Ctx, mint: &Address) -> bool {
 enum Ended {
     /// Pools were found and read: the quote is made again.
     Found,
+    /// Pools were found, and their read runs past the deadline.
+    Reading,
     /// It runs, behind or elsewhere, or it failed: the mint is being
     /// discovered.
     Discovering,
@@ -328,7 +330,7 @@ pub(super) async fn after(
     for coin in unseen {
         match one(ctx, coin, asked, until).await {
             Ended::Found => found = true,
-            Ended::Discovering => discovering = true,
+            Ended::Reading | Ended::Discovering => discovering = true,
             Ended::Empty => {}
         }
     }
@@ -340,6 +342,18 @@ pub(super) async fn after(
         })),
         answer => answer,
     }
+}
+
+/// **A chosen coin of the light profile looked up**, whatever already
+/// routes it: the provider's lookup and the build's sources, and the
+/// pools they find read, within `until` and then to their end. A request
+/// looks a coin up only where nothing routes it and the index holds no
+/// pool of it, so a coin with a pool derived from its mint (a launch
+/// curve, a pool at its canonical address) was routed on that pool alone,
+/// and its main pools, which only a lookup names, were never found.
+/// Whether the lookup answered, with pools or with none.
+pub(crate) async fn chosen(ctx: &Arc<Ctx>, coin: Address, asked: &Asked, until: Instant) -> bool {
+    !matches!(one(ctx, coin, asked, until).await, Ended::Discovering)
 }
 
 /// **Discovers `coin`** for a request whose deadline is `until`.
@@ -391,7 +405,7 @@ async fn one(ctx: &Arc<Ctx>, coin: Address, asked: &Asked, until: Instant) -> En
         return if read_found(ctx, coin, &notes, asked, until).await {
             Ended::Found
         } else {
-            Ended::Discovering
+            Ended::Reading
         };
     }
     if means.scans() && discovery.scanning.load(Ordering::Relaxed) < SCANNING_MOST {
