@@ -32,7 +32,9 @@ pub mod bins;
 pub mod cl;
 pub mod laid;
 pub mod rate;
+mod root;
 mod short;
 mod u256;
 
+pub use root::sqrt_floor;
 pub use u256::{div_rem_u128, mul_div_ceil, mul_div_floor, U256};

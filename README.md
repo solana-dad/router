@@ -20,6 +20,7 @@ reference](docs/reference/http.md) and [the settings](docs/settings.md).
 | `venues/fluxbeam` | FluxBeam: constant-product pools on its token-swap deploy, with an owner fee and Token-2022 transfer fees |
 | `venues/manifest` | Manifest: an order book, quoted by walking the resting orders |
 | `venues/heaven` | Heaven: launchpad pools that trade from their first slot, with fees set by market cap |
+| `venues/juplend` | JupLend: pools whose reserves are positions in a lending market, inside a range around a center price |
 | `venues/meteora-damm-v1` | Meteora DAMM v1: pools of shares of Meteora vaults, constant product or stable curve |
 | `venues/meteora-damm-v2` | Meteora DAMM v2: pools priced on their own tracked reserves, with scheduled or dynamic fees |
 | `venues/meteora-dbc` | Meteora DBC: launch curves of up to twenty segments that migrate into a pool when complete |

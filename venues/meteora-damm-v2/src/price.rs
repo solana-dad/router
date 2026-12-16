@@ -34,7 +34,7 @@
 //!
 //! Nothing here reads an account.
 
-use dad_num::{div_rem_u128, U256};
+use dad_num::{div_rem_u128, sqrt_floor, U256};
 use dad_venue::{Clock, Refusal};
 
 use crate::accounts::{
@@ -264,36 +264,6 @@ fn bins_count(bin_step: u128, a: u128, b: u128, onto: Option<u128>) -> bool {
 /// `2¹²⁸ / bin step`, so under 2¹⁰⁸ here, under 2¹²³ doubled and in basis
 /// points, and under 2¹²⁸ on a reference under 2¹²⁷.
 const BIN_STEP_NEVER_OVERFLOWS: u128 = 1 << 20;
-
-/// `⌊√n⌋`, for an `n` under 2²⁵⁴; `None` from 2²⁵⁴ on.
-///
-/// Up to 128 bits it is the integer's own root. Past them: the root of
-/// the top 128 bits, taken at an even shift, is under the root by less
-/// than one part in 2⁶³. One step from it, `⌊(x + ⌊n / x⌋) / 2⌋`, is
-/// never under the root rounded down, and over it by one at most, where
-/// `n` is just short of a square; its square says which.
-fn sqrt_floor(n: &U256) -> Option<u128> {
-    let bits = n.bits();
-    if bits <= 128 {
-        return n.try_u128().map(u128::isqrt);
-    }
-    if bits > 254 {
-        return None;
-    }
-    // Even, and enough to bring `n` into 128 bits: from 2 to 126.
-    let shift = (bits - 127) & !1;
-    let top = n.shr(shift).try_u128()?;
-    // A root of 64 bits, moved up by 1 to 63.
-    let near = top.isqrt().checked_shl(shift / 2)?;
-    let quotient = n.div_round(&U256::from(near), false)?.try_u128()?;
-    // Their mean, without their sum: `near` is even, by its shift.
-    let root = near / 2 + quotient / 2;
-    if U256::mul(root, root) > *n {
-        root.checked_sub(1)
-    } else {
-        Some(root)
-    }
-}
 
 /// **The square-root price of a constant product that tracks `a` and
 /// `b`**, in Q64.64, as the program writes it after a swap:

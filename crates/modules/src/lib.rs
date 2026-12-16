@@ -48,6 +48,9 @@ pub fn public() -> Vec<Module> {
             .experimental(),
         Module::new(&dad_venue_fluxbeam::MODULE).swap_calls(TAGGED_SWAP),
         Module::new(&dad_venue_heaven::MODULE).decoder(&dad_venue_heaven::decode::DECODER),
+        Module::new(&dad_venue_juplend::MODULE)
+            .swap_calls(MARKET_POOLS)
+            .experimental(),
         Module::new(&dad_venue_manifest::MODULE)
             .swap_calls(MANIFEST_SWAP)
             .experimental(),
@@ -150,6 +153,17 @@ const BINS: SwapCalls = {
     SwapCalls {
         exact_in: &[&i::SWAP, &i::SWAP2],
         exact_out: &[&i::SWAP_EXACT_OUT, &i::SWAP_EXACT_OUT2],
+        ..NONE
+    }
+};
+
+/// **The pools that are positions in a lending market**: `swap_in` pins the
+/// input, `swap_out` the output.
+const MARKET_POOLS: SwapCalls = {
+    use dad_venue_juplend::program::instruction as i;
+    SwapCalls {
+        exact_in: &[&i::SWAP_IN],
+        exact_out: &[&i::SWAP_OUT],
         ..NONE
     }
 };

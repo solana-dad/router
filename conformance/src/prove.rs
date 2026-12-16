@@ -64,7 +64,7 @@ pub const TRANSCRIPT: &str = "DAD_CONFORMANCE_TRANSCRIPT";
 
 /// The modules, each under the name of its folder in `venues/`, which is
 /// what its cases' names start with and its proofs are named by.
-pub fn modules() -> [(&'static str, &'static dyn Venue); 20] {
+pub fn modules() -> [(&'static str, &'static dyn Venue); 21] {
     [
         ("archer", &dad_venue_archer::MODULE),
         ("byreal", &dad_venue_byreal::MODULE),
@@ -72,6 +72,7 @@ pub fn modules() -> [(&'static str, &'static dyn Venue); 20] {
         ("dlmm-pro", &dad_venue_dlmm_pro::MODULE),
         ("fluxbeam", &dad_venue_fluxbeam::MODULE),
         ("heaven", &dad_venue_heaven::MODULE),
+        ("juplend", &dad_venue_juplend::MODULE),
         ("manifest", &dad_venue_manifest::MODULE),
         ("meteora-damm-v1", &dad_venue_meteora_damm_v1::MODULE),
         ("meteora-damm-v2", &dad_venue_meteora_damm_v2::MODULE),
@@ -1309,7 +1310,7 @@ mod tests {
         let all = pieces(&token, &tests);
         assert_eq!(
             all.iter().filter(|p| matches!(p, Piece::Trades(_))).count(),
-            20
+            21
         );
         assert!(all.contains(&Piece::Proofs("token".into())));
         assert!(all.contains(&Piece::Proofs("decode_pumpfun".into())));

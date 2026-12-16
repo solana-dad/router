@@ -83,7 +83,7 @@ Every module is proved on the venue's own program: its executable,
 recorded from mainnet, runs in an SVM in the process the swaps the
 module quoted and built, with no slippage allowed, and the module is
 held to the atom ([the proofs](../conformance/README.md)). The public
-modules are Byreal, FluxBeam, Heaven, Meteora DAMM V1, Meteora DAMM V2, Meteora
+modules are Byreal, FluxBeam, Heaven, JupLend, Meteora DAMM V1, Meteora DAMM V2, Meteora
 DBC, Meteora DLMM, Meteora DLMM Pro, Moonit, Orca Whirlpool, PancakeSwap,
 Pump.fun, PumpSwap, Raydium CLMM, Raydium CPMM, Raydium LaunchLab and Raydium
 AMM V4. Adding one is

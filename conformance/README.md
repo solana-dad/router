@@ -577,6 +577,27 @@ Not proved: an exact-out leg, which the module does not quote; the spot page, be
 |---|---:|---|
 | Deriverse | 475,835,000 | `3caf34bb0f320703b087a104537df75e16dba6489cc987f72186b7a69c78a8d2` |
 
+### JupLend
+
+`tests/juplend.rs`, on four pools. A swap pays the module's quote to the atom each way, exact input and exact output, and the program refuses the same swap asked for one atom more.
+
+Also proved, on the recorded pools from the recorded second to a month later, as interest runs and the market's limits open: 1,512 swaps of amounts from one too small to one past what trades, and 600 refused by both, none by the module alone; a pool's own limit at the market, supplied or owed, found to the atom by both (eight ways); another wallet named to pay the fee; a pool whose swaps are off, refused by both.
+
+Not proved: a leg inside a route, as no pool the module prices trades SOL; a pool whose center price an oracle answers, or whose range moves, which the module does not price; the market's most use of a token, which no recorded pool comes near.
+
+| Case | Recorded at slot | What it is for |
+|---|---:|---|
+| `juplend-asym` | 482,223,011 | what it supplied alone, a range wider under its center price than over it |
+| `juplend-debt` | 482,222,899 | what it owes alone, USDC against USDT |
+| `juplend-jupusd` | 482,222,780 | both products, a swap split between them |
+| `juplend-usdg` | 482,222,558 | what it supplied alone, a mint under Token-2022 |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---:|---|
+| JupLend, the pools | 473,720,900 | `69d328bc3a73321f13cb9eabdb400f128fb972fb8357dcdaa923e0465751cb84` |
+| JupLend, the market | 453,953,579 | `afc2ffb48042500766b47dada39603d2aeb36caab3751ad37b4ffafcd437883b` |
+| JupLend, the oracle | 466,022,647 | `d6d7592619a15e7a6c7e39185eb27b99fa3c79dfbbfd1b15fc6204c969aa8cac` |
+
 ### Meteora DLMM Pro
 
 `tests/dlmm_pro.rs`, on nine pools. A swap pays the module's quote to the atom each way, and the program refuses the same swap asked for one atom more.

@@ -6,6 +6,10 @@ follow [semantic versioning](https://semver.org/).
 
 ## Unreleased
 
+- A protocol module, experimental: `venues/juplend`, pools whose reserves
+  are positions in a lending market, with the interest that moves them by
+  the second and the market's limits on what a swap takes out.
+- `dad_num::sqrt_floor`: the 256-bit root one module had.
 - Two protocol modules, both experimental: `venues/dlmm-pro`, liquidity
   and limit orders walked tick by tick under a base and a dynamic fee,
   exact input only; and `venues/pancakeswap`, concentrated pools over the

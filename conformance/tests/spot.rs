@@ -334,6 +334,36 @@ mod dlmm_pro {
     }
 }
 
+mod juplend {
+    use dad_venue_juplend::MODULE;
+
+    use super::*;
+
+    const CASES: &str = "juplend-";
+
+    /// **No swap on a recorded pool is quoted more than its amount is
+    /// worth at the spot rate**, each way, from an atom to the largest
+    /// it fills; and the answer is linear, one rate both ways, and
+    /// refused for the pool's state alone. The swaps on the program are
+    /// held to the answer by the module's own proofs on its bench.
+    #[test]
+    fn no_swap_is_quoted_more_than_the_spot_answer() {
+        assert_eq!(
+            ladders(CASES, &MODULE),
+            Ladders {
+                ways: 8,
+                answered: 784,
+                refused: 0,
+                quoted: 329,
+                pinned: 321,
+                within_10_ppm: 8,
+                within_100_ppm: 8,
+                told: 8
+            }
+        );
+    }
+}
+
 mod pancakeswap {
     use dad_venue_pancakeswap::MODULE;
 
@@ -2991,12 +3021,13 @@ mod guard {
     };
 
     /// The modules of the repository, each with the prefix of its cases.
-    fn modules() -> [(&'static str, &'static dyn Venue); 17] {
+    fn modules() -> [(&'static str, &'static dyn Venue); 18] {
         [
             ("byreal-", &dad_venue_byreal::MODULE),
             ("dlmm-pro-", &dad_venue_dlmm_pro::MODULE),
             ("fluxbeam-", &dad_venue_fluxbeam::MODULE),
             ("heaven-", &dad_venue_heaven::MODULE),
+            ("juplend-", &dad_venue_juplend::MODULE),
             ("meteora-damm-v1-", &dad_venue_meteora_damm_v1::MODULE),
             ("meteora-damm-v2-", &dad_venue_meteora_damm_v2::MODULE),
             ("meteora-dbc-", &dad_venue_meteora_dbc::MODULE),
@@ -3487,8 +3518,8 @@ mod guard {
         assert_eq!(
             all,
             Measures {
-                trades: 21_575,
-                measured: 21_335,
+                trades: 21_896,
+                measured: 21_656,
                 unmeasured: 240,
                 cut_across_a_mint_that_withholds: 203,
                 cut: 1_446,
@@ -3498,20 +3529,20 @@ mod guard {
                 forward_alone: 192,
                 backward_less: 2_555,
                 decided_otherwise_backward: 1,
-                by_the_probe: 16_804,
-                not_by_the_probe: 4_531,
-                served: 14_117,
+                by_the_probe: 16_997,
+                not_by_the_probe: 4_659,
+                served: 14_438,
                 over_the_fee: 895,
                 over_the_impact: 6_323,
                 furthest_under: 7_110,
                 furthest_under_of_a_large_probe: 1_148,
                 over_ten_on_the_thin_ways: 35,
                 furthest_under_of_a_large_probe_that_moves_nothing: 6,
-                dust: 3_169,
-                dust_not_by_the_probe: 2_752,
+                dust: 3_173,
+                dust_not_by_the_probe: 2_756,
                 beaten: 189,
                 probes_beaten: 580,
-                at_the_answer: 92,
+                at_the_answer: 92
             }
         );
         let per_way: Vec<_> = per_way
