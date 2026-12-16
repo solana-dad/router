@@ -536,6 +536,7 @@ fn base64(s: &str) -> Option<Vec<u8>> {
 /// `ClaimOnForeignAccount`, as the same claim on Carol's account is, and
 /// the same claim on an account the payer owns lands.
 #[test]
+#[ignore = "calls the test-only venue, which program/build.sh builds: it is not on chain"]
 fn a_multisig_of_the_token_program_is_not_a_token_account_of_the_payers() {
     let mut scene = scene();
     let p = PAYER.to_bytes();
@@ -621,6 +622,7 @@ fn a_multisig_of_the_token_program_is_not_a_token_account_of_the_payers() {
 /// keeps this design (SPEC §6), and `describe` names those accounts among
 /// the ones it does not check.
 #[test]
+#[ignore = "calls the test-only venue, which program/build.sh builds: it is not on chain"]
 fn a_venue_spends_what_the_payer_holds_as_a_delegate() {
     let mut scene = scene();
     let mut tail = vec![3u8];
@@ -668,6 +670,7 @@ fn a_venue_spends_what_the_payer_holds_as_a_delegate() {
 /// number. The control: to `0xFEFF` it lands, and the event of a swap
 /// through that venue tags its step with it.
 #[test]
+#[ignore = "calls the test-only venue, which program/build.sh builds: it is not on chain"]
 fn a_venue_number_cannot_be_the_tag_of_a_builtin() {
     let mut scene = scene();
     let set_venue = |venue_id: u16| Instruction {
@@ -714,6 +717,7 @@ fn a_venue_number_cannot_be_the_tag_of_a_builtin() {
 /// makes the program refuse the swap (`SiblingTouchesUserAccount`). With
 /// the flag, the phrase says it runs.
 #[test]
+#[ignore = "calls the test-only venue, which program/build.sh builds: it is not on chain"]
 fn the_guard_the_config_turns_on_is_described() {
     let mut scene = scene();
     let keys: Vec<[u8; 32]> = scene.metas.iter().map(|m| m.pubkey.to_bytes()).collect();
@@ -846,6 +850,7 @@ fn group_run(candidates: [(u8, u64, bool); 2], floor: i64) -> (Run, [u64; 4]) {
 /// marginal price, each stub is called on its half, and the payer gets
 /// what both paid.
 #[test]
+#[ignore = "calls the test-only venue, which program/build.sh builds: it is not on chain"]
 fn two_candidates_of_a_group_each_run_on_their_share() {
     let (run, [a, b, in1, in2]) = group_run([(HONEST, 0, true), (HONEST, 0, true)], 900_000);
     assert!(run.landed, "{:?}: {:#?}", run.swap_error(), run.logs);
@@ -863,6 +868,7 @@ fn two_candidates_of_a_group_each_run_on_their_share() {
 /// signature) is refused by the box of the source: the route spends the
 /// input exactly. Nothing moves.
 #[test]
+#[ignore = "calls the test-only venue, which program/build.sh builds: it is not on chain"]
 fn a_candidate_taking_past_its_share_is_refused_by_the_source_box() {
     let (run, [a, b, ..]) = group_run(
         [(HONEST, 0, true), (CONSUME_MORE, 5 * A_IN, false)],
@@ -883,6 +889,7 @@ fn a_candidate_taking_past_its_share_is_refused_by_the_source_box() {
 /// candidates took and paid: the destination's floor alone (one atom)
 /// would have let it land.
 #[test]
+#[ignore = "calls the test-only venue, which program/build.sh builds: it is not on chain"]
 fn a_candidate_paying_less_is_refused_by_the_group_rate() {
     let (run, [a, b, ..]) = group_run([(HONEST, 0, true), (GIVE_LESS, 300_000, false)], 1);
     assert_eq!(

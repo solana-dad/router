@@ -698,6 +698,7 @@ fn every_blob_is_the_bytes_frozen_on_its_hash_and_the_scene_is_the_one_it_was_wr
 /// verdict, the exact code and who gave it, no CPI where the prelude
 /// refuses, and the balance changes.
 #[test]
+#[ignore = "calls the test-only venue, which program/build.sh builds: it is not on chain"]
 fn every_blob_replays_to_its_verdict_and_its_balance_changes() {
     let scene = scene();
     let bench =
@@ -776,6 +777,7 @@ fn with_flags(svm: &LiteSVM, flags: u16) -> LiteSVM {
 /// for the guard or not. With `IX_GUARD_OFF` both land, but where the blob
 /// asks for the guard itself: there the later write is still refused.
 #[test]
+#[ignore = "calls the test-only venue, which program/build.sh builds: it is not on chain"]
 fn the_guard_is_on_unless_the_config_turns_it_off() {
     let scene = scene();
     let bench =

@@ -1628,7 +1628,10 @@ lane "conformance: the lock file agrees with the main one" locks_agree "${bench[
 lane "conformance: format" cargo fmt "${bench[@]}" --check
 lane "conformance: lint" lints -F "${bench[@]}"
 lane "conformance: the programs are held" programs_are_held
-lane "conformance: the proofs" runs_tests cargo test --locked "${bench[@]}" --no-fail-fast
+# With the proofs that call the test-only venue, which the lane before built:
+# a plain `cargo test` leaves them out, as it is not on chain to fetch.
+lane "conformance: the proofs" runs_tests cargo test --locked "${bench[@]}" --no-fail-fast \
+    -- --include-ignored
 lane "conformance: docs" docs_build_clean "${bench[@]}"
 lane "conformance: dependencies are the listed ones" \
     dependencies_are_listed checks/conformance-dependencies.txt "${bench[@]}"

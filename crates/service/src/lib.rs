@@ -494,8 +494,8 @@ fn start(
     // its venue by its place among the modules the router keeps, which
     // leaves out an experimental one not turned on.
     let venues = dad_router::chosen_names(&modules, &settings.profile);
+    let (count, feeds) = (venues.len(), sources.feeds.len());
     extras.chain_journal(Box::new(journal::Journal::new(log.clone(), venues)));
-    let (count, feeds) = (modules.len(), sources.feeds.len());
     let router = Router::start(
         modules,
         settings,
