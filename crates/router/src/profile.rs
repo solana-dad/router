@@ -35,7 +35,10 @@
 //!   whatever already routes it, and what they find is read: a pool
 //!   derived from the coin's mint routes it, and a request looks up only
 //!   a coin nothing routes, so the coin's main pools would never be
-//!   found. Again [`LOOK_UP_AGAIN`] after a lookup that answered,
+//!   found. With them, its pools with each core hub at the fee tiers of
+//!   the concentrated venues ([`Venue::tiers`](dad_venue::Venue::tiers)),
+//!   the deepest of them: their addresses take both mints and a tier,
+//!   and a provider's lookup may name none of them. Again [`LOOK_UP_AGAIN`] after a lookup that answered,
 //!   [`LOOK_UP_FAILED`] after one that did not.
 //! - **What is asked of the feed, in this order**: the keys the router's
 //!   other tasks ask for; then, coin by coin, the accounts of the chosen
@@ -2299,9 +2302,8 @@ impl Task for Profile {
                     // already routes it.
                     for coin in light.lookups_due(Instant::now()) {
                         if let Some(asked) = look_for(&ctx, coin) {
-                            let until = Instant::now() + HUB_LOOK;
                             let answered =
-                                crate::tasks::cold::discover::chosen(&ctx, coin, &asked, until)
+                                crate::tasks::cold::discover::chosen(&ctx, coin, &asked, HUB_LOOK)
                                     .await;
                             light.looked_up(coin, answered, Instant::now());
                         }

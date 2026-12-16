@@ -10,6 +10,13 @@ use dad_venue::Address;
 /// The Whirlpool program.
 pub const PROGRAM: Address = Address::from_str_const("whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc");
 
+/// The config Orca's own pools are made under.
+pub const CONFIG: Address = Address::from_str_const("2LecshUwdy9xi7meFgHtFJQNSKk4KdTrcpvaB56dP2NQ");
+
+/// The tick spacings of [`CONFIG`]'s fixed fee tiers, each the index of its
+/// tier in a pool's address ([`whirlpool`]).
+pub const TIERS: [u16; 9] = [1, 2, 4, 8, 16, 64, 96, 128, 256];
+
 /// The memo program `swap_v2` names: the program writes a memo where a
 /// mint withholds a transfer fee, and where the account it pays into
 /// requires one.
@@ -112,9 +119,30 @@ pub fn whirlpool(
     )
 }
 
+/// The pools of two mints at each of [`TIERS`], the mints in either order.
+pub fn tiers(a: &Address, b: &Address) -> impl Iterator<Item = Address> {
+    let (low, high) = if a < b { (*a, *b) } else { (*b, *a) };
+    (TIERS.into_iter())
+        .filter_map(move |tier| whirlpool(&CONFIG, &low, &high, tier).map(|(pool, _)| pool))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// JUP and SOL's pool of tick spacing 8, as the chain has it, is named
+    /// whichever mint comes first.
+    #[test]
+    fn the_tiers_of_a_pair_name_its_pool_on_chain() {
+        let jup = Address::from_str_const("JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN");
+        let sol = Address::from_str_const("So11111111111111111111111111111111111111112");
+        let pool = Address::from_str_const("C1MgLojNLWBKADvu9BHdtgzz1oZX4dZ5zGdGcgvvW8Wz");
+        for (a, b) in [(jup, sol), (sol, jup)] {
+            let named: Vec<Address> = tiers(&a, &b).collect();
+            assert_eq!(named.len(), TIERS.len());
+            assert_eq!(named[3], pool);
+        }
+    }
 
     fn sighash(namespace: &str, name: &str) -> [u8; 8] {
         let digest = dad_wire::pda::sha256v(&[namespace.as_bytes(), b":", name.as_bytes()]);

@@ -217,6 +217,10 @@ impl Venue for OrcaWhirlpool {
             .to_vec()
     }
 
+    fn tiers(&self, a: &Address, b: &Address) -> Vec<Candidate> {
+        program::tiers(a, b).map(Candidate::account).collect()
+    }
+
     /// A tick array and an oracle name their pool.
     fn pool_of(&self, role: Role, data: &[u8]) -> Option<Address> {
         matches!(role, Role::Array | Role::Other)

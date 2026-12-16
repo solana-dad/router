@@ -23,6 +23,10 @@ pub mod seed {
     pub const TICK_ARRAY: &[u8] = b"tick_array";
     /// Followed by the pool.
     pub const BITMAP_EXTENSION: &[u8] = b"pool_tick_array_bitmap_extension";
+    /// Followed by the config's number, as two big-endian bytes.
+    pub const AMM_CONFIG: &[u8] = b"amm_config";
+    /// Followed by the pool's config and its two mints, the lower first.
+    pub const POOL: &[u8] = b"pool";
 }
 
 /// The first eight bytes of an instruction's data: `sha256("global:<name>")`.
@@ -69,6 +73,20 @@ pub fn bitmap_extension_of(program: &Address, pool: &Address) -> Option<Address>
     derived(program, &[seed::BITMAP_EXTENSION, pool.as_ref()])
 }
 
+/// How many fee configs [`PROGRAM`] has, numbered from none.
+pub const CONFIGS: u16 = 21;
+
+/// The pools of two mints under each of [`PROGRAM`]'s [`CONFIGS`], the
+/// mints in either order.
+pub fn tiers(a: &Address, b: &Address) -> impl Iterator<Item = Address> {
+    let (low, high) = if a < b { (*a, *b) } else { (*b, *a) };
+    (0..CONFIGS).filter_map(move |n| {
+        let config = derived(&PROGRAM, &[seed::AMM_CONFIG, &n.to_be_bytes()])?;
+        let seeds = [seed::POOL, config.as_ref(), low.as_ref(), high.as_ref()];
+        derived(&PROGRAM, &seeds)
+    })
+}
+
 fn derived(program: &Address, seeds: &[&[u8]]) -> Option<Address> {
     dad_token::pda::find(seeds, program).map(|(address, _)| address)
 }
@@ -76,6 +94,20 @@ fn derived(program: &Address, seeds: &[&[u8]]) -> Option<Address> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// JUP and SOL's pool under config 2, as the chain has it, is named
+    /// whichever mint comes first.
+    #[test]
+    fn the_tiers_of_a_pair_name_its_pool_on_chain() {
+        let jup = Address::from_str_const("JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN");
+        let sol = Address::from_str_const("So11111111111111111111111111111111111111112");
+        let pool = Address::from_str_const("EZVkeboWeXygtq8LMyENHyXdF5wpYrtExRNH9UwB1qYw");
+        for (a, b) in [(jup, sol), (sol, jup)] {
+            let named: Vec<Address> = tiers(&a, &b).collect();
+            assert_eq!(named.len(), usize::from(CONFIGS));
+            assert_eq!(named[2], pool);
+        }
+    }
 
     fn sighash(namespace: &str, name: &str) -> [u8; 8] {
         let digest = dad_wire::pda::sha256v(&[namespace.as_bytes(), b":", name.as_bytes()]);
