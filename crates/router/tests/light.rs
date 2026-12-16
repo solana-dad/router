@@ -1233,6 +1233,36 @@ fn a_chosen_coins_pools_at_the_fee_tiers_are_found_though_nothing_names_them() {
     lit.router.stop();
 }
 
+/// **The pools between two core hubs at a venue's fee tiers are found with
+/// nobody naming them**: the coin is sold for USDC through the deepest of
+/// SOL's with USDC, and the others are not read.
+#[test]
+fn the_hubs_pools_at_the_fee_tiers_are_found_though_nothing_names_them() {
+    let mint = coin("tiered");
+    let usdc = Settings::default().route.hubs[1];
+    let mut chain = Chain::new();
+    let near = VaultsSpec::new(tier_key(&mint, &SOL, 0), mint, SOL, [1_000 * E9; 2]);
+    near.put(&mut chain);
+    let holds = [10 * E9, 1_000 * E9, E9];
+    let hubs: Vec<VaultsSpec> = (0..)
+        .zip(holds)
+        .map(|(tier, held)| VaultsSpec::new(tier_key(&SOL, &usdc, tier), SOL, usdc, [held; 2]))
+        .collect();
+    for spec in &hubs {
+        spec.put(&mut chain);
+    }
+    let modules = vec![Module::new(&Tiered)];
+    let lit = lit_noted_with(modules, chain, &[mint], vec![], vec![], |_| {}, |_| {}, "");
+    let sells = |l: &Lit| {
+        l.quote(mint, usdc)
+            .is_some_and(|answer| answer.routes[0].steps[1].pool == hubs[1].key)
+    };
+    assert!(lit.until(sells), "the hubs' deepest pool does not serve");
+    let found: Vec<bool> = hubs.iter().map(|spec| held(&lit, &spec.key)).collect();
+    assert_eq!(found, [false, true, false]);
+    lit.router.stop();
+}
+
 #[test]
 fn a_light_coin_follows_a_successor_after_its_derived_curve_stops() {
     follows_a_late_successor(true);

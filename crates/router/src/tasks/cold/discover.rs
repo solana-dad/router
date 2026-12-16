@@ -51,7 +51,7 @@ use dad_search::market::Market;
 use dad_search::route::{Answer, Fetching, NoAnswer, CORE_HUBS};
 use dad_source::{Lane, Read};
 use dad_store::Got;
-use dad_venue::{Address, Role};
+use dad_venue::{Account, Accounts, Address, Candidate, Held, Role, Walk};
 
 use super::{add, coins, known, memory, run, within, Fetched, First};
 use crate::ctx::Ctx;
@@ -364,7 +364,9 @@ pub(super) async fn after(
 /// may name none of a concentrated venue. Each of the two reads is waited
 /// for `wait` at most. Whether both were answered, with pools or with none.
 pub(crate) async fn chosen(ctx: &Arc<Ctx>, coin: Address, asked: &Asked, wait: Duration) -> bool {
-    let at_tiers = tiers(ctx, coin).await;
+    let core = ctx.settings.route.hubs.iter().take(CORE_HUBS);
+    let hubs = core.filter(|hub| **hub != coin).copied().collect();
+    let at_tiers = tiers(ctx, coin, hubs, TIER_POOLS, usize::MAX).await;
     if let Some(notes) = at_tiers.as_ref().filter(|notes| !notes.is_empty()) {
         note(ctx, notes.clone()).await;
         read_found(ctx, coin, notes, asked, Instant::now() + wait).await;
@@ -373,17 +375,25 @@ pub(crate) async fn chosen(ctx: &Arc<Ctx>, coin: Address, asked: &Asked, wait: D
     at_tiers.is_some() && !matches!(looked, Ended::Discovering)
 }
 
-/// **The pools of `coin` with the core hubs at the venues' fee tiers**
+/// **The pools of `coin` with `hubs` at the venues' fee tiers**
 /// ([`Venue::tiers`](dad_venue::Venue::tiers)): of the dozens of addresses
-/// a pair has, those on chain, and of them the [`TIER_POOLS`] whose vaults
-/// hold the most of the coin, none that holds less than one part in
-/// [`TIER_DUST`] of what the deepest does. `None` where a read failed.
-async fn tiers(ctx: &Arc<Ctx>, coin: Address) -> Option<Vec<PoolNote>> {
+/// a pair has, those on chain, and of them those whose vaults
+/// hold the most of the coin, `most` at most, none that holds less than one
+/// part in [`TIER_DUST`] of what the deepest does. Of them, only those
+/// whose quotes read `reads` accounts at most. `None` where a read failed.
+pub(crate) async fn tiers(
+    ctx: &Arc<Ctx>,
+    coin: Address,
+    hubs: Vec<Address>,
+    most: usize,
+    reads: usize,
+) -> Option<Vec<PoolNote>> {
+    let mut mints = hubs.clone();
+    mints.push(coin);
     let task = ctx.clone();
     let named: Vec<Address> = (ctx.threads)
         .blocking(move || {
-            let hubs = task.settings.route.hubs.iter().take(CORE_HUBS);
-            hubs.filter(|hub| **hub != coin)
+            (hubs.iter())
                 .flat_map(|hub| {
                     let venues = task.registry.venues().iter();
                     venues.flat_map(|venue| venue.tiers(&coin, hub))
@@ -393,7 +403,7 @@ async fn tiers(ctx: &Arc<Ctx>, coin: Address) -> Option<Vec<PoolNote>> {
         })
         .await?;
     // Each on chain, with its vault of the coin.
-    let mut found: Vec<(PoolNote, Address)> = Vec::new();
+    let mut found: Vec<(PoolNote, Address, Account)> = Vec::new();
     for read in read_all(ctx, &named).await? {
         let Some(account) = read.account else {
             continue;
@@ -408,23 +418,63 @@ async fn tiers(ctx: &Arc<Ctx>, coin: Address) -> Option<Vec<PoolNote>> {
         if let Some(vault) = side.and_then(|side| names.vaults[side]) {
             let vaults = names.vaults.into_iter().flatten();
             let note = PoolNote::new(read.key, venue.info().id, names.mints, vaults, read.slot);
-            found.push((note, vault));
+            found.push((note, vault, account));
         }
     }
-    let vaults: Vec<Address> = found.iter().map(|(_, vault)| *vault).collect();
-    let mut held: Vec<(u64, PoolNote)> = (read_all(ctx, &vaults).await?.into_iter())
+    if found.is_empty() {
+        return Some(Vec::new());
+    }
+    // The vaults, then the pairs' mints, which a pool is opened with.
+    let mut asked: Vec<Address> = found.iter().map(|(_, vault, _)| *vault).collect();
+    asked.append(&mut mints);
+    let mut vaults = read_all(ctx, &asked).await?;
+    let mints = vaults.split_off(found.len());
+    let mut held: Vec<(u64, PoolNote, Account)> = (vaults.into_iter())
         .zip(found)
-        .filter_map(|(read, (note, _))| {
+        .filter_map(|(read, (note, _, pool))| {
             let account = read.account?;
             let holds = dad_token::account::decode(&account.data, &account.owner)?.amount;
-            (holds > 0).then_some((holds, note))
+            (holds > 0).then_some((holds, note, pool))
         })
         .collect();
-    held.sort_by_key(|(holds, _)| std::cmp::Reverse(*holds));
-    let least = held.first().map_or(0, |(most, _)| most / TIER_DUST);
-    held.retain(|(holds, _)| *holds >= least);
-    held.truncate(TIER_POOLS);
-    Some(held.into_iter().map(|(_, note)| note).collect())
+    held.sort_by_key(|(holds, ..)| std::cmp::Reverse(*holds));
+    let least = held.first().map_or(0, |(most, ..)| most / TIER_DUST);
+    let kept = (held.into_iter())
+        .filter(|(holds, ..)| *holds >= least)
+        .filter(|(_, note, pool)| {
+            reads == usize::MAX || reads_of(ctx, note, pool, &mints).is_some_and(|n| n <= reads)
+        })
+        .map(|(_, note, _)| note);
+    Some(kept.take(most).collect())
+}
+
+/// How many accounts the quotes of the pool of `note` read, both ways, as
+/// its own account and its `mints` alone tell; `None` where it does not
+/// open on them.
+fn reads_of(ctx: &Ctx, note: &PoolNote, pool: &Account, mints: &[Read]) -> Option<usize> {
+    struct Own<'a>(&'a PoolNote, &'a Account, &'a [Read]);
+    impl Accounts for Own<'_> {
+        fn get(&self, key: &Address) -> Held {
+            let mint = || {
+                self.2
+                    .iter()
+                    .find(|read| read.key == *key)?
+                    .account
+                    .as_ref()
+            };
+            let held = (*key == self.0.pool).then_some(self.1).or_else(mint);
+            held.map_or(Held::NotHeld, |account| Held::Present(account.clone()))
+        }
+    }
+    let own = Own(note, pool, mints);
+    let venue = ctx.registry.by_id(note.venue)?;
+    let pool = venue.open(&Candidate::account(note.pool), &own).ok()?;
+    let mut all: Vec<Address> = (note.mints.iter())
+        .flat_map(|mint| pool.reads(mint, Walk::WIDEST, &own))
+        .collect();
+    all.sort_unstable();
+    all.dedup();
+    Some(all.len())
 }
 
 /// `keys` read behind the requests, in their order, [`READ_CHUNK`] a call;

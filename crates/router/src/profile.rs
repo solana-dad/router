@@ -151,6 +151,7 @@ use std::cell::Cell as Slot;
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::task::Poll;
 use std::time::{Duration, Instant};
 
 use dad_api::{ReadyView, Said, Warning};
@@ -236,6 +237,59 @@ const LOOK_WORK: u32 = 1_024;
 /// The keys one read asks for.
 pub const CHUNK: usize = 100;
 
+/// The most bytes of accounts one read for a request asks for, as the store
+/// holds them: 350 KB of an answer. A provider may cap an answer at 512 KB,
+/// and a request's read refused for its size is not asked again in pieces.
+const CHUNK_BYTES: usize = 256 * 1024;
+
+/// `keys`, in order, as the reads a request asks for them in: [`CHUNK`]
+/// keys and [`CHUNK_BYTES`] each at most, where `len` says how long each
+/// account is. One longer than that is alone.
+fn chunks(keys: &[Address], len: impl Fn(&Address) -> usize) -> Vec<&[Address]> {
+    let (mut all, mut from, mut bytes) = (Vec::new(), 0, 0);
+    for (at, key) in keys.iter().enumerate() {
+        let more = len(key);
+        if at > from && (at - from == CHUNK || bytes + more > CHUNK_BYTES) {
+            all.push(&keys[from..at]);
+            (from, bytes) = (at, 0);
+        }
+        bytes += more;
+    }
+    if from < keys.len() {
+        all.push(&keys[from..]);
+    }
+    all
+}
+
+/// `keys` read for a request, in their order, its reads ([`chunks`]) all at
+/// once; `None` where one failed or was not answered by `until`.
+async fn read_now(ctx: &Ctx, keys: &[Address], until: Instant) -> Option<Vec<dad_source::Read>> {
+    let len = |key: &Address| match ctx.store.get(key) {
+        Got::Present(account, ..) => account.data.len(),
+        _ => 0,
+    };
+    let mut reading: Vec<_> = (chunks(keys, len).into_iter())
+        .map(|chunk| (ctx.reader.accounts(chunk, Lane::Immediate), None))
+        .collect();
+    let mut every = std::future::poll_fn(|cx| {
+        for (read, done) in reading.iter_mut().filter(|(_, done)| done.is_none()) {
+            if let Poll::Ready(out) = read.as_mut().poll(cx) {
+                *done = Some(out);
+            }
+        }
+        match reading.iter().all(|(_, done)| done.is_some()) {
+            true => Poll::Ready(()),
+            false => Poll::Pending,
+        }
+    });
+    crate::tasks::cold::within(&mut every, &ctx.threads.timer(), until).await?;
+    let mut reads = Vec::with_capacity(keys.len());
+    for (_, done) in reading {
+        reads.extend(done?.ok()?);
+    }
+    (reads.len() == keys.len()).then_some(reads)
+}
+
 /// **The most second reads made and waiting for the feed's head to be
 /// compared**: four batches. The node is asked for the next while they
 /// wait, and not past them.
@@ -251,6 +305,12 @@ pub const FRESH_SLOTS: u64 = 8;
 /// them, so a request pays a read for each: the chain has dozens between
 /// SOL, USDC and USDT, of which a few hold nearly everything.
 pub const HUB_POOLS: usize = 8;
+
+/// **The most accounts the quotes of a pool between two core hubs at a
+/// venue's fee tier read.** A request reads the pool again within its
+/// deadline, with the arrays its price walks, ten kilobytes each: one that
+/// walks twenty of them is more than a provider answers in one call.
+const HUB_TIER_READS: usize = 16;
 
 /// **How many times a request reads again** the pools the feed does not
 /// follow: what it read may name an account the store does not hold, or
@@ -921,14 +981,9 @@ pub(crate) async fn reread(
             break;
         }
         light.brought(ctx, &behind.coins);
-        let mut reads = Vec::with_capacity(keys.len());
-        for chunk in keys.chunks(CHUNK) {
-            let mut reading = ctx.reader.accounts(chunk, Lane::Immediate);
-            match crate::tasks::cold::within(&mut reading, &timer, until).await {
-                Some(Ok(read)) if read.len() == chunk.len() => reads.extend(read),
-                _ => return Err(NoAnswer::Gated),
-            }
-        }
+        let Some(reads) = read_now(ctx, &keys, until).await else {
+            return Err(NoAnswer::Gated);
+        };
         // What is answered not on chain below the slot it was named at
         // is no absence ([`Light::fresh`]), nor, of what no list the
         // profile worked out names, below the slot of the pool read
@@ -996,14 +1051,9 @@ pub(crate) async fn reread_pools(
     }
     let timer = ctx.threads.timer();
     let keys: Vec<Address> = named.iter().map(|(key, _)| *key).collect();
-    let mut reads = Vec::with_capacity(keys.len());
-    for chunk in keys.chunks(CHUNK) {
-        let mut reading = ctx.reader.accounts(chunk, Lane::Immediate);
-        match crate::tasks::cold::within(&mut reading, &timer, until).await {
-            Some(Ok(read)) if read.len() == chunk.len() => reads.extend(read),
-            _ => return false,
-        }
-    }
+    let Some(reads) = read_now(ctx, &keys, until).await else {
+        return false;
+    };
     let held_at = |key: &Address| {
         (named.iter())
             .find(|(k, _)| k == key)
@@ -2070,14 +2120,24 @@ fn one_step(input: Address, output: Address) -> Asked {
 /// `route.hubs`: SOL, USDC, USDT), looked for as a coin never seen is:
 /// the directory's notes of each pair of them, the provider's lookup of
 /// each core hub's pools and the build's sources, of which those between
-/// two core hubs are kept, each once. `None` where a lookup failed or
-/// was not answered within [`HUB_LOOK`]: they are looked for again at
-/// the next look.
+/// two core hubs are kept, each once. First, of each hub with the others,
+/// the deepest pool at the venues' fee tiers
+/// ([`tiers`](crate::tasks::cold::discover::tiers)) that reads
+/// [`HUB_TIER_READS`] accounts at most: a lookup may name none of a
+/// concentrated venue.
+/// `None` where a read or a lookup failed, or a lookup was not answered
+/// within [`HUB_LOOK`]: they are looked for again at the next look.
 async fn hub_pools(ctx: &Arc<Ctx>) -> Option<Vec<PoolNote>> {
+    use crate::tasks::cold::discover::tiers;
     let core: Vec<Address> = (ctx.settings.route.hubs.iter())
         .take(CORE_HUBS)
         .copied()
         .collect();
+    let mut at_tiers = Vec::new();
+    for (n, hub) in core.iter().enumerate() {
+        let others = core[n + 1..].to_vec();
+        at_tiers.extend(tiers(ctx, *hub, others, 1, HUB_TIER_READS).await?);
+    }
     let (timer, until) = (ctx.threads.timer(), Instant::now() + HUB_LOOK);
     let (dir, pairs) = (ctx.dir.clone(), core.clone());
     let mut noted = ctx.threads.blocking(move || {
@@ -2094,6 +2154,7 @@ async fn hub_pools(ctx: &Arc<Ctx>) -> Option<Vec<PoolNote>> {
     let mut found: Vec<PoolNote> = (crate::tasks::cold::within(&mut noted, &timer, until).await)
         .flatten()
         .unwrap_or_default();
+    found.extend(at_tiers);
     let mut failed = false;
     let lookup = ctx.reader.abilities().market_lookup;
     for hub in &core {
@@ -2575,6 +2636,25 @@ mod tests {
 
     fn key(n: u8) -> Address {
         Address::new_from_array([n; 32])
+    }
+
+    /// **A request asks for no more bytes in one read than an answer
+    /// holds**, nor more keys; an account longer than that is alone.
+    #[test]
+    fn a_requests_reads_are_cut_by_keys_and_by_bytes() {
+        let cut = |lens: &[usize]| -> Vec<usize> {
+            let keys: Vec<Address> = (0..lens.len())
+                .map(|n| Address::new_from_array([u8::try_from(n).expect("few"); 32]))
+                .collect();
+            let reads = chunks(&keys, |key| lens[usize::from(key.as_array()[0])]);
+            assert_eq!(reads.concat(), keys);
+            reads.iter().map(|read| read.len()).collect()
+        };
+        assert_eq!(cut(&[]), [0; 0]);
+        assert_eq!(cut(&[165; 250]), [100, 100, 50]);
+        // Arrays of ten kilobytes: twenty-five of them are 256,000 bytes.
+        assert_eq!(cut(&[10_240; 60]), [25, 25, 10]);
+        assert_eq!(cut(&[165, CHUNK_BYTES + 1, 165]), [1, 1, 1]);
     }
 
     /// **A light profile asks for no account by owner of its own**: what

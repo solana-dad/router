@@ -246,6 +246,8 @@ pub struct JsonRpc {
     /// The programs' data read in parts, each as last read: read again
     /// by its header alone while the header holds ([`JsonRpc::held_again`]).
     programs: Mutex<HashMap<Address, Held>>,
+    /// Whose turn it is to read each of them in parts.
+    turns: Mutex<HashMap<Address, std::sync::Arc<tokio::sync::Mutex<()>>>>,
 }
 
 /// A program's data as it was read in parts: its header (the slot of its
@@ -430,6 +432,7 @@ impl JsonRpc {
             most: settings.answer_most,
             tallies: Tallies::default(),
             programs: Mutex::new(HashMap::new()),
+            turns: Mutex::new(HashMap::new()),
         })
     }
 
@@ -678,6 +681,32 @@ impl JsonRpc {
                     }
                 }
             }
+            // Beside other accounts they are read apart, all their headers
+            // in one call: an answer that holds a program's data is past
+            // the cap, and the block would be asked for again a few keys
+            // at a time.
+            if lane == Lane::Background && keys.len() > 1 {
+                let programs: Vec<Address> = {
+                    let programs = held(&self.programs);
+                    (keys.iter().copied())
+                        .filter(|key| programs.contains_key(key))
+                        .collect()
+                };
+                if !programs.is_empty() {
+                    let again = self.held_again(&programs).await.map_err(Missed::told)?;
+                    let mut read: HashMap<Address, Read> = (again.into_iter().flatten())
+                        .map(|read| (read.key, read))
+                        .collect();
+                    let rest: Vec<Address> = (keys.iter().copied())
+                        .filter(|key| !read.contains_key(key))
+                        .collect();
+                    if !rest.is_empty() {
+                        let rest = self.block(&rest, lane).await?;
+                        read.extend(rest.into_iter().map(|read| (read.key, read)));
+                    }
+                    return Ok(keys.iter().filter_map(|k| read.get(k).cloned()).collect());
+                }
+            }
             let read = self
                 .call(
                     |id| answer::multiple_accounts(id, keys),
@@ -732,8 +761,19 @@ impl JsonRpc {
     /// what rewrites it, and where the parts are as long as the node says
     /// the account is. The read is at the slot of the first part. An
     /// account that is not a program's data is not read so.
+    ///
+    /// One read in parts of an account at a time: a caller that comes
+    /// while another reads it waits, then takes the bytes that read held
+    /// by their header, and the parts are asked for once.
     async fn in_parts(&self, key: &Address) -> Result<Read, Parts> {
-        if let Some(read) = self.held_again(key).await? {
+        let turn = (self.turns.lock())
+            .unwrap_or_else(PoisonError::into_inner)
+            .entry(*key)
+            .or_default()
+            .clone();
+        let _turn = turn.lock().await;
+        let again = self.held_again(std::slice::from_ref(key)).await?;
+        if let Some(read) = again.into_iter().flatten().next() {
             return Ok(read);
         }
         let first = self.part(key, 0, PART).await?;
@@ -799,47 +839,73 @@ impl JsonRpc {
         })
     }
 
-    /// **A program's data read in parts before, read again by its header
-    /// alone**: one call of [`PROGRAM_DATA_HEADER`] bytes. Where the
-    /// header and the account's size are those of the bytes held, nothing
-    /// was written since (a deploy, an upgrade or an extension rewrites
-    /// the slot in the header, as the read in parts already holds between
-    /// its parts), and the bytes held are the account's at the slot of
-    /// this call. `None` where nothing is held, or the header or the size
-    /// moved: what was held is let go, and the account is read in parts.
-    async fn held_again(&self, key: &Address) -> Result<Option<Read>, Parts> {
-        let Some(was) = held(&self.programs).get(key).cloned() else {
-            return Ok(None);
+    /// **Programs' data read in parts before, read again by their headers
+    /// alone**: one call of [`PROGRAM_DATA_HEADER`] bytes of each of `keys`.
+    /// Where a header and its account's size are those of the bytes held,
+    /// nothing was written since (a deploy, an upgrade or an extension
+    /// rewrites the slot in the header, as the read in parts already holds
+    /// between its parts), and the bytes held are the account's at the slot
+    /// of this call. `None` in a key's place where nothing is held of it, or
+    /// its header or size moved: what was held is let go, and the account is
+    /// read in parts.
+    async fn held_again(&self, keys: &[Address]) -> Result<Vec<Option<Read>>, Missed> {
+        let was: Vec<Option<Held>> = {
+            let programs = held(&self.programs);
+            keys.iter().map(|key| programs.get(key).cloned()).collect()
         };
-        let now = self.part(key, 0, PROGRAM_DATA_HEADER).await?;
-        match now.account {
-            Some(a) if a.owner == LOADER && a.data == was.head && now.space == Some(was.space) => {
-                Ok(Some(Read {
-                    key: *key,
-                    slot: now.slot,
-                    account: Some(dad_venue::Account {
-                        data: was.data,
-                        owner: a.owner,
-                        lamports: a.lamports,
-                    }),
-                }))
-            }
-            _ => {
-                held(&self.programs).remove(key);
-                Ok(None)
-            }
+        if was.iter().all(Option::is_none) {
+            return Ok(vec![None; keys.len()]);
         }
+        let now = self.parts(keys, 0, PROGRAM_DATA_HEADER).await?;
+        let again = keys.iter().zip(was).zip(now).map(|((key, was), now)| {
+            let (was, slot) = (was?, now.slot);
+            match now.account {
+                Some(a)
+                    if a.owner == LOADER && a.data == was.head && now.space == Some(was.space) =>
+                {
+                    Some(Read {
+                        key: *key,
+                        slot,
+                        account: Some(dad_venue::Account {
+                            data: was.data,
+                            owner: a.owner,
+                            lamports: a.lamports,
+                        }),
+                    })
+                }
+                _ => {
+                    held(&self.programs).remove(key);
+                    None
+                }
+            }
+        });
+        Ok(again.collect())
     }
 
     /// `len` bytes of the account at `key` from `offset`, on the
     /// background lane.
     async fn part(&self, key: &Address, offset: usize, len: usize) -> Result<answer::Part, Missed> {
+        let part = self.parts(std::slice::from_ref(key), offset, len).await?;
+        (part.into_iter().next())
+            .ok_or_else(|| ReadError::Failed("an answer with no account".to_string()).into())
+    }
+
+    /// `len` bytes of each account at `keys` from `offset`, in one call on
+    /// the background lane.
+    async fn parts(
+        &self,
+        keys: &[Address],
+        offset: usize,
+        len: usize,
+    ) -> Result<Vec<answer::Part>, Missed> {
         self.call(
-            |id| answer::account_part(id, key, offset, len),
+            |id| answer::account_parts(id, keys, offset, len),
             Lane::Background,
             self.call_in,
             |a, id| match self.reply(a, id)? {
-                Reply::Result(m) => answer::part(m).map_err(|why| ReadError::Failed(why).into()),
+                Reply::Result(m) => {
+                    answer::parts(keys.len(), m).map_err(|why| ReadError::Failed(why).into())
+                }
                 Reply::Null => {
                     Err(ReadError::Failed("an answer with no result".to_string()).into())
                 }
@@ -1185,6 +1251,35 @@ mod tests {
         );
     }
 
+    /// **Two callers at once read a program's data in parts once**: the
+    /// second waits for the first, then reads the header alone.
+    #[test]
+    fn a_program_data_two_callers_want_is_read_in_parts_once() {
+        let at = capped_node(
+            program_data(2 * PART + 1000),
+            "BPFLoaderUpgradeab1e11111111111111111111111",
+            0,
+        );
+        let mut s = Settings::new(format!("http://{at}"));
+        s.abilities = Some(Abilities::baseline());
+        let reader = JsonRpc::new(s).expect("the reader");
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("a runtime");
+        let key = [Address::new_from_array([9; 32])];
+        let both = (0..2)
+            .map(|_| reader.accounts(&key, Lane::Background))
+            .collect();
+        let read = rt.block_on(join::all(both)).expect("read");
+        let data = |n: usize| &read[n].account.as_ref().expect("on chain").data;
+        assert!(std::sync::Arc::ptr_eq(data(0), data(1)));
+        let tally = reader.tally().expect("counted");
+        assert_eq!(tally.calls(Lane::Background, Outcome::TooLarge), 2);
+        // Three parts and the header, then the header.
+        assert_eq!(tally.calls(Lane::Background, Outcome::Answered), 5);
+    }
+
     /// **A program's data read in parts is read again by its header
     /// alone** while the header holds: one call, no whole read, the bytes
     /// kept, at that call's slot. An upgrade rewrites the header, and the
@@ -1237,8 +1332,8 @@ mod tests {
 
     /// **A node that answers `getMultipleAccounts` of `most` keys at
     /// most**, and refuses a larger block with `code` and `message`; each
-    /// account it gives holds the first 8 bytes of its key. Its calls are
-    /// counted.
+    /// account it gives holds the first 8 bytes of its key, and a part of
+    /// one is a program's header of zeros. Its calls are counted.
     fn keys_capped_node(
         most: usize,
         code: i64,
@@ -1304,6 +1399,12 @@ mod tests {
                                 .iter()
                                 .map(|k| {
                                     let key: Address = k.parse().expect("a key");
+                                    if body.contains("dataSlice") {
+                                        return format!(
+                                            "{{\"data\":[\"{}\",\"base64\"],\"executable\":false,\"lamports\":1,\"owner\":\"{LOADER}\",\"rentEpoch\":0,\"space\":1}}",
+                                            base64::encode(&[0; PROGRAM_DATA_HEADER])
+                                        );
+                                    }
                                     format!(
                                         "{{\"data\":[\"{}\",\"base64\"],\"executable\":false,\"lamports\":1,\"owner\":\"11111111111111111111111111111111\",\"rentEpoch\":0,\"space\":8}}",
                                         base64::encode(&key.to_bytes()[..8])
@@ -1384,6 +1485,46 @@ mod tests {
         );
         let others: u64 = tally.calls.iter().flatten().sum();
         assert_eq!(others, 29);
+    }
+
+    /// **Programs' data read in parts before are read apart from the rest of
+    /// their block**: their headers in one call, the rest in another, and
+    /// nothing is refused for its size; every account is in its place.
+    #[test]
+    fn programs_data_are_read_apart_from_their_block() {
+        let refusal = "getMultipleAccounts response exceeds this endpoint's size cap";
+        let (at, calls) = keys_capped_node(9, -32054, refusal);
+        let mut s = Settings::new(format!("http://{at}"));
+        s.abilities = Some(Abilities::baseline());
+        let reader = JsonRpc::new(s).expect("the reader");
+        let keys: Vec<Address> = (1..=11u8)
+            .map(|n| Address::new_from_array([n; 32]))
+            .collect();
+        let bytes: std::sync::Arc<[u8]> = [7; 99].into();
+        for program in [4, 7] {
+            let was = Held {
+                head: [0; PROGRAM_DATA_HEADER].into(),
+                space: 1,
+                data: bytes.clone(),
+            };
+            held(&reader.programs).insert(keys[program], was);
+        }
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("a runtime");
+        let reads = rt.block_on(reader.accounts(&keys, Lane::Background));
+        let reads = reads.expect("read");
+        assert_eq!(reads.len(), keys.len());
+        for (n, (read, key)) in reads.iter().zip(&keys).enumerate() {
+            assert_eq!(read.key, *key);
+            let data = &read.account.as_ref().expect("on chain").data;
+            match n {
+                4 | 7 => assert!(std::sync::Arc::ptr_eq(data, &bytes)),
+                _ => assert_eq!(data[..], key.to_bytes()[..8]),
+            }
+        }
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
     }
 
     /// **Another refusal is not split**: a node that refuses every block
