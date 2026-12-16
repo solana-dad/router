@@ -1,0 +1,20 @@
+# dad-venue-dlmm-pro: Meteora DLMM Pro's pools as a module.
+# Everything the rest of the code knows of the protocol is in this folder.
+[package]
+name = "dad-venue-dlmm-pro"
+description = "Meteora DLMM Pro as a protocol module: its pool, its tick arrays and their bitmaps, the walk of a swap tick by tick over liquidity and limit orders, its base and dynamic fees, and its swap instruction."
+version = "0.1.0"
+edition.workspace = true
+rust-version = "1.98"
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+
+[dependencies]
+dad-num = { version = "0.1.0", path = "../../crates/num" }
+dad-token = { version = "0.1.0", path = "../../crates/token" }
+dad-venue = { version = "0.1.0", path = "../../crates/venue" }
+
+[dev-dependencies]
+# SHA-256, to hash each discriminator again from its name.
+dad-wire = { path = "../../crates/wire", features = ["alloc"] }

@@ -14,6 +14,7 @@ dad-venue-meteora-damm-v1  # a module under proof
 dad-venue-archer       # a module under proof
 dad-venue-byreal       # a module under proof
 dad-venue-deriverse    # a module under proof
+dad-venue-dlmm-pro  # a module under proof
 dad-venue-fluxbeam      # a module under proof
 dad-venue-heaven        # a module under proof
 dad-venue-manifest      # a module under proof

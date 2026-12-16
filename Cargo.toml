@@ -35,6 +35,7 @@ members = [
     "venues/archer",
     "venues/byreal",
     "venues/deriverse",
+    "venues/dlmm-pro",
     "venues/fluxbeam",
     "venues/meteora-damm-v1",
     "venues/heaven",

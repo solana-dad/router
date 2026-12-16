@@ -246,11 +246,12 @@ fn the_token_programs_builds_are_the_ones_every_case_runs() {
 
 /// The modules, by the name of their folder, which their cases' names
 /// start with.
-fn modules() -> [(&'static str, &'static dyn Venue); 19] {
+fn modules() -> [(&'static str, &'static dyn Venue); 20] {
     [
         ("archer", &dad_venue_archer::MODULE),
         ("byreal", &dad_venue_byreal::MODULE),
         ("deriverse", &dad_venue_deriverse::MODULE),
+        ("dlmm-pro", &dad_venue_dlmm_pro::MODULE),
         ("fluxbeam", &dad_venue_fluxbeam::MODULE),
         ("heaven", &dad_venue_heaven::MODULE),
         ("manifest", &dad_venue_manifest::MODULE),

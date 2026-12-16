@@ -71,6 +71,7 @@ dad-venue-meteora-damm-v1 = { path = "../venues/meteora-damm-v1" }
 dad-venue-archer = { path = "../venues/archer" }
 dad-venue-byreal = { path = "../venues/byreal" }
 dad-venue-deriverse = { path = "../venues/deriverse" }
+dad-venue-dlmm-pro = { path = "../venues/dlmm-pro" }
 dad-venue-fluxbeam = { path = "../venues/fluxbeam" }
 dad-venue-heaven = { path = "../venues/heaven" }
 dad-venue-manifest = { path = "../venues/manifest" }

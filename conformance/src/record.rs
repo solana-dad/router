@@ -228,6 +228,7 @@ pub fn record(
         &dad_venue_manifest::MODULE,
         &dad_venue_byreal::MODULE,
         &dad_venue_deriverse::MODULE,
+        &dad_venue_dlmm_pro::MODULE,
         &dad_venue_fluxbeam::MODULE,
         &dad_venue_meteora_damm_v2::MODULE,
         &dad_venue_meteora_dbc::MODULE,

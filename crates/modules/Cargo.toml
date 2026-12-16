@@ -17,6 +17,7 @@ dad-router = { version = "0.1.0", path = "../router" }
 dad-venue-archer = { version = "0.1.0", path = "../../venues/archer" }
 dad-venue-byreal = { version = "0.1.0", path = "../../venues/byreal" }
 dad-venue-deriverse = { version = "0.1.0", path = "../../venues/deriverse" }
+dad-venue-dlmm-pro = { version = "0.1.0", path = "../../venues/dlmm-pro" }
 dad-venue-fluxbeam = { version = "0.1.0", path = "../../venues/fluxbeam" }
 dad-venue-heaven = { version = "0.1.0", path = "../../venues/heaven" }
 dad-venue-manifest = { version = "0.1.0", path = "../../venues/manifest" }

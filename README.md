@@ -16,6 +16,7 @@ reference](docs/reference/http.md) and [the settings](docs/settings.md).
 | `venues/archer` | Archer: a batch-auction order book of maker books, quoted from the resting levels |
 | `venues/byreal` | Byreal: concentrated liquidity, a fixed fee taken from the input |
 | `venues/deriverse` | Deriverse: a hybrid order book and pool, filled from both |
+| `venues/dlmm-pro` | Meteora DLMM Pro: concentrated liquidity and limit orders on ticks, with a fee that grows with volatility |
 | `venues/fluxbeam` | FluxBeam: constant-product pools on its token-swap deploy, with an owner fee and Token-2022 transfer fees |
 | `venues/manifest` | Manifest: an order book, quoted by walking the resting orders |
 | `venues/heaven` | Heaven: launchpad pools that trade from their first slot, with fees set by market cap |
