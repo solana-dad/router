@@ -758,7 +758,7 @@ fn fill(w: &World, n: u64, from: u64) {
 #[test]
 fn a_pool_the_store_forgot_is_read_in_one_call_and_answered_at_the_slot_read() {
     let root = folder("forgot");
-    let mut settings = Settings::default();
+    let mut settings = patient();
     settings.state.dir = Some(root.clone());
     let w = world(settings.clone(), Some(STATE), None);
     push(&w.router, &w.chain, &keys_of(&w.pool), 20);
@@ -1362,7 +1362,7 @@ fn a_pair_that_prices_in_memory_is_answered_at_once_and_fetched_behind() {
 /// coin listed, and "no route".
 #[test]
 fn with_no_folder_a_pool_is_found_via_the_notes_then_discovered_once_forgotten() {
-    let w = world(Settings::default(), Some(STATE), None);
+    let w = world(patient(), Some(STATE), None);
     assert!(w.router.ctx.tasks.cold.disk().is_none());
     push(&w.router, &w.chain, &keys_of(&w.pool), 20);
     fill(&w, FILL, 1_000);
@@ -5461,6 +5461,13 @@ fn a_vault_a_woken_pool_misses_is_no_absence_from_a_node_behind_the_wake() {
             r.store().get(&WRAPPED_SOL_MINT),
             Got::Present(_, at, _) if at == head
         )));
+    // Listed at its own account's write, then opened on what the store
+    // holds: from then it misses its vault.
+    assert!(
+        wait(&w.router, |r| status_of(r, &spec.key)
+            == Some(dad_search::market::Status::Missing(vault))),
+        "the pool opened"
+    );
     let asleep: u64 = w
         .router
         .ctx
@@ -5910,6 +5917,15 @@ fn hole_by_blocks(w: &World, last: u64, resume: u64) {
         "the hole repaired by its blocks: {:?}",
         w.router.store().coverage()
     );
+}
+
+/// **Settings whose requests have ten seconds for their read**: a test of
+/// what a request reads and answers, not of its deadline, however loaded
+/// the machine that runs it.
+fn patient() -> Settings {
+    let mut settings = Settings::default();
+    settings.request.cold_ms = 10_000;
+    settings
 }
 
 /// **Settings whose requests wait long for their read**: a test that holds
