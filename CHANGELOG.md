@@ -10,6 +10,14 @@ follow [semantic versioning](https://semver.org/).
   are positions in a lending market, with the interest that moves them by
   the second and the market's limits on what a swap takes out.
 - `dad_num::sqrt_floor`: the 256-bit root one module had.
+- A plain `cargo test` in `conformance/` passes after the fetch alone: the
+  nine proofs that call the test-only venue, which is not on chain and
+  only `program/build.sh` builds, are `ignored` there and say why. The
+  gate runs them all.
+- `/venues` says of a venue whose program is not read yet that it is not
+  read yet, not that it runs a build it was not proved on. The log's
+  `started` counts the modules that run, not the experimental ones left
+  off.
 - Two protocol modules, both experimental: `venues/dlmm-pro`, liquidity
   and limit orders walked tick by tick under a base and a dynamic fee,
   exact input only; and `venues/pancakeswap`, concentrated pools over the

@@ -44,7 +44,12 @@ The first command reads, once, the executables the recorded cases name
 into `conformance/programs/`, each checked against the hash its cases
 recorded. The public endpoint answers one call a second with no key, and
 the tool waits when it is asked to; any other mainnet node works the
-same. The second command reads no network.
+same. The second command reads no network. It leaves out nine proofs of
+the `swap` program and says so (`ignored`): they call a test-only venue
+that is not on chain, which `program/build.sh` builds with Solana's
+toolchain ([how](../program/README.md#offline-proofs)). One proof,
+`hostile_bytes`, hands every module its accounts broken in many ways and
+takes far longer than the others: eleven minutes on GitHub's runner.
 
 The rest of the repository's tests read no network either:
 `cargo test -p <crate>` for one crate, and `checks/gate.sh` for
@@ -112,9 +117,9 @@ coins' pools, and answers on `127.0.0.1:4700`. Stop it with Ctrl-C or
 
 The first minutes are its reader's: before it answers it reads the venues'
 programs, and until then `/ready` and `/quote` say `503` with the
-reasons. At one call a second with no key, for one coin, that took seven
-and a half minutes on 16 December 2026; with a key, at five calls a
-second, less than one.
+reasons. At one call a second with no key, for one coin, that took from
+six to eleven minutes on 16 December 2026; with a key, at five calls a
+second, about one.
 
 Ask it:
 

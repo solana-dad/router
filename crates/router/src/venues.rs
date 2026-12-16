@@ -200,9 +200,12 @@ impl VenueState {
             wire_safe: self.row,
             buildable: !self.held_out,
             servable: !self.held_out,
-            declined: self
-                .held_out
-                .then(|| "its program runs a build it was not proved on".to_string()),
+            declined: self.held_out.then(|| match self.verified {
+                Status::Unverified(u) if matches!(u.why, Why::Unread | Why::Hashing) => {
+                    "its program is not read yet".to_string()
+                }
+                _ => "its program runs a build it was not proved on".to_string(),
+            }),
             max_age_slots: MAX_AGE_SLOTS,
             indexed_pools: self.pools.awake + self.pools.asleep,
             oracle: self.oracle.clone(),

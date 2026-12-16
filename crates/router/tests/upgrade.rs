@@ -18,6 +18,7 @@ use dad_testkit::accounts::Chain;
 use dad_testkit::deploy::{self, Deploy};
 use dad_testkit::vaults::VaultsSpec;
 use dad_venue::{Address, Venue};
+use dad_verify::{Status, Why};
 use serde_json::{json, Value};
 use world::*;
 
@@ -129,6 +130,20 @@ fn by_default_an_upgraded_venue_gets_no_quote_and_no_build() {
     block_on(w.router.build(&ask)).expect("built while accepted");
     upgrade(&w, vaults);
     assert!(w.router.held_out().has(vaults), "{:?}", w.router.held());
+    // What `/venues` says of it, and of one whose program is not read yet.
+    let mut state = w.router.venues().swap_remove(usize::from(vaults.0));
+    assert_eq!(
+        state.facts().declined.as_deref(),
+        Some("its program runs a build it was not proved on")
+    );
+    let Status::Unverified(unverified) = &mut state.verified else {
+        panic!("verified: {state:?}");
+    };
+    unverified.why = Why::Unread;
+    assert_eq!(
+        state.facts().declined.as_deref(),
+        Some("its program is not read yet")
+    );
     let again = block_on(w.router.quote_request(&w.quote_ask(query()))).expect("answered");
     if let Ok(found) = &again.answer {
         assert!(

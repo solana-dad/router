@@ -79,7 +79,8 @@ for elf in "$image" program/target/swap_stub_venue.so; do
     hash=$(sha256sum "$elf") && cp "$elf" "conformance/programs/${hash%% *}.so"
 done &&
 env -u DAD_CONFORMANCE_RPC cargo test --locked \
-    --manifest-path conformance/Cargo.toml --test 'route*' --test swap_corpus
+    --manifest-path conformance/Cargo.toml --test 'route*' --test swap_corpus \
+    --test swap_edges -- --include-ignored
 ```
 
 The route tests cover exact-in, exact-out, a split and fallback to a direct
