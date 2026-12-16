@@ -530,6 +530,43 @@ fn two_requests_opening_one_pool_install_one_state() {
     }
 }
 
+/// **An account of another program at an address a coin derives is no
+/// pool, and the coin is looked at in full**: anyone can send lamports
+/// there. The writer's word and the look's are the same; a curve made at
+/// that address later is quoted.
+///
+/// Red: the writer counting such an address as still to be read (the coin
+/// being looked for, for good, its accounts read again at every look).
+#[test]
+fn lamports_sent_to_a_derived_address_leave_the_coin_looked_at_in_full() {
+    let (store, index, _) = parts(None, None);
+    let mut w = store.writer().unwrap();
+    let mut f = index.follower().unwrap();
+    let y = coin(3);
+    let mut chain = Chain::new();
+    let keys = hubs(&mut chain);
+    chain.put(y, Mint::spl(6).account());
+    let curve = curve_of(&y).unwrap();
+    let system = Address::new_from_array([0; 32]);
+    chain.put(curve, account(system, Vec::new(), 1));
+    feed(&mut w, &mut f, &chain, &keys, 10);
+    let mut look = Look::new();
+    index.look(&[WRAPPED_SOL_MINT, y], &mut look);
+    let asked = look.fetch().to_vec();
+    post(&mut w, &mut f, &index, &mut look, 11);
+    read(&mut w, &mut f, &chain, &asked, 12);
+    assert!(matches!(store.get(&curve), Got::Present(..)));
+    index.look(&[WRAPPED_SOL_MINT, y], &mut look);
+    assert_eq!(look.looked(&y), Looked::Complete);
+    post(&mut w, &mut f, &index, &mut look, 13);
+    assert_eq!(index.looked(&y), Looked::Complete);
+
+    assert_eq!(CurveSpec::new(y).put(&mut chain), curve);
+    feed(&mut w, &mut f, &chain, &[curve], 14);
+    let answer = quote(&index, WRAPPED_SOL_MINT, y, 1_000_000_000).expect("the curve's quote");
+    assert_eq!(pools(&answer), vec![curve]);
+}
+
 /// **"No route" only once every pool a coin derives was looked at**, and
 /// the answer tells "being read" from "no such pool": a coin of no pool
 /// is being read until the reads of its derived pools say they are not on
