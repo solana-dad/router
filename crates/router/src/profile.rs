@@ -236,6 +236,38 @@ const LOOK_WORK: u32 = 1_024;
 /// The keys one read asks for.
 pub const CHUNK: usize = 100;
 
+/// The most bytes of accounts one read for a request asks for, as the store
+/// holds them: 350 KB of an answer. A provider may cap an answer at 512 KB,
+/// and a request's read refused for its size is not asked again in pieces.
+const CHUNK_BYTES: usize = 256 * 1024;
+
+/// `keys`, in order, as the reads a request asks for them in: [`CHUNK`]
+/// keys and [`CHUNK_BYTES`] each at most, where `len` says how long each
+/// account is. One longer than that is alone.
+fn chunks(keys: &[Address], len: impl Fn(&Address) -> usize) -> Vec<&[Address]> {
+    let (mut all, mut from, mut bytes) = (Vec::new(), 0, 0);
+    for (at, key) in keys.iter().enumerate() {
+        let more = len(key);
+        if at > from && (at - from == CHUNK || bytes + more > CHUNK_BYTES) {
+            all.push(&keys[from..at]);
+            (from, bytes) = (at, 0);
+        }
+        bytes += more;
+    }
+    if from < keys.len() {
+        all.push(&keys[from..]);
+    }
+    all
+}
+
+/// How long the store holds the account at `key`; 0 where it does not.
+fn held_len(ctx: &Ctx, key: &Address) -> usize {
+    match ctx.store.get(key) {
+        Got::Present(account, ..) => account.data.len(),
+        _ => 0,
+    }
+}
+
 /// **The most second reads made and waiting for the feed's head to be
 /// compared**: four batches. The node is asked for the next while they
 /// wait, and not past them.
@@ -922,7 +954,7 @@ pub(crate) async fn reread(
         }
         light.brought(ctx, &behind.coins);
         let mut reads = Vec::with_capacity(keys.len());
-        for chunk in keys.chunks(CHUNK) {
+        for chunk in chunks(&keys, |key| held_len(ctx, key)) {
             let mut reading = ctx.reader.accounts(chunk, Lane::Immediate);
             match crate::tasks::cold::within(&mut reading, &timer, until).await {
                 Some(Ok(read)) if read.len() == chunk.len() => reads.extend(read),
@@ -997,7 +1029,7 @@ pub(crate) async fn reread_pools(
     let timer = ctx.threads.timer();
     let keys: Vec<Address> = named.iter().map(|(key, _)| *key).collect();
     let mut reads = Vec::with_capacity(keys.len());
-    for chunk in keys.chunks(CHUNK) {
+    for chunk in chunks(&keys, |key| held_len(ctx, key)) {
         let mut reading = ctx.reader.accounts(chunk, Lane::Immediate);
         match crate::tasks::cold::within(&mut reading, &timer, until).await {
             Some(Ok(read)) if read.len() == chunk.len() => reads.extend(read),
@@ -2575,6 +2607,25 @@ mod tests {
 
     fn key(n: u8) -> Address {
         Address::new_from_array([n; 32])
+    }
+
+    /// **A request asks for no more bytes in one read than an answer
+    /// holds**, nor more keys; an account longer than that is alone.
+    #[test]
+    fn a_requests_reads_are_cut_by_keys_and_by_bytes() {
+        let cut = |lens: &[usize]| -> Vec<usize> {
+            let keys: Vec<Address> = (0..lens.len())
+                .map(|n| Address::new_from_array([u8::try_from(n).expect("few"); 32]))
+                .collect();
+            let reads = chunks(&keys, |key| lens[usize::from(key.as_array()[0])]);
+            assert_eq!(reads.concat(), keys);
+            reads.iter().map(|read| read.len()).collect()
+        };
+        assert_eq!(cut(&[]), [0; 0]);
+        assert_eq!(cut(&[165; 250]), [100, 100, 50]);
+        // Arrays of ten kilobytes: twenty-five of them are 256,000 bytes.
+        assert_eq!(cut(&[10_240; 60]), [25, 25, 10]);
+        assert_eq!(cut(&[165, CHUNK_BYTES + 1, 165]), [1, 1, 1]);
     }
 
     /// **A light profile asks for no account by owner of its own**: what
