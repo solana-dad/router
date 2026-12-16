@@ -319,8 +319,17 @@ address as "not on chain", asks the feed for it, and the write that
 creates the pool arrives (where the feed took the address). A pool whose
 address no venue derives from the coin is found by its account alone,
 which a subscription by owner would bring and the light profile does not
-have: it is not found until the router starts again. That is liquidity
-missing from a quote, not a wrong price.
+have: it is found by the next lookup of the coin, every ten minutes,
+where that names it, or when a trade of a pool followed names it too.
+That is liquidity missing from a quote, not a wrong price.
+
+**A coin's concentrated pools** are, on the venues that say so, at
+addresses of both mints and a fee tier, which a provider's lookup may
+leave out. With each lookup of a chosen coin the router reads those
+addresses for the coin with each core hub, and keeps the 4 pools that
+hold the most of the coin, none of less than a hundredth of the deepest.
+Other concentrated pools (under a config that is not the program's own,
+or of a venue that derives none) are found as any pool no venue derives.
 
 A route between two chosen coins goes through their pools against a hub
 (the two pools of `coin → SOL → coin`). **The pools between the core

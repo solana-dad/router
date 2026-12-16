@@ -1166,6 +1166,73 @@ fn a_chosen_coin_is_looked_up_though_a_derived_pool_routes_it() {
     );
 }
 
+/// The kit's vaults, with six fee tiers of a pair, each at an address of
+/// its own ([`tier_key`]).
+struct Tiered;
+
+impl Venue for Tiered {
+    fn info(&self) -> &'static Info {
+        KIT_VAULTS.info()
+    }
+
+    fn tiers(&self, a: &Address, b: &Address) -> Vec<Candidate> {
+        (0..6)
+            .map(|tier| Candidate::account(tier_key(a, b, tier)))
+            .collect()
+    }
+
+    fn names(&self, role: Role, bytes: &[u8]) -> Option<Named> {
+        KIT_VAULTS.names(role, bytes)
+    }
+
+    fn trading(&self, role: Role, bytes: &[u8]) -> Option<bool> {
+        KIT_VAULTS.trading(role, bytes)
+    }
+
+    fn open(&self, at: &Candidate, accounts: &dyn Accounts) -> Result<Arc<dyn Pool>, Refusal> {
+        KIT_VAULTS.open(at, accounts)
+    }
+
+    fn row(&self) -> Row {
+        KIT_VAULTS.row()
+    }
+}
+
+fn tier_key(coin: &Address, hub: &Address, tier: u8) -> Address {
+    let seeds: [&[u8]; 4] = [b"tier", coin.as_ref(), hub.as_ref(), &[tier]];
+    let (key, _) = dad_token::pda::find(&seeds, &KIT_VAULTS.info().program).expect("a tier");
+    key
+}
+
+/// **A chosen coin's pools at a venue's fee tiers are found with nobody
+/// naming them**: no source and no trade. Of five on chain with SOL, at
+/// six tiers, the three that hold more than dust are read and followed,
+/// the empty one and the one of a five-hundredth of the deepest are not,
+/// and the deepest serves.
+#[test]
+fn a_chosen_coins_pools_at_the_fee_tiers_are_found_though_nothing_names_them() {
+    let mint = coin("tiered");
+    let mut chain = Chain::new();
+    let holds = [10 * E9, 0, 500 * E9, E9, 30 * E9];
+    let pools: Vec<VaultsSpec> = (0..)
+        .zip(holds)
+        .map(|(tier, held)| VaultsSpec::new(tier_key(&mint, &SOL, tier), mint, SOL, [held; 2]))
+        .collect();
+    for spec in &pools {
+        spec.put(&mut chain);
+    }
+    let modules = vec![Module::new(&Tiered)];
+    let lit = lit_noted_with(modules, chain, &[mint], vec![], vec![], |_| {}, |_| {}, "");
+    let serves = |l: &Lit| {
+        l.quote(SOL, mint)
+            .is_some_and(|answer| answer.routes[0].steps[0].pool == pools[2].key)
+    };
+    assert!(lit.until(serves), "the deepest pool does not serve");
+    let found: Vec<bool> = pools.iter().map(|spec| held(&lit, &spec.key)).collect();
+    assert_eq!(found, [true, false, true, false, true]);
+    lit.router.stop();
+}
+
 #[test]
 fn a_light_coin_follows_a_successor_after_its_derived_curve_stops() {
     follows_a_late_successor(true);

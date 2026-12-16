@@ -285,8 +285,10 @@ impl Graph {
 
     /// **Works out again whether every pool the coin at `coin_key` derives
     /// was looked at**, and every pool a curve of it migrates into where
-    /// the memo holds them: published, refused for its bytes, or proven
-    /// absent at a slot the store follows the chain from.
+    /// the memo holds them: published, refused for its bytes, no account
+    /// of the pool's program, or proven absent at a slot the store follows
+    /// the chain from. Anyone can send lamports to an address a coin
+    /// derives: an account of another program is there, and no pool.
     fn relook(&mut self, index: &Index, store: &Store, coin_key: &Address) {
         let Some(coin) = self.memo.get(coin_key).cloned() else {
             return;
@@ -303,7 +305,15 @@ impl Graph {
                 published || (e.known && e.keys.is_empty())
             });
             entry == Some(true)
-                || matches!(store.get(&cand.pool), Got::Absent(slot) if !store.unverified(slot))
+                || match store.get(&cand.pool) {
+                    Got::Absent(slot) => !store.unverified(slot),
+                    Got::Present(account, slot, _) => {
+                        let venue = self.registry.venues().get(usize::from(cand.place));
+                        !store.unverified(slot)
+                            && venue.is_some_and(|venue| venue.info().program != account.owner)
+                    }
+                    Got::NotHeld => false,
+                }
         });
         coin.set_looked(if complete {
             Looked::Complete

@@ -234,6 +234,14 @@ impl Venue for Concentrated {
         Some(state.status & PoolState::SWAP_DISABLED == 0)
     }
 
+    /// A fork keeps configs of its own: none are known here.
+    fn tiers(&self, a: &Address, b: &Address) -> Vec<Candidate> {
+        if self.program() != program::PROGRAM {
+            return Vec::new();
+        }
+        program::tiers(a, b).map(Candidate::account).collect()
+    }
+
     /// No pool is derived: a mint is found as a pool's token 0 or its
     /// token 1.
     fn scan(&self, mint: &Address) -> Vec<Scan> {

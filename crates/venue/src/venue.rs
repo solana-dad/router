@@ -129,6 +129,17 @@ pub trait Venue: Send + Sync + 'static {
         Vec::new()
     }
 
+    /// **The pools of `a` and `b` at the venue's fee tiers**, where an
+    /// address is derived of the two mints and a tier, not of a mint alone:
+    /// one for each tier the program has, at its address under the config
+    /// its pools are made under. Pure, as [`Venue::derive`]; most do not
+    /// exist on chain, and [`Venue::scan`] finds those that do. A caller
+    /// reads them for the few coins it is started for, where no scan is to
+    /// be had: a pair has dozens. Empty, the default.
+    fn tiers(&self, _a: &Address, _b: &Address) -> Vec<Candidate> {
+        Vec::new()
+    }
+
     /// **The pool an account of the venue belongs to**, for an account that
     /// is not a pool (a tick array names its pool): the caller re-reads
     /// that pool's [`Pool::reads`] when the account appears. `None` where

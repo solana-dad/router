@@ -243,6 +243,12 @@ impl Venue for Allowed {
     fn successors(&self, coin: &Address) -> Vec<Candidate> {
         self.candidates(coin, self.inner.successors(coin))
     }
+    fn tiers(&self, a: &Address, b: &Address) -> Vec<Candidate> {
+        if !self.allow.mint(b) {
+            return Vec::new();
+        }
+        self.candidates(a, self.inner.tiers(a, b))
+    }
     fn pool_of(&self, role: Role, data: &[u8]) -> Option<Address> {
         self.inner.pool_of(role, data)
     }
