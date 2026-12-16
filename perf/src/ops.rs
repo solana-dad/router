@@ -91,6 +91,11 @@ pub fn modules() -> Vec<Module> {
             case: "deriverse-sol-usdc",
         },
         Module {
+            name: "dlmm-pro",
+            venue: &dad_venue_dlmm_pro::MODULE,
+            case: "dlmm-pro-sol-usdc",
+        },
+        Module {
             name: "fluxbeam",
             venue: &dad_venue_fluxbeam::MODULE,
             case: "fluxbeam-deep",
@@ -134,6 +139,11 @@ pub fn modules() -> Vec<Module> {
             name: "orca-whirlpool",
             venue: &dad_venue_orca_whirlpool::MODULE,
             case: "orca-whirlpool-sol-usdc",
+        },
+        Module {
+            name: "pancakeswap",
+            venue: &dad_venue_pancakeswap::MODULE,
+            case: "pancakeswap-sol-usdc",
         },
         Module {
             name: "pumpfun",

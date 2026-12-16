@@ -774,6 +774,7 @@ dependencies = [
  "dad-venue-archer",
  "dad-venue-byreal",
  "dad-venue-deriverse",
+ "dad-venue-dlmm-pro",
  "dad-venue-fluxbeam",
  "dad-venue-heaven",
  "dad-venue-manifest",
@@ -783,6 +784,7 @@ dependencies = [
  "dad-venue-meteora-dlmm",
  "dad-venue-moonit",
  "dad-venue-orca-whirlpool",
+ "dad-venue-pancakeswap",
  "dad-venue-pumpfun",
  "dad-venue-pumpswap",
  "dad-venue-raydium-clmm",
@@ -897,6 +899,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "dad-venue-dlmm-pro"
+version = "0.1.0"
+dependencies = [
+ "dad-num",
+ "dad-token",
+ "dad-venue",
+]
+
+[[package]]
 name = "dad-venue-fluxbeam"
 version = "0.1.0"
 dependencies = [
@@ -988,6 +999,15 @@ dependencies = [
  "dad-num",
  "dad-token",
  "dad-venue",
+]
+
+[[package]]
+name = "dad-venue-pancakeswap"
+version = "0.1.0"
+dependencies = [
+ "dad-decode",
+ "dad-venue",
+ "dad-venue-raydium-clmm",
 ]
 
 [[package]]

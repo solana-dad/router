@@ -43,6 +43,9 @@ pub fn public() -> Vec<Module> {
         Module::new(&dad_venue_deriverse::MODULE)
             .swap_calls(DERIVERSE)
             .experimental(),
+        Module::new(&dad_venue_dlmm_pro::MODULE)
+            .swap_calls(TICKS)
+            .experimental(),
         Module::new(&dad_venue_fluxbeam::MODULE).swap_calls(TAGGED_SWAP),
         Module::new(&dad_venue_heaven::MODULE).decoder(&dad_venue_heaven::decode::DECODER),
         Module::new(&dad_venue_manifest::MODULE)
@@ -64,6 +67,10 @@ pub fn public() -> Vec<Module> {
         Module::new(&dad_venue_orca_whirlpool::MODULE)
             .decoder(&dad_venue_orca_whirlpool::decode::DECODER)
             .swap_calls(WHIRLPOOLS),
+        Module::new(&dad_venue_pancakeswap::MODULE)
+            .decoder(&dad_venue_pancakeswap::decode::DECODER)
+            .swap_calls(PANCAKESWAP)
+            .experimental(),
         Module::new(&dad_venue_pumpfun::MODULE)
             .decoder(&dad_venue_pumpfun::decode::DECODER)
             .swap_calls(CURVES),
@@ -145,6 +152,12 @@ const BINS: SwapCalls = {
         exact_out: &[&i::SWAP_EXACT_OUT, &i::SWAP_EXACT_OUT2],
         ..NONE
     }
+};
+
+/// **The pools of ticks and limit orders**: `swap` pins the input.
+const TICKS: SwapCalls = SwapCalls {
+    exact_in: &[&dad_venue_dlmm_pro::program::instruction::SWAP],
+    ..NONE
 };
 
 /// **The launch curves quoted in a token or SOL that move to pools of
@@ -242,6 +255,18 @@ const WHIRLPOOLS: SwapCalls = {
 /// **The concentrated pools of the second program**.
 const BYREAL: SwapCalls = {
     use dad_venue_byreal::program::instruction as i;
+    const SIDES: [SideByte; 2] = sides_by_byte(&i::SWAP, &i::SWAP_V2);
+    const NAMED: [Named; 2] = named_first(&i::SWAP, &i::SWAP_V2);
+    SwapCalls {
+        by_byte: &SIDES,
+        named: &NAMED,
+        ..NONE
+    }
+};
+
+/// **The concentrated pools of the fourth program**.
+const PANCAKESWAP: SwapCalls = {
+    use dad_venue_pancakeswap::program::instruction as i;
     const SIDES: [SideByte; 2] = sides_by_byte(&i::SWAP, &i::SWAP_V2);
     const NAMED: [Named; 2] = named_first(&i::SWAP, &i::SWAP_V2);
     SwapCalls {
@@ -359,7 +384,7 @@ mod tests {
                 Some(m.venue().info().name)
             })
             .collect();
-        assert_eq!(decoded.len(), 14, "{decoded:?}");
+        assert_eq!(decoded.len(), 15, "{decoded:?}");
         assert!(dad_decode::Decoders::new(modules.iter().filter_map(|m| m.decoded())).is_ok());
     }
 }

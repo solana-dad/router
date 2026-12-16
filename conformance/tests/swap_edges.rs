@@ -993,11 +993,12 @@ fn a_groups_reads_are_checked_where_spec_4_6_1_says() {
 }
 
 /// The public modules this bench builds.
-fn public_modules() -> [&'static dyn dad_venue::Venue; 18] {
+fn public_modules() -> [&'static dyn dad_venue::Venue; 20] {
     [
         &dad_venue_archer::MODULE,
         &dad_venue_byreal::MODULE,
         &dad_venue_deriverse::MODULE,
+        &dad_venue_dlmm_pro::MODULE,
         &dad_venue_fluxbeam::MODULE,
         &dad_venue_heaven::MODULE,
         &dad_venue_manifest::MODULE,
@@ -1007,6 +1008,7 @@ fn public_modules() -> [&'static dyn dad_venue::Venue; 18] {
         &dad_venue_meteora_dlmm::MODULE,
         &dad_venue_moonit::MODULE,
         &dad_venue_orca_whirlpool::MODULE,
+        &dad_venue_pancakeswap::MODULE,
         &dad_venue_pumpfun::MODULE,
         &dad_venue_pumpswap::MODULE,
         &dad_venue_raydium_clmm::MODULE,
@@ -1016,12 +1018,18 @@ fn public_modules() -> [&'static dyn dad_venue::Venue; 18] {
     ]
 }
 
+/// The modules the reference deploy has no row for yet: a row is written
+/// once its module is merged (`program/README.md`). Until then their pools
+/// are swapped on directly, and not inside a route.
+const NO_ROW_YET: [&str; 2] = ["MeteoraDlmmPro", "PancakeSwap"];
+
 /// **Each public module's row is the reference deploy's.** The swap
 /// deploy's case records, slot by slot, the row its config held for the
 /// program of each public module (`rows.txt`). Each module's row
 /// (`dad_swap_admin::row`) is that row byte for byte, and each recorded
 /// row is a module's: a module whose row changes is red here until the
-/// deploy's row is written again and recorded.
+/// deploy's row is written again and recorded. A module of
+/// [`NO_ROW_YET`] has none to compare, and leaves that list with its row.
 #[test]
 fn each_public_module_row_is_the_one_the_reference_deploy_holds() {
     let path = cases_dir().join(SWAP_CASE).join("rows.txt");
@@ -1039,9 +1047,16 @@ fn each_public_module_row_is_the_one_the_reference_deploy_holds() {
         })
         .collect();
     let modules = public_modules();
-    assert_eq!(held.len(), modules.len(), "one recorded row a module");
+    assert_eq!(
+        held.len() + NO_ROW_YET.len(),
+        modules.len(),
+        "one recorded row a module"
+    );
     for venue in modules {
         let name = venue.info().name;
+        if NO_ROW_YET.contains(&name) {
+            continue;
+        }
         let row = dad_swap_admin::row(venue).expect("the module's row");
         let (slot, bytes) = held
             .iter()

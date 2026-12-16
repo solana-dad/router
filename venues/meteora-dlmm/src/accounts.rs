@@ -7,6 +7,7 @@
 //! The offsets are the program's layout, with the eight bytes of the
 //! discriminator in front.
 
+pub use dad_token::account::requires_memo;
 use dad_venue::Address;
 
 use crate::program::account;
@@ -461,42 +462,6 @@ pub fn pair_of(data: &[u8]) -> Option<Address> {
         return Some(array.pair);
     }
     Extension::decode(data).map(|extension| extension.pair)
-}
-
-/// **Whether a token account requires a memo on what it receives**: a
-/// Token-2022 account whose `MemoTransfer` extension is set. An account of
-/// the token program's length has no extension. `None` for bytes that do
-/// not read as a token account's extensions.
-pub fn requires_memo(data: &[u8]) -> Option<bool> {
-    /// A token account's length, and the byte after it that says the
-    /// extensions after it are an account's.
-    const BASE: usize = 165;
-    const ACCOUNT_TYPE: u8 = 2;
-    const MEMO_TRANSFER: u16 = 8;
-    if data.len() == BASE {
-        return Some(false);
-    }
-    if data.get(BASE) != Some(&ACCOUNT_TYPE) {
-        return None;
-    }
-    let mut at = BASE + 1;
-    // A type of zero, or fewer bytes left than a type and a length, ends
-    // the extensions.
-    while let (Some(kind), Some(len)) = (u16_at(data, at), u16_at(data, at + 2)) {
-        if kind == 0 {
-            break;
-        }
-        let value = data.get(at + 4..at + 4 + usize::from(len))?;
-        if kind == MEMO_TRANSFER {
-            return match value {
-                [0] => Some(false),
-                [1] => Some(true),
-                _ => None,
-            };
-        }
-        at += 4 + usize::from(len);
-    }
-    Some(false)
 }
 
 #[cfg(test)]

@@ -28,7 +28,9 @@
 use std::sync::Arc;
 
 use dad_conformance::proof::{quote, recorded};
-use dad_conformance::spot::{at_spot, beats, held, is_the_rounding, paid, pools, refuses_more};
+use dad_conformance::spot::{
+    at_spot, beats, held, is_the_rounding, ladder, paid, pools, refuses_more,
+};
 use dad_conformance::{Bench, Case};
 use dad_venue::{Address, Mode, Pool, Venue, Walk};
 
@@ -131,14 +133,32 @@ struct Ladders {
 /// answer, any answer that is not linear, any refusal that depends on the
 /// amount, fails here with the case's name.
 fn ladders(prefix: &str, venue: &dyn Venue) -> Ladders {
+    ladders_but(prefix, venue, &[])
+}
+
+/// **[`ladders`], but for the ways of `thin`**, a case and the mint that
+/// goes in: those where a few atoms trade at the pool's price and the rest
+/// past it, so that the quotes point elsewhere and the answer is right (the
+/// check's page names such a state). There every quote of the ladder is
+/// held under the answer and a pinned one over it, and the module's own
+/// proofs hold the answer by its numbers. They are those ways and no other.
+fn ladders_but(prefix: &str, venue: &dyn Venue, thin: &[(&str, &str)]) -> Ladders {
     let mut all = Ladders::default();
+    let mut by_own_numbers = Vec::new();
     for Opened {
         name, bench, pool, ..
     } in opened(prefix, venue)
     {
         for input in ways(&*pool) {
-            let held = held(&bench, &*pool, &input)
-                .unwrap_or_else(|why| panic!("{name}, {input} in: {why}"));
+            let held = match held(&bench, &*pool, &input) {
+                Ok(held) => held,
+                Err(why) if why.contains("of four times as much point to") => {
+                    never_worse_than_a_swap(&name, &bench, &*pool, &input);
+                    by_own_numbers.push((name.clone(), input.to_string()));
+                    continue;
+                }
+                Err(why) => panic!("{name}, {input} in: {why}"),
+            };
             all.ways += 1;
             all.answered += held.answered;
             all.refused += held.refused;
@@ -149,7 +169,38 @@ fn ladders(prefix: &str, venue: &dyn Venue) -> Ladders {
             all.told += u32::from(held.pointed != 0);
         }
     }
+    let named: Vec<(String, String)> = thin
+        .iter()
+        .map(|(name, input)| (name.to_string(), input.to_string()))
+        .collect();
+    assert_eq!(
+        by_own_numbers, named,
+        "the ways held by the module's own numbers"
+    );
     all
+}
+
+/// No quote of the ladder pays more than the spot answer, and none that
+/// pins its output takes less.
+fn never_worse_than_a_swap(name: &str, bench: &Bench, pool: &dyn Pool, input: &Address) {
+    for amount in ladder() {
+        let worth = at_spot(bench, pool, input, amount, Mode::ExactIn).unwrap();
+        if let Ok(q) = quote(bench, pool, input, amount, Mode::ExactIn, Walk::WIDEST) {
+            assert!(
+                q.amount <= worth,
+                "{name}, {input}: {amount} pays {} over {worth}",
+                q.amount
+            );
+        }
+        let cost = at_spot(bench, pool, input, amount, Mode::ExactOut).unwrap();
+        if let Ok(q) = quote(bench, pool, input, amount, Mode::ExactOut, Walk::WIDEST) {
+            assert!(
+                q.amount >= cost,
+                "{name}, {input}: {amount} takes {} under {cost}",
+                q.amount
+            );
+        }
+    }
 }
 
 /// What a small swap did on the program.
@@ -241,6 +292,73 @@ mod byreal {
                 within_10_ppm: 2,
                 within_100_ppm: 3,
                 told: 2,
+            }
+        );
+    }
+}
+
+mod dlmm_pro {
+    use dad_venue_dlmm_pro::MODULE;
+
+    use super::*;
+
+    const CASES: &str = "dlmm-pro-";
+
+    /// The ways whose price holds a few atoms of liquidity and the limit
+    /// orders past it the rest.
+    const A_FEW_ATOMS_AT_THE_PRICE: [(&str, &str); 1] = [(
+        "dlmm-pro-timed",
+        "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    )];
+
+    /// **No swap on a recorded pool is quoted more than its amount is
+    /// worth at the spot rate**, each way, from an atom to the largest
+    /// it fills; and the answer is linear, one rate both ways, and
+    /// refused for the pool's state alone. The swaps on the program are
+    /// held to the answer by the module's own proofs on its bench.
+    #[test]
+    fn no_swap_is_quoted_more_than_the_spot_answer() {
+        assert_eq!(
+            ladders_but(CASES, &MODULE, &A_FEW_ATOMS_AT_THE_PRICE),
+            Ladders {
+                ways: 17,
+                answered: 1_566,
+                refused: 96,
+                quoted: 637,
+                pinned: 0,
+                within_10_ppm: 11,
+                within_100_ppm: 12,
+                told: 10
+            }
+        );
+    }
+}
+
+mod pancakeswap {
+    use dad_venue_pancakeswap::MODULE;
+
+    use super::*;
+
+    const CASES: &str = "pancakeswap-";
+
+    /// **No swap on a recorded pool is quoted more than its amount is
+    /// worth at the spot rate**, each way, from an atom to the largest
+    /// it fills; and the answer is linear, one rate both ways, and
+    /// refused for the pool's state alone. The swaps on the program are
+    /// held to the answer by the module's own proofs on its bench.
+    #[test]
+    fn no_swap_is_quoted_more_than_the_spot_answer() {
+        assert_eq!(
+            ladders(CASES, &MODULE),
+            Ladders {
+                ways: 6,
+                answered: 586,
+                refused: 0,
+                quoted: 408,
+                pinned: 288,
+                within_10_ppm: 6,
+                within_100_ppm: 6,
+                told: 6
             }
         );
     }
@@ -2336,7 +2454,6 @@ mod meteora_dbc {
 }
 
 mod meteora_dlmm {
-    use dad_conformance::spot::{at_spot, held, ladder};
     use dad_venue_meteora_dlmm::MODULE;
 
     use super::*;
@@ -2379,68 +2496,8 @@ mod meteora_dlmm {
     /// held to the answer by the module's own proofs on its bench.
     #[test]
     fn no_swap_is_quoted_more_than_the_spot_answer() {
-        let mut all = Ladders::default();
-        let mut by_own_numbers = Vec::new();
-        for Opened {
-            name, bench, pool, ..
-        } in opened(CASES, &MODULE)
-        {
-            for input in ways(&*pool) {
-                match held(&bench, &*pool, &input) {
-                    Ok(held) => {
-                        all.ways += 1;
-                        all.answered += held.answered;
-                        all.refused += held.refused;
-                        all.quoted += held.quoted;
-                        all.pinned += held.pinned;
-                        all.within_10_ppm +=
-                            u32::from(held.nearest_ppm.is_some_and(|ppm| ppm <= 10));
-                        all.within_100_ppm +=
-                            u32::from(held.nearest_ppm.is_some_and(|ppm| ppm <= 100));
-                        all.told += u32::from(held.pointed != 0);
-                    }
-                    Err(why) if why.contains("of four times as much point to") => {
-                        // Never worse than a swap, on the whole ladder.
-                        for amount in ladder() {
-                            let worth =
-                                at_spot(&bench, &*pool, &input, amount, Mode::ExactIn).unwrap();
-                            if let Ok(q) =
-                                quote(&bench, &*pool, &input, amount, Mode::ExactIn, Walk::WIDEST)
-                            {
-                                assert!(
-                                    q.amount <= worth,
-                                    "{name}, {input}: {amount} pays {} over {worth}",
-                                    q.amount
-                                );
-                            }
-                            let cost =
-                                at_spot(&bench, &*pool, &input, amount, Mode::ExactOut).unwrap();
-                            if let Ok(q) =
-                                quote(&bench, &*pool, &input, amount, Mode::ExactOut, Walk::WIDEST)
-                            {
-                                assert!(
-                                    q.amount >= cost,
-                                    "{name}, {input}: {amount} takes {} under {cost}",
-                                    q.amount
-                                );
-                            }
-                        }
-                        by_own_numbers.push((name.clone(), input.to_string()));
-                    }
-                    Err(why) => panic!("{name}, {input} in: {why}"),
-                }
-            }
-        }
-        let named: Vec<(String, String)> = FIRST_BIN_OF_A_FEW_ATOMS
-            .iter()
-            .map(|(name, input)| (name.to_string(), input.to_string()))
-            .collect();
         assert_eq!(
-            by_own_numbers, named,
-            "the ways held by the module's own numbers"
-        );
-        assert_eq!(
-            all,
+            ladders_but(CASES, &MODULE, &FIRST_BIN_OF_A_FEW_ATOMS),
             Ladders {
                 ways: 26,
                 answered: 2_352,
@@ -2934,9 +2991,10 @@ mod guard {
     };
 
     /// The modules of the repository, each with the prefix of its cases.
-    fn modules() -> [(&'static str, &'static dyn Venue); 15] {
+    fn modules() -> [(&'static str, &'static dyn Venue); 17] {
         [
             ("byreal-", &dad_venue_byreal::MODULE),
+            ("dlmm-pro-", &dad_venue_dlmm_pro::MODULE),
             ("fluxbeam-", &dad_venue_fluxbeam::MODULE),
             ("heaven-", &dad_venue_heaven::MODULE),
             ("meteora-damm-v1-", &dad_venue_meteora_damm_v1::MODULE),
@@ -2945,6 +3003,7 @@ mod guard {
             ("meteora-dlmm-", &dad_venue_meteora_dlmm::MODULE),
             ("moonit-", &dad_venue_moonit::MODULE),
             ("orca-whirlpool-", &dad_venue_orca_whirlpool::MODULE),
+            ("pancakeswap-", &dad_venue_pancakeswap::MODULE),
             ("pumpfun-", &dad_venue_pumpfun::MODULE),
             ("pumpswap-", &dad_venue_pumpswap::MODULE),
             ("raydium-clmm-", &dad_venue_raydium_clmm::MODULE),
@@ -3428,28 +3487,28 @@ mod guard {
         assert_eq!(
             all,
             Measures {
-                trades: 20_507,
-                measured: 20_288,
-                unmeasured: 219,
-                cut_across_a_mint_that_withholds: 182,
-                cut: 1_435,
+                trades: 21_575,
+                measured: 21_335,
+                unmeasured: 240,
+                cut_across_a_mint_that_withholds: 203,
+                cut: 1_446,
                 cut_and_served_as_a_number: 65,
                 most_read_as_a_number: 3_926,
                 least_read_now: 6_238,
-                forward_alone: 182,
-                backward_less: 2_389,
+                forward_alone: 192,
+                backward_less: 2_555,
                 decided_otherwise_backward: 1,
-                by_the_probe: 16_004,
-                not_by_the_probe: 4_284,
-                served: 13_179,
+                by_the_probe: 16_804,
+                not_by_the_probe: 4_531,
+                served: 14_117,
                 over_the_fee: 895,
-                over_the_impact: 6_214,
+                over_the_impact: 6_323,
                 furthest_under: 7_110,
                 furthest_under_of_a_large_probe: 1_148,
                 over_ten_on_the_thin_ways: 35,
                 furthest_under_of_a_large_probe_that_moves_nothing: 6,
-                dust: 2_954,
-                dust_not_by_the_probe: 2_573,
+                dust: 3_169,
+                dust_not_by_the_probe: 2_752,
                 beaten: 189,
                 probes_beaten: 580,
                 at_the_answer: 92,
@@ -3512,6 +3571,9 @@ mod guard {
         assert_eq!(
             names,
             [
+                "dlmm-pro-orders",
+                "dlmm-pro-sol-usdc",
+                "dlmm-pro-timed",
                 "meteora-damm-v1-sol-usdc",
                 "meteora-dlmm-holes",
                 "meteora-dlmm-limit-orders",
@@ -3519,6 +3581,7 @@ mod guard {
                 "orca-whirlpool-adaptive",
                 "orca-whirlpool-sol-usdc",
                 "orca-whirlpool-splash",
+                "pancakeswap-sol-usdc",
                 "pumpswap-flat",
                 "raydium-clmm-sol-usdc",
                 "raydium-cpmm-sol-usdc",
@@ -3643,7 +3706,7 @@ mod guard {
                 backward_less,
                 decided_otherwise
             ),
-            (10_336, 9_044, 9_999, 0, 154, 999, 0),
+            (16_696, 14_641, 9_999, 0, 268, 1_583, 0),
             "routes measured; those whose forward reading is its steps' to two bps; the largest \
              impact among them; routes with an answer cut at a u64, read backward; routes the \
              backward way does not measure; routes it reads less; and of those, the ones its \

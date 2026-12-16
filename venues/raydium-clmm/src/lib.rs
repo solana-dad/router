@@ -94,6 +94,33 @@ pub struct Concentrated {
     /// Whether its pools hand a swap priced on chain their reads
     /// ([`Pool::jit`]): a tick's net at a fixed place of a fixed array.
     pub jit: bool,
+    /// Whether its `swap_v2` pins an output whose mint withholds a transfer
+    /// fee. An older build holds the output asked for to what the pool
+    /// sends, which is more by the fee, and refuses every such swap.
+    pub pins_withheld_output: bool,
+    /// What its build burns more than this program's does.
+    pub more: MoreUnits,
+}
+
+/// **What a build's swap burns more than this program's**, declared on
+/// each leg.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MoreUnits {
+    /// Once a swap.
+    pub swap: u32,
+    /// A turn of its loop.
+    pub turn: u32,
+    /// A tick array it steps to.
+    pub array: u32,
+}
+
+impl MoreUnits {
+    /// Nothing more.
+    pub const NONE: MoreUnits = MoreUnits {
+        swap: 0,
+        turn: 0,
+        array: 0,
+    };
 }
 
 /// **Tick arrays in the dynamic layout** ([`accounts::TickArray::decode_as`]).
@@ -129,6 +156,8 @@ pub static MODULE: Concentrated = Concentrated {
     fee: FeeLayout::Config,
     dynamic_arrays: None,
     jit: true,
+    pins_withheld_output: true,
+    more: MoreUnits::NONE,
 };
 
 static INFO: Info = Info {

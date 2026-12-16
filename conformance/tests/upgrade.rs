@@ -240,17 +240,18 @@ fn the_token_programs_builds_are_the_ones_every_case_runs() {
             "{name}"
         );
     }
-    assert_eq!((held, all.len()), (175, 176), "the cases that run them");
+    assert_eq!((held, all.len()), (187, 188), "the cases that run them");
     assert!(TOKEN_BUILDS.iter().all(|b| b.program != ata));
 }
 
 /// The modules, by the name of their folder, which their cases' names
 /// start with.
-fn modules() -> [(&'static str, &'static dyn Venue); 18] {
+fn modules() -> [(&'static str, &'static dyn Venue); 20] {
     [
         ("archer", &dad_venue_archer::MODULE),
         ("byreal", &dad_venue_byreal::MODULE),
         ("deriverse", &dad_venue_deriverse::MODULE),
+        ("dlmm-pro", &dad_venue_dlmm_pro::MODULE),
         ("fluxbeam", &dad_venue_fluxbeam::MODULE),
         ("heaven", &dad_venue_heaven::MODULE),
         ("manifest", &dad_venue_manifest::MODULE),
@@ -260,6 +261,7 @@ fn modules() -> [(&'static str, &'static dyn Venue); 18] {
         ("meteora-dlmm", &dad_venue_meteora_dlmm::MODULE),
         ("moonit", &dad_venue_moonit::MODULE),
         ("orca-whirlpool", &dad_venue_orca_whirlpool::MODULE),
+        ("pancakeswap", &dad_venue_pancakeswap::MODULE),
         ("pumpfun", &dad_venue_pumpfun::MODULE),
         ("pumpswap", &dad_venue_pumpswap::MODULE),
         ("raydium-clmm", &dad_venue_raydium_clmm::MODULE),
@@ -305,5 +307,5 @@ fn an_upgraded_token_program_holds_out_the_pools_that_move_its_tokens() {
         }
     }
     println!("{pools} pools: SPL Token holds out {spl}, Token-2022 {t22}");
-    assert_eq!((pools, spl, t22), (175, 164, 67));
+    assert_eq!((pools, spl, t22), (187, 176, 71));
 }

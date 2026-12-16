@@ -6,6 +6,15 @@ follow [semantic versioning](https://semver.org/).
 
 ## Unreleased
 
+- Two protocol modules, both experimental: `venues/dlmm-pro`, liquidity
+  and limit orders walked tick by tick under a base and a dynamic fee,
+  exact input only; and `venues/pancakeswap`, concentrated pools over the
+  module of the program it is built from. That module's `Concentrated`
+  states two more things of a build: whether its exact output holds where
+  the output's mint withholds a transfer fee (`pins_withheld_output`; such a
+  quote was built to revert on `venues/byreal`, by its program's source, and
+  is now refused), and what it burns over the original (`more`).
+- `dad_token::account::requires_memo`: the one two modules each had.
 - An exact-in quote that is no cycle and samples no four steps is first
   looked at on its pair's pools alone: the look at every middle, held to
   the price the guard would measure the best pool against (the best route

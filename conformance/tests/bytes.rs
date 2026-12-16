@@ -179,6 +179,37 @@ fn byreal() {
     );
 }
 
+/// A pool with its swaps off would be stopped, and none recorded is; one
+/// that opens at a point is open.
+#[test]
+fn dlmm_pro() {
+    assert_eq!(
+        said("dlmm-pro-", &dad_venue_dlmm_pro::MODULE),
+        Said {
+            pools: 9,
+            named: 9,
+            vaults: 18,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
+/// A pool trades by its bytes: its swaps are on.
+#[test]
+fn pancakeswap() {
+    assert_eq!(
+        said("pancakeswap-", &dad_venue_pancakeswap::MODULE),
+        Said {
+            pools: 3,
+            named: 3,
+            vaults: 6,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
 /// The instrument names both mints. The vaults live on the two token
 /// accounts the pool reads when it opens, not in the instrument.
 #[test]
