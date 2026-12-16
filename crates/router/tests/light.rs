@@ -2796,6 +2796,57 @@ fn the_pools_between_the_core_hubs_are_found_at_the_start_and_read_on_demand() {
     lit.router.stop();
 }
 
+/// **Of two core hubs a request reads the eight deepest pools**, however
+/// many the chain has: a chosen coin has a pool with SOL, and SOL has
+/// seventy with USDC, more than a request reads (64). All behind the
+/// gate, a sale of the coin for USDC is answered through the deepest of
+/// the seventy, which is the last the source names, and no other than
+/// the eight deepest is read for it.
+#[test]
+fn a_request_reads_the_deepest_pools_between_two_hubs_and_not_the_dust() {
+    let one = coin("one");
+    let usdc = Settings::default().route.hubs[1];
+    let near = pool("near", one, SOL, [1_000 * E9, 1_000 * E9], 30);
+    let hubs: Vec<VaultsSpec> = (1..=70)
+        .map(|n| {
+            let holds = [n * 100 * E9, n * 15_000 * 1_000_000];
+            pool(&format!("hubs {n}"), SOL, usdc, holds, 5)
+        })
+        .collect();
+    let mut chain = Chain::new();
+    let mut pools = vec![near];
+    pools.extend(&hubs);
+    let mut notes = Vec::new();
+    for spec in &pools {
+        spec.put(&mut chain);
+        notes.push(PoolNote {
+            pool: spec.key,
+            venue: KIT_VAULTS.info().id,
+            mints: [spec.state.base, spec.state.quote],
+            reads: Vec::new(),
+            cut: false,
+            seen_slot: NODE_SLOT,
+        });
+    }
+    let lit = lit_noted(chain, &[one], notes, pools, |_| {});
+    let all = |l: &Lit| hubs.iter().all(|spec| held(l, &spec.state.quote_vault));
+    assert!(lit.until(all), "the pools between the hubs are not read");
+    assert!(rested(&lit));
+    pass(&lit, NODE_SLOT + 20);
+    let sale = ask(one, usdc);
+    assert!(lit.until(|l| from_memory(l, &sale) == Err(NoAnswer::Gated)));
+
+    let from = lit.node.calls().len();
+    let answer = block_on(lit.router.quote_cold(&sale)).expect("answered");
+    let deepest = hubs.last().expect("seventy");
+    assert_eq!(answer.routes[0].steps[1].pool, deepest.key);
+    let read: Vec<usize> = (0..hubs.len())
+        .filter(|n| reads_of(&lit, &hubs[*n].state.quote_vault, from) > 0)
+        .collect();
+    assert_eq!(read, (62..70).collect::<Vec<_>>());
+    lit.router.stop();
+}
+
 /// The pools quotes from memory left out so far, as the scrape counts
 /// them.
 fn left_out(lit: &Lit) -> u64 {

@@ -217,7 +217,7 @@ account is followed only from then on.
   up to date, never one from before. Where a read fails or is late, or
   a pool is still behind after it was read (a node that reads more than
   8 slots behind the feed), the request is refused (`reread_gate`): it
-  is never answered on a search that left a pool out.
+  is never answered on a search that left out a pool of its coins.
 - **A build of a pinned plan or of a ticket** (routes no quote of the
   same request read) reads each pool of its routes that is behind the
   gate, with the accounts its state reads and its two mints, before it
@@ -333,9 +333,13 @@ where the store lets it go; it is never asked of the feed. Such a pool is
 served from memory while its read is at most 8 slots old, and after that
 it is behind the gate like any pool the feed does not follow: a request
 that may read reads the ones its search reaches, so a route
-`coin → SOL → USDC` finds them. A look that fails is made again each
-second until one answers. A hub cannot be chosen: its pools are by the
-million and are never found from the hub.
+`coin → SOL → USDC` finds them. Of two core hubs a search under `light`
+reads the 8 deepest pools, by what each held when last read, and leaves
+the others out: the chain has dozens of them, a few hold nearly
+everything, and reading them all would be more than a request reads. A
+look that fails is made again each second until one answers. A hub
+cannot be chosen: its pools are by the million and are never found from
+the hub.
 
 What stops the start, named: `light` with no coin, with more than 64,
 with a hub among them, or with `profile.pools`; a venue named in
