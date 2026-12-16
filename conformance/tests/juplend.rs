@@ -466,6 +466,44 @@ fn interest_and_limits_run_as_the_programs() {
     );
 }
 
+/// **A clock behind the accounts prices at theirs**: a feed writes an
+/// account before its block's time is known, and no swap runs before it.
+#[test]
+fn a_clock_behind_the_accounts_prices_at_theirs() {
+    let mut held = 0;
+    for (name, case, fresh) in cases() {
+        let pool = open(&fresh, &case);
+        let clock = fresh.clock();
+        let written = case
+            .accounts
+            .values()
+            .filter(|account| account.data.starts_with(&program::account::RESERVE))
+            .map(|account| u64::from_le_bytes(account.data[78..86].try_into().unwrap()))
+            .max()
+            .unwrap();
+        let at = |unix_timestamp: i64| {
+            let clock = dad_venue::Clock {
+                unix_timestamp,
+                ..clock
+            };
+            pool.quote(&dad_venue::Query {
+                accounts: &fresh.chain(),
+                clock: &clock,
+                input: pool.pair().quote.mint,
+                amount: 10_000_000,
+                mode: Mode::ExactIn,
+                walk: Walk::WIDEST,
+            })
+            .unwrap_or_else(|why| panic!("{name}: {why}"))
+            .amount
+        };
+        let written = i64::try_from(written).unwrap();
+        assert_eq!(at(written - 3), at(written), "{name}");
+        held += 1;
+    }
+    assert_eq!(held, 4, "cases held");
+}
+
 /// **A limit of the pool's at the market stops both at the same atom**: the
 /// least it may keep supplied, or the most it may owe, written a little
 /// past what it has, with an hour of the limit's opening behind it.

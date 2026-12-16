@@ -233,12 +233,17 @@ impl JupLendPool {
             Some(market) => market.clone()?,
             None => self.market(q.accounts)?,
         };
-        let now = u128::try_from(q.clock.unix_timestamp).unwrap_or(0);
-        let behind = Refusal::Degenerate("the market's interest is of a later second");
         let [a, b] = &market.reserves;
+        // No swap runs before the second its accounts were written at: a
+        // caller's clock behind them is theirs.
+        let now = u128::try_from(q.clock.unix_timestamp)
+            .unwrap_or(0)
+            .max(a.updated)
+            .max(b.updated);
+        let broken = Refusal::Degenerate("the market's interest does not compute");
         let units = [
-            price::unit_prices(a, now).ok_or(behind.clone())?,
-            price::unit_prices(b, now).ok_or(behind)?,
+            price::unit_prices(a, now).ok_or(broken.clone())?,
+            price::unit_prices(b, now).ok_or(broken)?,
         ];
         let priced = Priced::of(&self.state, units, &market.positions).ok_or(Refusal::NoDepth)?;
         Ok(Now {
