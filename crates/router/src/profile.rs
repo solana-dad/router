@@ -284,6 +284,12 @@ pub const FRESH_SLOTS: u64 = 8;
 /// SOL, USDC and USDT, of which a few hold nearly everything.
 pub const HUB_POOLS: usize = 8;
 
+/// **The most accounts the quotes of a pool between two core hubs at a
+/// venue's fee tier read.** A request reads the pool again within its
+/// deadline, with the arrays its price walks, ten kilobytes each: one that
+/// walks twenty of them is more than a provider answers in one call.
+const HUB_TIER_READS: usize = 16;
+
 /// **How many times a request reads again** the pools the feed does not
 /// follow: what it read may name an account the store does not hold, or
 /// bring the search to another such pool, once.
@@ -2102,14 +2108,24 @@ fn one_step(input: Address, output: Address) -> Asked {
 /// `route.hubs`: SOL, USDC, USDT), looked for as a coin never seen is:
 /// the directory's notes of each pair of them, the provider's lookup of
 /// each core hub's pools and the build's sources, of which those between
-/// two core hubs are kept, each once. `None` where a lookup failed or
-/// was not answered within [`HUB_LOOK`]: they are looked for again at
-/// the next look.
+/// two core hubs are kept, each once. First, of each hub with the others,
+/// the deepest pool at the venues' fee tiers
+/// ([`tiers`](crate::tasks::cold::discover::tiers)) that reads
+/// [`HUB_TIER_READS`] accounts at most: a lookup may name none of a
+/// concentrated venue.
+/// `None` where a read or a lookup failed, or a lookup was not answered
+/// within [`HUB_LOOK`]: they are looked for again at the next look.
 async fn hub_pools(ctx: &Arc<Ctx>) -> Option<Vec<PoolNote>> {
+    use crate::tasks::cold::discover::tiers;
     let core: Vec<Address> = (ctx.settings.route.hubs.iter())
         .take(CORE_HUBS)
         .copied()
         .collect();
+    let mut at_tiers = Vec::new();
+    for (n, hub) in core.iter().enumerate() {
+        let others = core[n + 1..].to_vec();
+        at_tiers.extend(tiers(ctx, *hub, others, 1, HUB_TIER_READS).await?);
+    }
     let (timer, until) = (ctx.threads.timer(), Instant::now() + HUB_LOOK);
     let (dir, pairs) = (ctx.dir.clone(), core.clone());
     let mut noted = ctx.threads.blocking(move || {
@@ -2126,6 +2142,7 @@ async fn hub_pools(ctx: &Arc<Ctx>) -> Option<Vec<PoolNote>> {
     let mut found: Vec<PoolNote> = (crate::tasks::cold::within(&mut noted, &timer, until).await)
         .flatten()
         .unwrap_or_default();
+    found.extend(at_tiers);
     let mut failed = false;
     let lookup = ctx.reader.abilities().market_lookup;
     for hub in &core {

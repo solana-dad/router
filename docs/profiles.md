@@ -337,7 +337,9 @@ hubs** (the first three of `route.hubs`: SOL, USDC and USDT against each
 other) are looked for at the start, as a coin never seen is: the
 directory's notes of each pair of them, the provider's lookup of each
 core hub's pools (`rpc.market_lookup`) and the build's sources, those
-between two core hubs kept. What they find is read once, and read again
+between two core hubs kept; with them, of each hub with the others, the
+deepest pool at the venues' fee tiers (above) whose quotes read 16
+accounts at most. What they find is read once, and read again
 where the store lets it go; it is never asked of the feed. Such a pool is
 served from memory while its read is at most 8 slots old, and after that
 it is behind the gate like any pool the feed does not follow: a request
