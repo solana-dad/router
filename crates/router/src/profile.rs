@@ -151,6 +151,7 @@ use std::cell::Cell as Slot;
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::task::Poll;
 use std::time::{Duration, Instant};
 
 use dad_api::{ReadyView, Said, Warning};
@@ -260,12 +261,33 @@ fn chunks(keys: &[Address], len: impl Fn(&Address) -> usize) -> Vec<&[Address]> 
     all
 }
 
-/// How long the store holds the account at `key`; 0 where it does not.
-fn held_len(ctx: &Ctx, key: &Address) -> usize {
-    match ctx.store.get(key) {
+/// `keys` read for a request, in their order, its reads ([`chunks`]) all at
+/// once; `None` where one failed or was not answered by `until`.
+async fn read_now(ctx: &Ctx, keys: &[Address], until: Instant) -> Option<Vec<dad_source::Read>> {
+    let len = |key: &Address| match ctx.store.get(key) {
         Got::Present(account, ..) => account.data.len(),
         _ => 0,
+    };
+    let mut reading: Vec<_> = (chunks(keys, len).into_iter())
+        .map(|chunk| (ctx.reader.accounts(chunk, Lane::Immediate), None))
+        .collect();
+    let mut every = std::future::poll_fn(|cx| {
+        for (read, done) in reading.iter_mut().filter(|(_, done)| done.is_none()) {
+            if let Poll::Ready(out) = read.as_mut().poll(cx) {
+                *done = Some(out);
+            }
+        }
+        match reading.iter().all(|(_, done)| done.is_some()) {
+            true => Poll::Ready(()),
+            false => Poll::Pending,
+        }
+    });
+    crate::tasks::cold::within(&mut every, &ctx.threads.timer(), until).await?;
+    let mut reads = Vec::with_capacity(keys.len());
+    for (_, done) in reading {
+        reads.extend(done?.ok()?);
     }
+    (reads.len() == keys.len()).then_some(reads)
 }
 
 /// **The most second reads made and waiting for the feed's head to be
@@ -959,14 +981,9 @@ pub(crate) async fn reread(
             break;
         }
         light.brought(ctx, &behind.coins);
-        let mut reads = Vec::with_capacity(keys.len());
-        for chunk in chunks(&keys, |key| held_len(ctx, key)) {
-            let mut reading = ctx.reader.accounts(chunk, Lane::Immediate);
-            match crate::tasks::cold::within(&mut reading, &timer, until).await {
-                Some(Ok(read)) if read.len() == chunk.len() => reads.extend(read),
-                _ => return Err(NoAnswer::Gated),
-            }
-        }
+        let Some(reads) = read_now(ctx, &keys, until).await else {
+            return Err(NoAnswer::Gated);
+        };
         // What is answered not on chain below the slot it was named at
         // is no absence ([`Light::fresh`]), nor, of what no list the
         // profile worked out names, below the slot of the pool read
@@ -1034,14 +1051,9 @@ pub(crate) async fn reread_pools(
     }
     let timer = ctx.threads.timer();
     let keys: Vec<Address> = named.iter().map(|(key, _)| *key).collect();
-    let mut reads = Vec::with_capacity(keys.len());
-    for chunk in chunks(&keys, |key| held_len(ctx, key)) {
-        let mut reading = ctx.reader.accounts(chunk, Lane::Immediate);
-        match crate::tasks::cold::within(&mut reading, &timer, until).await {
-            Some(Ok(read)) if read.len() == chunk.len() => reads.extend(read),
-            _ => return false,
-        }
-    }
+    let Some(reads) = read_now(ctx, &keys, until).await else {
+        return false;
+    };
     let held_at = |key: &Address| {
         (named.iter())
             .find(|(k, _)| k == key)
