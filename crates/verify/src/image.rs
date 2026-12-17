@@ -99,8 +99,9 @@ pub struct Executable {
     /// SHA-256 of the executable, without the header or the zeros after
     /// it.
     pub sha256: [u8; 32],
-    /// The executable's length.
-    pub len: usize,
+    /// The executable's length; `None` where the build was known by the
+    /// slot of its deploy ([`crate::Guard::headed`]).
+    pub len: Option<usize>,
     /// The slot of the deploy, as the data account's header says it;
     /// `None` for a program of the older loaders.
     pub deployed_slot: Option<u64>,
@@ -196,7 +197,7 @@ pub fn read(holder: Holder, data: &[u8]) -> Result<Executable, Unreadable> {
     let elf = executable(code)?;
     Ok(Executable {
         sha256: sha256(elf),
-        len: elf.len(),
+        len: Some(elf.len()),
         deployed_slot,
         image: data.len(),
     })
@@ -227,7 +228,10 @@ mod tests {
             [roomy.sha256, with_authority.sha256, old_loader.sha256],
             [exact.sha256; 3]
         );
-        assert_eq!((exact.len, exact.image, roomy.image), (1_000, 1_045, 5_141));
+        assert_eq!(
+            (exact.len, exact.image, roomy.image),
+            (Some(1_000), 1_045, 5_141)
+        );
         assert_eq!(
             (exact.deployed_slot, old_loader.deployed_slot),
             (Some(10), None)
@@ -309,7 +313,7 @@ mod tests {
         elf[176..876].fill(5);
         let read_ = read(Holder::ProgramData, &data_account(&elf, 7, 512)).unwrap();
         assert_eq!(read_.sha256, sha256(&elf[..876]));
-        assert_eq!((read_.len, read_.deployed_slot), (876, Some(7)));
+        assert_eq!((read_.len, read_.deployed_slot), (Some(876), Some(7)));
         let mut past = elf.clone();
         past[900] = 1;
         assert_eq!(read(Holder::Program, &past), Err(Unreadable::PastTheElf));

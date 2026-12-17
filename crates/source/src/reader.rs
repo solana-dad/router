@@ -23,6 +23,16 @@ pub struct Read {
     pub account: Option<Account>,
 }
 
+/// **The first bytes of an account**, and how long the whole of it is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Head {
+    /// The account as read, its data the first bytes alone.
+    pub read: Read,
+    /// The length of the account's whole data; `None` where the provider
+    /// does not say it.
+    pub len: Option<usize>,
+}
+
 /// How a call waits for the provider.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Lane {
@@ -133,6 +143,13 @@ pub trait Reader: Send + Sync {
     /// The accounts at `keys`, in their order, each with the slot of its
     /// own read. An answer that lacks one is an error, never an absence.
     fn accounts<'a>(&'a self, keys: &'a [Address], lane: Lane) -> Reading<'a, Vec<Read>>;
+
+    /// **The first `most` bytes of the accounts at `keys`**, in their
+    /// order, on the background lane: what tells a program's deploy without
+    /// its code. Not offered by default: the accounts are then read whole.
+    fn heads<'a>(&'a self, _keys: &'a [Address], _most: usize) -> Reading<'a, Vec<Head>> {
+        Box::pin(async { Err(ReadError::NotOffered) })
+    }
 
     /// The keys the successful transactions of `slot` wrote; `None`: the
     /// slot was skipped.

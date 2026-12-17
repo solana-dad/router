@@ -142,6 +142,9 @@ pub struct Node {
     /// spent, waits this many milliseconds before it answers. `(default, 0)`:
     /// it does not.
     pub lag_after: Mutex<(Address, u64)>,
+    /// Whether it refuses every read of the immediate lane, the calls it
+    /// is asked a second spent.
+    pub busy: AtomicBool,
 }
 
 impl Node {
@@ -192,6 +195,7 @@ impl Node {
             pause: Mutex::new(None),
             once_slot: Mutex::new(Vec::new()),
             lag_after: Mutex::new((Address::default(), 0)),
+            busy: AtomicBool::new(false),
         })
     }
 
@@ -261,6 +265,9 @@ impl Reader for Node {
                 .unwrap()
                 .iter()
                 .any(|(k, _)| *k == lag_key);
+        if matches!(lane, Lane::Immediate) && self.busy.load(Ordering::Relaxed) {
+            return Box::pin(async { Err(ReadError::Busy) });
+        }
         if matches!(lane, Lane::Immediate) {
             let pause = self.pause.lock().unwrap().take();
             if let Some((reached, go)) = pause {

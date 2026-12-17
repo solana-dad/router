@@ -6,7 +6,8 @@
 //! - the writes of a slot the chain left ([`Repair::Dead`]): the rows the
 //!   journal holds of it that still hold it, or, where it no longer holds
 //!   the slot, every account the store holds at it (a walk);
-//! - lost writes ([`Repair::Lost`], [`crate::lost`]);
+//! - lost writes ([`Repair::Lost`], [`crate::lost`]), one job out at a
+//!   time unless [`KEYS`] of them wait;
 //! - a hole ([`Repair::Hole`]), cheapest first. A session that replays
 //!   from before the hole has none (the journal). **By blocks**
 //!   ([`How::Blocks`]) where the provider gives them and the hole is
@@ -554,10 +555,15 @@ impl Plan {
                 self.give(Wanted::Keys(keys), Repair::Dead, slot);
                 continue;
             }
-            let lost = self.lost.next(head, store, KEYS, &mut self.report);
-            if !lost.is_empty() {
-                self.give(Wanted::Keys(lost), Repair::Lost, 0);
-                continue;
+            // One job of lost writes out at a time, or as many as are full:
+            // what is judged while one is read goes together in the next,
+            // where a call each would spend a slow provider's whole rate.
+            if !self.out(Repair::Lost) || self.lost.due(head, KEYS) == KEYS {
+                let lost = self.lost.next(head, store, KEYS, &mut self.report);
+                if !lost.is_empty() {
+                    self.give(Wanted::Keys(lost), Repair::Lost, 0);
+                    continue;
+                }
             }
             match self.next_hole(store, f, head, confirmed) {
                 Some(wanted) => self.give(wanted, Repair::Hole, 0),
@@ -939,6 +945,60 @@ mod tests {
             w.store().get(&Address::new_from_array([0; 32])),
             Got::Present(..)
         ));
+    }
+
+    /// **Lost writes judged while one is read go together in the next
+    /// job**, and a second job is out beside it only where it is full
+    /// (red: a job, and so a call, for each).
+    #[test]
+    fn lost_writes_wait_for_the_job_out_unless_they_fill_one() {
+        let (ledger, _) = Ledger::new(None, &PARTS).unwrap();
+        let store = Store::new(Arc::new(ledger), &[OWNER], 4);
+        let mut w = store.writer().unwrap();
+        for n in 0..300 {
+            let write = AccountWrite {
+                key: numbered(n),
+                owner: OWNER,
+                lamports: 1,
+                data: vec![1; 8].into(),
+                slot: 10,
+                order: WriteOrder::UNKNOWN,
+                cause: None,
+            };
+            assert!(w.put(write, Some(Role::Other), Origin::Feed).changed());
+        }
+        w.slot(&dad_source::SlotSeen {
+            slot: 200,
+            parent: None,
+            status: dad_source::SlotStatus::Processed,
+        });
+        let (inbox, _) = inbox();
+        let repairs = inbox.repairs();
+        let mut plan = Plan::new(inbox.desk.clone(), false);
+        let mut f = Recorder::new();
+        // The jobs given for the writes of `lost`, missed at slot 20.
+        let mut given = |lost: std::ops::Range<u32>| {
+            let mut report = Report::default();
+            for n in lost {
+                plan.lost.expect(numbered(n), 20, &mut report);
+            }
+            plan.lost.judge(200, w.store(), &mut report);
+            plan.refill(&mut w, &mut f, 0);
+            let jobs = std::iter::from_fn(|| repairs.try_next());
+            jobs.map(|job| {
+                let n = match job.asked() {
+                    Asked::Accounts(keys) => keys.len(),
+                    Asked::Block(_) => 0,
+                };
+                // Out until answered, which nobody does here.
+                std::mem::forget(job);
+                n
+            })
+            .collect::<Vec<usize>>()
+        };
+        assert_eq!(given(0..1), [1]);
+        assert_eq!(given(1..40), [0; 0]);
+        assert_eq!(given(40..160), [100]);
     }
 
     /// A start from a snapshot over a store of `below` accounts at slot 10

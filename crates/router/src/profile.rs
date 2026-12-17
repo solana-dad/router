@@ -40,6 +40,11 @@
 //!   the deepest of them: their addresses take both mints and a tier,
 //!   and a provider's lookup may name none of them. Again [`LOOK_UP_AGAIN`] after a lookup that answered,
 //!   [`LOOK_UP_FAILED`] after one that did not.
+//! - **The router is not ready until they are read** (`chosen_unread`):
+//!   each chosen coin looked at and looked up, the pools between the core
+//!   hubs found, every account they read held; [`LOAD_MOST`] after the
+//!   start at the latest. A quote before that is refused, or pays less
+//!   than one a few seconds later.
 //! - **What is asked of the feed, in this order**: the keys the router's
 //!   other tasks ask for; then, coin by coin, the accounts of the chosen
 //!   coins (the mint and the derived pools and successors held; each
@@ -154,7 +159,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::task::Poll;
 use std::time::{Duration, Instant};
 
-use dad_api::{ReadyView, Said, Warning};
+use dad_api::{Code, ReadyView, Said, Warning};
 use dad_budget::{Bound, PartSpec, Tier};
 use dad_cells::Cell;
 use dad_index::{Index, IndexPin};
@@ -166,7 +171,7 @@ use dad_search::market::{
     HELD, TOP,
 };
 use dad_search::route::{Answer, Ask, NoAnswer, Scratch, VenueSet, CORE_HUBS};
-use dad_source::{Abilities, Event, Heard, Lane, OwnerFilter, PoolNote, Took, Want};
+use dad_source::{Abilities, Event, Heard, Lane, OwnerFilter, PoolNote, ReadError, Took, Want};
 use dad_store::{Got, Put};
 use dad_token::address::{CLOCK_SYSVAR, RENT_SYSVAR};
 use dad_venue::{Address, Clock, Mode, Registry};
@@ -175,7 +180,8 @@ use crate::ctx::{Ctx, Task};
 use crate::quote::{Asked, Facts};
 use crate::settings::{ProfileKind, Settings};
 use crate::start::StartError;
-use crate::threads::Threads;
+use crate::tasks::cold::{land, LANDING_MOST};
+use crate::threads::{Signal, Threads};
 
 /// **The most coins a light profile names.**
 pub const MOST_COINS: usize = 64;
@@ -242,6 +248,12 @@ pub const CHUNK: usize = 100;
 /// and a request's read refused for its size is not asked again in pieces.
 const CHUNK_BYTES: usize = 256 * 1024;
 
+/// **What an account not held yet is taken to weigh** in a request's read:
+/// as much as the longest array a pool's walk reads, the one thing a state
+/// names that the store may not hold. Counted as nothing, a read of a
+/// coin's pools not read before passed the provider's cap and was refused.
+const UNREAD_BYTES: usize = 10 * 1024;
+
 /// `keys`, in order, as the reads a request asks for them in: [`CHUNK`]
 /// keys and [`CHUNK_BYTES`] each at most, where `len` says how long each
 /// account is. One longer than that is alone.
@@ -262,11 +274,18 @@ fn chunks(keys: &[Address], len: impl Fn(&Address) -> usize) -> Vec<&[Address]> 
 }
 
 /// `keys` read for a request, in their order, its reads ([`chunks`]) all at
-/// once; `None` where one failed or was not answered by `until`.
-async fn read_now(ctx: &Ctx, keys: &[Address], until: Instant) -> Option<Vec<dad_source::Read>> {
+/// once; why not, where one was not sent ([`NoAnswer::RereadBusy`]), or
+/// failed or was not answered by `until`
+/// ([`NoAnswer::RereadUnanswered`]).
+async fn read_now(
+    ctx: &Ctx,
+    keys: &[Address],
+    until: Instant,
+) -> Result<Vec<dad_source::Read>, Unread> {
     let len = |key: &Address| match ctx.store.get(key) {
         Got::Present(account, ..) => account.data.len(),
-        _ => 0,
+        Got::Absent(_) => 0,
+        Got::NotHeld => UNREAD_BYTES,
     };
     let mut reading: Vec<_> = (chunks(keys, len).into_iter())
         .map(|chunk| (ctx.reader.accounts(chunk, Lane::Immediate), None))
@@ -282,12 +301,44 @@ async fn read_now(ctx: &Ctx, keys: &[Address], until: Instant) -> Option<Vec<dad
             false => Poll::Pending,
         }
     });
-    crate::tasks::cold::within(&mut every, &ctx.threads.timer(), until).await?;
+    crate::tasks::cold::within(&mut every, &ctx.threads.timer(), until)
+        .await
+        .ok_or(Unread::Unanswered)?;
     let mut reads = Vec::with_capacity(keys.len());
     for (_, done) in reading {
-        reads.extend(done?.ok()?);
+        match done {
+            Some(Ok(read)) => reads.extend(read),
+            Some(Err(ReadError::Busy)) => return Err(Unread::Busy),
+            _ => return Err(Unread::Unanswered),
+        }
     }
-    (reads.len() == keys.len()).then_some(reads)
+    match reads.len() == keys.len() {
+        true => Ok(reads),
+        false => Err(Unread::Unanswered),
+    }
+}
+
+/// **Why a read made for a request brought nothing.**
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Unread {
+    /// The pacer did not let it go: the calls a second are spent.
+    Busy,
+    /// The node failed, or did not answer in time, or the writer did not
+    /// take the answer in time.
+    Unanswered,
+    /// Every account was read, and a pool is behind still: the node reads
+    /// behind the feed.
+    Behind,
+}
+
+impl From<Unread> for NoAnswer {
+    fn from(why: Unread) -> NoAnswer {
+        match why {
+            Unread::Busy => NoAnswer::RereadBusy,
+            Unread::Unanswered => NoAnswer::RereadUnanswered,
+            Unread::Behind => NoAnswer::Gated,
+        }
+    }
 }
 
 /// **The most second reads made and waiting for the feed's head to be
@@ -313,9 +364,10 @@ pub const HUB_POOLS: usize = 8;
 const HUB_TIER_READS: usize = 16;
 
 /// **How many times a request reads again** the pools the feed does not
-/// follow: what it read may name an account the store does not hold, or
-/// bring the search to another such pool, once.
-pub const REREADS: usize = 2;
+/// follow: what it read may move a pool's price into an array it did not
+/// read, name an account the store does not hold, or bring the search to
+/// another such pool, twice.
+pub const REREADS: usize = 3;
 
 /// **The most pools one of those reads brings up to date**: a request
 /// reads `profile.reread_limit` pools at most (64 by default, two reads
@@ -340,6 +392,11 @@ pub const HUB_LOOK: Duration = Duration::from_secs(10);
 /// answered**: the provider's lookup and the build's sources, whatever
 /// already routes the coin, so that a pool made since is found.
 pub const LOOK_UP_AGAIN: Duration = Duration::from_secs(600);
+
+/// **The longest the start waits for the chosen coins' pools**
+/// (`chosen_unread`): past it a router whose provider does not answer what
+/// they read says ready, and refuses by name what it does not hold.
+pub const LOAD_MOST: Duration = Duration::from_secs(120);
 
 /// **A lookup that failed is made again this long after.**
 pub const LOOK_UP_FAILED: Duration = Duration::from_secs(10);
@@ -704,6 +761,13 @@ struct Light {
     rereads: usize,
     /// When each chosen coin is next looked up ([`LOOK_UP_AGAIN`]).
     lookups: Mutex<BTreeMap<Address, Instant>>,
+    /// The reads being made for requests ([`bring`]).
+    bringing: Mutex<Vec<Arc<Bringing>>>,
+    /// When the start began, and whether the chosen coins' pools and those
+    /// between the core hubs were all read since: readiness waits for it,
+    /// [`LOAD_MOST`] at most.
+    born: Instant,
+    loaded: AtomicBool,
 }
 
 /// The profile's task.
@@ -795,6 +859,9 @@ impl Profile {
                     reread_limit: p.reread_limit as usize,
                     rereads: rereads(p.reread_limit as usize),
                     lookups: Mutex::new(BTreeMap::new()),
+                    bringing: Mutex::new(Vec::new()),
+                    born: Instant::now(),
+                    loaded: AtomicBool::new(false),
                 })
             }
         };
@@ -868,6 +935,84 @@ impl Profile {
     }
 }
 
+/// **A read being made for requests**: the accounts it asks for, and how it
+/// ended, told to those that wait for it.
+struct Bringing {
+    keys: Vec<Address>,
+    ended: Mutex<Option<Result<(), Unread>>>,
+    done: Signal,
+}
+
+/// **`keys` read for a request and taken by the writer**, waited for until
+/// `until`; why not, where they were not by then. What is answered not on
+/// chain below what `held_at` says of it is not landed ([`Light::fresh`]).
+///
+/// **A read later than its request still lands**: it is a task of its own,
+/// so the next request, within [`FRESH_SLOTS`] of it, is answered on it. On
+/// a line slower than a request waits, each would else start again from
+/// nothing and none would ever be answered.
+///
+/// **Requests that want the same accounts at once share one read**: a
+/// request whose keys are all among those of a read under way waits for
+/// that one, and spends no call.
+async fn bring(
+    ctx: &Arc<Ctx>,
+    light: &Light,
+    keys: Vec<Address>,
+    held_at: impl Fn(&Address) -> u64 + Send + 'static,
+    until: Instant,
+) -> Result<(), Unread> {
+    let bringing = {
+        let mut under_way = lock(&light.bringing);
+        let shared = (under_way.iter()).find(|b| keys.iter().all(|key| b.keys.contains(key)));
+        match shared {
+            Some(bringing) => bringing.clone(),
+            None => {
+                let bringing = Arc::new(Bringing {
+                    keys,
+                    ended: Mutex::new(None),
+                    done: Signal::default(),
+                });
+                under_way.push(bringing.clone());
+                let read = read_and_land(ctx.clone(), bringing.clone(), held_at);
+                ctx.threads.task(read);
+                bringing
+            }
+        }
+    };
+    let mut done = bringing.done.after(0);
+    crate::tasks::cold::within(&mut done, &ctx.threads.timer(), until).await;
+    let ended = *lock(&bringing.ended);
+    ended.unwrap_or(Err(Unread::Unanswered))
+}
+
+/// The read of [`bring`], [`LANDING_MOST`] at most.
+async fn read_and_land(
+    ctx: Arc<Ctx>,
+    bringing: Arc<Bringing>,
+    held_at: impl Fn(&Address) -> u64 + Send + 'static,
+) {
+    let Some(light) = &ctx.tasks.profile.light else {
+        return;
+    };
+    let ended = match read_now(&ctx, &bringing.keys, Instant::now() + LANDING_MOST).await {
+        Err(why) => Err(why),
+        Ok(reads) => {
+            let (reads, _) = light.fresh(&ctx, reads, held_at);
+            match land(&ctx, &ctx.threads.timer(), vec![Post::Read(reads)]).await {
+                true => Ok(()),
+                false => Err(Unread::Unanswered),
+            }
+        }
+    };
+    if ended.is_ok() {
+        light.reread.fetch_add(1, Ordering::Relaxed);
+    }
+    lock(&light.bringing).retain(|b| !Arc::ptr_eq(b, &bringing));
+    *lock(&bringing.ended) = Some(ended);
+    bringing.done.give();
+}
+
 /// **A request that may read, under the light profile**: before it is
 /// answered, every pool of its pair the feed does not follow and whose
 /// state is older than [`FRESH_SLOTS`] is read from the node, taken by
@@ -893,8 +1038,10 @@ impl Profile {
 /// **A request is never answered on a search that left a pool out.** A
 /// read that fails or is late, or that the writer takes in past
 /// `until`, refuses it (`reread_gate`), and so does a
-/// pool still behind after it was read (a node that reads more than
-/// [`FRESH_SLOTS`] behind the feed). A pair with more pools behind than
+/// pool still behind with every account it reads read by this request (a
+/// node that reads more than [`FRESH_SLOTS`] behind the feed). A pool read
+/// whose price moved meanwhile reads another array than the one this
+/// request read: that one alone is read next. A pair with more pools behind than
 /// a request reads refuses it by name (`reread_limit`, with how many are
 /// still behind and how many it read): what it read is held, fresh for
 /// [`FRESH_SLOTS`] slots, so a request within them reads the next ones,
@@ -912,10 +1059,10 @@ pub(crate) async fn reread(
     let Some(light) = &ctx.tasks.profile.light else {
         return answer;
     };
-    let timer = ctx.threads.timer();
     let fetching = answer.is_ok_and(|answer| answer.looked == Looked::Fetching);
-    // The pools this request read, by their addresses.
+    // The pools this request read, by their addresses, and every account.
     let mut read: Vec<Address> = Vec::new();
+    let mut asked_for: Vec<Address> = Vec::new();
     let (limit, rounds) = (light.reread_limit, light.rereads);
     for round in 0..=rounds {
         // The pools this read may bring: what the limit leaves, one
@@ -939,7 +1086,7 @@ pub(crate) async fn reread(
             .max()
             .unwrap_or(0);
         let named_by = behind.named.clone();
-        let held_at = |key: &Address| {
+        let held_at = move |key: &Address| {
             (named_by.iter())
                 .find(|(k, _)| k == key)
                 .map_or(newest_held, |(_, slot)| *slot)
@@ -963,8 +1110,10 @@ pub(crate) async fn reread(
                 answer
             });
         }
-        // A pool read and still behind: the node reads behind the feed.
-        if behind.listed.iter().any(|pool| read.contains(pool)) {
+        // What this request did not read yet. Nothing: the pools it read
+        // are still behind, as the node reads behind the feed.
+        keys.retain(|key| !asked_for.contains(key));
+        if keys.is_empty() {
             break;
         }
         if round == rounds || (room == 0 && behind.pools > 0) {
@@ -981,19 +1130,15 @@ pub(crate) async fn reread(
             break;
         }
         light.brought(ctx, &behind.coins);
-        let Some(reads) = read_now(ctx, &keys, until).await else {
-            return Err(NoAnswer::Gated);
-        };
+        let new = |pool: &Address| !read.contains(pool);
+        let listed: Vec<Address> = behind.listed.into_iter().filter(new).collect();
+        read.extend(listed);
+        asked_for.extend(&keys);
         // What is answered not on chain below the slot it was named at
         // is no absence ([`Light::fresh`]), nor, of what no list the
         // profile worked out names, below the slot of the pool read
         // again that names it: not landed.
-        let (reads, _) = light.fresh(ctx, reads, held_at);
-        if !crate::tasks::cold::land_by(ctx, &timer, vec![Post::Read(reads)], until).await {
-            return Err(NoAnswer::Gated);
-        }
-        read.extend(behind.listed);
-        light.reread.fetch_add(1, Ordering::Relaxed);
+        bring(ctx, light, keys, held_at, until).await?;
     }
     Err(NoAnswer::Gated)
 }
@@ -1013,9 +1158,9 @@ pub(crate) async fn reread_pools(
     ctx: &Arc<Ctx>,
     pools: &[(PoolId, Address)],
     until: Instant,
-) -> bool {
+) -> Result<(), Unread> {
     let Some(light) = &ctx.tasks.profile.light else {
-        return true;
+        return Ok(());
     };
     // The pools behind, their accounts, and the slot each pool's own
     // account is held at: what no list of the profile names is judged
@@ -1045,26 +1190,30 @@ pub(crate) async fn reread_pools(
         }
         keys
     };
-    let named = behind(ctx);
-    if named.is_empty() {
-        return true;
+    let mut asked_for: Vec<Address> = Vec::new();
+    for _ in 0..REREADS {
+        let mut named = behind(ctx);
+        if named.is_empty() {
+            return Ok(());
+        }
+        // What this build did not read yet, as [`reread`] has it.
+        named.retain(|(key, _)| !asked_for.contains(key));
+        if named.is_empty() {
+            return Err(Unread::Behind);
+        }
+        let keys: Vec<Address> = named.iter().map(|(key, _)| *key).collect();
+        asked_for.extend(&keys);
+        let held_at = move |key: &Address| {
+            (named.iter())
+                .find(|(k, _)| k == key)
+                .map_or(0, |(_, at)| *at)
+        };
+        bring(ctx, light, keys, held_at, until).await?;
     }
-    let timer = ctx.threads.timer();
-    let keys: Vec<Address> = named.iter().map(|(key, _)| *key).collect();
-    let Some(reads) = read_now(ctx, &keys, until).await else {
-        return false;
-    };
-    let held_at = |key: &Address| {
-        (named.iter())
-            .find(|(k, _)| k == key)
-            .map_or(0, |(_, at)| *at)
-    };
-    let (reads, _) = light.fresh(ctx, reads, held_at);
-    if !crate::tasks::cold::land_by(ctx, &timer, vec![Post::Read(reads)], until).await {
-        return false;
+    match behind(ctx).is_empty() {
+        true => Ok(()),
+        false => Err(Unread::Behind),
     }
-    light.reread.fetch_add(1, Ordering::Relaxed);
-    behind(ctx).is_empty()
 }
 
 /// The pools a search was not let through, [`REREAD_POOLS`] at most, by
@@ -2076,6 +2225,26 @@ impl Light {
         lock(&self.lookups).insert(coin, now + wait);
     }
 
+    /// **Whether the pools a chosen coin's quote reads are all in memory**
+    /// since the start: each coin looked at in full and its lookup
+    /// answered, `hubs`, the pools between the core hubs, found and held,
+    /// and every account the coins' pools read held, or not on chain.
+    fn whole(&self, ctx: &Ctx, hubs: Option<&[PoolNote]>, now: Instant) -> bool {
+        let looked_up = |coin: &Address| {
+            let next = lock(&self.lookups).get(coin).copied();
+            next.is_some_and(|at| at > now + LOOK_UP_FAILED)
+        };
+        let held = |key: &Address| !matches!(ctx.store.get(key), Got::NotHeld);
+        let mut pools = Vec::new();
+        for coin in &self.mints {
+            self.pools_of(ctx, coin, &mut pools);
+        }
+        self.mints.iter().all(looked_up)
+            && self.unlooked(ctx).is_empty()
+            && hubs.is_some_and(|notes| notes.iter().all(|n| held(&n.pool)))
+            && pools.iter().all(|(_, reads)| reads.iter().all(held))
+    }
+
     /// The chosen coins not looked at in full.
     fn unlooked(&self, ctx: &Ctx) -> Vec<Address> {
         self.mints
@@ -2205,6 +2374,38 @@ async fn read_hub_pools(ctx: &Arc<Ctx>, notes: &[PoolNote]) {
         let asked = one_step(*hub, *other);
         crate::tasks::cold::discover::read_found(ctx, *hub, &of, &asked, until).await;
     }
+}
+
+/// The venues' programs among `keys`, which the guard follows, and the
+/// other keys.
+fn guarded(ctx: &Ctx, keys: Vec<Address>) -> (Vec<Address>, Vec<Address>) {
+    (keys.into_iter()).partition(|key| ctx.tasks.verify.follows(key))
+}
+
+/// **The venues' programs the feed took, read again** for the guard
+/// ([`programs`](crate::tasks::verify::programs)), in a task of its own: no
+/// pool reads them, and the code of one whose deploy nobody named is many
+/// calls on an endpoint that caps its answers. `told` is given each with
+/// the slot it was read at, or that it was not.
+fn read_programs(
+    ctx: &Arc<Ctx>,
+    keys: Vec<Address>,
+    told: impl Fn(&Light, Result<(Address, u64), Address>, Instant) + Send + 'static,
+) {
+    let task = ctx.clone();
+    ctx.threads.task(async move {
+        let ctx = task;
+        let Some(light) = &ctx.tasks.profile.light else {
+            return;
+        };
+        let read = crate::tasks::verify::programs(&ctx, &keys).await;
+        let now = Instant::now();
+        let slots = read.unwrap_or_default();
+        for key in keys {
+            let slot = slots.iter().find(|(of, _)| *of == key);
+            told(light, slot.copied().ok_or(key), now);
+        }
+    });
 }
 
 impl Task for Profile {
@@ -2402,7 +2603,13 @@ impl Task for Profile {
                         }
                     }
                 }
-                let keys = light.due(Instant::now());
+                let (programs, keys) = guarded(&ctx, light.due(Instant::now()));
+                if !programs.is_empty() {
+                    read_programs(&ctx, programs, |light, read, now| match read {
+                        Ok((key, slot)) => light.read(&[(key, slot)], now),
+                        Err(key) => light.again(&[key], now),
+                    });
+                }
                 if !keys.is_empty() {
                     match ctx.reader.accounts(&keys, Lane::Background).await {
                         Ok(reads) if reads.len() == keys.len() => {
@@ -2426,7 +2633,18 @@ impl Task for Profile {
                 // compared once the head is past its slot.
                 let head = ctx.store.head();
                 if second.len() < SECOND_WAITING {
-                    let due = light.second_due(Instant::now(), head);
+                    let mut due = light.second_due(Instant::now(), head);
+                    let (programs, _) = guarded(&ctx, due.iter().map(|(key, _)| *key).collect());
+                    if !programs.is_empty() {
+                        let pasts: BTreeMap<Address, u64> = due.iter().copied().collect();
+                        due.retain(|(key, _)| !programs.contains(key));
+                        read_programs(&ctx, programs, move |light, read, now| match read {
+                            Ok((key, slot)) => {
+                                light.seconded(&key, pasts.get(&key) <= Some(&slot), now)
+                            }
+                            Err(key) => light.seconded(&key, false, now),
+                        });
+                    }
                     if !due.is_empty() {
                         let keys: Vec<Address> = due.iter().map(|(key, _)| *key).collect();
                         let read = ctx.reader.accounts(&keys, Lane::Background).await;
@@ -2472,6 +2690,12 @@ impl Task for Profile {
                         keys.iter().for_each(|key| light.seconded(key, landed, now));
                     }
                 }
+                if !light.loaded.load(Ordering::Relaxed)
+                    && light.whole(&ctx, hubs.as_deref(), Instant::now())
+                {
+                    light.loaded.store(true, Ordering::Release);
+                    ctx.ready.signal.give();
+                }
                 timer.sleep(TICK).await;
             }
         });
@@ -2500,6 +2724,13 @@ impl Task for Profile {
                 code: Warning::FeedWithoutTransactions,
                 name: None,
                 detail: "the light profile follows vaults by address".to_string(),
+            });
+        }
+        if !light.loaded.load(Ordering::Acquire) && light.born.elapsed() < LOAD_MOST {
+            view.reds.push(Said {
+                code: Code::ChosenUnread,
+                name: None,
+                detail: String::new(),
             });
         }
         let f = light.followed();
@@ -2642,6 +2873,11 @@ mod tests {
     /// holds**, nor more keys; an account longer than that is alone.
     #[test]
     fn a_requests_reads_are_cut_by_keys_and_by_bytes() {
+        // Accounts not held yet weigh what they may be: sixty-four arrays
+        // are three answers, where counted as nothing they were one, past
+        // the provider's cap.
+        let unread: Vec<Address> = (0..64).map(key).collect();
+        assert_eq!(chunks(&unread, |_| UNREAD_BYTES).len(), 3);
         let cut = |lens: &[usize]| -> Vec<usize> {
             let keys: Vec<Address> = (0..lens.len())
                 .map(|n| Address::new_from_array([u8::try_from(n).expect("few"); 32]))

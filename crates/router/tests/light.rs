@@ -15,7 +15,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use dad_api::Warning;
+use dad_api::{Code, Warning};
 use dad_router::{Extras, Module, Router, Settings};
 use dad_search::market::{Looked, Market};
 use dad_search::route::{Answer, Ask, NoAnswer, Scratch, VenueSet};
@@ -1825,7 +1825,9 @@ fn a_pool_the_feed_does_not_follow_on_a_second_leg_is_not_quoted() {
 ///   found did not go through it, and is answered through it at the
 ///   slot read;
 /// - where the node fails that read the request is refused
-///   (`reread_gate`), not answered on the search that left the pool out;
+///   (`reread_unanswered`), and where the read is not sent, the calls a
+///   second spent, `reread_busy`: not answered on the search that left
+///   the pool out;
 /// - where the node reads fifteen slots behind the feed, the pool is
 ///   still behind after the request's reads, and the request is refused
 ///   the same.
@@ -1879,8 +1881,13 @@ fn every_pool_of_the_pair_is_read_before_a_request_that_may_read_is_answered() {
     assert!(lit.until(|l| through(&memory(l)) == Some(shallow.key)));
     lit.node.fail.store(true, Ordering::Relaxed);
     let failed = block_on(lit.router.quote_cold(&ask(SOL, one)));
-    assert_eq!(failed, Err(NoAnswer::Gated));
+    assert_eq!(failed, Err(NoAnswer::RereadUnanswered));
     lit.node.fail.store(false, Ordering::Relaxed);
+    // The node's calls a second are spent.
+    lit.node.busy.store(true, Ordering::Relaxed);
+    let busy = block_on(lit.router.quote_cold(&ask(SOL, one)));
+    assert_eq!(busy, Err(NoAnswer::RereadBusy));
+    lit.node.busy.store(false, Ordering::Relaxed);
 
     // The node reads fifteen slots behind the feed's head.
     lit.node.at.store(NODE_SLOT + 25, Ordering::Relaxed);
@@ -1891,6 +1898,153 @@ fn every_pool_of_the_pair_is_read_before_a_request_that_may_read_is_answered() {
     lit.node.at.store(NODE_SLOT + 40, Ordering::Relaxed);
     let read = block_on(lit.router.quote_cold(&ask(SOL, one)));
     assert_eq!(through(&read), Some(deep.key), "{read:?}");
+    lit.router.stop();
+}
+
+/// A chosen coin's one pool, a vault of which the provider does not take,
+/// twenty slots after its read: behind the gate.
+fn one_behind() -> (Lit, VaultsSpec) {
+    let one = coin("one");
+    let spec = pool("behind", one, SOL, [1_000 * E9, 1_000 * E9], 30);
+    let mut chain = Chain::new();
+    spec.put(&mut chain);
+    let note = PoolNote {
+        pool: spec.key,
+        venue: KIT_VAULTS.info().id,
+        mints: [one, SOL],
+        reads: Vec::new(),
+        cut: false,
+        seen_slot: NODE_SLOT,
+    };
+    let lit = lit_noted(chain, &[one], vec![note], vec![spec], |live| {
+        *live.refuses.lock().unwrap() = vec![spec.state.base_vault];
+    });
+    assert!(lit.until(|l| memory(l).is_ok()), "{:?}", memory(&lit));
+    assert!(rested(&lit));
+    pass(&lit, NODE_SLOT + 20);
+    assert!(lit.until(|l| memory(l) == Err(NoAnswer::Gated)));
+    (lit, spec)
+}
+
+/// **A read later than its request serves the next one.** The node
+/// answers 300 ms after a request stops waiting: the request is refused
+/// (`reread_unanswered`), the read lands all the same, and the next
+/// request is answered on it with no read of its own (red: the late read
+/// dropped with its request, and every request refused on a node as slow).
+#[test]
+fn a_read_later_than_its_request_is_the_next_ones_answer() {
+    let (lit, spec) = one_behind();
+    let one = coin("one");
+    let vault = spec.state.base_vault;
+    *lit.node.lag_after.lock().unwrap() = (vault, 800);
+    let from = lit.node.calls().len();
+    let late = block_on(lit.router.quote_cold(&ask(SOL, one)));
+    assert_eq!(late, Err(NoAnswer::RereadUnanswered));
+    assert!(lit.until(|l| memory(l).is_ok()), "{:?}", memory(&lit));
+    let next = block_on(lit.router.quote_cold(&ask(SOL, one))).expect("answered");
+    assert_eq!(next.routes[0].steps[0].state_slot, NODE_SLOT + 20);
+    assert_eq!(reads_of(&lit, &vault, from), 1);
+    lit.router.stop();
+}
+
+/// **Requests that want one read at once share it**: of three that find
+/// the pool behind the gate together, each is answered, and the node is
+/// asked once (red: a call for each, and the calls a second spent by the
+/// first few).
+#[test]
+fn requests_that_come_together_share_one_read() {
+    let (lit, spec) = one_behind();
+    let one = coin("one");
+    let vault = spec.state.base_vault;
+    *lit.node.lag_after.lock().unwrap() = (vault, 200);
+    let from = lit.node.calls().len();
+    std::thread::scope(|s| {
+        let asked: Vec<_> = (0..3)
+            .map(|_| {
+                s.spawn(|| {
+                    let quote = block_on(lit.router.quote_cold(&ask(SOL, one)));
+                    quote.map(|q| q.routes[0].steps[0].state_slot).ok()
+                })
+            })
+            .collect();
+        for slot in asked {
+            assert_eq!(slot.join().expect("asked"), Some(NODE_SLOT + 20));
+        }
+    });
+    assert_eq!(reads_of(&lit, &vault, from), 1);
+    lit.router.stop();
+}
+
+/// **A pool whose price moved into arrays a request did not read is read
+/// once more, those arrays alone.** A walking pool whose arrays the
+/// provider does not take walks up five arrays, and the router holds both
+/// the arrays it left and those it reached. Both are old when a request
+/// comes, and on the chain the price has walked back, streamed to nobody:
+/// the request reads the pool with the arrays of the state it holds, then
+/// the arrays of the state it read, and is answered (red: refused
+/// `reread_gate`, the pool being read already).
+#[test]
+fn a_price_that_moved_into_other_arrays_is_read_on_for_the_request() {
+    let (lit, coin, key, first) = lit_walk(|live, key| {
+        *live.refuses.lock().unwrap() = (0..8).map(|i| array(&key, i)).collect();
+    });
+    let arr = |index: u32| array(&key, index);
+    let holds = |l: &Lit, all: std::ops::Range<u32>| all.into_iter().all(|i| held(l, &arr(i)));
+    assert!(lit.until(|l| holds(l, 0..5) && sale(l, coin).is_ok()));
+    assert!(rested(&lit));
+    let up = walking(key, coin, 56).account();
+    lit.node.put(key, up.clone());
+    lit.live.write(key, &up, NODE_SLOT + 20);
+    pass(&lit, NODE_SLOT + 20);
+    assert!(lit.until(|l| holds(l, 0..8)), "the arrays it reached");
+    assert!(rested(&lit));
+    // Every array is old, and the chain is back at the first price.
+    pass(&lit, NODE_SLOT + 60);
+    assert!(lit.until(|l| sale(l, coin) == Err(NoAnswer::Gated)));
+    lit.node.put(key, first.account());
+    let from = lit.node.calls().len();
+    let quote = block_on(lit.router.quote_cold(&ask(coin, SOL))).expect("answered");
+    assert_eq!(quote.routes[0].steps[0].state_slot, NODE_SLOT + 60);
+    assert_eq!(reads_of(&lit, &key, from), 1, "the pool read again");
+    assert_eq!(
+        reads_of(&lit, &arr(1), from),
+        1,
+        "the array it came back to"
+    );
+    lit.router.stop();
+}
+
+/// **A light router is ready once the chosen coins' pools are read**, and
+/// not before: while the node fails every read readiness is red
+/// `chosen_unread`; once it answers, the pools are read with no request
+/// asking, the red ends, and the coin is quoted (red: ready with the pools
+/// unread, and the first quotes refused).
+#[test]
+fn a_light_router_is_not_ready_before_the_chosen_pools_are_read() {
+    let one = coin("one");
+    let spec = pool("first", one, SOL, [1_000 * E9, 1_000 * E9], 30);
+    let mut chain = Chain::new();
+    spec.put(&mut chain);
+    let note = PoolNote {
+        pool: spec.key,
+        venue: KIT_VAULTS.info().id,
+        mints: [one, SOL],
+        reads: Vec::new(),
+        cut: false,
+        seen_slot: NODE_SLOT,
+    };
+    let fails = |node: &Node| node.fail.store(true, Ordering::Relaxed);
+    let lit = lit_noted_on(chain, &[one], vec![note], vec![spec], |_| {}, fails);
+    let unread = |l: &Lit| {
+        let ready = l.router.ready();
+        ready.reds.iter().any(|red| red.code == Code::ChosenUnread)
+    };
+    std::thread::sleep(Duration::from_millis(1_500));
+    assert!(unread(&lit), "{:?}", lit.router.ready());
+    assert!(memory(&lit).is_err());
+    lit.node.fail.store(false, Ordering::Relaxed);
+    assert!(lit.until(|l| !unread(l)), "{:?}", lit.router.ready());
+    assert!(memory(&lit).is_ok(), "{:?}", memory(&lit));
     lit.router.stop();
 }
 
@@ -2972,7 +3126,7 @@ fn left_out(lit: &Lit) -> u64 {
 /// - **SOL for the second coin.** The pool behind the gate is on the
 ///   pair's own leg. The quote from memory is served through the pool
 ///   followed and counts one pool left out; a request that may read is
-///   refused (`reread_gate`) while the node fails, and reads the vault
+///   refused (`reread_unanswered`) while the node fails, and reads the vault
 ///   once when it answers.
 #[test]
 fn a_request_reads_the_stale_pools_of_the_legs_its_routes_can_end_on() {
@@ -3048,7 +3202,7 @@ fn a_request_reads_the_stale_pools_of_the_legs_its_routes_can_end_on() {
     lit.node.fail.store(true, Ordering::Relaxed);
     assert_eq!(
         block_on(lit.router.quote_cold(&other)),
-        Err(NoAnswer::Gated)
+        Err(NoAnswer::RereadUnanswered)
     );
     lit.node.fail.store(false, Ordering::Relaxed);
     let from = lit.node.calls().len();

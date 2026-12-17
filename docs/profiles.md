@@ -214,15 +214,28 @@ account is followed only from then on.
   `profile.reread_limit` pools at most (64 by default, two reads), the
   pools the search read first, then the pair's, then each
   coin's. The answer is the one worked out after the pools were brought
-  up to date, never one from before. Where a read fails or is late, or
-  a pool is still behind after it was read (a node that reads more than
-  8 slots behind the feed), the request is refused (`reread_gate`): it
-  is never answered on a search that left out a pool of its coins.
+  up to date, never one from before. A pool whose price moved into
+  another array than the one read has that one read next, for the same
+  request. A request is never answered on a search that left out a pool
+  of its coins; where it cannot be answered, the code says why, and what
+  to do:
+
+  | Code | Why | Then |
+  |---|---|---|
+  | `reread_busy` | the calls the router may ask the node a second (`rpc.calls_per_second`) are spent | ask again in a second; a provider that allows more, and the setting raised, ends it |
+  | `reread_unanswered` | the node failed, or did not answer within `request.cold_ms` | ask again: the read goes on, and serves what is asked within 8 slots of it |
+  | `reread_gate` | every account was read, and the node answers more than 8 slots behind the feed | a node nearer the head of the chain |
+
+- **Requests share their reads.** One whose pools another request is
+  reading waits for that read and asks the node nothing; and what a
+  request read serves any that comes within 8 slots of it, about three
+  seconds. So a pair asked for several times a second costs the node one
+  read every three seconds.
 - **A build of a pinned plan or of a ticket** (routes no quote of the
   same request read) reads each pool of its routes that is behind the
   gate, with the accounts its state reads and its two mints, before it
   prices and builds them; where the read fails or is late, or the pool
-  is still behind after it, the build is refused (`reread_gate`). No
+  is still behind after it, the build is refused by the same codes. No
   swap names the accounts of a state the gate would not serve.
 - **A search reads a leg's pools only where the legs after it reach the
   other end.** A stale pool of another coin, on a leg no route of the

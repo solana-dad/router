@@ -4,6 +4,7 @@
 //! | Question | Call |
 //! |---|---|
 //! | accounts by address | `getMultipleAccounts`, [`KEYS_A_CALL`] (100) keys a call, `processed`, base64 |
+//! | the first bytes of accounts | the same with `dataSlice`, and each account's `space` |
 //! | keys a block wrote | `getBlock` at `confirmed`, if offered ([`Abilities::blocks`]) |
 //! | a program's accounts by filter | `getProgramAccounts` returning addresses only, within [`SCAN_IN`] (30 s), if offered ([`Abilities::program_scan`]) |
 //! | latest blockhash, priority fees | `getLatestBlockhash` (`processed`), `getRecentPrioritizationFees` |
@@ -85,7 +86,7 @@ use std::time::Duration;
 use dad_source::pacer::{self, Pacer};
 use dad_source::ScanFilter;
 use dad_source::{
-    Abilities, Blockhash, Lane, Outcome, PoolNote, Read, ReadError, Reader, Reading, Tally,
+    Abilities, Blockhash, Head, Lane, Outcome, PoolNote, Read, ReadError, Reader, Reading, Tally,
 };
 use dad_venue::{info::VenueId, Address};
 use serde::Deserialize;
@@ -948,6 +949,24 @@ impl Reader for JsonRpc {
         })
     }
 
+    fn heads<'a>(&'a self, keys: &'a [Address], most: usize) -> Reading<'a, Vec<Head>> {
+        Box::pin(async move {
+            let mut heads = Vec::with_capacity(keys.len());
+            for block in keys.chunks(KEYS_A_CALL) {
+                let parts = self.parts(block, 0, most).await.map_err(Missed::told)?;
+                heads.extend(block.iter().zip(parts).map(|(key, part)| Head {
+                    read: Read {
+                        key: *key,
+                        slot: part.slot,
+                        account: part.account,
+                    },
+                    len: part.space.and_then(|space| usize::try_from(space).ok()),
+                }));
+            }
+            Ok(heads)
+        })
+    }
+
     fn block_writes<'a>(&'a self, slot: u64) -> Reading<'a, Option<Vec<Address>>> {
         Box::pin(async move {
             if !self.abilities.blocks {
@@ -1566,5 +1585,37 @@ mod tests {
             matches!(e, ReadError::Failed(ref why) if why.contains("-32054")),
             "{e:?}"
         );
+    }
+
+    /// The head of an account an endpoint refuses whole is one call: its
+    /// first bytes, at that call's slot, and how long the account is.
+    #[test]
+    fn the_head_of_an_account_is_its_first_bytes_and_its_length() {
+        let data = program_data(3 * PART);
+        let at = capped_node(
+            data.clone(),
+            "BPFLoaderUpgradeab1e11111111111111111111111",
+            0,
+        );
+        let mut settings = Settings::new(format!("http://{at}/"));
+        settings.per_second = NonZeroU32::new(1_000).expect("not zero");
+        let reader = JsonRpc::new(settings).expect("a reader");
+        let key = Address::new_from_array([7; 32]);
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("a runtime");
+        let heads = rt
+            .block_on(reader.heads(&[key], PROGRAM_DATA_HEADER))
+            .expect("read");
+        let [head] = heads.as_slice() else {
+            panic!("{heads:?}");
+        };
+        let account = head.read.account.as_ref().expect("on chain");
+        assert_eq!(account.data[..], data[..PROGRAM_DATA_HEADER]);
+        assert_eq!((head.read.key, head.read.slot), (key, 101));
+        assert_eq!(head.len, Some(data.len()));
+        let tally = reader.tally().expect("counted");
+        assert_eq!(tally.calls(Lane::Background, Outcome::Answered), 1);
     }
 }

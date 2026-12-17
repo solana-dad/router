@@ -28,6 +28,13 @@
 //! hash decides only for the write it was taken of: one replaced by a
 //! later write, of the same slot too, is not taken.
 //!
+//! **A deploy known by its slot.** For the same reason the header of a
+//! data account alone tells a build: where the slot it says is the one a
+//! proved build was deployed at ([`ProgramBuild::deployed_slot`]), the
+//! program runs that build, and its code needs no read
+//! ([`Guard::headed`]). Any other slot says nothing, and the code is read
+//! and hashed.
+//!
 //! **What a subject accepts**: the builds it names for the program, then
 //! those an operator accepts for any program ([`Status::Accepted`]), a
 //! list the operator may replace while the guard runs ([`Guard::accept`]):
@@ -43,7 +50,7 @@
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use dad_venue::{Address, Image, Info};
+use dad_venue::{Address, Image, Info, ProgramBuild};
 
 use crate::image::{self, Executable, Holder, Unreadable};
 
@@ -496,6 +503,60 @@ impl Guard {
         };
         self.judge(&held, program);
         Written::Marked(mark)
+    }
+
+    /// **A followed program's data account read by its header alone**, `key`
+    /// at `slot`, the account `len` bytes long. `Some` where that was
+    /// enough, and whether the build held changed: the deploy is the one
+    /// held, or the one a build of `named` was deployed by, which is then
+    /// the build the program runs; or the read is no later than what the
+    /// guard holds. `None`, and nothing changed, where the code is to be
+    /// read whole.
+    pub fn headed(
+        &self,
+        key: &Address,
+        slot: u64,
+        header: &[u8],
+        len: usize,
+        named: &[ProgramBuild],
+    ) -> Option<bool> {
+        let at = self.followed(key)?;
+        let program = self.programs[at as usize];
+        if program.holder != Holder::ProgramData {
+            return None;
+        }
+        let deployed = image::deployed_slot(header)?;
+        let mut held = self.lock();
+        let entry = held.entries.get_mut(at as usize)?;
+        if entry.running != Running::Unread && slot <= entry.seen {
+            return Some(false);
+        }
+        let deploy = Some((Some(deployed), len));
+        if deploy == entry.deploy
+            && !matches!(entry.running, Running::Unread | Running::Absent { .. })
+        {
+            entry.seen = slot;
+            return Some(false);
+        }
+        // No upgrade is at slot 0: a program there is of a chain's first
+        // block, or a build whose slot nobody wrote down.
+        let build = (named.iter()).find(|b| {
+            deployed > 0 && b.program == program.program && b.deployed_slot == deployed
+        })?;
+        entry.seen = slot;
+        entry.serial += 1;
+        entry.deploy = deploy;
+        entry.running = Running::Build {
+            slot,
+            executable: Executable {
+                sha256: build.sha256,
+                len: None,
+                deployed_slot: Some(deployed),
+                image: len,
+            },
+        };
+        self.judge(&held, at);
+        Some(true)
     }
 
     /// **A write's build, hashed**: taken where that write is still the
@@ -1180,5 +1241,50 @@ mod tests {
         // An upgrade of the program it loads makes it unverified.
         deploy(&g, data_of(2), 21, 9);
         assert!(matches!(g.status(0), Status::Unverified(u) if u.program == key(2)));
+    }
+
+    /// **A header is enough where a named build was deployed at the slot it
+    /// says**, and where it is the deploy held. Any other slot, another
+    /// program's build and slot 0 are not (red: a slot nobody named taken
+    /// for a build). An upgrade the feed wrote since stays, whatever an
+    /// earlier read's header says.
+    #[test]
+    fn a_header_tells_a_build_by_the_slot_it_was_deployed_at() {
+        let g = guard(&[]);
+        let at = g.programs()[0].key;
+        let named = |program: u8, deployed_slot: u64| ProgramBuild {
+            program: key(program),
+            sha256: build(10),
+            deployed_slot,
+        };
+        let len = code(10, 70).len();
+        let headed = |slot: u64, deployed: u64, build: ProgramBuild| {
+            let header = &code(10, deployed)[..PROGRAM_DATA_HEADER];
+            g.headed(&at, slot, header, len, &[build])
+        };
+        for (deployed, build) in [(71, named(1, 70)), (70, named(2, 70)), (0, named(1, 0))] {
+            assert_eq!(headed(100, deployed, build), None);
+        }
+        assert_eq!(g.headed(&key(9), 100, &code(10, 70), len, &[]), None);
+        assert_eq!(g.headed(&at, 100, b"short", len, &[named(1, 70)]), None);
+        assert_eq!(g.running(0)[0].1, Running::Unread);
+        let runs = |fill: u8| match g.running(0)[0].1 {
+            Running::Build { executable, .. } => executable.sha256 == build(fill),
+            _ => false,
+        };
+        assert_eq!(headed(100, 70, named(1, 70)), Some(true));
+        assert!(runs(10));
+        assert_eq!(headed(101, 70, named(1, 70)), Some(false));
+        // An upgrade, by the feed: hashed, and an earlier read says nothing.
+        let Written::Marked(Some(mark)) = g.written(&at, 102, Some(code(11, 102)), Origin::Feed)
+        else {
+            panic!("marked");
+        };
+        assert!(g.hashed(mark.hash()));
+        assert_eq!(headed(101, 70, named(1, 70)), Some(false));
+        assert!(runs(11));
+        // The deploy held, which nobody named: not read again.
+        assert_eq!(headed(103, 102, named(1, 70)), Some(false));
+        assert!(runs(11));
     }
 }

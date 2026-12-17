@@ -273,6 +273,14 @@ impl Lost {
         }
     }
 
+    /// How many accounts are due at `head`, counted up to `most`.
+    pub fn due(&self, head: u64, most: usize) -> usize {
+        (self.wanted.values())
+            .filter(|wanted| wanted.from <= head)
+            .take(most)
+            .count()
+    }
+
     /// **The next accounts to read**, `most` at most: those due at
     /// `head`, asked now. One the store holds at or past its write since
     /// needs no read; one no longer held, none either.

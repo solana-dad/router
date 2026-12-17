@@ -48,7 +48,7 @@ use std::time::Duration;
 use dad_router::settings::TokenIn;
 use dad_router::{Module, Settings};
 use dad_source::{
-    Abilities, Blockhash, Feed, FeedError, Lane, PoolNote, Read, ReadError, Reader, Reading,
+    Abilities, Blockhash, Feed, FeedError, Head, Lane, PoolNote, Read, ReadError, Reader, Reading,
     ScanFilter,
 };
 use dad_source_jsonrpc::{JsonRpc, OpenError};
@@ -537,6 +537,11 @@ impl<R: Reader + 'static> Reader for OnRuntime<R> {
         self.spawn(move |r| async move { r.accounts(&keys, lane).await })
     }
 
+    fn heads<'a>(&'a self, keys: &'a [Address], most: usize) -> Reading<'a, Vec<Head>> {
+        let keys = keys.to_vec();
+        self.spawn(move |r| async move { r.heads(&keys, most).await })
+    }
+
     fn block_writes<'a>(&'a self, slot: u64) -> Reading<'a, Option<Vec<Address>>> {
         self.spawn(move |r| async move { r.block_writes(slot).await })
     }
@@ -940,13 +945,13 @@ pub(crate) mod tests {
         drop(rt);
     }
 
-    /// **Every reading of the reader goes through**, the blocks' prices
-    /// among them, which a reader answers "not offered" unless it says
-    /// otherwise: the wrapper asks the reader, never the default (red: the
-    /// router on a solana.dad node read the recent fees, its node's
-    /// `block_stats` on).
+    /// **Every reading of the reader goes through**, the blocks' prices and
+    /// the heads of accounts among them, which a reader answers "not
+    /// offered" unless it says otherwise: the wrapper asks the reader, never
+    /// the default (red: the router on a solana.dad node read the recent
+    /// fees, its node's `block_stats` on; or each venue's program whole).
     #[test]
-    fn the_blocks_prices_are_the_readers() {
+    fn what_a_reader_may_not_offer_is_the_readers() {
         struct Blocks;
         fn none<'a, T: Send + 'a>() -> Reading<'a, T> {
             Box::pin(async { Err(ReadError::NotOffered) })
@@ -979,6 +984,17 @@ pub(crate) mod tests {
             fn block_prices<'a>(&'a self, blocks: u32) -> Reading<'a, Vec<u64>> {
                 Box::pin(async move { Ok(vec![u64::from(blocks); 2]) })
             }
+            fn heads<'a>(&'a self, keys: &'a [Address], most: usize) -> Reading<'a, Vec<Head>> {
+                let head = Head {
+                    read: Read {
+                        key: keys[0],
+                        slot: 7,
+                        account: None,
+                    },
+                    len: Some(most),
+                };
+                Box::pin(async move { Ok(vec![head]) })
+            }
         }
         let rt = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(1)
@@ -989,6 +1005,12 @@ pub(crate) mod tests {
         assert!(wrapped.abilities().block_stats);
         let read = outside(wrapped.block_prices(150)).expect("answered within 10 s");
         assert_eq!(read, Ok(vec![150, 150]));
+        let keys = [Address::new_from_array([7; 32])];
+        let heads = outside(wrapped.heads(&keys, 45)).expect("answered within 10 s");
+        let [head] = heads.as_deref().expect("offered") else {
+            panic!("{heads:?}");
+        };
+        assert_eq!((head.read.key, head.len), (keys[0], Some(45)));
         drop(rt);
     }
 

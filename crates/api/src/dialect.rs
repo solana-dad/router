@@ -111,6 +111,14 @@ impl English {
             Code::Fetching => "accounts of the route are being read",
             Code::Discovering => "the pools of a mint are being looked for",
             Code::RereadGate => "a pool of the pair is being read again",
+            Code::RereadBusy => {
+                "a pool of the pair is to be read again and the calls the node is asked a \
+                 second are spent: ask again in a second"
+            }
+            Code::RereadUnanswered => {
+                "a pool of the pair is to be read again and the node did not answer in time: \
+                 ask again, the read goes on"
+            }
             Code::RereadLimit => {
                 "the pair has more pools the feed does not follow than one request reads"
             }
@@ -155,6 +163,7 @@ impl English {
             Code::ProgramsUnread => "the programs the venues run are not all read yet",
             Code::RereadStalled => "the reread of the store is stalled with a backlog",
             Code::StoreUnread => "what the store held at the start is not read again yet",
+            Code::ChosenUnread => "the pools of the chosen coins are not all read yet",
             Code::StoreBehind => "the store is behind the chain",
             Code::MemoryCapTooSmall => "the memory limit keeps less than 150 slots",
             Code::CannotAdmit => "a part of the memory refused to admit",

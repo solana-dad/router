@@ -11,10 +11,13 @@
 //! applies; and they are **read again** from the node ([`reread`]): at the
 //! start, and once a repair of a hole in the feed is done, the one way a
 //! write of them can be missed, so that a write the feed lost in a hole is
-//! not lost for good. They are not read on a timer: a program's data is up
-//! to 10 MiB, and a check of the head alone (the slot of its deploy) needs
-//! a read of part of an account, which the reader's contract does not have
-//! yet. A read is many accounts a call; where it fails, each account is
+//! not lost for good. A program's data is up to 10 MiB, and the first 45
+//! bytes of it say the slot of its deploy: **the headers are read first**,
+//! one call for all of them, where the provider offers it
+//! ([`Reader::heads`](dad_source::Reader::heads)), and a program whose
+//! deploy a module names, or the guard holds already, is known by it
+//! ([`dad_verify::Guard::headed`]). The code of any other is read whole and
+//! hashed. A read is many accounts a call; where it fails, each account is
 //! read alone and asked again on its own every [`READ_AGAIN`], holding back
 //! no other. A read is told to the guard as a read: taken only at a later
 //! slot than the one held, and, where it finds the deploy the guard holds,
@@ -90,10 +93,12 @@ use dad_ingest::{AccountWrite, Ask, Writer};
 use dad_metrics::Report;
 use dad_search::market::{Market, VenueIx};
 use dad_search::route::{Answer, NoAnswer, Route, VenueSet};
-use dad_source::{Lane, Read, ReadError, Want};
+use dad_source::{Head, Lane, Read, ReadError, Want};
 use dad_store::Put;
-use dad_venue::{Address, Registry};
-use dad_verify::{Guard, Mark, Origin, Running, Status, Subject, Unverified, Verdict, Why};
+use dad_venue::{Address, ProgramBuild, Registry};
+use dad_verify::{
+    Guard, Mark, Origin, Running, Status, Subject, Unverified, Verdict, Why, PROGRAM_DATA_HEADER,
+};
 
 use crate::ctx::{Ctx, Task};
 use crate::settings::{accepted_builds, OnUnverified, Settings};
@@ -192,6 +197,21 @@ impl Follow {
                 true
             }
         }
+    }
+
+    /// **A program's data account read by its header** ([`Guard::headed`]):
+    /// whether that was enough, and its code is not to be read.
+    fn headed(&self, head: &Head, named: &[ProgramBuild]) -> bool {
+        let (Some(account), Some(len)) = (&head.read.account, head.len) else {
+            return false;
+        };
+        let (guard, read) = (&self.0.guard, &head.read);
+        let known = guard.headed(&read.key, read.slot, &account.data, len, named);
+        if known == Some(true) {
+            (self.0.after)(guard);
+            self.signal();
+        }
+        known.is_some()
     }
 
     /// **Replaces the builds an operator accepts**: every subject judged
@@ -313,11 +333,55 @@ pub(crate) fn post_reads(ctx: &Arc<Ctx>, reads: Vec<Read>) {
     })));
 }
 
+/// **The programs' code among `keys` read by its header**, one call for all
+/// of them: the keys that answered enough ([`Follow::headed`]), each with
+/// the slot it was read at. The others are to be read whole, all of them
+/// where the provider does not offer the call or it failed.
+async fn headers(ctx: &Arc<Ctx>, keys: &[Address]) -> Vec<(Address, u64)> {
+    let verify = &ctx.tasks.verify;
+    let programs: Vec<Address> = (keys.iter().copied())
+        .filter(|key| verify.follow.follows(key))
+        .collect();
+    if programs.is_empty() {
+        return Vec::new();
+    }
+    let heads = ctx.reader.heads(&programs, PROGRAM_DATA_HEADER).await;
+    (heads.unwrap_or_default().iter())
+        .filter(|head| verify.follow.headed(head, &verify.named))
+        .map(|head| (head.read.key, head.read.slot))
+        .collect()
+}
+
+/// The keys of `keys` that are not among `known`.
+fn left(keys: &[Address], known: &[(Address, u64)]) -> Vec<Address> {
+    (keys.iter().copied())
+        .filter(|key| known.iter().all(|(of, _)| of != key))
+        .collect()
+}
+
+/// **The programs the guard follows, read again**: by their headers
+/// ([`headers`]), then whole where that was not enough, and told to it.
+/// The slot each was read at.
+pub(crate) async fn programs(
+    ctx: &Arc<Ctx>,
+    keys: &[Address],
+) -> Result<Vec<(Address, u64)>, ReadError> {
+    let mut slots = headers(ctx, keys).await;
+    let whole = left(keys, &slots);
+    if !whole.is_empty() {
+        let reads = ctx.reader.accounts(&whole, Lane::Background).await?;
+        slots.extend(reads.iter().map(|read| (read.key, read.slot)));
+        post_reads(ctx, reads);
+    }
+    Ok(slots)
+}
+
 /// **Reads `keys` again and again**: at once, then every `every` where
 /// one is given, and as soon as the repair of a hole in the feed is done
-/// (the store's `reread_done_to` moved). A round is one call for all of
-/// them; where it fails, each key is read alone, asked again on its own
-/// every [`READ_AGAIN`] until it answers, holding back no other.
+/// (the store's `reread_done_to` moved). A round is one call for the
+/// headers of the programs among them ([`headers`]) and one for the
+/// others; where that one fails, each key of it is read alone, asked again
+/// on its own every [`READ_AGAIN`] until it answers, holding back no other.
 pub(crate) fn reread(ctx: &Arc<Ctx>, keys: Vec<Address>, every: Option<Duration>) {
     if keys.is_empty() {
         return;
@@ -333,13 +397,19 @@ pub(crate) fn reread(ctx: &Arc<Ctx>, keys: Vec<Address>, every: Option<Duration>
             }
             let repaired = ctx.store.coverage().reread_done_to;
             let round = Instant::now();
-            match ctx.reader.accounts(&keys, Lane::Background).await {
+            let whole = left(&keys, &headers(&ctx, &keys).await);
+            let read = match whole.is_empty() {
+                true => Ok(Vec::new()),
+                false => ctx.reader.accounts(&whole, Lane::Background).await,
+            };
+            match read {
                 Ok(reads) => post_reads(&ctx, reads),
                 Err(e) => {
                     // A provider that asked to wait is asked again no
                     // sooner, each key alone.
                     let wait = limited(&e);
-                    for (at, key) in keys.iter().enumerate() {
+                    let asked = |(_, key): &(usize, &Address)| whole.contains(key);
+                    for (at, key) in keys.iter().enumerate().filter(asked) {
                         if !flying[at].swap(true, Ordering::AcqRel) {
                             alone(&ctx, *key, flying.clone(), at, wait);
                         }
@@ -508,6 +578,9 @@ impl AcceptFile {
 /// The guard's task.
 pub(crate) struct Verify {
     follow: Follow,
+    /// The builds the venues' modules and the repository name, each with
+    /// the slot of its deploy.
+    named: Vec<ProgramBuild>,
     /// When the router's start began following: the warm-up's start.
     born: OnceLock<Instant>,
     on_unverified: OnUnverified,
@@ -598,8 +671,14 @@ impl Verify {
         });
         let follow = Follow::new(guard, after);
         held.replace(Some(Arc::new(sets(follow.guard(), venues, &tokens, stop))));
+        let named = (registry.venues().iter())
+            .flat_map(|v| v.info().proved)
+            .chain(dad_verify::TOKEN_BUILDS)
+            .copied()
+            .collect();
         Ok(Verify {
             follow,
+            named,
             born: OnceLock::new(),
             on_unverified: settings.verify.on_unverified,
             names: registry.venues().iter().map(|v| v.info().name).collect(),
@@ -608,6 +687,11 @@ impl Verify {
             accept_file: accept_file.map(|(file, _)| file),
             held_routes: std::sync::atomic::AtomicU64::new(0),
         })
+    }
+
+    /// Whether `key` holds the code of a program the guard follows.
+    pub fn follows(&self, key: &Address) -> bool {
+        self.follow.follows(key)
     }
 
     /// **Reads the file of accepted builds again** every [`ACCEPT_EVERY`]
@@ -1955,6 +2039,32 @@ mod tests {
         assert_eq!(asked(), before + 1, "no timer: read once");
         reread(&router.ctx, vec![LOADS], Some(Duration::from_millis(100)));
         assert!(wait(&router, |_| asked() >= before + 4), "{}", asked());
+        router.stop();
+    }
+
+    /// **A venue's code is read only where its header names no proved
+    /// deploy.** Of two venues on a node that offers the first bytes of
+    /// accounts, the one deployed at the slot its module names is verified
+    /// with no read of its code; the other, the same build at another slot,
+    /// is read whole and hashed (red: every program read whole; or a deploy
+    /// nobody named left unread).
+    #[test]
+    fn the_code_of_a_deploy_a_module_names_is_not_read() {
+        let node = Arc::new(Node::default());
+        node.at(90);
+        node.offers_heads.store(true, Ordering::Relaxed);
+        node.put(data(), code(None, 1));
+        node.put(data_of(&SECOND), code_of(SECOND, None, 60));
+        let modules = vec![Module::new(&PROVED), Module::new(&SECOND_VENUE)];
+        let router = router(modules, on(true), &node);
+        let verified = |r: &Router| {
+            [ME, VenueIx(1)].map(|at| r.verified(at) == Status::Verified) == [true, true]
+        };
+        assert!(wait(&router, verified), "{:?}", router.held());
+        assert!(node.headed.lock().unwrap().contains(&data()));
+        let whole = node.keys.lock().unwrap().clone();
+        assert!(whole.contains(&data_of(&SECOND)), "{whole:?}");
+        assert!(!whole.contains(&data()), "read whole: {whole:?}");
         router.stop();
     }
 }

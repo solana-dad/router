@@ -594,6 +594,14 @@ pub enum NoAnswer {
     /// the caller does not accept. Said by who holds the programs a route
     /// runs, never by a search.
     TokenProgramUnverified(Address),
+    /// A pool of the pair is behind the gate, and the read of it was not
+    /// sent: the calls the node is asked a second are spent. Said by who
+    /// reads for a request, never by a search.
+    RereadBusy,
+    /// A pool of the pair is behind the gate, and the node did not answer
+    /// the read of it in time. Said by who reads for a request, never by a
+    /// search.
+    RereadUnanswered,
 }
 
 impl NoAnswer {
@@ -605,7 +613,7 @@ impl NoAnswer {
     /// They are not what a client reads: the wire's `reason` (the words
     /// clients already match) and its `code` are the API crate's, mapped
     /// from the answer ([`NoAnswer`]) and its fields there.
-    pub const LABELS: [&'static str; 18] = [
+    pub const LABELS: [&'static str; 20] = [
         "zero_amount",
         "nothing_to_sell",
         "no_pool",
@@ -624,6 +632,8 @@ impl NoAnswer {
         "work_spent",
         "reread_limit",
         "token_program_unverified",
+        "reread_busy",
+        "reread_unanswered",
     ];
 
     /// A fixed string, so that answers can be counted ([`NoAnswer::LABELS`]).
@@ -647,6 +657,8 @@ impl NoAnswer {
             NoAnswer::WorkSpent => NoAnswer::LABELS[15],
             NoAnswer::GatedPast { .. } => NoAnswer::LABELS[16],
             NoAnswer::TokenProgramUnverified(_) => NoAnswer::LABELS[17],
+            NoAnswer::RereadBusy => NoAnswer::LABELS[18],
+            NoAnswer::RereadUnanswered => NoAnswer::LABELS[19],
         }
     }
 }
@@ -728,6 +740,8 @@ mod tests {
             NoAnswer::WorkSpent => 15,
             NoAnswer::GatedPast { .. } => 16,
             NoAnswer::TokenProgramUnverified(_) => 17,
+            NoAnswer::RereadBusy => 18,
+            NoAnswer::RereadUnanswered => 19,
         }
     }
 
@@ -782,6 +796,8 @@ mod tests {
                 read: 64,
             },
             NoAnswer::TokenProgramUnverified(key),
+            NoAnswer::RereadBusy,
+            NoAnswer::RereadUnanswered,
         ]
     }
 
@@ -813,6 +829,8 @@ mod tests {
                 "work_spent",
                 "reread_limit",
                 "token_program_unverified",
+                "reread_busy",
+                "reread_unanswered",
             ]
         );
         let mut seen = [false; NoAnswer::LABELS.len()];
