@@ -637,7 +637,7 @@ pub(crate) mod tests {
     use dad_api::English;
     use dad_ingest::{Event, Sink, WriteOrder};
     use dad_source::{
-        Abilities, Blockhash, Lane, PoolNote, Read, ReadError, Reader, Reading, ScanFilter,
+        Abilities, Blockhash, Head, Lane, PoolNote, Read, ReadError, Reader, Reading, ScanFilter,
     };
     use dad_testkit::deploy::{self, executable, Deploy as Made};
     use dad_testkit::{KIT_CURVE, KIT_VAULTS, KIT_WALK};
@@ -660,6 +660,10 @@ pub(crate) mod tests {
         pub asked: AtomicU64,
         /// Every account asked, in order.
         pub keys: Mutex<Vec<Address>>,
+        /// Whether it offers the first bytes of accounts, and every one
+        /// asked for so.
+        pub offers_heads: AtomicBool,
+        pub headed: Mutex<Vec<Address>>,
     }
 
     impl Node {
@@ -703,6 +707,32 @@ pub(crate) mod tests {
                 })
                 .collect();
             Box::pin(async move { Ok(reads) })
+        }
+        fn heads<'a>(&'a self, keys: &'a [Address], most: usize) -> Reading<'a, Vec<Head>> {
+            if !self.offers_heads.load(Ordering::Relaxed) {
+                return Box::pin(async { Err(ReadError::NotOffered) });
+            }
+            self.headed.lock().unwrap().extend_from_slice(keys);
+            let held = self.held.lock().unwrap();
+            let slot = self.slot.load(Ordering::Relaxed);
+            let head = |key: &Address| {
+                let account = held.get(key).cloned();
+                let len = account.as_ref().map(|a| a.data.len());
+                let account = account.map(|mut a| {
+                    a.data = a.data[..most.min(a.data.len())].into();
+                    a
+                });
+                Head {
+                    read: Read {
+                        key: *key,
+                        slot,
+                        account,
+                    },
+                    len,
+                }
+            };
+            let heads: Vec<Head> = keys.iter().map(head).collect();
+            Box::pin(async move { Ok(heads) })
         }
         fn block_writes<'a>(&'a self, _slot: u64) -> Reading<'a, Option<Vec<Address>>> {
             none()

@@ -333,3 +333,26 @@ fn before_the_router_starts_venues_answer_as_before_it_was_ready() {
         assert_eq!(row.wire_safe, wire_safe, "{dex}");
     }
 }
+
+/// **A deploy slot names one build**: a router takes a program for a build
+/// proved by the slot its header says alone, with no hash of its code, so
+/// every build a module names says the slot it was deployed at, and two
+/// that name one slot of one program name one hash (red: a slot copied from
+/// another build's row).
+#[test]
+fn a_deploy_slot_names_one_build() {
+    let public = dad_modules::public();
+    let builds: Vec<_> = (public.iter())
+        .flat_map(|m| m.venue().info().proved)
+        .collect();
+    assert!(builds.len() >= public.len(), "{} builds", builds.len());
+    for build in &builds {
+        assert!(build.deployed_slot > 0, "{build:?}");
+        let same = |b: &&&dad_venue::ProgramBuild| {
+            b.program == build.program && b.deployed_slot == build.deployed_slot
+        };
+        for other in builds.iter().filter(same) {
+            assert_eq!(other.sha256, build.sha256, "{build:?}");
+        }
+    }
+}

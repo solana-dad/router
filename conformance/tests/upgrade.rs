@@ -79,7 +79,7 @@ fn every_executable_the_bench_holds_is_named_by_the_guard_as_the_bench_names_it(
         };
         let read = image::read(holder, &data).unwrap_or_else(|why| panic!("{address}: {why:?}"));
         assert_eq!(read.sha256, program.sha256, "{address}");
-        assert_eq!(read.len, program.len, "{address}");
+        assert_eq!(read.len, Some(program.len), "{address}");
         assert_eq!(
             read.deployed_slot,
             (holder == Holder::ProgramData).then_some(program.deployed_slot),

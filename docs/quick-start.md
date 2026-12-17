@@ -115,11 +115,11 @@ It prints every setting it runs with (a token as `***`), finds the
 coins' pools, and answers on `127.0.0.1:4700`. Stop it with Ctrl-C or
 `SIGTERM`.
 
-The first minutes are its reader's: before it answers it reads the venues'
-programs, and until then `/ready` and `/quote` say `503` with the
-reasons. At one call a second with no key, for one coin, that took from
-six to eleven minutes on 16 December 2026; with a key, at five calls a
-second, about one.
+The first minute is its reader's: before it answers it checks the venues'
+programs and reads the coins' pools, and until then `/ready` and `/quote`
+say `503` with the reasons. At one call a second with no key, for one coin,
+that took from 53 to 70 seconds over eleven starts on 16 December 2026;
+with a key, at five calls a second, seven.
 
 Ask it:
 

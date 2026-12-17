@@ -697,7 +697,7 @@ fn a_cold_quote_does_not_extend_its_deadline_for_the_other_pool() {
         std::thread::sleep(Duration::from_millis(1_600));
     });
     assert!(
-        matches!(answer, Err(dad_search::route::NoAnswer::Gated)),
+        matches!(answer, Err(dad_search::route::NoAnswer::RereadUnanswered)),
         "{answer:?}"
     );
     w.router.stop();
@@ -817,7 +817,7 @@ fn a_cold_quote_does_not_wait_past_its_deadline_for_the_writer() {
     let took = started.elapsed();
     assert!(slow.held.load(Ordering::Relaxed), "the writer was not held");
     assert!(
-        matches!(answer, Err(dad_search::route::NoAnswer::Gated)),
+        matches!(answer, Err(dad_search::route::NoAnswer::RereadUnanswered)),
         "{answer:?} after {took:?}"
     );
     assert!(

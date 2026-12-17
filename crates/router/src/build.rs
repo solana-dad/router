@@ -560,9 +560,9 @@ impl Router {
                 let steps = steps.iter().flat_map(|route| route.steps.iter());
                 steps.map(|step| (step.pool_id, step.pool)).collect()
             };
-            if !crate::profile::reread_pools(&self.ctx, &pools, until).await {
-                return Err(dad_api::quote::refused(&NoAnswer::Gated, venues));
-            }
+            crate::profile::reread_pools(&self.ctx, &pools, until)
+                .await
+                .map_err(|why| dad_api::quote::refused(&why.into(), venues))?;
         }
         let limits = signed_limits(ask.limits, signed, measured);
         let (steps, judged) = found_and_judged(&*self.ctx.index, routes, venues, limits)?;

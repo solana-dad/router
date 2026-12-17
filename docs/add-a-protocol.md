@@ -112,7 +112,9 @@ never changed or reused, and the checks refuse a pull request that does.
 
 `Info::proved` lists the builds of the program the module was proved on
 (the SHA-256 of the executable and its deploy slot). The cases of step 4
-record them; a build that is not listed makes the module unverified.
+record them; a build that is not listed makes the module unverified. The
+slot counts as much as the hash: a program whose header says it was
+deployed there is taken for that build, its code not read.
 
 The module's own tests (`tests/module.rs`) keep the template's four
 checks (`check::descriptor`, `check::bytes`, `check::spot`,

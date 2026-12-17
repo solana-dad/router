@@ -195,6 +195,15 @@ pub enum Code {
     /// What the store held at the start (a snapshot's records) is not
     /// read again yet: the repair of the first hole is not done.
     StoreUnread,
+    /// At the start of a light profile, the pools of the chosen coins are
+    /// not all read yet. Said `chosen_unread`.
+    ChosenUnread,
+    /// A pool of the pair is to be read again and the calls the node is
+    /// asked a second are spent.
+    RereadBusy,
+    /// A pool of the pair is to be read again and the node did not answer
+    /// in time.
+    RereadUnanswered,
     /// The feed is quiet and the store more than a few slots behind the
     /// node's slot, or neither states one: no quote on frozen prices.
     StoreBehind,
@@ -263,7 +272,7 @@ const fn red(code: &'static str) -> Row {
 
 impl Code {
     /// Every code, in the order of the variants.
-    pub const ALL: [Code; 86] = [
+    pub const ALL: [Code; 89] = [
         Code::BadRequest,
         Code::QuoteMismatch,
         Code::InvalidRouteTicket,
@@ -350,6 +359,9 @@ impl Code {
         Code::TokenProgramUnverified,
         Code::StoreUnread,
         Code::StoreBehind,
+        Code::ChosenUnread,
+        Code::RereadBusy,
+        Code::RereadUnanswered,
     ];
 
     /// **The code's words and status.** The match has no wildcard: a code
@@ -418,6 +430,8 @@ impl Code {
             Code::Discovering => declined(422, "cold_unresolved", "discovering"),
             Code::RereadGate => declined(422, "stale", "reread_gate"),
             Code::RereadLimit => declined(422, "stale", "reread_limit"),
+            Code::RereadBusy => declined(422, "stale", "reread_busy"),
+            Code::RereadUnanswered => declined(422, "stale", "reread_unanswered"),
             Code::NotHeld => declined(422, "missing_account", "not_held"),
             Code::Absent => declined(422, "missing_account", "absent"),
             Code::NoDepth => declined(422, "no_depth", "no_depth"),
@@ -475,6 +489,7 @@ impl Code {
             Code::ProgramsUnread => red("programs_unread"),
             Code::RereadStalled => red("reread_stalled"),
             Code::StoreUnread => red("store_unread"),
+            Code::ChosenUnread => red("chosen_unread"),
             Code::StoreBehind => red("store_behind"),
             Code::MemoryCapTooSmall => red("memory_cap_too_small"),
             Code::CannotAdmit => red("cannot_admit"),
@@ -560,6 +575,8 @@ impl Code {
             NoAnswer::Unbuildable(_) => Code::Unbuildable,
             NoAnswer::WorkSpent => Code::WorkSpent,
             NoAnswer::GatedPast { .. } => Code::RereadLimit,
+            NoAnswer::RereadBusy => Code::RereadBusy,
+            NoAnswer::RereadUnanswered => Code::RereadUnanswered,
             NoAnswer::TokenProgramUnverified(_) => Code::TokenProgramUnverified,
         }
     }
@@ -895,6 +912,9 @@ mod tests {
             Code::TokenProgramUnverified => 83,
             Code::StoreUnread => 84,
             Code::StoreBehind => 85,
+            Code::ChosenUnread => 86,
+            Code::RereadBusy => 87,
+            Code::RereadUnanswered => 88,
         }
     }
 
@@ -917,7 +937,7 @@ mod tests {
     /// match (`error` and a `reason` that is a word) are today's, and a
     /// code once given does not change. One row a code, in the order of
     /// [`Code::ALL`].
-    const TABLE: [(Code, u16, &str, &str, &str); 86] = [
+    const TABLE: [(Code, u16, &str, &str, &str); 89] = [
         (
             Code::BadRequest,
             400,
@@ -1406,6 +1426,21 @@ mod tests {
             "<sentence>",
             "store_behind",
         ),
+        (
+            Code::ChosenUnread,
+            503,
+            "not_ready",
+            "<sentence>",
+            "chosen_unread",
+        ),
+        (Code::RereadBusy, 422, "declined", "stale", "reread_busy"),
+        (
+            Code::RereadUnanswered,
+            422,
+            "declined",
+            "stale",
+            "reread_unanswered",
+        ),
     ];
 
     #[test]
@@ -1673,6 +1708,22 @@ mod tests {
                 "declined",
                 "stale",
                 "reread_limit",
+            ),
+            (
+                NoAnswer::RereadBusy,
+                "reread_busy",
+                422,
+                "declined",
+                "stale",
+                "reread_busy",
+            ),
+            (
+                NoAnswer::RereadUnanswered,
+                "reread_unanswered",
+                422,
+                "declined",
+                "stale",
+                "reread_unanswered",
             ),
             (
                 NoAnswer::TokenProgramUnverified(key(7)),

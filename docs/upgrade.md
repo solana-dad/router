@@ -28,10 +28,19 @@ program's own account, which an upgrade leaves as it was. That account is
 not the store's, and a repair of the store never names it: it is asked of
 the feed by its address, and read again from the node at the start and as
 soon as the repair of a hole in the feed is done, the one way the feed can
-miss a write of it. It is not read on a timer: a program's data is up to
-10 MiB, and a check of its head alone (the slot of its deploy) waits for a
-reader call that reads part of an account (see [the deploy](deploy.md)).
-The reads are one call for all; where it fails, each account is read
+miss a write of it. It is not read on a timer (see [the
+deploy](deploy.md)).
+
+**The headers are read first**, one call for all of them: the 45 bytes
+before the code, which say the slot of the deploy. Only an upgrade writes a
+program's code, it writes its slot with it, and the loader takes at most
+one a slot; so where that slot is the one a proved build was deployed at (a
+module names each of its builds with it), the program runs that build, and
+its code, up to 10 MiB, is not read. The code of any other is read whole
+and hashed: an upgrade, a build an operator accepts by its hash, a node
+that does not serve part of an account.
+
+Those reads are one call for all; where it fails, each account is read
 alone, asked again every 10 s, holding back no other. A program's data
 that one answer of the endpoint cannot hold (a program takes up to
 10 MiB; solana.dad refuses an answer past one MiB, and its keyless

@@ -6,6 +6,27 @@ follow [semantic versioning](https://semver.org/).
 
 ## Unreleased
 
+- Light profile, on a reader of one call a second (solana.dad with no key):
+  ready in about a minute, where it took six to eleven; with a key, at
+  five calls a second, in seven seconds, where it took one minute.
+  - A venue's program is known by the header of its data account where a
+    module names a build deployed at the slot it says: one call for every
+    program, and no code read (`dad_verify::Guard::headed`,
+    `Reader::heads`, which a reader need not offer). An embedding that
+    wraps a reader passes `heads` on. `Executable::len` is an `Option`:
+    none for a build known so.
+  - The writes a feed seems to have lost are read together, one call at a
+    time, not a call for each account.
+  - Readiness waits for the chosen coins' pools, 120 s at most: the red
+    `chosen_unread`.
+- Light profile: a ready router refused quotes it could answer. An account
+  not held yet counts for its size where a request's read is cut under the
+  provider's cap; a pool whose price moved into another array has it read
+  for the same request; a read later than its request still lands, for the
+  next; requests that want the same pools share one read.
+- `reread_busy` (the node's calls a second are spent) and
+  `reread_unanswered` (the node failed or was late): what was `reread_gate`,
+  which is now a node behind the feed alone.
 - A protocol module, experimental: `venues/juplend`, pools whose reserves
   are positions in a lending market, with the interest that moves them by
   the second and the market's limits on what a swap takes out.

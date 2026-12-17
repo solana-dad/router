@@ -1319,3 +1319,6 @@ components:
         - token_program_unverified
         - store_unread
         - store_behind
+        - chosen_unread
+        - reread_busy
+        - reread_unanswered

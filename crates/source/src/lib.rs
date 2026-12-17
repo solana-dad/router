@@ -45,5 +45,5 @@ pub use event::{
 };
 pub use feed::{Feed, FeedError, Pushed, Sink, Stop};
 pub use note::PoolNote;
-pub use reader::{Blockhash, Lane, Outcome, Read, ReadError, Reader, Reading, Tally};
+pub use reader::{Blockhash, Head, Lane, Outcome, Read, ReadError, Reader, Reading, Tally};
 pub use want::{Heard, OwnerFilter, ScanFilter, Took, Want, WantCell};

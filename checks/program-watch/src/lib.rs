@@ -257,7 +257,7 @@ impl Report {
                     format!("`{}`", hex(&e.sha256)),
                     e.deployed_slot
                         .map_or_else(|| "-".to_string(), |s| s.to_string()),
-                    format!("{} bytes", e.len),
+                    (e.len).map_or_else(|| "-".to_string(), |len| format!("{len} bytes")),
                 ),
                 Seen::Unreadable(why) => (why.words().to_string(), "-".into(), "-".into()),
                 Seen::Absent => ("not on chain".to_string(), "-".into(), "-".into()),

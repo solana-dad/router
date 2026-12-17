@@ -129,12 +129,12 @@ build.
 The reads every 60 s are of the deploy's two accounts alone: its config
 (10,208 bytes) and its program data (183,005 bytes at the reference
 deploy), under 200 KB a minute. The venues' program data, some of it
-10 MiB an account, is read at the start and after a hole's repair only,
-never on a timer ([when a venue upgrades its program](upgrade.md)).
+10 MiB an account, is asked about at the start and after a hole's repair
+only, never on a timer, and by its header alone where that is enough
+([when a venue upgrades its program](upgrade.md)).
 
 **Open.** Where a provider's largest message is smaller than a venue's
 program data account, its feed does not carry that program's writes, and
-an upgrade is seen only at the next hole's repair or the next start. A
-check on a timer of the head of the account alone (its first 45 bytes, the
-slot of its deploy) would cost a few bytes; it waits for a reader call that
-reads part of an account, which the reader's contract does not have yet.
+an upgrade is seen only at the next hole's repair or the next start. The
+call the start makes, of every header at once (45 bytes each, the slot of
+the deploy), would see it on a timer for a few kilobytes: none is set yet.

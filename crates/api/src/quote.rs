@@ -838,6 +838,8 @@ pub fn refused(none: &NoAnswer, venues: &Venues<'_>) -> Refused {
         | NoAnswer::NoCycle
         | NoAnswer::NoDepth
         | NoAnswer::Gated
+        | NoAnswer::RereadBusy
+        | NoAnswer::RereadUnanswered
         | NoAnswer::FilteredOut
         | NoAnswer::WorkSpent => {}
     }

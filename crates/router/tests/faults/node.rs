@@ -19,8 +19,8 @@ use std::task::{Context, Poll, Waker};
 use std::time::{Duration, Instant};
 
 use dad_source::{
-    Abilities, Blockhash, Event, Feed, FeedError, Lane, PoolNote, Pushed, Read, ReadError, Reader,
-    Reading, ScanFilter, Sink, Stop, WantCell, Why,
+    Abilities, Blockhash, Event, Feed, FeedError, Head, Lane, PoolNote, Pushed, Read, ReadError,
+    Reader, Reading, ScanFilter, Sink, Stop, WantCell, Why,
 };
 use dad_token::address::{CLOCK_SYSVAR, RENT_SYSVAR};
 use dad_venue::{Account, Address};
@@ -397,6 +397,9 @@ impl<R: Reader> Reader for Counted<R> {
     }
     fn accounts<'a>(&'a self, keys: &'a [Address], lane: Lane) -> Reading<'a, Vec<Read>> {
         self.count(self.inner.accounts(keys, lane))
+    }
+    fn heads<'a>(&'a self, keys: &'a [Address], most: usize) -> Reading<'a, Vec<Head>> {
+        self.count(self.inner.heads(keys, most))
     }
     fn block_writes<'a>(&'a self, slot: u64) -> Reading<'a, Option<Vec<Address>>> {
         self.count(self.inner.block_writes(slot))
