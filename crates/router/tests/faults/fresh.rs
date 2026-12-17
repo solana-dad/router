@@ -134,7 +134,10 @@ fn a_silent_node_leaves_no_blockhash_once_51_slots_passed() {
     hands.all(slots(FIRST + 51, FIRST + 51, |_| vec![0]));
     assert!(within(5, || router.store().head() == FIRST + 51));
     assert_eq!(router.blockhash(), None, "99 blocks left: not served");
-    assert!(counter(&router, "dad_router_blockhash_reads_failed_total") > 0);
+    // The node is asked every 10 ms: its first failure may come after the
+    // slots on a busy machine.
+    let failed = || counter(&router, "dad_router_blockhash_reads_failed_total") > 0;
+    assert!(within(5, failed), "no read failed");
     router.stop();
 }
 
