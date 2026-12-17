@@ -4,7 +4,7 @@
 [package]
 name = "dad-source-yellowstone"
 description = "Any Yellowstone gRPC endpoint as a feed: one subscription fitted to what the provider takes, sessions that end when silent and come back, gaps from detaches and missing parents, abilities read from the endpoint's version. Frames read by its own code."
-version = "0.1.0"
+version = "0.2.0"
 edition.workspace = true
 rust-version = "1.98"
 license.workspace = true
@@ -14,10 +14,10 @@ readme.workspace = true
 [dependencies]
 # The events a feed pushes, the subscription it follows, what a
 # provider can do: the seam it implements.
-dad-source = { version = "0.1.0", path = "../source" }
+dad-source = { version = "0.2.0", path = "../source" }
 # An address and its text, as the events carry it and a subscription
 # names it.
-dad-venue = { version = "0.1.0", path = "../venue" }
+dad-venue = { version = "0.1.1", path = "../venue" }
 # The text of the endpoint's version, where a provider may say more than
 # the protocol does.
 serde_json = { version = "=1.0.151", default-features = false, features = ["std"] }

@@ -2,7 +2,7 @@
 [package]
 name = "dad-venue-deriverse"
 description = "The Deriverse module: a hybrid order book and pool, quoted as the program fills a swap."
-version = "0.1.0"
+version = "0.1.1"
 edition.workspace = true
 rust-version = "1.98"
 license.workspace = true
@@ -10,5 +10,5 @@ repository.workspace = true
 readme.workspace = true
 
 [dependencies]
-dad-token = { version = "0.1.0", path = "../../crates/token" }
-dad-venue = { version = "0.1.0", path = "../../crates/venue" }
+dad-token = { version = "0.1.1", path = "../../crates/token" }
+dad-venue = { version = "0.1.1", path = "../../crates/venue" }

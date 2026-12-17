@@ -4,7 +4,7 @@
 [package]
 name = "dad-venue-raydium-launchlab"
 description = "Raydium LaunchLab as a protocol module: a launch curve's pool, global and platform configs, what a swap pays on its constant product of virtual and real reserves with the protocol's, the platform's and the creator's fees, Token-2022 transfer fees on either side, its four swap instructions, the pool a complete curve migrates into, and the row it needs in the swap program's config."
-version = "0.1.0"
+version = "0.1.1"
 edition.workspace = true
 rust-version = "1.98"
 license.workspace = true
@@ -13,9 +13,9 @@ readme.workspace = true
 
 [dependencies]
 dad-decode = { version = "0.1.0", path = "../../crates/decode" }
-dad-num = { version = "0.1.0", path = "../../crates/num" }
-dad-token = { version = "0.1.0", path = "../../crates/token" }
-dad-venue = { version = "0.1.0", path = "../../crates/venue" }
+dad-num = { version = "0.1.1", path = "../../crates/num" }
+dad-token = { version = "0.1.1", path = "../../crates/token" }
+dad-venue = { version = "0.1.1", path = "../../crates/venue" }
 # A curve's parts in a feed's pool frames, read from and written to their
 # JSON.
 dad-frame = { version = "0.1.0", path = "../../crates/frame" }

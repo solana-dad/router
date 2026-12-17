@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Solana router
-  version: 0.1.0
+  version: 0.2.0
   description: "The router's HTTP interface: quotes, swap instructions, the caller's own instructions in an unsigned transaction, the venues, readiness and metrics. Two ports: the request port (listen.api, 127.0.0.1:4700 by default) and the metrics port (listen.metrics, 127.0.0.1:9104). Nothing is signed and nothing is sent. Amounts are strings of atoms; a request reads a number as a number or as text, a list as an array or as comma text, a switch as true, false, 1, 0, yes or no; a field it does not know is ignored. Every error is English, with a stable code."
   license:
     name: Apache-2.0

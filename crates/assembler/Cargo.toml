@@ -5,7 +5,7 @@
 [package]
 name = "dad-assembler"
 description = "A priced route as instructions and an unsigned transaction, on the `swap` program or as a venue's own swap alone, and what it costs (keys, compute, loaded bytes, wire bytes, rent) before a byte is written. No I/O, no signing."
-version = "0.1.0"
+version = "0.2.0"
 edition.workspace = true
 rust-version = "1.98"
 license.workspace = true
@@ -15,17 +15,17 @@ readme.workspace = true
 [dependencies]
 # The route a search served, its steps, and what a route costs as a
 # transaction (`Shape`), which the search asks before it serves one.
-dad-search = { version = "0.1.0", path = "../search" }
+dad-search = { version = "0.2.0", path = "../search" }
 # Mints, token accounts and their addresses: what a route's boundaries
 # and its creations are made of.
-dad-token = { version = "0.1.0", path = "../token" }
+dad-token = { version = "0.1.1", path = "../token" }
 # The transaction around the legs: its version and header, the rent it
 # deposits, where a compute limit comes from.
 dad-tx = { version = "0.1.0", path = "../tx" }
 # The contract: a pool, its leg and why a leg is not built, the accounts
 # a leg reads, the clock.
-dad-num = { version = "0.1.0", path = "../num" }
-dad-venue = { version = "0.1.0", path = "../venue" }
+dad-num = { version = "0.1.1", path = "../num" }
+dad-venue = { version = "0.1.1", path = "../venue" }
 # The `swap` program's wire: the instruction a route is sent as, its
 # config read as the program reads it, and the program's own compute.
 dad-wire = { version = "0.1.0", path = "../wire", features = ["alloc"] }

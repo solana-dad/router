@@ -748,7 +748,7 @@ dependencies = [
 
 [[package]]
 name = "dad-assembler"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "dad-num",
  "dad-search",
@@ -824,11 +824,11 @@ dependencies = [
 
 [[package]]
 name = "dad-num"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "dad-search"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "dad-num",
  "dad-token",
@@ -846,7 +846,7 @@ dependencies = [
 
 [[package]]
 name = "dad-token"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "dad-venue",
  "dad-wire",
@@ -866,7 +866,7 @@ dependencies = [
 
 [[package]]
 name = "dad-venue"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "dad-num",
  "dad-wire",
@@ -884,7 +884,7 @@ dependencies = [
 
 [[package]]
 name = "dad-venue-byreal"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "dad-decode",
  "dad-venue",
@@ -893,7 +893,7 @@ dependencies = [
 
 [[package]]
 name = "dad-venue-deriverse"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "dad-token",
  "dad-venue",
@@ -956,7 +956,7 @@ dependencies = [
 
 [[package]]
 name = "dad-venue-meteora-damm-v2"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "dad-decode",
  "dad-frame",
@@ -980,7 +980,7 @@ dependencies = [
 
 [[package]]
 name = "dad-venue-meteora-dlmm"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "dad-decode",
  "dad-num",
@@ -1003,7 +1003,7 @@ dependencies = [
 
 [[package]]
 name = "dad-venue-orca-whirlpool"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "dad-decode",
  "dad-num",
@@ -1046,7 +1046,7 @@ dependencies = [
 
 [[package]]
 name = "dad-venue-raydium-clmm"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "dad-decode",
  "dad-num",
@@ -1068,7 +1068,7 @@ dependencies = [
 
 [[package]]
 name = "dad-venue-raydium-launchlab"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "dad-decode",
  "dad-frame",
@@ -1092,7 +1092,7 @@ dependencies = [
 
 [[package]]
 name = "dad-verify"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "dad-venue",
  "dad-wire",

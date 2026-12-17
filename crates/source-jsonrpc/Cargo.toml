@@ -6,7 +6,7 @@
 [package]
 name = "dad-source-jsonrpc"
 description = "Any Solana JSON-RPC endpoint as a reader: accounts with the slot of their own call, a block's written keys, a program's accounts by their bytes, the blockhash and priority fees, every call spaced by one pacer for the endpoint, and the abilities its discovery method names."
-version = "0.1.0"
+version = "0.2.0"
 edition.workspace = true
 rust-version = "1.98"
 license.workspace = true
@@ -15,9 +15,9 @@ readme.workspace = true
 
 [dependencies]
 # What a reader answers and the pacer's arithmetic: what is implemented.
-dad-source = { version = "0.1.0", path = "../source" }
+dad-source = { version = "0.2.0", path = "../source" }
 # An address and an account, as the reads carry them.
-dad-venue = { version = "0.1.0", path = "../venue" }
+dad-venue = { version = "0.1.1", path = "../venue" }
 # The answers, read into types of ours as they come: no tree of JSON
 # values, an account's bytes borrowed from the answer until they are
 # decoded, and each account's value kept as its text until it is read on

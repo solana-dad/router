@@ -85,9 +85,10 @@ from experimental to stable and then has its row written on chain
 - The minimum Rust version is the toolchain `rust-toolchain.toml` pins,
   which every crate states as its `rust-version`; raising it is a change
   of its own, in the changelog.
-- The crates are not on crates.io yet. Their names are reserved there
-  when the repository is published, and they are published once their
-  interface settles.
+- The crates are on [crates.io](https://crates.io/crates/dad-router), each
+  at a version of its own: a release publishes those that changed since
+  the last, with a minor version where the crate, or one whose types it
+  shows, broke its interface, and a patch version otherwise.
 
 ## Support
 

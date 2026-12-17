@@ -11,9 +11,9 @@ repository.workspace = true
 readme.workspace = true
 
 [dependencies]
-dad-num = { version = "0.1.0", path = "../../crates/num" }
-dad-token = { version = "0.1.0", path = "../../crates/token" }
-dad-venue = { version = "0.1.0", path = "../../crates/venue" }
+dad-num = { version = "0.1.1", path = "../../crates/num" }
+dad-token = { version = "0.1.1", path = "../../crates/token" }
+dad-venue = { version = "0.1.1", path = "../../crates/venue" }
 
 [dev-dependencies]
 # SHA-256, to hash each discriminator again from its name.
