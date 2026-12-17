@@ -8,54 +8,37 @@ follow [semantic versioning](https://semver.org/).
 
 ## 0.2.0 - 2026-12-17
 
-The crates of this release on crates.io, each at a version of its own:
+### Before you upgrade
 
-- **0.2.0**, with an interface that changed, or that shows the types of one
-  that did: `dad-api`, `dad-assembler`, `dad-cold`, `dad-index`,
-  `dad-ingest`, `dad-modules`, `dad-router`, `dad-search`, `dad-selfcheck`,
-  `dad-service`, `dad-source`, `dad-source-jsonrpc`, `dad-source-replay`,
-  `dad-source-yellowstone`, `dad-store`, `dad-verify`, `dad-venue-byreal`,
-  `dad-venue-raydium-clmm`.
-- **0.1.1**: `dad-num`, `dad-token`, `dad-venue`, `dad-venue-deriverse`,
-  `dad-venue-meteora-damm-v2`, `dad-venue-meteora-dlmm`,
-  `dad-venue-orca-whirlpool`, `dad-venue-raydium-launchlab`.
-- **0.1.0**, new: `dad-venue-dlmm-pro`, `dad-venue-juplend`,
-  `dad-venue-pancakeswap`.
-- The other crates did not change since 0.1.0 and stay there.
+Some defaults and answers changed, and one venue stops taking what 0.1.0 builds.
 
-- Light profile, on a reader of one call a second (solana.dad with no key):
-  ready in about a minute, where it took six to eleven; with a key, at
-  five calls a second, in seven seconds, where it took one minute.
-  - A venue's program is known by the header of its data account where a
-    module names a build deployed at the slot it says: one call for every
-    program, and no code read (`dad_verify::Guard::headed`,
-    `Reader::heads`, which a reader need not offer). An embedding that
-    wraps a reader passes `heads` on. `Executable::len` is an `Option`:
-    none for a build known so.
-  - The writes a feed seems to have lost are read together, one call at a
-    time, not a call for each account.
-  - Readiness waits for the chosen coins' pools, 120 s at most: the red
-    `chosen_unread`.
-- Light profile: a ready router refused quotes it could answer. An account
-  not held yet counts for its size where a request's read is cut under the
-  provider's cap; a pool whose price moved into another array has it read
-  for the same request; a read later than its request still lands, for the
-  next; requests that want the same pools share one read.
+- The swaps of `venues/raydium-launchlab` name the fee vaults at their new
+  addresses (`program::platform_fee_vault`, `program::creator_fee_vault`).
+  The venue rejects the old ones from 21 December 2026, 13:00 UTC: **a swap
+  of that module built by 0.1.0 fails from then on**. A leg's compute counts
+  what the program now spends to derive them.
+- A trade is declined past a tenth of impact by default, not half:
+  `guard.impact_bps` is 1,000 (it was 5,000), and so is `maxImpactBps` where
+  a request names none. Through thin pools quotes up to half under the
+  pair's price were served. A large buy on a new launch curve passes a
+  tenth honestly: a client that makes one states its own `maxImpactBps`.
+- The guard's settings are followed: `guard.fee_bps`, `guard.impact_bps`
+  and `guard.unknown_impact` are the limits of every request that names
+  none. They were read and printed, and nothing used them.
+- The log keeps no record of each quote unless `log.quotes = all`: the
+  default is `none` (it was `all`, some 580 bytes a quote, and a quote
+  waited for room in the log).
+- `includeDex` and `excludeDex` name 256 venues at most; a longer list is a
+  400.
 - `reread_busy` (the node's calls a second are spent) and
   `reread_unanswered` (the node failed or was late): what was `reread_gate`,
   which is now a node behind the feed alone.
+
+### Protocol modules
+
 - A protocol module, experimental: `venues/juplend`, pools whose reserves
   are positions in a lending market, with the interest that moves them by
   the second and the market's limits on what a swap takes out.
-- `dad_num::sqrt_floor`: the 256-bit root one module had.
-- A plain `cargo test` in `conformance/` passes after the fetch alone: the
-  nine proofs that call the test-only venue, which is not on chain and
-  only `program/build.sh` builds, are `ignored` there and say why. The
-  gate runs them all.
-- `/venues` says of a venue whose program is not read yet that it is not
-  read yet, not that it runs a build it was not proved on. The log's
-  `started` counts the modules that run, not the experimental ones left
-  off.
 - Two protocol modules, both experimental: `venues/dlmm-pro`, liquidity
   and limit orders walked tick by tick under a base and a dynamic fee,
   exact input only; and `venues/pancakeswap`, concentrated pools over the
@@ -64,7 +47,36 @@ The crates of this release on crates.io, each at a version of its own:
   the output's mint withholds a transfer fee (`pins_withheld_output`; such a
   quote was built to revert on `venues/byreal`, by its program's source, and
   is now refused), and what it burns over the original (`more`).
-- `dad_token::account::requires_memo`: the one two modules each had.
+- The order-book module that reads a program-wide map beside each swap
+  no longer watches it (776 to 803 KB, rewritten several times a second:
+  most of the account bytes a feed sent, which held up every write
+  behind them). The maps are read from the node when a pool opens, for
+  the bytes a build declares, and again by a repair.
+
+### Quotes and builds
+
+- `/quote` takes `next`, the amounts of the swaps of the same pair that
+  follow the quote's own in a bundle, and answers a quote for each in
+  `next`, priced on the pools as the swaps before it leave them
+  (`Pool::quote_after`), its measures and flags those of its place: each
+  is the `quoteResponse` of its own build, so that its floor is the one
+  of its place, where a quote of the state held prices every swap after
+  the first too high. One route, exact in, at most 31 swaps after the
+  first, through pools whose module says the pool a swap leaves (a launch
+  curve's); any other route is `unsupported`. `dad_search::route::next`
+  prices them on any market.
+- A build that delegates its priority fee (`"auto"`) is priced, where the
+  node offers each block's prices (`getBlockStats`: the reader's new
+  `block_stats` ability, from `rpc.discover` or `rpc.block_stats = true`),
+  at the middle of the newest 150 blocks' 90th percentiles of what their
+  non-vote transactions paid a compute unit: ahead of nine in ten of a
+  typical block's transactions. Before, and still on any other node, it
+  was the 75th percentile of the recent prioritization fees of three
+  accounts, each slot's least, which is mostly the floor: on mainnet the
+  floor, 10,000 micro-lamports, against about 600,000 now.
+  `dad_router_priority_read_from{from}` says which was read. A reader
+  that offers no block prices answers `Reader::block_prices` "not
+  offered", its default.
 - An exact-in quote that is no cycle and samples no four steps is first
   looked at on its pair's pools alone: the look at every middle, held to
   the price the guard would measure the best pool against (the best route
@@ -88,6 +100,50 @@ The crates of this release on crates.io, each at a version of its own:
   record, so that the depth a ceiling reads is read in the place, with
   no reference taken on the state. A place is counted at 32 bytes more
   (`POOL_BYTES`, 328).
+
+### Light profile, and endpoints with limits
+
+- Light profile, on a reader of one call a second (solana.dad with no key):
+  ready in about a minute, where it took six to eleven; with a key, at
+  five calls a second, in seven seconds, where it took one minute.
+  - A venue's program is known by the header of its data account where a
+    module names a build deployed at the slot it says: one call for every
+    program, and no code read (`dad_verify::Guard::headed`,
+    `Reader::heads`, which a reader need not offer). An embedding that
+    wraps a reader passes `heads` on. `Executable::len` is an `Option`:
+    none for a build known so.
+  - The writes a feed seems to have lost are read together, one call at a
+    time, not a call for each account.
+  - Readiness waits for the chosen coins' pools, 120 s at most: the red
+    `chosen_unread`.
+- Light profile: a ready router refused quotes it could answer. An account
+  not held yet counts for its size where a request's read is cut under the
+  provider's cap; a pool whose price moved into another array has it read
+  for the same request; a read later than its request still lands, for the
+  next; requests that want the same pools share one read.
+- Light profile: a chosen coin's concentrated pools (Whirlpool, Raydium
+  CLMM) are found by their addresses at the venues' fee tiers
+  (`Venue::tiers`), with each core hub: the four that hold the most of the
+  coin, none under a hundredth of the deepest. Before, they were found only
+  once a trade named them, and two starts quoted one trade differently. The
+  deepest such pool between SOL, USDC and USDT is read too: a coin sold for
+  USDC through SOL was paid up to 0.6% less without it.
+- Light profile: between two core hubs a search reads the eight deepest
+  pools. There are dozens, nearly all dust, and reading them all refused SOL
+  for a chosen coin as `reread_limit` at any amount.
+- The router runs on an endpoint that caps the size of an answer, as
+  solana.dad's does with no key: a program's data is read in parts of 256
+  KiB, a block of accounts refused for its size in smaller ones, and a
+  request's read is cut by bytes. Before, no venue's program was ever read
+  there and the router never became ready.
+- On a provider of one call a second, a request for a coin not held reads its
+  pools: a read the calls a second do not allow waits its turn behind, and
+  four calls may go at once. It was answered `discovering` every time.
+- An account of another program at an address a coin derives a pool at is no
+  pool: a coin with one was looked for again every second, for good.
+
+### Feed, forks, repairs and restarts
+
 - The Yellowstone feed no longer stops on a refusal. A stream the
   provider closes because its reader drained too slowly
   (`RESOURCE_EXHAUSTED` with "too slow", "lagged" or "slow consumer") is
@@ -101,66 +157,6 @@ The crates of this release on crates.io, each at a version of its own:
   refused or an endpoint with no subscription stop the feed. A status's
   `grpc-message` is read percent-decoded, as the provider wrote it (tonic
   sends each space as `%20`).
-- A full profile asks its feeds for every mint of the two token programs
-  (`dad_ingest::lost::mint_filters`: 82 bytes and initialized at byte
-  45, of either program, or a Token-2022 mint with extensions by its
-  account type at byte 165), where every feed takes each owner filter as
-  it is (`max_owner_filters`); `Queue::mints` then stops reading again
-  a mint held for longer than 750 slots where a transaction moves its
-  tokens, as the feed brings the burn that moved its supply. Merged, the
-  filters would be a token program's every account, so past what a feed
-  takes no mint is asked. `OwnerFilter::at` compares bytes of any length
-  (it took 32).
-- The order-book module that reads a program-wide map beside each swap
-  no longer watches it (776 to 803 KB, rewritten several times a second:
-  most of the account bytes a feed sent, which held up every write
-  behind them). The maps are read from the node when a pool opens, for
-  the bytes a build declares, and again by a repair.
-
-- A restart from a snapshot read whole no longer reads every account it
-  held again. The snapshot's header now holds the slot the store followed
-  the chain whole to when the save began (`Store::settled`: confirmed, no
-  write it missed waiting to be read, no slot the chain left unread, no
-  repair running; 0 otherwise), where it held the head, which nothing
-  read. The start's hole begins 64 slots below it and is read by its
-  blocks where they cost less than reading everything again (a block
-  weighs 16 calls of 100 accounts), with what the store holds above that
-  slot read again too; a cold start, a file cut short or bad, or one saved
-  with no slot settled, is read again whole as before. The layout is the
-  same: an older router loads the file, and a file an older router wrote
-  is taken as settled at its head. At the end of every repair by blocks
-  each pair's pools are ranked again: a pair ranked while its pools were
-  held back by the repair kept them out until one of them moved.
-  `dad_router_repair_start_above_total` and
-  `dad_router_repair_start_reread_total` count the start's two paths.
-- `/quote` takes `next`, the amounts of the swaps of the same pair that
-  follow the quote's own in a bundle, and answers a quote for each in
-  `next`, priced on the pools as the swaps before it leave them
-  (`Pool::quote_after`), its measures and flags those of its place: each
-  is the `quoteResponse` of its own build, so that its floor is the one
-  of its place, where a quote of the state held prices every swap after
-  the first too high. One route, exact in, at most 31 swaps after the
-  first, through pools whose module says the pool a swap leaves (a launch
-  curve's); any other route is `unsupported`. `dad_search::route::next`
-  prices them on any market.
-- A build that delegates its priority fee (`"auto"`) is priced, where the
-  node offers each block's prices (`getBlockStats`: the reader's new
-  `block_stats` ability, from `rpc.discover` or `rpc.block_stats = true`),
-  at the middle of the newest 150 blocks' 90th percentiles of what their
-  non-vote transactions paid a compute unit: ahead of nine in ten of a
-  typical block's transactions. Before, and still on any other node, it
-  was the 75th percentile of the recent prioritization fees of three
-  accounts, each slot's least, which is mostly the floor: on mainnet the
-  floor, 10,000 micro-lamports, against about 600,000 now.
-  `dad_router_priority_read_from{from}` says which was read. A reader
-  that offers no block prices answers `Reader::block_prices` "not
-  offered", its default.
-- While a hole is read again (a start's, which reads every account a
-  snapshot held, or a later one's), the writer gives the reads 20 ms every
-  100 ms at least, a sixth of its time, whatever the feed. With 1 ms a
-  second, a writer the feed kept busy read a start's two million accounts
-  again at about a thousand a second and never ended: the router stayed
-  not ready (`store_unread`).
 - A fork is left as soon as a slot processed shows it off the tip's fork
   (the highest slot processed and its ancestors), not at the confirmation:
   its accounts are unverified at once, their pools behind the gate
@@ -177,28 +173,38 @@ The crates of this release on crates.io, each at a version of its own:
   On ten minutes of a mainnet feed with 193 slots left, the accounts held
   off the chain's fork and served went from 13,066 to 4,275
   account-seconds, the longest from 238 s to 6.4 s.
-- The self-check does not judge a fill on a state that holds a write of a
-  slot the chain left, read again since or not.
-- `dad_router_lost_writes_total` has an outcome `unchanged`: the reads of
-  a lost write that found what the store held. A transaction passes many
-  accounts writable that it leaves as they were (the arrays of ticks or
-  bins a swap does not cross, a bitmap of arrays), and no feed streams
-  those; on mainnet they were nearly all of `missed`, about a tenth of the
-  writes expected, and read as writes the feed lost. `missed` less
-  `unchanged` is what the feed lost.
-- A mint read again for its age is wanted past the slot the store held it
-  at, not at the slot of the transfer that named it, and a lost write read
-  is progress for the repairs. Wanted at the transfer's slot, a mint read
-  by a node a slot or two behind the feed waited 75 slots to be asked
-  again; with one coming every second the backlog never emptied, and with
-  no hole nor dead slot to read for five minutes the repairs read as
-  stalled: every quote was refused `reread_stalled`.
-- The self-check does not judge a fill on a state that holds an account
-  written past the fill's slot (`unproven`): a node ahead of a lagging
-  writer read the pool's vaults, the trades that followed left balances
-  older than the read, and their boundaries published the pool again on
-  it. Their fills were judged on the read, a state of later trades, and
-  read as model quotes up to 25% off.
+- A restart from a snapshot read whole no longer reads every account it
+  held again. The snapshot's header now holds the slot the store followed
+  the chain whole to when the save began (`Store::settled`: confirmed, no
+  write it missed waiting to be read, no slot the chain left unread, no
+  repair running; 0 otherwise), where it held the head, which nothing
+  read. The start's hole begins 64 slots below it and is read by its
+  blocks where they cost less than reading everything again (a block
+  weighs 16 calls of 100 accounts), with what the store holds above that
+  slot read again too; a cold start, a file cut short or bad, or one saved
+  with no slot settled, is read again whole as before. The layout is the
+  same: an older router loads the file, and a file an older router wrote
+  is taken as settled at its head. At the end of every repair by blocks
+  each pair's pools are ranked again: a pair ranked while its pools were
+  held back by the repair kept them out until one of them moved.
+  `dad_router_repair_start_above_total` and
+  `dad_router_repair_start_reread_total` count the start's two paths.
+- While a hole is read again (a start's, which reads every account a
+  snapshot held, or a later one's), the writer gives the reads 20 ms every
+  100 ms at least, a sixth of its time, whatever the feed. With 1 ms a
+  second, a writer the feed kept busy read a start's two million accounts
+  again at about a thousand a second and never ended: the router stayed
+  not ready (`store_unread`).
+- A full profile asks its feeds for every mint of the two token programs
+  (`dad_ingest::lost::mint_filters`: 82 bytes and initialized at byte
+  45, of either program, or a Token-2022 mint with extensions by its
+  account type at byte 165), where every feed takes each owner filter as
+  it is (`max_owner_filters`); `Queue::mints` then stops reading again
+  a mint held for longer than 750 slots where a transaction moves its
+  tokens, as the feed brings the burn that moved its supply. Merged, the
+  filters would be a token program's every account, so past what a feed
+  takes no mint is asked. `OwnerFilter::at` compares bytes of any length
+  (it took 32).
 - A mint the store holds for longer than 750 slots (about five minutes) is
   read again from the node when a transaction of the feed moves its tokens
   (a token program's `TransferChecked`), counted
@@ -209,17 +215,20 @@ The crates of this release on crates.io, each at a version of its own:
   picks a pool's fees, a pool priced on a supply from before such a burn
   was quoted on a cheaper row than the program charged, 5 bps over at a
   row's edge.
-- The states the self-check keeps before trades and lets go for room or
-  age are dropped on the self-check's thread, at its next look, not on the
-  writer's: the last reference to a pool's earlier state is often the one
-  kept, and dropping it took a seventh of the writer's time on mainnet
-  with every pool kept. Up to a sixteenth of `selfcheck.kept_mib` waits
-  for the look; past that, or with no look, the writer drops it as before.
-- The self-check quotes a fill on the clock of the fill's own slot where
-  the index found it since, not the one held at the fill's boundary: the
-  feed can stream a transaction before its slot's clock, and a pool whose
-  fee moves with the time, judged a second early, read as a model quote 2
-  to 3% under its fill.
+- A mint read again for its age is wanted past the slot the store held it
+  at, not at the slot of the transfer that named it, and a lost write read
+  is progress for the repairs. Wanted at the transfer's slot, a mint read
+  by a node a slot or two behind the feed waited 75 slots to be asked
+  again; with one coming every second the backlog never emptied, and with
+  no hole nor dead slot to read for five minutes the repairs read as
+  stalled: every quote was refused `reread_stalled`.
+
+### Self-check
+
+- `selfcheck.kept_mib` (8 by default) sizes the memory the self-check keeps
+  the states before trades in (`index.before`), until now a fixed 8 MiB.
+  A router that keeps more pools (a lower `selfcheck.sample`) or sees many
+  trades lost most of its fills to `not_kept` at that size.
 - `SwapCalls` has a list `named` (`Named`: a call and where the amount it
   pins is), and `Abstain` a variant `Short`, counted `short`: a fill that
   moved less on the side its swap pins than the swap named is not judged.
@@ -228,20 +237,78 @@ The crates of this release on crates.io, each at a version of its own:
   as a host's share of the fee sent to its own account, as a model quote
   0.1 to 0.2% under its fill. A `SwapCalls` written field by field needs
   the new one (`named: &[]` keeps today's judgments).
-- `selfcheck.kept_mib` (8 by default) sizes the memory the self-check keeps
-  the states before trades in (`index.before`), until now a fixed 8 MiB.
-  A router that keeps more pools (a lower `selfcheck.sample`) or sees many
-  trades lost most of its fills to `not_kept` at that size.
-- The self-check no longer judges a decoded swap after a call of the
-  pool's program on the same pool earlier in its transaction (liquidity
-  taken out, then a sale): it counts it `other_call`, as it did a fill read
-  from the balances. Judged on the state from before the transaction, such
-  a swap read as a model over-quote of several times its fill.
+- The self-check quotes a fill on the clock of the fill's own slot where
+  the index found it since, not the one held at the fill's boundary: the
+  feed can stream a transaction before its slot's clock, and a pool whose
+  fee moves with the time, judged a second early, read as a model quote 2
+  to 3% under its fill.
 - The self-check no longer judges a fill whose state before lacks a write
   of the slot before that the feed streamed after the fill's transaction:
   where a publish of an earlier slot is kept after the fill's first, it
   counts the fill `other_writer`. Judged on that state, a pool that prices
   on its own account read as a model quote 1 to 2% off its fill.
+- The self-check no longer judges a decoded swap after a call of the
+  pool's program on the same pool earlier in its transaction (liquidity
+  taken out, then a sale): it counts it `other_call`, as it did a fill read
+  from the balances. Judged on the state from before the transaction, such
+  a swap read as a model over-quote of several times its fill.
+- The self-check does not judge a fill on a state that holds an account
+  written past the fill's slot (`unproven`): a node ahead of a lagging
+  writer read the pool's vaults, the trades that followed left balances
+  older than the read, and their boundaries published the pool again on
+  it. Their fills were judged on the read, a state of later trades, and
+  read as model quotes up to 25% off.
+- The self-check does not judge a fill on a state that holds a write of a
+  slot the chain left, read again since or not.
+- The states the self-check keeps before trades and lets go for room or
+  age are dropped on the self-check's thread, at its next look, not on the
+  writer's: the last reference to a pool's earlier state is often the one
+  kept, and dropping it took a seventh of the writer's time on mainnet
+  with every pool kept. Up to a sixteenth of `selfcheck.kept_mib` waits
+  for the look; past that, or with no look, the writer drops it as before.
+
+### What the router says of itself
+
+- `/venues` says of a venue whose program is not read yet that it is not
+  read yet, not that it runs a build it was not proved on. The log's
+  `started` counts the modules that run, not the experimental ones left
+  off.
+- `/metrics` counts the calls made to the node, by lane and by how each ended
+  (`dad_router_reader_calls_total`), the milliseconds it asked to wait, the
+  blocks asked again in pieces, and the code of its last refusal.
+- `dad_router_lost_writes_total` has an outcome `unchanged`: the reads of
+  a lost write that found what the store held. A transaction passes many
+  accounts writable that it leaves as they were (the arrays of ticks or
+  bins a swap does not cross, a bitmap of arrays), and no feed streams
+  those; on mainnet they were nearly all of `missed`, about a tenth of the
+  writes expected, and read as writes the feed lost. `missed` less
+  `unchanged` is what the feed lost.
+
+### For whoever builds on the crates, or proves them
+
+- `dad_num::sqrt_floor`: the 256-bit root one module had.
+- `dad_token::account::requires_memo`: the one two modules each had.
+- A plain `cargo test` in `conformance/` passes after the fetch alone: the
+  nine proofs that call the test-only venue, which is not on chain and
+  only `program/build.sh` builds, are `ignored` there and say why. The
+  gate runs them all.
+
+### The crates on crates.io
+
+Each crate has a version of its own:
+
+- **0.2.0**, with an interface that changed, or that shows the types of one
+  that did: `dad-api`, `dad-assembler`, `dad-cold`, `dad-index`,
+  `dad-ingest`, `dad-modules`, `dad-router`, `dad-search`, `dad-selfcheck`,
+  `dad-service`, `dad-source`, `dad-source-jsonrpc`, `dad-source-replay`,
+  `dad-source-yellowstone`, `dad-store`, `dad-verify`, `dad-venue-byreal`,
+  `dad-venue-raydium-clmm`.
+- **0.1.1**: `dad-num`, `dad-token`, `dad-venue`, `dad-venue-deriverse`,
+  `dad-venue-meteora-damm-v2`, `dad-venue-meteora-dlmm`,
+  `dad-venue-orca-whirlpool`, `dad-venue-raydium-launchlab`.
+- **0.1.0**, new: `dad-venue-dlmm-pro`, `dad-venue-juplend`,
+  `dad-venue-pancakeswap`.
+- The other crates did not change since 0.1.0 and stay there.
 
 ## 0.1.0
 
