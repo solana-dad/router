@@ -4,7 +4,7 @@
 [package]
 name = "dad-token"
 description = "SPL Token and Token-2022 for swap modules: mint and account layouts, the transfer fee, the associated token account, rent. No I/O."
-version = "0.1.0"
+version = "0.1.1"
 edition.workspace = true
 rust-version = "1.98"
 license.workspace = true
@@ -20,7 +20,7 @@ default = []
 count = []
 
 [dependencies]
-dad-venue = { version = "0.1.0", path = "../venue" }
+dad-venue = { version = "0.1.1", path = "../venue" }
 # The one derivation of a program address, computed with no dependency.
 dad-wire = { version = "0.1.0", path = "../wire", features = ["alloc"] }
 

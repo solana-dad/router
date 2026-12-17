@@ -14,10 +14,10 @@ readme.workspace = true
 
 [dependencies]
 dad-decode = { version = "0.1.0", path = "../../crates/decode" }
-dad-venue = { version = "0.1.0", path = "../../crates/venue" }
+dad-venue = { version = "0.1.1", path = "../../crates/venue" }
 # The walk, the quote, the leg and the decoder of the program it is built
 # from, parameterized by what its build reads differently.
-dad-venue-raydium-clmm = { version = "0.1.0", path = "../raydium-clmm" }
+dad-venue-raydium-clmm = { version = "0.2.0", path = "../raydium-clmm" }
 
 [dev-dependencies]
 # The token programs and wrapped SOL, which the recorded pool trades.

@@ -4,7 +4,7 @@
 [package]
 name = "dad-source-replay"
 description = "A provider played from a recording: a feed and a reader that answer as it did, the faults a test asks of them, and the recording's format, named by its hash. Files, no network."
-version = "0.1.0"
+version = "0.2.0"
 edition.workspace = true
 rust-version = "1.98"
 license.workspace = true
@@ -13,8 +13,8 @@ readme.workspace = true
 
 [dependencies]
 # The events a feed pushes and what a reader answers: what is played.
-dad-source = { version = "0.1.0", path = "../source" }
+dad-source = { version = "0.2.0", path = "../source" }
 # An address and an account, as the events and the reads carry them.
-dad-venue = { version = "0.1.0", path = "../venue" }
+dad-venue = { version = "0.1.1", path = "../venue" }
 # SHA-256, with no dependency: a recording is named by its hash.
 dad-wire = { version = "0.1.0", path = "../wire", features = ["alloc"] }

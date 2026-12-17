@@ -4,7 +4,7 @@
 [package]
 name = "dad-venue-orca-whirlpool"
 description = "Orca Whirlpool as a protocol module: its accounts, its scale from a tick to a price, the walk of a swap across its tick arrays under a fixed or an adaptive fee, its two swap instructions, and the row it needs in the swap program's config."
-version = "0.1.0"
+version = "0.1.1"
 edition.workspace = true
 rust-version = "1.98"
 license.workspace = true
@@ -20,9 +20,9 @@ count = []
 
 [dependencies]
 dad-decode = { version = "0.1.0", path = "../../crates/decode" }
-dad-num = { version = "0.1.0", path = "../../crates/num" }
-dad-token = { version = "0.1.0", path = "../../crates/token" }
-dad-venue = { version = "0.1.0", path = "../../crates/venue" }
+dad-num = { version = "0.1.1", path = "../../crates/num" }
+dad-token = { version = "0.1.1", path = "../../crates/token" }
+dad-venue = { version = "0.1.1", path = "../../crates/venue" }
 
 [dev-dependencies]
 # SHA-256, to hash each discriminator again from its name.

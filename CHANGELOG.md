@@ -6,6 +6,23 @@ follow [semantic versioning](https://semver.org/).
 
 ## Unreleased
 
+## 0.2.0 - 2026-12-17
+
+The crates of this release on crates.io, each at a version of its own:
+
+- **0.2.0**, with an interface that changed, or that shows the types of one
+  that did: `dad-api`, `dad-assembler`, `dad-cold`, `dad-index`,
+  `dad-ingest`, `dad-modules`, `dad-router`, `dad-search`, `dad-selfcheck`,
+  `dad-service`, `dad-source`, `dad-source-jsonrpc`, `dad-source-replay`,
+  `dad-source-yellowstone`, `dad-store`, `dad-verify`, `dad-venue-byreal`,
+  `dad-venue-raydium-clmm`.
+- **0.1.1**: `dad-num`, `dad-token`, `dad-venue`, `dad-venue-deriverse`,
+  `dad-venue-meteora-damm-v2`, `dad-venue-meteora-dlmm`,
+  `dad-venue-orca-whirlpool`, `dad-venue-raydium-launchlab`.
+- **0.1.0**, new: `dad-venue-dlmm-pro`, `dad-venue-juplend`,
+  `dad-venue-pancakeswap`.
+- The other crates did not change since 0.1.0 and stay there.
+
 - Light profile, on a reader of one call a second (solana.dad with no key):
   ready in about a minute, where it took six to eleven; with a key, at
   five calls a second, in seven seconds, where it took one minute.

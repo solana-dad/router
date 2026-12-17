@@ -3,7 +3,7 @@
 [package]
 name = "dad-venue-meteora-dlmm"
 description = "Meteora DLMM as a protocol module: its pair, its bin arrays and their bitmaps, the walk of a swap bin by bin under a fee that grows with the bins crossed, the limit orders a bin sells after its liquidity, its swap instructions, and the row it needs in the swap program's config."
-version = "0.1.0"
+version = "0.1.1"
 edition.workspace = true
 rust-version = "1.98"
 license.workspace = true
@@ -12,9 +12,9 @@ readme.workspace = true
 
 [dependencies]
 dad-decode = { version = "0.1.0", path = "../../crates/decode" }
-dad-num = { version = "0.1.0", path = "../../crates/num" }
-dad-token = { version = "0.1.0", path = "../../crates/token" }
-dad-venue = { version = "0.1.0", path = "../../crates/venue" }
+dad-num = { version = "0.1.1", path = "../../crates/num" }
+dad-token = { version = "0.1.1", path = "../../crates/token" }
+dad-venue = { version = "0.1.1", path = "../../crates/venue" }
 
 [dev-dependencies]
 # SHA-256, to hash each discriminator again from its name.

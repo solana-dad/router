@@ -5,7 +5,7 @@
 [package]
 name = "dad-ingest"
 description = "The writer's loop: the feed's queue and the inbox other threads post to, each write put into the store and told to a follower, the boundaries between transactions, and room made as the store needs it. Its face, a working loop, and a follower that records what it is told."
-version = "0.1.0"
+version = "0.2.0"
 edition.workspace = true
 rust-version = "1.98"
 license.workspace = true
@@ -14,11 +14,11 @@ readme.workspace = true
 
 [dependencies]
 # What a feed pushes and a reader answers, and the word to stop.
-dad-source = { version = "0.1.0", path = "../source" }
+dad-source = { version = "0.2.0", path = "../source" }
 # The store the loop writes, through its one writer.
-dad-store = { version = "0.1.0", path = "../store" }
+dad-store = { version = "0.2.0", path = "../store" }
 # A mint's supply, as the token programs' calls move it.
-dad-token = { version = "0.1.0", path = "../token" }
+dad-token = { version = "0.1.1", path = "../token" }
 
 [dev-dependencies]
 # The ledger a store of the tests is counted in.

@@ -3,7 +3,7 @@
 [package]
 name = "dad-venue-meteora-damm-v2"
 description = "Meteora DAMM v2 as a protocol module: its pool account, its fees (flat, scheduled, dynamic), what a swap pays on its tracked reserves, its instruction, and the row it needs in the swap program's config."
-version = "0.1.0"
+version = "0.1.1"
 edition.workspace = true
 rust-version = "1.98"
 license.workspace = true
@@ -12,9 +12,9 @@ readme.workspace = true
 
 [dependencies]
 dad-decode = { version = "0.1.0", path = "../../crates/decode" }
-dad-num = { version = "0.1.0", path = "../../crates/num" }
-dad-token = { version = "0.1.0", path = "../../crates/token" }
-dad-venue = { version = "0.1.0", path = "../../crates/venue" }
+dad-num = { version = "0.1.1", path = "../../crates/num" }
+dad-token = { version = "0.1.1", path = "../../crates/token" }
+dad-venue = { version = "0.1.1", path = "../../crates/venue" }
 # A pool's parts in a feed's pool frames, read from and written to their
 # JSON.
 dad-frame = { version = "0.1.0", path = "../../crates/frame" }

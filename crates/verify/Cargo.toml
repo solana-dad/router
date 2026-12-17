@@ -4,7 +4,7 @@
 [package]
 name = "dad-verify"
 description = "A program's executable read out of the account the chain keeps it in and named by its SHA-256, and each venue held to the builds its module was proved on: unverified in the slot a program is written, verified again on a proved hash. No I/O."
-version = "0.1.0"
+version = "0.2.0"
 edition.workspace = true
 rust-version = "1.98"
 license.workspace = true
@@ -14,7 +14,7 @@ readme.workspace = true
 [dependencies]
 # What a module says of its programs: their addresses, how the chain holds
 # their code, and the builds it was proved on.
-dad-venue = { version = "0.1.0", path = "../venue" }
+dad-venue = { version = "0.1.1", path = "../venue" }
 # SHA-256 and the derivation of a program's data account, with no
 # dependency; and the `swap` program's own address and loaders.
 dad-wire = { version = "0.1.0", path = "../wire", features = ["alloc"] }
