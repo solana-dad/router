@@ -2390,3 +2390,81 @@ fn a_pool_that_pays_nothing_is_read_again_when_its_state_moves_not_each_slot() {
         "its write: {moved:?} from {quiet:?}"
     );
 }
+
+/// **A pool missing a mint of its own is read again for the rates when
+/// the mint comes, not at every slot**: a busy mint's pool of a coin of
+/// Token-2022 whose mint is not held pays nothing; slots with no write
+/// read none of its pools again, and the mint written makes the pool
+/// pay what it pays at the next slot's rates.
+///
+/// Red before: the pool missing its mint was read again at each of the
+/// eight slots, as a pool with no state is. A router whose node reads
+/// it no mint for many pools (their asks let go past the index's bound)
+/// read them all again at every slot.
+#[test]
+fn a_pool_missing_its_mint_is_read_again_when_the_mint_comes_not_each_slot() {
+    use dad_token::address::TOKEN_2022_PROGRAM;
+    let settings = IndexSettings {
+        rates: true,
+        ..IndexSettings::default()
+    };
+    let (store, index, _, _) = parts_of(64 << 20, 1 << 20, 4, &settings);
+    let mut w = store.writer().unwrap();
+    let mut f = index.follower().unwrap();
+    let busy = mint(9_300);
+    let mut chain = Chain::new();
+    let mut keys = Vec::new();
+    for n in 0..=dad_search::market::BUSY {
+        let spec = VaultsSpec::new(
+            address(&format!("mint rate pool {n}")),
+            busy,
+            mint(5_900 + n),
+            [1 << 40, 1 << 40],
+        );
+        spec.put(&mut chain);
+        keys.extend(keys_of(&spec));
+    }
+    let missing = mint(8_101);
+    let spec = VaultsSpec::new(
+        address("mint rate pool missing"),
+        busy,
+        missing,
+        [1 << 40, 1 << 40],
+    )
+    .programs(TOKEN_PROGRAM, TOKEN_2022_PROGRAM);
+    spec.put(&mut chain);
+    keys.extend(keys_of(&spec));
+    chain.forget(&missing);
+    timed(&mut w, &mut f, &mut chain, &keys, 10);
+    timed(&mut w, &mut f, &mut chain, &[], 11);
+    timed(&mut w, &mut f, &mut chain, &[], 12);
+    let ib = index.mint(&busy).unwrap();
+    let amount = 1_000_000;
+    let paid = |index: &Index| {
+        let rates = index.rates(ib).expect("a busy mint's rates");
+        let id = index.mint(&missing).unwrap();
+        let at = rates.ids.binary_search(&id).expect("a neighbour's rate");
+        rates.rates[at].leg_bound(true, amount)
+    };
+    assert!(paid(&index) < 16, "missing its mint, it pays nothing");
+    let before = index.rates_work();
+    for slot in 13..=20 {
+        timed(&mut w, &mut f, &mut chain, &[], slot);
+    }
+    let quiet = index.rates_work();
+    assert_eq!(
+        quiet.pools - before.pools,
+        0,
+        "slots with no write: {quiet:?} from {before:?}"
+    );
+    spec.put(&mut chain);
+    timed(&mut w, &mut f, &mut chain, &[missing], 21);
+    timed(&mut w, &mut f, &mut chain, &[], 22);
+    assert!(paid(&index) > amount / 2, "its mint held, it pays");
+    let came = index.rates_work();
+    assert_eq!(
+        came.pools - quiet.pools,
+        1,
+        "its mint written: {came:?} from {quiet:?}"
+    );
+}

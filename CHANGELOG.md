@@ -17,6 +17,12 @@ follow [semantic versioning](https://semver.org/).
 
 ### Quotes and builds
 
+- With `route.between_busy` on, a pool of a busy mint that misses a mint of
+  its own (one the node was not asked to read yet) is read again for the
+  busy mint's rates when that mint comes, which publishes the pool again,
+  not at every slot. A router whose asks for mints were let go past the
+  index's bound at a start read every such pool again at every slot, and
+  published the busy mint's rates and their middles again with them.
 - A build that pays another wallet (`destinationTokenAccount`, alias
   `recipient`) reads that wallet's account, in the call that reads the
   trader's accounts or alone: a token account or a mint named there is
