@@ -214,11 +214,15 @@ pub fn read(frame: &[u8]) -> Result<Update, Unreadable> {
 }
 
 // This adapter subscribes at processed. The first slot of the provider's
-// interval is inclusive, unlike `Gap::last`.
+// interval is inclusive, unlike `Gap::last`. A hole of the transactions
+// (`dad-tx-gap`, on a stream that asks for them) is one of the router's
+// too: the balances of the vaults it follows come with them, and the
+// repair reads the hole's blocks again.
 fn gap_notice(label: &[u8]) -> Option<Gap> {
-    let rest = std::str::from_utf8(label)
-        .ok()?
-        .strip_prefix("dad-gap:processed:")?;
+    let label = std::str::from_utf8(label).ok()?;
+    let rest = label
+        .strip_prefix("dad-gap:processed:")
+        .or_else(|| label.strip_prefix("dad-tx-gap:processed:"))?;
     let (first, resume) = rest.split_once(':')?;
     if ![first, resume]
         .into_iter()

@@ -47,6 +47,15 @@ follow [semantic versioning](https://semver.org/).
   fee: exact-in, up to the whole fee above the least the transaction
   delivers.
 
+### Feed, forks, repairs and restarts
+
+- A Yellowstone Ping labelled `dad-tx-gap:processed:<first>:<resume>`, a
+  provider's notice that the transactions of those slots may be missing
+  from a stream that asks for them, is a hole the router repairs, as
+  `dad-gap:` is for account writes: the balances of the vaults it follows
+  come with the transactions. It was read as a keepalive, and the hole
+  left those balances behind until the vaults were written again.
+
 ## 0.2.0 - 2026-12-17
 
 ### Before you upgrade
