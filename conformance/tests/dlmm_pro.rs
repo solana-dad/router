@@ -16,7 +16,9 @@ use dad_conformance::proof::{
 };
 use dad_conformance::{Bench, Case};
 use dad_tx::budget::COMPUTE_UNITS_MOST;
-use dad_venue::{check, Address, Candidate, Decline, Mode, Pool, Refusal, Role, Venue, Walk};
+use dad_venue::{
+    check, Address, Candidate, Decline, LegReq, Mode, Pool, Refusal, Role, Venue, Walk,
+};
 use dad_venue_dlmm_pro::{program, MODULE};
 
 const CASES: &str = "dlmm-pro-";
@@ -25,6 +27,8 @@ const CASES: &str = "dlmm-pro-";
 const TOO_LITTLE_PAID: u32 = 6_019;
 /// `InvalidActivationAccess`: the pool does not swap, or not yet.
 const NOT_OPEN: u32 = 6_040;
+/// `ActionDisabled`: the circuit breaker turned the action off.
+const ACTION_DISABLED: u32 = 6_053;
 
 /// A wallet that is not the bench's trader.
 const ANOTHER: Address = wallet(7);
@@ -106,7 +110,7 @@ fn a_case_accounts_for_every_account_a_swap_reads() {
             }
         }
     }
-    assert_eq!((read, named), (58, 3672), "accounts read, accounts named");
+    assert_eq!((read, named), (76, 3672), "accounts read, accounts named");
 }
 
 /// **A swap pays what the module quoted, to the atom**, each way and at
@@ -333,6 +337,93 @@ fn write(bench: &mut Bench, key: &Address, edit: impl FnOnce(&mut [u8])) {
     bench.svm.set_account(*key, account).unwrap();
 }
 
+/// **The pool authority holding a circuit breaker** that turns off the
+/// actions of the bits of `off`; with `None`, lamports and no breaker.
+fn breaker(bench: &mut Bench, off: Option<u64>) {
+    let len = dad_venue_dlmm_pro::accounts::BREAKER_LEN;
+    let account = match off {
+        Some(off) => {
+            let mut data = vec![0; len];
+            data[..8].copy_from_slice(&program::account::CIRCUIT_BREAKER);
+            data[8..16].copy_from_slice(&off.to_le_bytes());
+            // Its nonce: set once.
+            data[16..24].copy_from_slice(&1u64.to_le_bytes());
+            solana_account::Account {
+                lamports: bench.svm.minimum_balance_for_rent_exemption(len),
+                data,
+                owner: program::PROGRAM,
+                executable: false,
+                rent_epoch: u64::MAX,
+            }
+        }
+        None => solana_account::Account {
+            lamports: 1_000_000,
+            data: Vec::new(),
+            owner: dad_token::address::SYSTEM_PROGRAM,
+            executable: false,
+            rent_epoch: u64::MAX,
+        },
+    };
+    bench
+        .svm
+        .set_account(program::POOL_AUTHORITY, account)
+        .unwrap();
+}
+
+/// **The data of a `swap_partial_fill`** of `amount` at most, paying
+/// `least` at least, stopping at the tick `limit` where one is named: no
+/// limit on the fees, no hook's accounts.
+fn partial_fill(amount: u64, least: u64, limit: Option<i32>) -> Vec<u8> {
+    let mut data = program::instruction::SWAP_PARTIAL_FILL.to_vec();
+    data.extend(amount.to_le_bytes());
+    data.extend(least.to_le_bytes());
+    match limit {
+        Some(tick) => {
+            data.push(1);
+            data.extend(tick.to_le_bytes());
+        }
+        None => data.push(0),
+    }
+    data.extend([0, 0, 0]);
+    data.extend(0u32.to_le_bytes());
+    data
+}
+
+/// **A partial fill of `amount` of `input`**, sent on `on` as the leg the
+/// module builds on `built` for an exact input of `amount`, its data that
+/// of the partial fill: what it took from the trader and what it paid, or
+/// the runtime's error; the module's decline where it builds no leg.
+fn fill_in_part(
+    built: &Bench,
+    on: &Bench,
+    pool: &dyn Pool,
+    input: &Address,
+    amount: u64,
+    limit: Option<i32>,
+) -> Result<Result<(u64, u64), String>, Decline> {
+    let req = request(built, pool, input, amount, 1, Mode::ExactIn);
+    let mut leg = pool.leg(
+        &LegReq {
+            walk_steps: Some(64),
+            ..req
+        },
+        &built.chain(),
+        &built.clock(),
+    )?;
+    leg.swap.data = partial_fill(amount, 0, limit);
+    let mut bench = on.clone();
+    let side = pool.pair().side(input).expect("a mint of the pool");
+    let trader = bench.trader;
+    bench
+        .fund(&trader, &side.mint, &side.token_program, amount)
+        .unwrap();
+    Ok(bench.run(&leg).map(|outcome| {
+        let taken = -outcome.token_delta(&leg.source);
+        let paid = outcome.token_delta(&leg.destination);
+        (u64::try_from(taken).unwrap(), u64::try_from(paid).unwrap())
+    }))
+}
+
 /// The bench at another slot and second.
 fn at(bench: &mut Bench, slot: u64, unix_timestamp: i64) {
     let mut clock: solana_clock::Clock = bench.svm.get_sysvar();
@@ -546,9 +637,9 @@ fn orders_among_liquidity_fill_as_the_program_fills_them() {
     assert_eq!((swapped, refused), (548, 124), "swapped, refused by both");
 }
 
-/// **What turns swaps off is refused by both**: the pool's own switch, a
-/// point it opens at that has not come, and a rule of opening the program
-/// does not know.
+/// **What turns swaps off is refused by both**: the pool's own switch, the
+/// program's circuit breaker, a point it opens at that has not come, and a
+/// rule of opening the program does not know.
 #[test]
 fn what_turns_swaps_off_is_refused_by_both() {
     let mut both = 0;
@@ -603,6 +694,13 @@ fn what_turns_swaps_off_is_refused_by_both() {
         trades_by_its_bytes(&MODULE, &off, &*open(&off, &case), false, &name)
             .unwrap_or_else(|why| panic!("{why}"));
         refuses(&off, NOT_OPEN, "the pool is off");
+        let mut broken = fresh.clone();
+        breaker(&mut broken, Some(1));
+        refuses(
+            &broken,
+            ACTION_DISABLED,
+            "the circuit breaker turned swaps off",
+        );
 
         let state = fresh.account(&key).unwrap().data;
         if state[575] & 2 != 0 {
@@ -630,7 +728,7 @@ fn what_turns_swaps_off_is_refused_by_both() {
             }
         }
     }
-    assert_eq!(both, 24, "refused by both");
+    assert_eq!(both, 33, "refused by both");
 }
 
 /// **The programs of the cases are the builds the module says it was
@@ -696,4 +794,145 @@ fn the_bytes_and_the_spot_answer_hold_on_every_case() {
         held += 1;
     }
     assert_eq!(held, 9, "cases held");
+}
+
+/// **The circuit breaker turns the swaps off, and nothing else at the
+/// pool authority does**: every other action off, none, or lamports there
+/// and no breaker, both swap to the atom, each way of every case; swaps
+/// off, alone or with every action, both refuse, and a partial fill built
+/// before the breaker is refused `ActionDisabled`.
+#[test]
+fn the_circuit_breaker_alone_turns_the_swaps_off() {
+    let (mut swapped, mut refused) = (0, 0);
+    for (name, case, fresh) in cases() {
+        let pool = open(&fresh, &case);
+        let pair = pool.pair();
+        for input in [pair.quote.mint, pair.base.mint] {
+            let Some((amount, _)) = priced(&fresh, &*pool, &input) else {
+                continue;
+            };
+            for (off, swaps) in [
+                (Some(0), true),
+                (Some(!1), true),
+                (None, true),
+                (Some(1), false),
+                (Some(u64::MAX), false),
+            ] {
+                let mut bench = fresh.clone();
+                breaker(&mut bench, off);
+                let what = format!("{name}: breaker {off:?}");
+                assert_eq!(agree(&bench, &case, &input, amount, &what), swaps, "{what}");
+                if swaps {
+                    swapped += 1;
+                    continue;
+                }
+                refused += 1;
+                match fill_in_part(&fresh, &bench, &*pool, &input, amount, None) {
+                    Ok(Err(why)) => assert!(
+                        is_the_venues(&why, &program::PROGRAM, ACTION_DISABLED),
+                        "{what}: {why}"
+                    ),
+                    other => panic!("{what}: a partial fill: {other:?}"),
+                }
+            }
+        }
+    }
+    assert_eq!((swapped, refused), (48, 32), "swapped, refused by both");
+}
+
+/// **A partial fill pays what the module quotes for the input it took**:
+/// to the atom where it stops at the end of its input or of the arrays
+/// its leg names, each way of every case, for the ladder's amounts; where
+/// it stops at a tick it names (as far as a thousand ticks from the
+/// pool's), at most 4 parts in a million less, the program stopping at
+/// that tick's price where an exact input of the same amount goes on to
+/// the next atom. A fill that takes too little to buy an atom pays none,
+/// and the module has no quote for it.
+#[test]
+fn a_partial_fill_pays_what_the_module_quotes_for_what_it_took() {
+    let mut seen = std::collections::BTreeMap::<&str, u32>::new();
+    let mut worst_ppm = 0;
+    for (name, case, fresh) in cases() {
+        let pool = open(&fresh, &case);
+        let pair = pool.pair();
+        let tick = dad_venue_dlmm_pro::DlmmPro::at(pool_of(&case), &fresh.chain())
+            .unwrap()
+            .state()
+            .tick;
+        for input in [pair.quote.mint, pair.base.mint] {
+            // X in gives Y, and the price falls with the tick.
+            let swap_for_y = input == pair.base.mint;
+            for amount in LADDER {
+                for far in [None, Some(0), Some(1), Some(10), Some(100), Some(1_000)] {
+                    let limit = far.map(|far| if swap_for_y { tick - far } else { tick + far });
+                    let what = format!("{name}: {amount} of {input}, stopping at {limit:?}");
+                    let (taken, paid) =
+                        match fill_in_part(&fresh, &fresh, &*pool, &input, amount, limit) {
+                            // No array the way it goes: no leg.
+                            Err(_) => {
+                                *seen.entry("declined").or_default() += 1;
+                                continue;
+                            }
+                            Ok(Err(why)) => panic!("{what}: {why}"),
+                            Ok(Ok(filled)) => filled,
+                        };
+                    if taken == 0 {
+                        assert_eq!(paid, 0, "{what}");
+                        *seen.entry("nothing").or_default() += 1;
+                        continue;
+                    }
+                    let quoted = quote(&fresh, &*pool, &input, taken, Mode::ExactIn, Walk::WIDEST);
+                    if paid == 0 {
+                        assert_eq!(quoted, Err(Refusal::NoDepth), "{what}");
+                        *seen.entry("no atom").or_default() += 1;
+                        continue;
+                    }
+                    let quoted = quoted
+                        .unwrap_or_else(|refusal| panic!("{what}: {refusal}"))
+                        .amount;
+                    let kind = match limit {
+                        None => {
+                            assert_eq!(quoted, paid, "{what}: took {taken}");
+                            if taken == amount {
+                                "whole"
+                            } else {
+                                "short of arrays"
+                            }
+                        }
+                        Some(_) if quoted == paid => "at a tick, to the atom",
+                        Some(_) => {
+                            assert!(
+                                quoted > paid,
+                                "{what}: took {taken}, quoted {quoted}, paid {paid}"
+                            );
+                            let ppm = (quoted - paid) * 1_000_000 / paid;
+                            worst_ppm = worst_ppm.max(ppm);
+                            assert!(
+                                ppm < 4,
+                                "{what}: took {taken}, quoted {quoted}, paid {paid}"
+                            );
+                            "at a tick, less"
+                        }
+                    };
+                    *seen.entry(kind).or_default() += 1;
+                }
+            }
+        }
+    }
+    assert_eq!(
+        seen.into_iter().collect::<Vec<_>>(),
+        [
+            ("at a tick, less", 53),
+            ("at a tick, to the atom", 333),
+            ("declined", 36),
+            ("no atom", 5),
+            ("nothing", 120),
+            ("short of arrays", 45),
+            ("whole", 56),
+        ],
+    );
+    assert_eq!(
+        worst_ppm, 3,
+        "the most a fill at a tick paid under the quote"
+    );
 }

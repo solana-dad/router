@@ -20,6 +20,12 @@
 //! - Exact input only: an exact-out quote is `unsupported`, an exact-out leg
 //!   is declined (`exact_out_shape`), and a caller searches for the input
 //!   instead.
+//! - A swap that fills in part (`swap_partial_fill`) is never built. Read on
+//!   the chain it is the venue's trade: what it pays for the input it took
+//!   is what the module quotes for that input.
+//! - A circuit breaker turns every pool's swaps off: the pool authority
+//!   holds it once an operator made one. Swaps off, a quote is `inactive`
+//!   and a leg declined.
 //! - It pays any token account, so a leg can pay another wallet.
 //! - No price limit: a swap the arrays it names cannot fill fails whole.
 //! - A pool's address derives from both mints and its preset: pools are found
@@ -56,13 +62,9 @@
 //!
 //! - No quote: an input too small to buy an atom (`no_depth`), a mint that has
 //!   a transfer hook or does not transfer. A paused mint is `inactive`.
-//! - A pool with its swaps off or not open yet does not trade. The one wallet
-//!   a pool may let trade before it opens is not served.
-//! - The interface the program publishes also has a switch for every pool and
-//!   a swap that fills in part. The build proved here, deployed at slot
-//!   482,848,103, has both (`SetCircuitBreaker`, `SwapPartialFill`); the
-//!   module reads neither, and what a pool's breaker does to a swap is not
-//!   proved.
+//! - A pool with its swaps off or not open yet does not trade, nor any pool
+//!   while the circuit breaker turns swaps off. The one wallet a pool may let
+//!   trade before it opens is not served.
 
 #![forbid(unsafe_code)]
 #![doc(test(attr(forbid(unsafe_code))))]
@@ -134,6 +136,13 @@ static INFO: Info = Info {
             prefix: &account::ORACLE,
             len: None,
         },
+        // The switch of every pool, at the pool authority.
+        Watch {
+            owner: PROGRAM,
+            role: Role::Config,
+            prefix: &account::CIRCUIT_BREAKER,
+            len: Some(accounts::BREAKER_LEN),
+        },
     ],
     proved: &[ProgramBuild::new(
         PROGRAM,
@@ -166,8 +175,9 @@ impl Venue for MeteoraDlmmPro {
         &INFO
     }
 
+    /// The program's swaps: an exact input, and one that fills in part.
     fn swaps(&self) -> &'static [&'static [u8]] {
-        &[&instruction::SWAP]
+        &[&instruction::SWAP, &instruction::SWAP_PARTIAL_FILL]
     }
 
     /// Token X, the pool's base, and token Y, each with its reserve.

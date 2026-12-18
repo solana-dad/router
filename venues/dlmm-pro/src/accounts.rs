@@ -1,5 +1,6 @@
-//! **The accounts a swap is priced on**: the pool, its tick arrays and its
-//! bitmap extension, decoded without panicking.
+//! **The accounts a swap is priced on**: the pool, its tick arrays, its
+//! bitmap extension and the program's circuit breaker, decoded without
+//! panicking.
 //! Every account is a packed layout, little-endian.
 
 use dad_venue::Address;
@@ -372,5 +373,21 @@ pub fn pool_of(data: &[u8]) -> Option<Address> {
     let kind: [u8; 8] = bytes(data, 0)?;
     (kind == account::TICK_ARRAY || kind == account::BITMAP_EXTENSION)
         .then(|| key_at(data, 8))
+        .flatten()
+}
+
+/// The length of the program's circuit breaker: what the pool authority
+/// holds once an operator made one.
+pub const BREAKER_LEN: usize = 72;
+/// The bit of what the breaker turns off that is the swaps', the partial
+/// fill's too.
+const SWAPS_OFF: u64 = 1;
+
+/// **Whether the program's circuit breaker turns swaps off**, from the
+/// pool authority's bytes: `None` for bytes that are no breaker.
+pub fn swaps_off(data: &[u8]) -> Option<bool> {
+    let kind: [u8; 8] = bytes(data, 0)?;
+    (kind == account::CIRCUIT_BREAKER && data.len() >= BREAKER_LEN)
+        .then(|| u64_at(data, 8).map(|off| off & SWAPS_OFF != 0))
         .flatten()
 }
