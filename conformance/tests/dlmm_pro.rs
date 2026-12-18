@@ -106,7 +106,7 @@ fn a_case_accounts_for_every_account_a_swap_reads() {
             }
         }
     }
-    assert_eq!((read, named), (72, 3784), "accounts read, accounts named");
+    assert_eq!((read, named), (58, 3672), "accounts read, accounts named");
 }
 
 /// **A swap pays what the module quoted, to the atom**, each way and at
@@ -197,7 +197,7 @@ fn a_swap_pays_what_the_module_quoted_to_the_atom() {
     assert_eq!(short, Vec::<String>::new(), "swaps with no fifth of margin");
     assert_eq!(
         (ran_all, refused, nothing, past_a_transaction),
-        (52, 50, 6, 0),
+        (56, 46, 6, 0),
         "swaps to the atom, refused by both, with nothing that way, past a transaction"
     );
 }
@@ -244,7 +244,7 @@ fn a_leg_for_another_wallet_pays_that_wallet() {
             paid_all += 1;
         }
     }
-    assert_eq!(paid_all, 15, "legs for another wallet");
+    assert_eq!(paid_all, 16, "legs for another wallet");
 }
 
 /// **Another wallet pays**: the fee and the token accounts are the
@@ -279,7 +279,7 @@ fn a_swap_another_wallet_pays_for_costs_the_trader_its_amounts_only() {
             ran_all += 1;
         }
     }
-    assert_eq!(ran_all, 15, "swaps another wallet paid for");
+    assert_eq!(ran_all, 16, "swaps another wallet paid for");
 }
 
 /// **The input a leg says it takes is where it says** (`amount_in_at`):
@@ -323,7 +323,7 @@ fn another_amount_written_where_the_leg_says_is_the_amount_traded() {
             ran_all += 1;
         }
     }
-    assert_eq!(ran_all, 13, "legs run with another input");
+    assert_eq!(ran_all, 14, "legs run with another input");
 }
 
 /// Writes over the data of the account at `key`.
@@ -543,7 +543,7 @@ fn orders_among_liquidity_fill_as_the_program_fills_them() {
             }
         }
     }
-    assert_eq!((swapped, refused), (480, 192), "swapped, refused by both");
+    assert_eq!((swapped, refused), (548, 124), "swapped, refused by both");
 }
 
 /// **What turns swaps off is refused by both**: the pool's own switch, a

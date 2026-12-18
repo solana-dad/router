@@ -325,7 +325,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
         [
             ("archer", 2),
             ("deriverse", 2),
-            ("dlmm-pro", 21),
+            ("dlmm-pro", 20),
             ("fluxbeam", 26),
             ("heaven", 10),
             ("manifest", 6),
@@ -459,22 +459,22 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             (
                 "dlmm-pro",
                 Before::There,
-                (29, 58, 0, 0),
-                room(24_269, 323),
+                (31, 62, 0, 0),
+                room(23_974, 310),
                 0
             ),
             (
                 "dlmm-pro",
                 Before::Absent,
-                (29, 29, 29, 0),
-                room(26_007, 302),
+                (31, 31, 31, 0),
+                room(24_816, 297),
                 0
             ),
             (
                 "dlmm-pro",
                 Before::Lamports,
-                (29, 29, 0, 29),
-                room(26_623, 297),
+                (31, 31, 0, 31),
+                room(25_432, 291),
                 0
             ),
             (
@@ -1035,10 +1035,10 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             (
                 "found, and absent",
                 "dlmm-pro",
-                29,
+                31,
                 13_353,
                 none,
-                Some(11_432)
+                Some(10_291)
             ),
             (
                 "found, and absent",
@@ -1189,10 +1189,10 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             (
                 "found, and lamports",
                 "dlmm-pro",
-                29,
+                31,
                 16_434,
                 none,
-                Some(8_351)
+                Some(7_210)
             ),
             (
                 "found, and lamports",
@@ -1357,10 +1357,10 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             (
                 "absent, and lamports",
                 "dlmm-pro",
-                29,
+                31,
                 2_811,
                 none,
-                Some(21_916)
+                Some(21_735)
             ),
             (
                 "absent, and lamports",
@@ -1698,14 +1698,7 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 none,
                 Some(14_161)
             ),
-            (
-                "found, and absent",
-                "dlmm-pro",
-                14,
-                22_427,
-                none,
-                Some(1_889)
-            ),
+            ("found, and absent", "dlmm-pro", 14, 22_427, none, Some(748)),
             (
                 "found, and absent",
                 "fluxbeam",
@@ -1847,8 +1840,8 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 "dlmm-pro",
                 14,
                 28_589,
-                (6, 4_273),
-                Some(302)
+                (2, 5_414),
+                Some(273)
             ),
             (
                 "found, and lamports",
@@ -1992,7 +1985,7 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 14,
                 5_938,
                 none,
-                Some(21_118)
+                Some(21_906)
             ),
             (
                 "absent, and lamports",
@@ -2479,7 +2472,7 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("archer", (4, 0), 30, 24, 14_852, 0),
             ("byreal", (16, 8), 382, 48, 15_231, 0),
             ("deriverse", (4, 0), 6, 0, 13_873, 0),
-            ("dlmm-pro", (29, 4), 425, 149, 11_817, 0),
+            ("dlmm-pro", (31, 4), 425, 149, 10_784, 0),
             ("fluxbeam", (36, 24), 336, 2, 22_577, 0),
             ("heaven", (20, 20), 362, 56, 6_344, 0),
             ("juplend", (24, 6), 388, 325, 48_068, 0),

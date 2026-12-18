@@ -59,8 +59,10 @@
 //! - A pool with its swaps off or not open yet does not trade. The one wallet
 //!   a pool may let trade before it opens is not served.
 //! - The interface the program publishes also has a switch for every pool and
-//!   a swap that fills in part. The build proved here has neither, and the
-//!   module reads neither.
+//!   a swap that fills in part. The build proved here, deployed at slot
+//!   482,848,103, has both (`SetCircuitBreaker`, `SwapPartialFill`); the
+//!   module reads neither, and what a pool's breaker does to a swap is not
+//!   proved.
 
 #![forbid(unsafe_code)]
 #![doc(test(attr(forbid(unsafe_code))))]
@@ -98,7 +100,7 @@ static INFO: Info = Info {
     label: "Meteora DLMM Pro",
     aliases: &[],
     program: PROGRAM,
-    image: Image::Upgradeable(1_652_565),
+    image: Image::Upgradeable(1_594_989),
     also_loads: &[(MEMO_PROGRAM, Image::Account(74_800))],
     kind: Kind::Walk,
     inverse: Inverse::Numeric,
@@ -135,8 +137,8 @@ static INFO: Info = Info {
     ],
     proved: &[ProgramBuild::new(
         PROGRAM,
-        "b33b1439be71e57f069a04d19c5158b80875ffc21b314dd405ff85475615d823",
-        480_098_866,
+        "f5772ba1320cb9aa633c2f73081d7650656443d1f3773b5ac0e7125e97153a95",
+        482_848_103,
     )],
     // What a list of venues says of it: a quote walks the pool's ticks.
     words: dad_venue::Words {

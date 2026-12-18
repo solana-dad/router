@@ -306,10 +306,7 @@ mod dlmm_pro {
 
     /// The ways whose price holds a few atoms of liquidity and the limit
     /// orders past it the rest.
-    const A_FEW_ATOMS_AT_THE_PRICE: [(&str, &str); 1] = [(
-        "dlmm-pro-timed",
-        "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
-    )];
+    const A_FEW_ATOMS_AT_THE_PRICE: [(&str, &str); 0] = [];
 
     /// **No swap on a recorded pool is quoted more than its amount is
     /// worth at the spot rate**, each way, from an atom to the largest
@@ -321,14 +318,14 @@ mod dlmm_pro {
         assert_eq!(
             ladders_but(CASES, &MODULE, &A_FEW_ATOMS_AT_THE_PRICE),
             Ladders {
-                ways: 17,
-                answered: 1_566,
+                ways: 18,
+                answered: 1_665,
                 refused: 96,
-                quoted: 637,
+                quoted: 722,
                 pinned: 0,
-                within_10_ppm: 11,
-                within_100_ppm: 12,
-                told: 10
+                within_10_ppm: 13,
+                within_100_ppm: 15,
+                told: 13
             }
         );
     }
@@ -3518,8 +3515,8 @@ mod guard {
         assert_eq!(
             all,
             Measures {
-                trades: 21_896,
-                measured: 21_656,
+                trades: 21_935,
+                measured: 21_695,
                 unmeasured: 240,
                 cut_across_a_mint_that_withholds: 203,
                 cut: 1_446,
@@ -3527,18 +3524,18 @@ mod guard {
                 most_read_as_a_number: 3_926,
                 least_read_now: 6_238,
                 forward_alone: 192,
-                backward_less: 2_555,
+                backward_less: 2_558,
                 decided_otherwise_backward: 1,
-                by_the_probe: 16_997,
+                by_the_probe: 17_036,
                 not_by_the_probe: 4_659,
-                served: 14_438,
+                served: 14_477,
                 over_the_fee: 895,
                 over_the_impact: 6_323,
                 furthest_under: 7_110,
                 furthest_under_of_a_large_probe: 1_148,
                 over_ten_on_the_thin_ways: 35,
                 furthest_under_of_a_large_probe_that_moves_nothing: 6,
-                dust: 3_173,
+                dust: 3_180,
                 dust_not_by_the_probe: 2_756,
                 beaten: 189,
                 probes_beaten: 580,
@@ -3737,7 +3734,7 @@ mod guard {
                 backward_less,
                 decided_otherwise
             ),
-            (16_696, 14_641, 9_999, 0, 268, 1_583, 0),
+            (16_719, 14_842, 9_999, 0, 268, 1_626, 0),
             "routes measured; those whose forward reading is its steps' to two bps; the largest \
              impact among them; routes with an answer cut at a u64, read backward; routes the \
              backward way does not measure; routes it reads less; and of those, the ones its \
