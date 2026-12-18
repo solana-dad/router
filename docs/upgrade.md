@@ -191,6 +191,15 @@ issue names already is neither written nor proved again. Status 0: every program
 Status 2: the node did not answer, or no module follows the program
 (nothing would run the build, and no verdict is given).
 
+The proof runs the build the cases were proved on beside the new one,
+and from the slot of the upgrade the chain serves the new one only. So
+the watch keeps every build a case names: on GitHub's runner, which
+keeps nothing between runs, in an Actions cache it restores every hour
+and saves again where it read a build from the chain (one the cases name
+and the cache does not hold yet, while the chain still runs it); on a
+runner of the maintainers', in its folder of programs. A build that is
+held nowhere is not proved: the verdict says which.
+
 ## The proof of a new build
 
 ```

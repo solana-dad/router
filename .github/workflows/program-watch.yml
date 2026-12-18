@@ -36,6 +36,51 @@ jobs:
         with:
           persist-credentials: false
 
+      # Every build a case names, kept between runs. Once a venue upgrades,
+      # the chain serves its new build only, and the proof below runs the
+      # build the cases were proved on beside it: that one is held here.
+      # GitHub's runner keeps nothing between runs, so the executables are
+      # an Actions cache, restored every hour (a cache read within seven
+      # days is kept) and saved again where a build was added; a runner of
+      # our own keeps its folder (`DAD_CONFORMANCE_PROGRAMS`).
+      - name: Restore the proved builds
+        if: runner.environment == 'github-hosted'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: conformance/programs
+          key: proved-builds-${{ github.run_id }}
+          restore-keys: proved-builds-
+
+      # A build the cases name and the cache does not hold is read from
+      # the chain while the chain still runs it: the first run fills the
+      # cache, and a run after a pull request that names a new build adds
+      # it. Nothing is compiled where every build is held.
+      - name: Hold every build the cases name
+        id: hold
+        if: runner.environment == 'github-hosted'
+        shell: bash
+        env:
+          DAD_CONFORMANCE_RPC: ${{ secrets.DAD_PROGRAM_WATCH_RPC || 'https://api.mainnet-beta.solana.com' }}
+        run: |
+          dir=conformance/programs
+          mkdir -p "$dir"
+          missing=$(grep -h '^program ' conformance/cases/*/case.txt | awk '{print $NF}' | sort -u |
+            while read -r sha; do [[ -f $dir/$sha.so ]] || echo "$sha"; done)
+          echo "builds the cases name that the cache does not hold: $(grep -c . <<< "$missing")"
+          if [[ -n $missing ]]; then
+            # One the chain no longer serves is said so, and the others are
+            # still fetched: the step does not stop on it.
+            cargo run --locked --quiet --manifest-path conformance/Cargo.toml --bin fetch || true
+            echo "fetched=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Keep the builds held
+        if: steps.hold.outputs.fetched == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: conformance/programs
+          key: proved-builds-${{ hashFiles('conformance/programs/*.so') }}
+
       # The node is the secret's where one is set, a public node's if not;
       # the tools read it from the environment, never the command line.
       - name: Read the build each program runs
@@ -108,7 +153,11 @@ jobs:
             read -r sha _ < <(sha256sum "$elf")
             cp -- "$elf" "$dir/$sha.so"
           done
-          cargo run --locked --quiet --manifest-path conformance/Cargo.toml --bin fetch
+          # The program the issue names runs a build no case names: `fetch`
+          # says so and fails, and holds every other build. The one the
+          # cases were proved on is the cache's (above); where it is not
+          # held, `prove` says so and proves nothing.
+          cargo run --locked --quiet --manifest-path conformance/Cargo.toml --bin fetch || true
           set +e
           ${DAD_GATE_WRAPPER:-} env -u CARGO_TARGET_DIR DAD_PROVE_WORK="$RUNNER_TEMP/prove" \
             cargo run --locked --release --quiet --manifest-path conformance/Cargo.toml --bin prove \
