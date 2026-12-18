@@ -492,7 +492,8 @@ fn mint(n: usize) -> Address {
 
 impl World {
     /// Sixteen pools of vaults between ten mints, a third of them of a
-    /// mint of Token-2022 (whose quotes read it, live); four walking
+    /// mint of Token-2022 (whose quotes read it, live), three saying their
+    /// vaults are shared (read live too, and named by none); four walking
     /// pools; two curves.
     fn new(draw: &mut Draw) -> World {
         let mut world = World {
@@ -509,7 +510,7 @@ impl World {
                 VaultsSpec::new(key, mint(8 + n % 2), mint(b), [1_000_000, 2_000_000])
                     .programs(TOKEN_2022_PROGRAM, TOKEN_PROGRAM)
             } else {
-                VaultsSpec::new(key, mint(a), mint(b), [1_000_000, 2_000_000])
+                VaultsSpec::new(key, mint(a), mint(b), [1_000_000, 2_000_000]).shared(n % 4 == 1)
             };
             world.pools.push(Spec::Vaults(spec));
         }
