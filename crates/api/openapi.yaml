@@ -754,7 +754,7 @@ components:
           type: boolean
         destinationTokenAccount:
           type: string
-          description: "The wallet the output goes to (alias recipient); the trader where it is not named."
+          description: "The wallet the output goes to (alias recipient), paid into its associated token account; the trader where it is not named. A token account or a mint here is 400 bad_recipient: the output would land in an associated account it owns, out of the wallet's reach."
         recipient:
           type: string
         inputMint:

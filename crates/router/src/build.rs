@@ -56,9 +56,19 @@
 //! is built once more from what is held, so that this build too is made
 //! in a load of the guard's verdicts taken after the wait.
 //!
+//! **Another recipient is a wallet.** `destinationTokenAccount` names the
+//! wallet the output goes to, paid into its associated account. Where a
+//! request names one other than the trader, its own account is read, in
+//! the wallet's one call, or alone where nothing else of the wallet is
+//! read: an account of a token program that is not a multisig (a token
+//! account, a mint) is refused 400 `bad_recipient`, since the output
+//! would land in an associated account it owns, out of the wallet's reach;
+//! and where that read fails or comes late, the build is refused 503
+//! `rpc`, never paid blind.
+//!
 //! **Nothing on a build's path asks the node** but that one read of the
-//! wallet, and the read of what a coin of its pair misses, where it was
-//! not looked for in full: the
+//! wallet (or of another recipient alone), and the read of what a coin of
+//! its pair misses, where it was not looked for in full: the
 //! transaction's bytes, where the request asks for them
 //! (`serialize`), are made on the blockhash the router holds, and a
 //! priority fee the request delegates (`"auto"`) is the chain's price it
@@ -66,7 +76,7 @@
 //! [`PRICE_EVERY`]). Where no blockhash is held with enough of its life
 //! left ([`BLOCKHASH_LEAST_LEFT`]), a route that builds is
 //! answered 503 `blockhash_unavailable`. A build with `userAccounts` of
-//! coins the router holds makes no call to the node.
+//! coins the router holds, paying the trader, makes no call to the node.
 
 use std::time::{Duration, Instant};
 
@@ -144,7 +154,7 @@ pub struct Building {
     pub routes: PinnedRoutes,
     pub stamp: BuildStamp,
     /// The calls this build made to the node for the wallet's accounts:
-    /// none with `userAccounts`, one at most otherwise.
+    /// one at most; none with `userAccounts` paying the trader.
     pub reads: u32,
     /// A pair's quote, the one the routes built were served by: what
     /// `/quote` asked with its wallet answers beside the build.
@@ -216,10 +226,13 @@ impl Router {
                 .map_err(failed)
         };
         let none = wallet::Read::default();
+        let another = (ask.recipient != ask.trader).then_some(ask.recipient);
         let (built, reads) = if !ask.user_accounts.is_empty() {
-            (with(&wallet::Said(&ask.user_accounts), &none)?, 0)
+            let reads = self.recipient_alone(another, until).await?;
+            (with(&wallet::Said(&ask.user_accounts), &none)?, reads)
         } else if !self.ctx.settings.build.read_wallet {
-            (with(&NoFacts, &none)?, 0)
+            let reads = self.recipient_alone(another, until).await?;
+            (with(&NoFacts, &none)?, reads)
         } else {
             // Built once with nothing known: what it asks about, and an
             // account a leg did not find, is what is read.
@@ -252,12 +265,23 @@ impl Router {
                         keys.push(key);
                     }
                 }
+                // Another recipient's own account, to know it is a
+                // wallet: in the same call.
+                if let Some(recipient) = another {
+                    if !keys.contains(&recipient) {
+                        keys.push(recipient);
+                    }
+                }
                 (first, keys)
             };
             if keys.is_empty() {
                 (first.map_err(failed)?, 0)
             } else {
-                match self.read_once(&keys, until).await {
+                let read = self.read_once(&keys, until).await;
+                if let Some(recipient) = another {
+                    recipient_is_a_wallet(read.as_ref(), &recipient)?;
+                }
+                match read {
                     Some(read) => (with(&read, &read)?, 1),
                     // No answer in time, or a read that failed: built
                     // again from what is held, as the first was, on the
@@ -597,6 +621,22 @@ impl Router {
     /// **`keys` read in one call** on the immediate lane, handed to the
     /// writer as any read, within `until`; `None` where it failed or came
     /// late.
+    /// **Another recipient's account, read alone**, where the build reads
+    /// nothing else of the wallet (`userAccounts`, or `build.read_wallet`
+    /// off): the calls it made, none where the trader is paid.
+    async fn recipient_alone(
+        &self,
+        another: Option<Address>,
+        until: Instant,
+    ) -> Result<u32, Refused> {
+        let Some(recipient) = another else {
+            return Ok(0);
+        };
+        let read = self.read_once(&[recipient], until).await;
+        recipient_is_a_wallet(read.as_ref(), &recipient)?;
+        Ok(1)
+    }
+
     async fn read_once(&self, keys: &[Address], until: Instant) -> Option<wallet::Read> {
         let timer = self.ctx.threads.timer();
         let mut reading = self.ctx.reader.accounts(keys, Lane::Immediate);
@@ -624,6 +664,30 @@ impl Router {
     /// node.
     pub fn chain_price(&self) -> Price {
         self.ctx.tasks.fresh.price()
+    }
+}
+
+/// The length of a token program's multisig: a wallet of its own, which
+/// signs for the accounts it owns.
+const MULTISIG_LEN: usize = 355;
+
+/// **Whether another recipient, as `read` found it, is a wallet**: an
+/// account of a token program that is not a multisig (a token account, a
+/// mint) is not, 400 `bad_recipient`: the output would land in an
+/// associated account it owns, out of the wallet's reach. Nothing read (the
+/// call failed or came late), 503 `rpc`: never paid blind. Not on chain,
+/// or of any other program, it is.
+fn recipient_is_a_wallet(read: Option<&wallet::Read>, recipient: &Address) -> Result<(), Refused> {
+    use dad_token::address::{TOKEN_2022_PROGRAM, TOKEN_PROGRAM};
+    match read.and_then(|read| read.0.get(recipient)) {
+        None => Err(Refused::new(Code::Rpc, "")),
+        Some(Some(account))
+            if (account.owner == TOKEN_PROGRAM || account.owner == TOKEN_2022_PROGRAM)
+                && account.data.len() != MULTISIG_LEN =>
+        {
+            Err(dad_api::build::bad_recipient())
+        }
+        Some(_) => Ok(()),
     }
 }
 

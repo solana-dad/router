@@ -456,7 +456,8 @@ A build takes both from what the router holds, and never asks the node
 for either on its path: a build told the wallet's accounts
 (`userAccounts`) that asks for its bytes makes no call to the node, once
 the router holds its coins (a pair's quote fetches a coin it never saw
-on its own path).
+on its own path), unless it pays another recipient, whose account it
+reads (below).
 
 - **The blockhash** is the newest the router holds: each block's, as the
   feed's block meta brings it, or, where the feed brings none (or none for
@@ -498,6 +499,15 @@ after; one not known is created idempotently, never closed, and its
 creation is declared at the most it burns. Nothing is remembered from one
 request to the next: a fact kept across requests would make a close revert
 or a creation go missing for a wallet that trades again within seconds.
+
+**Another recipient is a wallet.** `destinationTokenAccount` names the
+wallet the output goes to, paid into its associated account of the output
+mint. Where it is not the trader, its own account is read, in the wallet's
+one call, or alone where nothing else of the wallet is read. An account of
+a token program that is not a multisig (a token account, a mint) is
+refused, 400 `bad_recipient`: the output would land in an associated
+account it owns, out of the wallet's reach. Where that read fails or comes
+late, the build is refused 503 `rpc` rather than paid blind.
 
 ## Proved on the programs
 
