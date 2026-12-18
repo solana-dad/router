@@ -6,6 +6,15 @@ follow [semantic versioning](https://semver.org/).
 
 ## Unreleased
 
+### Quotes and builds
+
+- A build that adds a fee its quote did not price (`feeAccount` and
+  `feeBps` on a quote sent back that priced none) answers the amounts and
+  the bound its transaction holds: `otherAmountThreshold` is `minReturn`
+  exact-in and `maxAmountIn` exact-out. It was the quote's, which knew no
+  fee: exact-in, up to the whole fee above the least the transaction
+  delivers.
+
 ## 0.2.0 - 2026-12-17
 
 ### Before you upgrade

@@ -556,7 +556,9 @@ pub struct BuildStamp {
 /// **A route built, written as `/swap-instructions` answers it**: its
 /// instructions in their buckets ([`crate::buckets`]), the amounts the
 /// routes were priced at, the fee in them, and the threshold the slippage
-/// gives; the budgets and the header the build declares; the costs
+/// gives (where the build adds a fee the routes did not price, the
+/// amounts and the bound the transaction holds: its least return
+/// exact-in, its most input exact-out); the budgets and the header the build declares; the costs
 /// ([`crate::costs`]); its id ([`crate::buckets::build_id`]). `internal`
 /// for a build with no swap or no instruction of its own, which a build
 /// never is.
@@ -572,7 +574,15 @@ pub fn answer(
     let build_id = buckets::build_id(&built.instructions)
         .ok_or_else(|| Refused::new(Code::Internal, "build without an authored instruction"))?;
     let slippage = ask.slippage_bps(routes);
-    let (amount_in, amount_out) = (routes.amount_in, routes.amount_out);
+    // A fee only the build asks for (none priced into the routes) changes
+    // what the transaction takes and holds: its amounts and its bound are
+    // the build's, never the quote's, which knew no fee.
+    let unpriced = ask.fee(routes).is_some_and(|fee| fee.priced.is_none());
+    let (amount_in, amount_out) = if unpriced {
+        (built.amount_in, built.amount_out)
+    } else {
+        (routes.amount_in, routes.amount_out)
+    };
     let partial = routes.mode == Mode::ExactIn
         && matches!(routes.routes.as_slice(), [route] if route.steps.len() == 1)
         && routes.requested.is_some_and(|asked| amount_in < asked);
@@ -592,10 +602,10 @@ pub fn answer(
         shape: built.shape.label().to_string(),
         in_amount: amount_in.to_string(),
         out_amount: amount_out.to_string(),
-        other_amount_threshold: if routes.cycle_profit().is_some() {
-            built.min_return
-        } else {
-            dad_tx::quote::threshold(routes.mode, amount_in, amount_out, slippage)
+        other_amount_threshold: match routes.mode {
+            Mode::ExactIn if unpriced || routes.cycle_profit().is_some() => built.min_return,
+            Mode::ExactOut if unpriced => built.max_amount_in,
+            _ => dad_tx::quote::threshold(routes.mode, amount_in, amount_out, slippage),
         }
         .to_string(),
         partial_fill: partial.then_some(true),
