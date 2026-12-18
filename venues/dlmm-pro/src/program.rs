@@ -9,7 +9,8 @@ use dad_venue::Address;
 /// The program.
 pub const PROGRAM: Address = Address::from_str_const("dPro1D5wiqnGMH8vMDG23jh35btTHoWdyqXjqkqxe8n");
 
-/// The address that holds every pool's reserves. No account is there.
+/// The address that holds every pool's reserves, and the program's circuit
+/// breaker once an operator made one ([`crate::accounts::swaps_off`]).
 pub const POOL_AUTHORITY: Address =
     Address::from_str_const("FSUXyUKbTJ4A5Ccz5M6Uo4J2myc3RsDKTPU9vZwyeXru");
 
@@ -40,6 +41,10 @@ pub mod seed {
 pub mod instruction {
     /// `swap`: the input is exact, the second amount is a minimum.
     pub const SWAP: [u8; 8] = [248, 198, 158, 145, 225, 117, 135, 200];
+    /// `swap_partial_fill`: the input is at most, what the walk cannot
+    /// fill (or what is past a tick it is told to stop at) stays with the
+    /// trader.
+    pub const SWAP_PARTIAL_FILL: [u8; 8] = [139, 73, 134, 66, 95, 129, 56, 200];
 }
 
 /// The first eight bytes of an account's data: `sha256("account:<Name>")`.
@@ -48,6 +53,9 @@ pub mod account {
     pub const TICK_ARRAY: [u8; 8] = [69, 97, 189, 190, 110, 7, 66, 187];
     pub const BITMAP_EXTENSION: [u8; 8] = [60, 150, 36, 219, 97, 128, 139, 153];
     pub const ORACLE: [u8; 8] = [139, 194, 131, 179, 140, 179, 229, 244];
+    /// What the pool authority holds once an operator made the switch of
+    /// every pool.
+    pub const CIRCUIT_BREAKER: [u8; 8] = [123, 141, 226, 182, 3, 205, 19, 253];
 }
 
 /// The address of the pool's array of index `index`.
@@ -83,6 +91,7 @@ mod tests {
     fn a_discriminator_is_the_hash_of_its_name() {
         for (name, bytes) in [
             ("global:swap", instruction::SWAP),
+            ("global:swap_partial_fill", instruction::SWAP_PARTIAL_FILL),
             ("account:Pool", account::POOL),
             ("account:TickArray", account::TICK_ARRAY),
             (
@@ -90,6 +99,7 @@ mod tests {
                 account::BITMAP_EXTENSION,
             ),
             ("account:Oracle", account::ORACLE),
+            ("account:CircuitBreaker", account::CIRCUIT_BREAKER),
         ] {
             assert_eq!(first_eight(name), bytes, "{name}");
         }

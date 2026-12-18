@@ -55,6 +55,8 @@ pub struct DlmmPro {
 /// What a pool's quotes read, worked out once.
 #[derive(Debug, Clone)]
 struct Read {
+    /// Whether the program's circuit breaker lets swaps run.
+    breaker: Result<(), Refusal>,
     /// What the mint of X and the mint of Y withhold.
     fees: [Result<Option<TransferFeeConfig>, Refusal>; 2],
     /// The walk of a swap that gives X, and of one that gives Y.
@@ -397,6 +399,27 @@ impl DlmmPro {
         Ok(config.map(|config| *config.active(q.clock.epoch)))
     }
 
+    /// **Whether the program's circuit breaker lets swaps run**: the pool
+    /// authority holds none until an operator makes one, and lamports sent
+    /// there make no breaker either. Its swap bit turns off every pool's
+    /// swaps, the partial fill's too.
+    fn breaker(accounts: &dyn Accounts) -> Result<(), Refusal> {
+        match accounts.get(&program::POOL_AUTHORITY) {
+            Held::Absent => Ok(()),
+            Held::NotHeld => Err(Refusal::NotHeld(program::POOL_AUTHORITY)),
+            Held::Present(account) if account.owner != PROGRAM => Ok(()),
+            Held::Present(account) => match crate::accounts::swaps_off(&account.data) {
+                Some(false) => Ok(()),
+                Some(true) => Err(Refusal::Inactive(
+                    "the program's circuit breaker turned swaps off",
+                )),
+                None => Err(Refusal::Degenerate(
+                    "the pool authority holds no circuit breaker",
+                )),
+            },
+        }
+    }
+
     /// **The rate a swap at `clock` is charged**, where the pool trades
     /// then.
     fn trading(&self, clock: &Clock) -> Result<u64, Refusal> {
@@ -430,6 +453,10 @@ impl DlmmPro {
         let swap_for_y = self.swap_for_y(&q.input)?;
         let rate = self.trading(q.clock)?;
         let read = self.worked.at(q.accounts);
+        match read {
+            Some(read) => read.breaker.clone()?,
+            None => Self::breaker(q.accounts)?,
+        }
         Ok(Asked {
             swap_for_y,
             rate,
@@ -475,11 +502,12 @@ impl Pool for DlmmPro {
         }
     }
 
-    /// The bitmap extension where the pool has one, each mint under
-    /// Token-2022, the arrays of the swap, and the one behind the price
-    /// where a leg has room for it.
+    /// The program's circuit breaker, the bitmap extension where the pool
+    /// has one, each mint under Token-2022, the arrays of the swap, and the
+    /// one behind the price where a leg has room for it.
     fn reads(&self, input: &Address, walk: Walk, accounts: &dyn Accounts) -> Vec<Address> {
-        let mut keys = Vec::with_capacity(4 + ARRAYS_MOST);
+        let mut keys = Vec::with_capacity(5 + ARRAYS_MOST);
+        keys.push(program::POOL_AUTHORITY);
         keys.extend(self.extension);
         for side in [&self.x, &self.y] {
             if side.token_program != TOKEN_PROGRAM {
@@ -568,6 +596,7 @@ impl Pool for DlmmPro {
     /// What each mint withholds, and the two walks.
     fn work_out(&mut self, accounts: &dyn Accounts) {
         self.worked = Worked::out(accounts, |accounts| Read {
+            breaker: Self::breaker(accounts),
             fees: [&self.x, &self.y].map(|side| Self::withheld(side, accounts)),
             paths: [true, false].map(|swap_for_y| self.path(swap_for_y, accounts)),
         });
@@ -597,6 +626,7 @@ impl Pool for DlmmPro {
             return Err(Decline::ExactOutShape("the venue pins no output"));
         }
         self.trading(clock)?;
+        Self::breaker(accounts)?;
         let (input, output) = self.sides(swap_for_y);
         let mints = [mint_at(input, accounts)?, mint_at(output, accounts)?];
 

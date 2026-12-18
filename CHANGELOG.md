@@ -12,8 +12,13 @@ follow [semantic versioning](https://semver.org/).
   482,848,103 (`f5772ba1…`), its cases recorded again on it; the build of
   480,098,866 it was proved on is no longer the chain's. The program's
   image is 1,594,989 bytes. That build adds the swap that fills in part and
-  a switch for every pool (`SwapPartialFill`, `SetCircuitBreaker`): the
-  module reads neither.
+  a switch for every pool (`SwapPartialFill`, `SetCircuitBreaker`). The
+  module reads the switch, the circuit breaker its pool authority holds
+  once an operator made one: swaps off, every quote is `inactive` and every
+  leg declined, as the program refuses them (`ActionDisabled`). A swap that
+  fills in part is read as the venue's trade (`Venue::swaps`), never built:
+  it pays what the module quotes for the input it took, to the atom but
+  where it stops at a tick it names, at most 3 parts in a million less.
 
 ### Quotes and builds
 
