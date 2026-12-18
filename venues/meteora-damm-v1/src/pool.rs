@@ -542,6 +542,23 @@ impl Pool for DammV1Pool {
         ]
     }
 
+    /// Both vaults, their token accounts and their share mints: every pool
+    /// of a mint reads its vault, and another pool's swap moves what the
+    /// vault holds and its shares together, leaving what this pool's
+    /// shares are worth but for a unit's rounding. The pool's two share
+    /// accounts, which its own swaps write, are its own.
+    fn shared(&self, key: &Address) -> bool {
+        [
+            self.a.vault,
+            self.b.vault,
+            self.a.token_vault,
+            self.b.token_vault,
+            self.a.lp_mint,
+            self.b.lp_mint,
+        ]
+        .contains(key)
+    }
+
     /// The fee stated is the trade fee, of the input: the protocol's part
     /// and the pool's together.
     fn quote(&self, q: &Query<'_>) -> Result<Quoted, Refusal> {

@@ -3,9 +3,12 @@
 //! A state's list is [`Pool::reads`] at the widest walk for each of its
 //! two mints, merged, after the pool's own account ([`keys`]). An account
 //! of the list is read live ([`live_class`]) where many pools read it: a
-//! mint of the pool's pair, an account a venue calls a config, a sysvar.
-//! The rule reads the pair, the roles and the owner, and names no venue.
-//! Every other account is held by value.
+//! mint of the pool's pair, an account a venue calls a config, a sysvar,
+//! and one the pool's module says many pools share without its writes
+//! moving the pool's price ([`Pool::shared`]: a vault a program keeps for
+//! every pool of a mint). The rule reads the pair, the roles, the owner
+//! and what the pool says, and names no venue. Every other account is
+//! held by value.
 //!
 //! **What a pool's open reads beside its list** ([`Opening`]): a module
 //! can read at `open` an account none of its quotes read (a config it
@@ -64,19 +67,24 @@ pub(crate) fn near(pool: &dyn Pool, accounts: &dyn Accounts) -> [Vec<Address>; 2
 
 /// **Whether a state of a pool of `mints` reads `key` live**: a mint of
 /// its pair, held or not; an account a venue of `registry` calls a
-/// config; an account the sysvars' owner owns.
+/// config; an account the sysvars' owner owns; an account the pool says
+/// is `shared` ([`Pool::shared`]). Each of the last three where it is
+/// held: one not held is held by value until it is, so that its coming
+/// opens the pool again.
 pub(crate) fn live_class(
     registry: &Registry,
     mints: &[Address; 2],
     key: &Address,
     got: &Got,
+    shared: bool,
 ) -> bool {
     if mints.contains(key) {
         return true;
     }
     match got {
         Got::Present(account, ..) => {
-            account.owner == SYSVAR_OWNER
+            shared
+                || account.owner == SYSVAR_OWNER
                 || registry
                     .roles(&account.owner, &account.data)
                     .any(|(_, role)| role == Role::Config)
@@ -276,30 +284,43 @@ mod tests {
         .unwrap()
     }
 
-    /// A pair's mint, held or not, and a sysvar are read live; a vault,
-    /// an array, an account nobody claims are held by value, and so is
-    /// what is not held, until it is.
+    /// A pair's mint, held or not, a sysvar and an account the pool says
+    /// is shared are read live; a vault, an array, an account nobody
+    /// claims are held by value, and so is what is not held, until it is.
     #[test]
     fn a_pair_mint_a_config_and_a_sysvar_are_read_live() {
         let r = registry();
         let mints = [address("base mint"), address("quote mint")];
         let present = |owner: Address| Got::Present(account(owner, vec![1; 8], 1), 5, RowId::NONE);
-        assert!(live_class(&r, &mints, &mints[1], &Got::NotHeld));
+        assert!(live_class(&r, &mints, &mints[1], &Got::NotHeld, false));
         assert!(live_class(
             &r,
             &mints,
             &address("clock"),
-            &present(SYSVAR_OWNER)
+            &present(SYSVAR_OWNER),
+            false
         ));
         let vault = address("a vault");
         assert!(!live_class(
             &r,
             &mints,
             &vault,
-            &present(address("someone"))
+            &present(address("someone")),
+            false
         ));
-        assert!(!live_class(&r, &mints, &vault, &Got::NotHeld));
-        assert!(!live_class(&r, &mints, &vault, &Got::Absent(3)));
+        assert!(!live_class(&r, &mints, &vault, &Got::NotHeld, false));
+        assert!(!live_class(&r, &mints, &vault, &Got::Absent(3), false));
+        // One the pool says many pools share is read live where it is
+        // held, and held by value until it is.
+        assert!(live_class(
+            &r,
+            &mints,
+            &vault,
+            &present(address("someone")),
+            true
+        ));
+        assert!(!live_class(&r, &mints, &vault, &Got::NotHeld, true));
+        assert!(!live_class(&r, &mints, &vault, &Got::Absent(3), true));
     }
 
     /// A stand-in refuses every quote and leg with the account it waits

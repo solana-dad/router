@@ -18,6 +18,11 @@
 //!   `⌈x · s / (y − s)⌉`, on both sides;
 //! - its spot rate is `y · (10⁴ − bps) / (x · 10⁴)`.
 //!
+//! A pool can say its vaults are shared, as a program that keeps one
+//! vault a mint for all its pools does ([`Pool::shared`]): two pools may
+//! then read the same vaults ([`VaultsSpec::vaults`]), and its account
+//! names none as its own.
+//!
 //! A pool is found by a scan of either of its mints; the pool of a coin
 //! against wrapped SOL at the address derived from the two
 //! ([`canonical`]) is also derived from the coin, and is where a complete
@@ -142,6 +147,8 @@ pub struct VaultsState {
     pub fee_bps: u16,
     /// The pool's swaps are stopped.
     pub stopped: bool,
+    /// The pool says its vaults are shared ([`Pool::shared`]).
+    pub shared: bool,
 }
 
 impl VaultsState {
@@ -159,7 +166,7 @@ impl VaultsState {
             d.extend_from_slice(key.as_ref());
         }
         d.extend_from_slice(&self.fee_bps.to_le_bytes());
-        d.push(u8::from(self.stopped));
+        d.push(u8::from(self.stopped) | (u8::from(self.shared) << 1));
         d
     }
 
@@ -179,10 +186,10 @@ impl VaultsState {
             quote_program: key(5)?,
             fee_bps: u16::from_le_bytes(d.get(200..202)?.try_into().ok()?),
             stopped: match d.get(202)? {
-                0 => false,
-                1 => true,
+                flags @ 0..=3 => flags & 1 == 1,
                 _ => return None,
             },
+            shared: d.get(202)? & 2 == 2,
         })
     }
 }
@@ -212,6 +219,7 @@ impl VaultsSpec {
                 quote_program: TOKEN_PROGRAM,
                 fee_bps: 30,
                 stopped: false,
+                shared: false,
             },
             reserves,
         }
@@ -253,6 +261,21 @@ impl VaultsSpec {
 
     pub const fn stopped(mut self, stopped: bool) -> VaultsSpec {
         self.state.stopped = stopped;
+        self
+    }
+
+    /// The same pool, saying its vaults are shared ([`Pool::shared`]).
+    pub const fn shared(mut self, shared: bool) -> VaultsSpec {
+        self.state.shared = shared;
+        self
+    }
+
+    /// The same pool, its vaults at these addresses: another pool's, where
+    /// two share them. Put after [`VaultsSpec::programs`], which derives
+    /// them again.
+    pub const fn vaults(mut self, base: Address, quote: Address) -> VaultsSpec {
+        self.state.base_vault = base;
+        self.state.quote_vault = quote;
         self
     }
 
@@ -308,11 +331,15 @@ impl Venue for KitVaults {
             .collect()
     }
 
-    /// The base and the quote, each with its vault.
+    /// The base and the quote, each with its vault; none where the pool
+    /// says they are shared: what they hold is not its depth.
     fn names(&self, role: Role, data: &[u8]) -> Option<Named> {
         let named = pool_state(role, data).map(|s| Named {
             mints: [s.base, s.quote],
-            vaults: [Some(s.base_vault), Some(s.quote_vault)],
+            vaults: match s.shared {
+                false => [Some(s.base_vault), Some(s.quote_vault)],
+                true => [None, None],
+            },
         });
         wrong::names(self.wrong, named)
     }
@@ -628,6 +655,12 @@ impl Pool for Opened {
                 .map(|(mint, _)| *mint),
         );
         keys
+    }
+
+    /// Its two vaults, where it says they are shared.
+    fn shared(&self, key: &Address) -> bool {
+        let s = &self.state;
+        s.shared && (*key == s.base_vault || *key == s.quote_vault)
     }
 
     /// The fee stated is the pool's, in the input: not what a mint
