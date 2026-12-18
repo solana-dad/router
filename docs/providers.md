@@ -114,9 +114,12 @@ with `version`; providers may advertise `extra.abilities.gap_notice`.
 An in-band notice works even on versions that do not advertise it: a
 `SubscribeUpdate` Ping with exactly one filter label
 `dad-gap:processed:<first>:<resume>` announces the inclusive range of
-slots that may be missing. The router follows `processed`; other labels,
-other commitments and malformed ranges remain ordinary pings. The notice
-uses the same repair path as a detach. On JSON-RPC, a 429 carrying
+slots that may be missing. `dad-tx-gap:processed:<first>:<resume>`, sent
+to a stream that asks for transactions, announces the same of its
+transactions: the router reads it as a hole too, since the balances of
+the vaults it follows come with them. The router follows `processed`;
+other labels, other commitments and malformed ranges remain ordinary
+pings. The notice uses the same repair path as a detach. On JSON-RPC, a 429 carrying
 `x-dad-retry-after-ms` likewise says its ability in-band: the exact header
 is honored without discovery and within the usual wait cap.
 

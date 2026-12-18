@@ -512,17 +512,29 @@ fn an_in_band_gap_is_not_an_ordinary_ping() {
         u.message(6, |_| {});
         read(&u.buf).unwrap()
     };
-    let Update::Gap(gap) = ping(&[b"dad-gap:processed:40:42"]) else {
-        panic!("the announced gap");
-    };
-    assert_eq!(gap.slots(), 40..=42);
-    assert_eq!(gap.cause, dad_source::GapCause::Announced);
+    // The accounts' hole, and the transactions' on a stream that asks for
+    // them: the vaults' balances come with the transactions.
+    for label in [
+        b"dad-gap:processed:40:42".as_slice(),
+        b"dad-tx-gap:processed:40:42",
+    ] {
+        let Update::Gap(gap) = ping(&[label]) else {
+            panic!("the announced gap: {}", String::from_utf8_lossy(label));
+        };
+        assert_eq!(gap.slots(), 40..=42);
+        assert_eq!(gap.cause, dad_source::GapCause::Announced);
+    }
     for labels in [
         &[][..],
         &[b"dad-gap:confirmed:40:42".as_slice()],
         &[b"dad-gap:processed:42:40".as_slice()],
         &[b"dad-gap:processed:40:42:43".as_slice()],
         &[b"dad-gap:processed:40:42".as_slice(), b"other"],
+        &[b"dad-tx-gap:confirmed:40:42".as_slice()],
+        &[b"dad-tx-gap:processed:42:40".as_slice()],
+        &[b"dad-tx-gap:processed:40".as_slice()],
+        &[b"dad-tx-gap:processed:40:42".as_slice(), b"other"],
+        &[b"dad-txgap:processed:40:42".as_slice()],
     ] {
         assert_eq!(ping(labels), Update::Ping);
     }
