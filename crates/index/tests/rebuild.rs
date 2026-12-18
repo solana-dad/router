@@ -41,7 +41,7 @@ use dad_search::market::{Market, Pinned, PoolId, Status};
 use dad_store::Origin;
 use dad_testkit::accounts::{account, address, Chain, Mint};
 use dad_testkit::curve::{CurveSpec, CurveState};
-use dad_testkit::vaults::{self, VaultsSpec};
+use dad_testkit::vaults::{self, KitVaults, VaultsSpec};
 use dad_testkit::walk::{self, array_of, KitWalk, WalkSpec};
 use dad_testkit::{Wrong, CLOCK, KIT_CURVE, KIT_VAULTS, KIT_WALK};
 use dad_token::address::{TOKEN_2022_PROGRAM, TOKEN_PROGRAM};
@@ -52,6 +52,8 @@ use dad_venue::{
 
 /// The kit's walking venue with no pair named from its account.
 static WALK_NO_NAMES: KitWalk = KitWalk::twin(Wrong::NoNames);
+/// The kit's vaults venue with no pair nor vault named from its account.
+static VAULTS_NO_NAMES: KitVaults = KitVaults::twin(Wrong::NoNames);
 
 /// The program of [`Configured`].
 const CONFIG_PROGRAM: Address = address("rebuild config program");
@@ -885,7 +887,8 @@ fn difference(index: &Census, model: &Census) -> String {
 #[test]
 fn at_every_boundary_the_index_is_its_model() {
     let honest: [&'static dyn Venue; 4] = [&KIT_CURVE, &KIT_VAULTS, &KIT_WALK, configured()];
-    let no_names: [&'static dyn Venue; 4] = [&KIT_CURVE, &KIT_VAULTS, &WALK_NO_NAMES, configured()];
+    let no_names: [&'static dyn Venue; 4] =
+        [&KIT_CURVE, &VAULTS_NO_NAMES, &WALK_NO_NAMES, configured()];
     let mut compared = 0;
     let mut held = 0;
     let (mut states, mut stood, mut supplied) = (0, 0, 0);

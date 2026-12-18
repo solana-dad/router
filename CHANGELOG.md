@@ -31,6 +31,12 @@ follow [semantic versioning](https://semver.org/).
   (what ranks it) is the one of its last publish, which its own swaps
   bring.
 
+- A pool whose account names no vaults (Meteora DAMM v1's), opened just
+  after a transaction's balance of one of its vaults that no pool wanted
+  yet, quotes from the boundary that opened it. The store holds such a
+  balance until a pool wants the account, and put it once the pool, first
+  published without it, wanted it: the pool missed the vault until the
+  vault's next write, a quiet vault's for as long as nobody traded it.
 - With `route.between_busy` on, a pool of a busy mint that misses a mint of
   its own (one the node was not asked to read yet) is read again for the
   busy mint's rates when that mint comes, which publishes the pool again,
