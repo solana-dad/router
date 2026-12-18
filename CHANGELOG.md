@@ -6,6 +6,15 @@ follow [semantic versioning](https://semver.org/).
 
 ## Unreleased
 
+### Protocol modules
+
+- `venues/dlmm-pro` is proved on the build its program deployed at slot
+  482,848,103 (`f5772ba1…`), its cases recorded again on it; the build of
+  480,098,866 it was proved on is no longer the chain's. The program's
+  image is 1,594,989 bytes. That build adds the swap that fills in part and
+  a switch for every pool (`SwapPartialFill`, `SetCircuitBreaker`): the
+  module reads neither.
+
 ### Quotes and builds
 
 - A build that adds a fee its quote did not price (`feeAccount` and
