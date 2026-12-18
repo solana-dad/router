@@ -202,10 +202,10 @@ pub(crate) struct NearBook {
     /// The head at which the rates were last published.
     rates_at: Option<u64>,
     /// The pools counted as paying nothing for a refusal of now that no
-    /// publish of theirs would end (no clock or no state held yet, a mint
-    /// not held, which they read live): looked at again once a slot. A
-    /// pool refused on its own state (no depth, an account it misses) is
-    /// looked at again when its state is published again.
+    /// publish of theirs would end (no clock or no state held yet): looked
+    /// at again once a slot. A pool refused on its own state (no depth, an
+    /// account it misses, a mint not held, whose coming marks it) is looked
+    /// at again when its state is published again.
     rate_recheck: BTreeSet<PoolId>,
     /// The head at which they were last looked at again.
     rechecked_at: Option<u64>,
@@ -515,9 +515,10 @@ impl Graph {
                             let mut refused = false;
                             // Looked at again once a slot only where nothing
                             // republishes it when it could pay: no clock or
-                            // no state held yet, or a mint of it not held,
-                            // which it reads live. Any other refusal is its
-                            // state's, and its next publish brings it back.
+                            // no state held yet. Any other refusal is its
+                            // state's, and its next publish brings it back:
+                            // a mint of it not held too, which coming marks
+                            // every pool listed with it.
                             let mut again = false;
                             if !(out.known() && back.known()) {
                                 match (cell.load(), clock.as_ref()) {
@@ -527,15 +528,13 @@ impl Graph {
                                         // pool may pay: not known till then.
                                         // Missing a mint, no quote of it
                                         // prices till the mint is read: it
-                                        // pays nothing, and is looked at
-                                        // again.
-                                        let (missing, mint_missing) = match state.status {
+                                        // pays nothing until then.
+                                        let missing = match state.status {
                                             Status::Missing(key) => {
-                                                let mint = key == index.mint_key(id)
-                                                    || key == index.mint_key(other);
-                                                (!mint, mint)
+                                                key != index.mint_key(id)
+                                                    && key != index.mint_key(other)
                                             }
-                                            _ => (false, false),
+                                            _ => false,
                                         };
                                         for (spot, mint) in [(&mut out, id), (&mut back, other)] {
                                             if !spot.known() {
@@ -549,7 +548,6 @@ impl Graph {
                                                         *spot = Spot::NOTHING;
                                                     }
                                                     refused = true;
-                                                    again |= mint_missing;
                                                 }
                                             }
                                         }
