@@ -17,6 +17,18 @@ follow [semantic versioning](https://semver.org/).
 
 ### Quotes and builds
 
+- A build that pays another wallet (`destinationTokenAccount`, alias
+  `recipient`) reads that wallet's account, in the call that reads the
+  trader's accounts or alone: a token account or a mint named there is
+  refused, 400 `bad_recipient`, as the code's own sentence always said. It
+  was built, and paid the output into an associated account the token
+  account owns, out of the wallet's reach (Jupiter's field of the same name
+  takes a token account). Where that read fails or comes late, 503 `rpc`:
+  never paid blind.
+- The integrator's `feeAccount` is read in the same call, where the build
+  reads the wallet: a token account there is declined `platform_fee`. It
+  was paid into an associated account the token account owns (Jupiter's
+  `feeAccount` is a token account).
 - A build that adds a fee its quote did not price (`feeAccount` and
   `feeBps` on a quote sent back that priced none) answers the amounts and
   the bound its transaction holds: `otherAmountThreshold` is `minReturn`

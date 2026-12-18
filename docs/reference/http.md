@@ -237,11 +237,11 @@ One row a venue, in the order of their identifiers; always answered, before the 
 | `amount` | string | no |  |
 | `asLegacyTransaction` | boolean | no |  |
 | `computeUnitPriceMicroLamports` | integer | no |  |
-| `destinationTokenAccount` | string | no | The wallet the output goes to (alias recipient); the trader where it is not named. |
+| `destinationTokenAccount` | string | no | The wallet the output goes to (alias recipient), paid into its associated token account; the trader where it is not named. A token account or a mint here is 400 bad_recipient: the output would land in an associated account it owns, out of the wallet's reach. |
 | `dexes` | list of string | no |  |
 | `excludeDex` | list of string | no |  |
 | `excludeDexes` | list of string | no |  |
-| `feeAccount` | string | no | The integrator's wallet (alias feeWallet). |
+| `feeAccount` | string | no | The integrator's wallet (alias feeWallet): a token fee goes to its associated token account of the fee's mint, a SOL fee to the wallet. Where the build reads the wallet, a token account here is declined platform_fee. |
 | `feeBps` | integer | no |  |
 | `feeOnInput` | boolean | no |  |
 | `feeWallet` | string | no |  |
