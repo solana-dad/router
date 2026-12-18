@@ -25,6 +25,16 @@
 //!   it keeps no slot): such an account is read as the index holds it at
 //!   the look, not only as it was kept at the boundary
 //!   ([`NoBefore::OtherWriter`], [`NoBefore::LiveWritten`]);
+//! - **but an account the pool reads as shared** ([`Pool::shared`]: a
+//!   vault every pool of a mint reads, which another pool's trade writes
+//!   at every slot) is kept as it was before the fill's boundary read it
+//!   again, the copy the transaction found, and its writes that moved it
+//!   are remembered by slot and transaction: a write of a later slot
+//!   leaves that copy the one the fill found, and only another
+//!   transaction's write in the fill's slot, before or after its
+//!   boundary, gives none, or one that may never have come (a write
+//!   remembered and let go for room, the account not held at the look, or
+//!   forgotten and read again since);
 //! - **but the transaction's own balances before prove its pool's vaults**
 //!   ([`Index::before_shown`]): where the pool's two vaults, as its module
 //!   names them, are all that any publish of the slot moved (the accounts
@@ -75,7 +85,8 @@
 //! **What is kept** ([`BEFORE`], a fixed part of the ledger of bytes): for
 //! each publish of a pool kept, the state before it (one reference to
 //! what the index held, the accounts its list holds by value), the
-//! accounts it reads live as they were at that boundary, the clock, and
+//! accounts it reads live as they were at that boundary (those its pool
+//! reads as shared as they were before it), the clock, and
 //! the slot and signature of the boundary. The clock a state before is
 //! given with is the one written for the fill's slot, where a boundary
 //! found it since (the feed can stream a transaction before its slot's
@@ -100,6 +111,7 @@ use dad_store::Store;
 use dad_token::address::{TOKEN_2022_PROGRAM, TOKEN_PROGRAM};
 use dad_venue::{Account, Accounts, Address, Clock, Held, Pool};
 
+use crate::shared::Shared;
 use crate::state::{Bind, Bound, Live, PoolState};
 use crate::Index;
 
@@ -112,11 +124,12 @@ pub const BEFORE: PartSpec = PartSpec {
 };
 
 /// **The part the publishes that wait for their transaction, the refused
-/// writes and the writers told are**: fixed, 1 MiB, above what the
-/// tables take at their most, 4,096 entries each: the list of the
-/// publishes that wait (48 bytes an entry, 192 KiB), that of the refused
-/// writes (40 bytes, 160 KiB), that of the writers told (48 bytes, 192
-/// KiB), and the map of the signatures that wait, whose buckets a churn
+/// writes, the writers told and the writes of shared accounts are**:
+/// fixed, 1 MiB, above what the tables take at their most, 4,096 entries
+/// each: the list of the publishes that wait (48 bytes an entry, 192
+/// KiB), that of the refused writes (40 bytes, 160 KiB), that of the
+/// writers told (48 bytes, 192 KiB), that of the writes of shared
+/// accounts (24 bytes, 96 KiB), and the map of the signatures that wait, whose buckets a churn
 /// of signatures grows to four times its entries at most (16,384
 /// buckets of 17 bytes, 272 KiB). Counted at what the tables' room
 /// takes, as their capacities say.
@@ -211,7 +224,9 @@ struct Kept {
     prev: Option<Arc<PoolState>>,
     prev_at: Option<Moment>,
     /// The accounts the state before reads live, as they were at this
-    /// boundary, and the slots of their writes.
+    /// boundary, and the slots of their writes; one its pool reads as
+    /// shared ([`Pool::shared`]) as it was before the boundary read it
+    /// again, as the transaction found it.
     lives: Vec<(Address, Held, u64)>,
     clock: Option<Clock>,
     /// The end of the latest hole in the feed the store knew of at this
@@ -228,6 +243,10 @@ struct Kept {
     moved: Option<Vec<Address>>,
     bytes: u64,
 }
+
+/// A write of a shared account remembered: the first bytes of its
+/// transaction's signature, where it named one, and the account's cell.
+type SharedWrite = (Option<[u8; 8]>, u32);
 
 /// What is kept, by pool, and the order it came in.
 #[derive(Default)]
@@ -256,6 +275,14 @@ struct Shelf {
     /// it, the oldest first; and the highest slot of those let go.
     clocks: VecDeque<(u64, Clock)>,
     clocks_lost: u64,
+    /// The writes of the accounts pools read as shared ([`Pool::shared`])
+    /// that moved them, by slot, the oldest first: the first bytes of the
+    /// transaction's signature, where the write named it, and the
+    /// account's cell; and the highest slot of those let go, or up to
+    /// which such an account's writes may never have come (forgotten and
+    /// read again).
+    shared: VecDeque<(u64, SharedWrite)>,
+    shared_lost: u64,
     /// The entries of the tables and the bytes they take, as last
     /// counted in the ledger.
     waits: (u64, u64),
@@ -519,6 +546,33 @@ impl Befores {
         self.count_waits(&mut held);
     }
 
+    /// **A write at `slot` of the transaction `cause` moved the account of
+    /// the cell `cell`**, which a pool reads as shared: a fill of the slot
+    /// by another transaction is not judged on the copy kept before it.
+    pub(crate) fn shared_wrote(&self, slot: u64, cause: Option<[u8; 8]>, cell: u32) {
+        if self.every.load(Ordering::Relaxed) == 0 {
+            return;
+        }
+        let mut held = lock(&self.held);
+        let Shelf {
+            shared,
+            shared_lost,
+            ..
+        } = &mut *held;
+        remember(shared, shared_lost, slot, (cause, cell));
+        self.count_waits(&mut held);
+    }
+
+    /// **A write of an account a pool reads as shared, up to `slot`, may
+    /// never have come**: it was forgotten and read again at `slot`.
+    pub(crate) fn lose_shared(&self, slot: u64) {
+        if self.every.load(Ordering::Relaxed) == 0 {
+            return;
+        }
+        let mut held = lock(&self.held);
+        held.shared_lost = held.shared_lost.max(slot);
+    }
+
     /// **The transaction `cause` in `slot` was told as taking the account
     /// of `pool`, a kept pool, writable**: remembered where no publish of
     /// the pool at a boundary of it is kept yet, for the slot's order to be
@@ -548,7 +602,9 @@ impl Befores {
     /// entries, and the bytes they take ([`waits_bytes`]), as they moved
     /// since it was last told.
     fn count_waits(&self, held: &mut Shelf) {
-        let entries = (held.waiting_order.len() + held.older.len() + held.writers.len()) as u64;
+        let entries =
+            (held.waiting_order.len() + held.older.len() + held.writers.len() + held.shared.len())
+                as u64;
         let now = (entries, waits_bytes(held));
         let was = std::mem::replace(&mut held.waits, now);
         let (Some((ledger, _)), Some(part)) = (&self.counted, self.waits_part) else {
@@ -591,7 +647,8 @@ fn waits_bytes(held: &Shelf) -> u64 {
     let lists = held.waiting_order.capacity() * size_of::<(u64, [u8; 8], Address)>()
         + held.clocks.capacity() * size_of::<(u64, Clock)>()
         + held.older.capacity() * size_of::<(u64, Address)>()
-        + held.writers.capacity() * size_of::<(u64, ([u8; 8], Address))>();
+        + held.writers.capacity() * size_of::<(u64, ([u8; 8], Address))>()
+        + held.shared.capacity() * size_of::<(u64, SharedWrite)>();
     (lists + map) as u64
 }
 
@@ -687,10 +744,12 @@ impl Keeping {
     /// `new`, `prev` the state it replaced: kept where the pool is. What it
     /// is counted at is what it alone holds: an account of `prev` that
     /// shares its data allocation with `new` is counted by its address.
+    #[expect(clippy::too_many_arguments, reason = "one publish, from its parts")]
     pub(crate) fn published(
         &mut self,
         index: &Index,
         store: &Store,
+        shared: &Shared,
         id: PoolId,
         key: Address,
         prev: Option<Arc<PoolState>>,
@@ -722,7 +781,11 @@ impl Keeping {
                         bytes += 32 + if shared { 0 } else { account.data.len() as u64 };
                     }
                     Bind::Live(cell) => {
-                        let Live { held, slot } = index.reads.live(*cell);
+                        // One its pool reads as shared as the transaction
+                        // found it: the boundary read it again before.
+                        let before = prev.pool.shared(&bound.key).then(|| shared.before(*cell));
+                        let Live { held, slot } =
+                            before.flatten().unwrap_or_else(|| index.reads.live(*cell));
                         if let Held::Present(account) = &held {
                             bytes += 64 + account.data.len() as u64;
                         }
@@ -1220,11 +1283,23 @@ impl Index {
         // within the slot, so the cell is read as it is now. A write of a
         // later slot hides whether the fill's had one, and gives none too;
         // so does a cell not held now: forgotten and read again, it keeps
-        // no slot of what was written.
+        // no slot of what was written. One the pool reads as shared, whose
+        // copy kept is the one before the trade's boundary: its writes
+        // that moved it are remembered, and only another transaction's in
+        // the slot gives none, or one that may never have come.
         let written_since = state.bound.iter().any(|b| match b.bind {
-            Bind::Live(cell) => {
+            Bind::Live(cell) if !vault(&b.key) => {
                 let now = self.reads.live(cell);
-                !vault(&b.key) && (now.slot >= slot || matches!(now.held, Held::NotHeld))
+                if matches!(now.held, Held::NotHeld) {
+                    return true;
+                }
+                if !state.pool.shared(&b.key) {
+                    return now.slot >= slot;
+                }
+                held.shared_lost >= slot
+                    || held.shared.iter().any(|(at, (cause, c))| {
+                        *at == slot && *c == cell && *cause != Some(signature)
+                    })
             }
             _ => false,
         });
@@ -2495,6 +2570,185 @@ mod tests {
         assert_eq!(counted(&index), 3, "the waits aged out, the refusals kept");
     }
 
+    /// What a kit pool of `reserves` at `fee` basis points pays for 1,000
+    /// of the base, exact-in.
+    fn kit_pays(reserves: [u64; 2], fee: u64) -> u64 {
+        let net = 1_000 - (1_000 * fee).div_ceil(10_000);
+        reserves[1] * net / (reserves[0] + net)
+    }
+
+    /// A pool that says its vaults are shared, kept by `index`.
+    fn shared_pool(n: usize) -> VaultsSpec {
+        VaultsSpec::new(pool_key(n), mint(1), mint(2), [1_000_000, 2_000_000]).shared(true)
+    }
+
+    /// `spec`'s pool traded at slot 10, at slot 20 by transaction 2 (its
+    /// account moving to a fee of 31), and its vaults moved at slot 25 by
+    /// transaction 9, another pool's trade.
+    fn shared_warmed(w: &mut dad_ingest::Writer<'_>, f: &mut IndexFollower, spec: &VaultsSpec) {
+        trade(w, f, spec, [1_000_000, 2_000_000], 10, Some(1));
+        moving(w, f, spec, [1_001_000, 1_998_000], 31, 20, 2, Told::Never);
+        trade_vaults(w, f, spec, [1_002_000, 1_996_000], 25, Some(9));
+    }
+
+    /// **A write of an account a pool reads as shared opens no pool
+    /// again**: the pool's vaults, written by another transaction, publish
+    /// nothing where the pool says they are shared, and once each where it
+    /// does not; either way its published state pays on what they hold
+    /// now.
+    ///
+    /// Red (shared accounts held by value): published again.
+    #[test]
+    fn a_write_of_a_shared_account_opens_no_pool_again() {
+        for shared in [false, true] {
+            let (store, index) = parts_kept(1);
+            let mut f = index.follower().unwrap();
+            let mut w = store.writer().unwrap();
+            let spec = VaultsSpec::new(pool_key(60), mint(1), mint(2), [1_000_000, 2_000_000])
+                .shared(shared);
+            // The vaults held from the second trade: wanted from the first.
+            trade(&mut w, &mut f, &spec, [1_000_000, 2_000_000], 10, Some(1));
+            trade_vaults(&mut w, &mut f, &spec, [1_000_000, 2_000_000], 15, Some(1));
+            let kept = index.befores().kept;
+            for (n, slot) in [20u64, 21, 22].into_iter().enumerate() {
+                let reserves = [1_001_000 + 1_000 * n as u64, 1_998_000 - 2_000 * n as u64];
+                trade_vaults(&mut w, &mut f, &spec, reserves, slot, Some(9));
+                assert_eq!(
+                    published_pays(&index, &spec),
+                    kit_pays(reserves, 30),
+                    "{shared}"
+                );
+            }
+            let again = if shared { 0 } else { 3 };
+            assert_eq!(index.befores().kept, kept + again, "{shared}");
+        }
+    }
+
+    /// **A fill of a pool that reads shared accounts is judged on them as
+    /// the trade found them**: another pool's trade moved the vaults at
+    /// slot 25 and published nothing; the trade of slot 30, which moves
+    /// the pool's account and the vaults, is given the state of slot 20
+    /// with the vaults of slot 25, and pays what those pay. Another
+    /// transaction's write of a later slot leaves it so.
+    ///
+    /// Red (the copies kept as the trade's boundary left them): its own
+    /// write, `live_written`.
+    #[test]
+    fn a_fill_is_judged_on_a_shared_account_as_the_trade_found_it() {
+        let (store, index) = parts_kept(1);
+        let mut f = index.follower().unwrap();
+        let mut w = store.writer().unwrap();
+        let spec = shared_pool(61);
+        shared_warmed(&mut w, &mut f, &spec);
+        moving(
+            &mut w,
+            &mut f,
+            &spec,
+            [1_003_000, 1_994_000],
+            32,
+            30,
+            3,
+            Told::Never,
+        );
+        let before = index.before(&spec.key, 30, [3; 8]).expect("judged");
+        assert_eq!(pays(&before, &spec), kit_pays([1_002_000, 1_996_000], 31));
+        assert!(!before.read_outside());
+        trade_vaults(&mut w, &mut f, &spec, [1_004_000, 1_992_000], 31, Some(8));
+        let before = index
+            .before(&spec.key, 30, [3; 8])
+            .expect("judged after a later write");
+        assert_eq!(pays(&before, &spec), kit_pays([1_002_000, 1_996_000], 31));
+    }
+
+    /// **Another transaction's write of a shared account in the fill's
+    /// slot proves nothing**, before the trade's boundary or after it: the
+    /// order within the slot is the feed's. Nor does a shared account not
+    /// held at the look, or forgotten and read again since: a write of it
+    /// may never have come.
+    ///
+    /// Red (no write of a shared account remembered): the write after the
+    /// boundary, and the one read again, given.
+    #[test]
+    fn another_writer_of_a_shared_account_in_the_slot_proves_nothing() {
+        let live = Some(NoBefore::LiveWritten);
+        for after in [false, true] {
+            let (store, index) = parts_kept(1);
+            let mut f = index.follower().unwrap();
+            let mut w = store.writer().unwrap();
+            let spec = shared_pool(62);
+            shared_warmed(&mut w, &mut f, &spec);
+            if !after {
+                trade_vaults(&mut w, &mut f, &spec, [1_002_500, 1_995_000], 30, Some(9));
+            }
+            moving(
+                &mut w,
+                &mut f,
+                &spec,
+                [1_003_000, 1_994_000],
+                32,
+                30,
+                3,
+                Told::Never,
+            );
+            if after {
+                trade_vaults(&mut w, &mut f, &spec, [1_003_500, 1_993_000], 30, Some(9));
+            }
+            assert_eq!(index.before(&spec.key, 30, [3; 8]).err(), live, "{after}");
+        }
+        let (store, index) = parts_kept(1);
+        let mut f = index.follower().unwrap();
+        let mut w = store.writer().unwrap();
+        let spec = shared_pool(63);
+        shared_warmed(&mut w, &mut f, &spec);
+        moving(
+            &mut w,
+            &mut f,
+            &spec,
+            [1_003_000, 1_994_000],
+            32,
+            30,
+            3,
+            Told::Never,
+        );
+        assert!(index.before(&spec.key, 30, [3; 8]).is_ok());
+        let cell = {
+            let held = lock(&index.befores.held);
+            let kept = held.by_pool.get(&spec.key).unwrap().back().unwrap();
+            let prev = kept.prev.as_ref().unwrap();
+            let Some(Bind::Live(cell)) = prev.bound(&spec.state.base_vault).map(|b| b.bind.clone())
+            else {
+                panic!("the vault read live");
+            };
+            cell
+        };
+        let was = index
+            .reads
+            .live
+            .get(cell)
+            .unwrap()
+            .at
+            .replace(Some(Arc::new(Live::NOT_HELD)));
+        assert_eq!(index.before(&spec.key, 30, [3; 8]).err(), live, "not held");
+        index.reads.live.get(cell).unwrap().at.replace(was);
+        assert!(index.before(&spec.key, 30, [3; 8]).is_ok(), "held again");
+        // Forgotten, then read again at slot 31 by the boundary of another
+        // write: what the store missed in between may be of slot 30.
+        index
+            .reads
+            .live
+            .get(cell)
+            .unwrap()
+            .at
+            .replace(Some(Arc::new(Live::NOT_HELD)));
+        trade_vaults(&mut w, &mut f, &spec, [1_004_000, 1_992_000], 31, Some(8));
+        assert_eq!(
+            index.before(&spec.key, 30, [3; 8]).err(),
+            live,
+            "read again"
+        );
+        assert!(index.before(&spec.key, 32, [3; 8]).is_err());
+    }
+
     /// Another transaction of `slot`, `cause`, writes `spec`'s base mint
     /// (its supply) and nothing else of the pool.
     fn write_mint(
@@ -3103,8 +3357,9 @@ mod tests {
         }
     }
 
-    /// **Full tables are counted at what they take**: publishes that wait
-    /// and writes refused as older, three times [`WAITING`] of each, the
+    /// **Full tables are counted at what they take**: publishes that wait,
+    /// writes refused as older and writes of shared accounts, three times
+    /// [`WAITING`] of each, the
     /// signatures churned through the map (each a new one, a third told),
     /// are counted at the bytes the tables' room takes, which is no less
     /// than their entries' and within the part's bound.
@@ -3125,18 +3380,20 @@ mod tests {
                 befores.indexed(30, cause, n as u32);
             }
             befores.older(30, Address::new_from_array([7; 32]));
+            befores.shared_wrote(30, Some(cause), 7);
         }
         let held = lock(&befores.held);
         let (ledger, _) = befores.counted.as_ref().unwrap();
         let part = ledger.report().part(BEFORE_WAITS.name).copied().unwrap();
-        let entries = held.waiting_order.len() + held.older.len();
-        assert_eq!(entries, 2 * WAITING, "full");
+        let entries = held.waiting_order.len() + held.older.len() + held.shared.len();
+        assert_eq!(entries, 3 * WAITING, "full");
         assert_eq!(
             (part.entries, part.bytes),
             (entries as u64, waits_bytes(&held))
         );
         let floor = held.waiting_order.len() * size_of::<(u64, [u8; 8], Address)>()
             + held.older.len() * size_of::<(u64, Address)>()
+            + held.shared.len() * size_of::<(u64, SharedWrite)>()
             + held.waiting.len() * size_of::<([u8; 8], u64)>();
         let Bytes::Bytes(bound) = BEFORE_WAITS.bound else {
             panic!("a bound in bytes");

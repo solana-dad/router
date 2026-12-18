@@ -185,6 +185,12 @@ impl Graph {
                 }
             }
             if came_or_went {
+                // A shared account forgotten and read again, or come: a
+                // write of it up to the slot it was read at may never
+                // have come.
+                if self.shared.declared.contains(&id) {
+                    index.befores.lose_shared(index.reads.live(id).slot);
+                }
                 let binders: Vec<PoolId> = self.shared.binders_of(id).collect();
                 for pool in binders {
                     self.mark(pool);
@@ -215,6 +221,10 @@ impl Graph {
             }
         }
         dirty.clear();
+        // What the cells held before this boundary is this boundary's
+        // publishes' alone: one before the next refresh reads them as
+        // they are.
+        self.shared.was.clear();
         self.fed.clear();
         self.dirty = dirty;
         self.rows(index);
@@ -520,10 +530,14 @@ impl Graph {
                 (Bind::Own(own.0.clone()), Read::Present(own.1))
             } else {
                 let got = store.get(k);
-                if live_class(&self.registry, &mints, k, &got) {
+                let shared = pool.shared(k);
+                if live_class(&self.registry, &mints, k, &got, shared) {
                     let cell = self.shared.id(&index.reads, *k, &got);
                     if !mints.contains(k) {
                         lives.push(cell);
+                        if shared {
+                            self.shared.declared.insert(cell);
+                        }
                     }
                     live_any = true;
                     (Bind::Live(cell), index.reads.live_read(cell))
@@ -717,7 +731,7 @@ impl Graph {
         let old = cell.replace_state(Some(new.clone()));
         let key = self.pools[id.0 as usize].key;
         self.before
-            .published(index, store, id, key, old.clone(), &new);
+            .published(index, store, &self.shared, id, key, old.clone(), &new);
         if !self.forgot.is_empty() && self.forgot.contains_key(&key) {
             self.returned.push(key);
         }

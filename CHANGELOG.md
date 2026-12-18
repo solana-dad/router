@@ -19,8 +19,17 @@ follow [semantic versioning](https://semver.org/).
   fills in part is read as the venue's trade (`Venue::swaps`), never built:
   it pays what the module quotes for the input it took, to the atom but
   where it stops at a tick it names, at most 3 parts in a million less.
-
-### Quotes and builds
+- `venues/meteora-damm-v1` says its vaults, their token accounts and their
+  share mints are shared (`Pool::shared`), and the index reads them as
+  they are now at each quote, as it reads a config, instead of opening
+  every pool of a vault again at each of its writes. A swap of any pool of
+  a mint writes that mint's vault, and wrapped SOL's is read by two to
+  four thousand pools on mainnet: each such swap cost the writer about 75
+  ms, more than half its time at seven swaps of the venue a second.
+  Another pool's swap leaves what a
+  pool's shares are worth but for a unit's rounding; the pool's spot rate
+  (what ranks it) is the one of its last publish, which its own swaps
+  bring.
 
 - With `route.between_busy` on, a pool of a busy mint that misses a mint of
   its own (one the node was not asked to read yet) is read again for the
@@ -55,6 +64,24 @@ follow [semantic versioning](https://semver.org/).
   `dad-gap:` is for account writes: the balances of the vaults it follows
   come with the transactions. It was read as a keepalive, and the hole
   left those balances behind until the vaults were written again.
+
+### Self-check
+
+- A fill of a pool that reads a shared account is judged on that account
+  as it was before the fill's boundary read it again, the copy the
+  transaction found; another transaction's write of it in the fill's slot,
+  before the trade or after it, gives `live_written`, as does one not held
+  at the look, or forgotten and read again since. The writes of shared
+  accounts that moved them are remembered for that in
+  `index.before.waits`, 4,096 at most, 24 bytes each.
+
+### For whoever builds on the crates, or proves them
+
+- `Pool::shared`: whether an account the pool reads is one many pools
+  read whose writes by the others leave the pool's price where it was, as
+  a vault a program keeps for every pool of a mint. `false` by default.
+  The index reads such an account live where it is held. The kit's
+  `VaultsSpec::shared` and `VaultsSpec::vaults` make pools that say so.
 
 ## 0.2.0 - 2026-12-17
 

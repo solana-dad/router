@@ -39,7 +39,10 @@
 //! - A quote reads both vaults, their token accounts, the pool's two share
 //!   accounts and the protocol's fee account for the input. A router must
 //!   follow all of them: every swap of any pool of a mint writes that mint's
-//!   vault.
+//!   vault. The vaults, their token accounts and their share mints are
+//!   shared ([`dad_venue::Pool::shared`]): another pool's swap leaves what
+//!   this pool's shares are worth but for rounding, so a router reads them
+//!   as they are now rather than opening every pool of the vault again.
 //!
 //! # Guarantees
 //!

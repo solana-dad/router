@@ -603,6 +603,80 @@ fn a_quote_reads_the_vaults_and_the_shares_and_derives_none() {
     assert_eq!(derived(), before + 4);
 }
 
+/// **The vaults, their token accounts and their share mints are shared**,
+/// the pool's own share accounts and the protocol's are not; and another
+/// pool's deposit into a vault, which moves all three, leaves what this
+/// pool's quotes pay but for a unit's rounding: a router that reads them
+/// as they are now, without opening the pool again, quotes it right.
+///
+/// Red (none shared, the trait's default): every vault read by value.
+#[test]
+fn the_vaults_and_their_shares_are_shared_and_another_pools_deposit_moves_no_quote() {
+    let chain = world();
+    let pool = open(&chain);
+    for key in [
+        VAULT_A,
+        VAULT_B,
+        TOKEN_VAULT_A,
+        TOKEN_VAULT_B,
+        LP_MINT_A,
+        LP_MINT_B,
+    ] {
+        assert!(pool.shared(&key), "{key}");
+    }
+    for key in [POOL, MINT_A, MINT_B, POOL_LP_A, POOL_LP_B, FEE_A, FEE_B] {
+        assert!(!pool.shared(&key), "{key}");
+    }
+    // Another pool deposits 5·10⁹ of token A into the vault: it holds that
+    // much more and counts the shares the deposit is worth, rounded down.
+    let (total, supply, deposit) = (9_000_000_000_000u64, 8_700_000_000_000u64, 5_000_000_000u64);
+    let minted =
+        u64::try_from(u128::from(deposit) * u128::from(supply) / u128::from(total)).unwrap();
+    let moved = world()
+        .with(
+            VAULT_A,
+            VAULT_PROGRAM,
+            vault_account(
+                MINT_A,
+                TOKEN_VAULT_A,
+                LP_MINT_A,
+                total + deposit,
+                supply + minted,
+            ),
+        )
+        .with(
+            TOKEN_VAULT_A,
+            TOKEN_PROGRAM,
+            token_account(MINT_A, VAULT_A, total + deposit),
+        )
+        .with(
+            LP_MINT_A,
+            TOKEN_PROGRAM,
+            mint_account(8_699_000_000_000 + minted),
+        );
+    // The same deposit with no share counted: the pool's shares are worth
+    // more, and its quotes move. What the quotes read is the vault.
+    let unshared = moved.clone().with(
+        VAULT_A,
+        VAULT_PROGRAM,
+        vault_account(MINT_A, TOKEN_VAULT_A, LP_MINT_A, total + deposit, supply),
+    );
+    for input in [MINT_A, MINT_B] {
+        for amount in [1_000, 1_000_000, 1_000_000_000] {
+            let q = |chain: &Chain| {
+                pool.quote(&query(chain, &CLOCK, input, amount, Mode::ExactIn))
+                    .unwrap()
+                    .amount
+            };
+            let (was, now) = (q(&chain), q(&moved));
+            assert!(was.abs_diff(now) <= 1, "{input} {amount}: {was} then {now}");
+            if amount == 1_000_000_000 {
+                assert_ne!(q(&unshared), was, "{input}: the vault read");
+            }
+        }
+    }
+}
+
 /// **A leg, account by account**, for the trader and for another wallet:
 /// the pool, the wallets' two token accounts, both sides in the pool's
 /// order, the protocol's account of the input, the trader, the vault

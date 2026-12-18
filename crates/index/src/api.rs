@@ -666,6 +666,13 @@ impl Follower for IndexFollower {
             }
             return;
         }
+        // A write that moved an account pools read as shared: what the
+        // self-check judges a fill of its slot on.
+        if let Some(cell) = self.graph.shared.declared(&write.key) {
+            self.index
+                .befores
+                .shared_wrote(write.slot, write.cause, cell);
+        }
         self.graph.written(
             &self.index,
             w.store(),

@@ -265,7 +265,7 @@ impl Model {
             .enumerate()
             .map(|(at, k)| {
                 let got = store.get(k);
-                let live = at > 0 && live_class(&self.registry, &mints, k, &got);
+                let live = at > 0 && live_class(&self.registry, &mints, k, &got, pool.shared(k));
                 let (held, read) = match got {
                     Got::Present(account, slot, _) => (Held::Present(account), Read::Present(slot)),
                     Got::Absent(slot) => (Held::Absent, Read::Absent(slot)),

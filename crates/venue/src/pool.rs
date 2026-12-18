@@ -396,6 +396,23 @@ pub trait Pool: Send + Sync {
         Vec::new()
     }
 
+    /// **Whether `key`, one of [`Pool::reads`], is an account many pools
+    /// read whose writes by the others leave this pool's price where it
+    /// was**: a vault a program keeps for every pool of a mint, the
+    /// vault's token account, its share mint, which another pool's swap
+    /// moves in step with what each pool's shares are worth. A caller that
+    /// follows pools write by write reads such an account as it is now at
+    /// each quote, rather than opening every pool that reads it again at
+    /// each write of it: what the pool's spot answer was worked out on may
+    /// then lag it by what another pool's write moved of this pool's share
+    /// (a unit's rounding, the vault's yield), and its quotes do not. One
+    /// the pool's own swaps write is written with an account of its own,
+    /// which opens it again. `false`, the default: every write of an
+    /// account the pool reads may move its price.
+    fn shared(&self, _key: &Address) -> bool {
+        false
+    }
+
     /// What a swap pays. See [`crate::quote`].
     fn quote(&self, q: &Query<'_>) -> Result<Quoted, Refusal>;
 

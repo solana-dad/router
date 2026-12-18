@@ -287,15 +287,17 @@ account is followed only from then on.
 - **The slot of a state is the oldest among the accounts it holds by
   value**: the pool's own account, its vaults, its arrays. The accounts
   a state reads live, because many pools read them (the pair's two
-  mints, a venue's config), are not in that slot. They are in the
+  mints, a venue's config, a vault a program keeps for every pool of a
+  mint), are not in that slot. They are in the
   judgement of "followed": a state with a mint or a config the feed
   does not follow is not followed. But a state that is not followed and
   whose by-value accounts were all read within 8 slots is served on its
   mint and config as the store holds them, however old: a request that
   may read does not read them again while the state is that fresh. What
   that can move is a mint's transfer fee or a config's fee rate changed
-  on chain since the store's read, on a pool the feed does not follow,
-  for the 8 slots after a read of the pool.
+  on chain since the store's read, or what a shared vault's shares are
+  worth (its yield) and how much of it is lent out, on a pool the feed
+  does not follow, for the 8 slots after a read of the pool.
 - **The age is counted against the feed's head**, the newest slot the
   feed told of. A read from a node ahead of a late feed is "0 slots
   old" until the head passes it: 8 slots are then 8 plus the feed's

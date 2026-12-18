@@ -276,7 +276,7 @@ impl Index {
                 (Bind::Own(own.clone()), Read::Present(own_slot), true)
             } else {
                 let got = store.get(k);
-                let live = live_class(&self.registry, &mints, k, &got);
+                let live = live_class(&self.registry, &mints, k, &got, pool.shared(k));
                 match (live, asleep.live(k)) {
                     (true, Some(cell)) => {
                         lives = true;

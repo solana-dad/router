@@ -1,6 +1,8 @@
 //! **The accounts many pools read**, each published in a cell of its own
 //! and read live by every state that holds it: a mint (whose cell is
-//! also what is known of the mint), a venue's config, a sysvar.
+//! also what is known of the mint), a venue's config, a sysvar, an
+//! account a pool's module says many pools share ([`Pool::shared`]: a
+//! vault a program keeps for every pool of a mint).
 //!
 //! A write of one never republishes the pools that read it: it is read
 //! again from the store at the next boundary and its cell replaced. Only
@@ -8,6 +10,11 @@
 //! opened again: a mint's listed pools, and the pools that hold another
 //! such account in their list ([`Shared::binders`]). The pools that miss
 //! it are found that way, with no bound on how many wait.
+//!
+//! What a cell held before the boundary that read it again is kept while
+//! the boundary publishes ([`Shared::before`]): the copy a transaction
+//! found, for the self-check to judge a fill of a pool that reads a shared
+//! account on ([`crate::before`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::mem::discriminant;
@@ -15,6 +22,8 @@ use std::sync::Arc;
 
 use dad_search::market::{MintId, PoolId};
 use dad_store::{Got, Store};
+#[cfg(doc)]
+use dad_venue::Pool;
 use dad_venue::{Accounts, Address, Held};
 
 use crate::moment::moves;
@@ -62,6 +71,13 @@ pub(crate) struct Shared {
     pub(crate) binders: BTreeSet<(u32, PoolId)>,
     /// The cells to read again at the next boundary.
     pub(crate) touched: BTreeSet<u32>,
+    /// The cells a pool reads as an account many pools share
+    /// ([`Pool::shared`]), but its mints: their writes are remembered for
+    /// the self-check ([`crate::before`]).
+    pub(crate) declared: BTreeSet<u32>,
+    /// What each cell read again at this boundary held before it, until
+    /// its publishes are done.
+    pub(crate) was: Vec<(u32, Option<Arc<Live>>)>,
 }
 
 impl Shared {
@@ -80,6 +96,20 @@ impl Shared {
         id
     }
 
+    /// **The cell of `key`, where a pool reads it as shared**
+    /// ([`Shared::declared`]).
+    pub(crate) fn declared(&self, key: &Address) -> Option<u32> {
+        let id = *self.ids.get(key)?;
+        self.declared.contains(&id).then_some(id)
+    }
+
+    /// **What the cell `id` held before this boundary read it again**,
+    /// where it did; `None` where it did not, and the cell holds it still.
+    pub(crate) fn before(&self, id: u32) -> Option<Live> {
+        let (_, was) = self.was.iter().find(|(at, _)| *at == id)?;
+        Some(was.as_deref().cloned().unwrap_or(Live::NOT_HELD))
+    }
+
     /// The account at `key` was written, or may have gone: its cell is
     /// read again at the next boundary.
     pub(crate) fn touch(&mut self, key: &Address) {
@@ -89,13 +119,15 @@ impl Shared {
     }
 
     /// **Reads every touched cell again** from `store`: each whose
-    /// account came or went, with the mint it is where it is one.
+    /// account came or went, with the mint it is where it is one. What
+    /// each held before is kept until the next boundary ([`Shared::before`]).
     pub(crate) fn refresh(
         &mut self,
         reads: &Reads,
         store: &Store,
     ) -> Vec<(u32, Option<MintId>, bool)> {
         let mut read = Vec::with_capacity(self.touched.len());
+        self.was.clear();
         for id in std::mem::take(&mut self.touched) {
             let Some(&(key, mint)) = self.keys.get(id as usize) else {
                 continue;
@@ -110,8 +142,10 @@ impl Shared {
                 reads.moves(id, moves);
             }
             let was = cell.at.replace(Some(Arc::new(now.clone())));
-            let came_or_went =
-                was.is_none_or(|was| discriminant(&was.held) != discriminant(&now.held));
+            let came_or_went = was
+                .as_ref()
+                .is_none_or(|was| discriminant(&was.held) != discriminant(&now.held));
+            self.was.push((id, was));
             read.push((id, mint, came_or_went));
         }
         read
