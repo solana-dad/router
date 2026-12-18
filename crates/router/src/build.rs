@@ -64,7 +64,10 @@
 //! account, a mint) is refused 400 `bad_recipient`, since the output
 //! would land in an associated account it owns, out of the wallet's reach;
 //! and where that read fails or comes late, the build is refused 503
-//! `rpc`, never paid blind.
+//! `rpc`, never paid blind. The integrator's `feeAccount` is a wallet
+//! too: where the build reads the wallet, it reads that account in the
+//! same call, and a token account there is declined `platform_fee`, its
+//! fee would land in an associated account the token account owns.
 //!
 //! **Nothing on a build's path asks the node** but that one read of the
 //! wallet (or of another recipient alone), and the read of what a coin of
@@ -265,11 +268,11 @@ impl Router {
                         keys.push(key);
                     }
                 }
-                // Another recipient's own account, to know it is a
-                // wallet: in the same call.
-                if let Some(recipient) = another {
-                    if !keys.contains(&recipient) {
-                        keys.push(recipient);
+                // Another recipient's own account, and the fee's wallet,
+                // to know each is a wallet: in the same call.
+                for wallet in another.into_iter().chain(ask.fee_wallet) {
+                    if !keys.contains(&wallet) {
+                        keys.push(wallet);
                     }
                 }
                 (first, keys)
@@ -280,6 +283,15 @@ impl Router {
                 let read = self.read_once(&keys, until).await;
                 if let Some(recipient) = another {
                     recipient_is_a_wallet(read.as_ref(), &recipient)?;
+                }
+                if let (Some(read), Some(wallet)) = (&read, ask.fee_wallet) {
+                    if read.0.get(&wallet).is_some_and(|held| {
+                        held.as_ref().is_some_and(|account| !is_a_wallet(account))
+                    }) {
+                        return Err(failed(Fail::Declined(Declined::PlatformFee(
+                            "feeAccount is a token account: name the wallet the fee is paid to",
+                        ))));
+                    }
                 }
                 match read {
                     Some(read) => (with(&read, &read)?, 1),
@@ -678,17 +690,19 @@ const MULTISIG_LEN: usize = 355;
 /// call failed or came late), 503 `rpc`: never paid blind. Not on chain,
 /// or of any other program, it is.
 fn recipient_is_a_wallet(read: Option<&wallet::Read>, recipient: &Address) -> Result<(), Refused> {
-    use dad_token::address::{TOKEN_2022_PROGRAM, TOKEN_PROGRAM};
     match read.and_then(|read| read.0.get(recipient)) {
         None => Err(Refused::new(Code::Rpc, "")),
-        Some(Some(account))
-            if (account.owner == TOKEN_PROGRAM || account.owner == TOKEN_2022_PROGRAM)
-                && account.data.len() != MULTISIG_LEN =>
-        {
-            Err(dad_api::build::bad_recipient())
-        }
+        Some(Some(account)) if !is_a_wallet(account) => Err(dad_api::build::bad_recipient()),
         Some(_) => Ok(()),
     }
+}
+
+/// **Whether an account on chain can be a wallet**: not one of a token
+/// program, but its multisig.
+fn is_a_wallet(account: &dad_venue::Account) -> bool {
+    use dad_token::address::{TOKEN_2022_PROGRAM, TOKEN_PROGRAM};
+    !(account.owner == TOKEN_PROGRAM || account.owner == TOKEN_2022_PROGRAM)
+        || account.data.len() == MULTISIG_LEN
 }
 
 /// **The routes built**, on the pools `pins` hold, a leg's accounts

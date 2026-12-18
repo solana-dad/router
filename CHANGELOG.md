@@ -25,6 +25,10 @@ follow [semantic versioning](https://semver.org/).
   account owns, out of the wallet's reach (Jupiter's field of the same name
   takes a token account). Where that read fails or comes late, 503 `rpc`:
   never paid blind.
+- The integrator's `feeAccount` is read in the same call, where the build
+  reads the wallet: a token account there is declined `platform_fee`. It
+  was paid into an associated account the token account owns (Jupiter's
+  `feeAccount` is a token account).
 - A build that adds a fee its quote did not price (`feeAccount` and
   `feeBps` on a quote sent back that priced none) answers the amounts and
   the bound its transaction holds: `otherAmountThreshold` is `minReturn`

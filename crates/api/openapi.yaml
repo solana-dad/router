@@ -735,7 +735,7 @@ components:
           type: boolean
         feeAccount:
           type: string
-          description: "The integrator's wallet (alias feeWallet)."
+          description: "The integrator's wallet (alias feeWallet): a token fee goes to its associated token account of the fee's mint, a SOL fee to the wallet. Where the build reads the wallet, a token account here is declined platform_fee."
         feeWallet:
           type: string
         feeBps:

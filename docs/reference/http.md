@@ -241,7 +241,7 @@ One row a venue, in the order of their identifiers; always answered, before the 
 | `dexes` | list of string | no |  |
 | `excludeDex` | list of string | no |  |
 | `excludeDexes` | list of string | no |  |
-| `feeAccount` | string | no | The integrator's wallet (alias feeWallet). |
+| `feeAccount` | string | no | The integrator's wallet (alias feeWallet): a token fee goes to its associated token account of the fee's mint, a SOL fee to the wallet. Where the build reads the wallet, a token account here is declined platform_fee. |
 | `feeBps` | integer | no |  |
 | `feeOnInput` | boolean | no |  |
 | `feeWallet` | string | no |  |
