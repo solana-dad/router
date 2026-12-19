@@ -441,7 +441,8 @@ impl JsonRpc {
     /// The reader of `settings`, with the abilities they state, or else
     /// those the endpoint's discovery names: the baseline where it answers
     /// with anything but a document of its methods. Blocks not stated nor
-    /// named are asked for once ([`JsonRpc::gives_blocks`]). An endpoint
+    /// named are asked for once: one `getBlock` of the first slot, a
+    /// block or the node's word that it has no such block a yes. An endpoint
     /// that does not answer its discovery at all, after the background
     /// lane's attempts, does not open.
     pub async fn open(settings: Settings) -> Result<JsonRpc, OpenError> {
