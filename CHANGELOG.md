@@ -24,13 +24,23 @@ follow [semantic versioning](https://semver.org/).
   they are now at each quote, as it reads a config, instead of opening
   every pool of a vault again at each of its writes. A swap of any pool of
   a mint writes that mint's vault, and wrapped SOL's is read by two to
-  four thousand pools on mainnet: each such swap cost the writer about 75
-  ms, more than half its time at seven swaps of the venue a second.
-  Another pool's swap leaves what a
+  four thousand pools on mainnet. On a router following mainnet, each
+  swap of the venue cost the writer about 1,200 publishes and 30 ms on
+  average, up to 2,500 and 75 ms in its busiest minutes; read live, about
+  30 publishes and 2 ms. Its five-second peaks over 85% of a core
+  halved, and how far it fell behind the feed, up to 88 slots in four
+  hours before, was 8 at most in the hour and a half after, a start
+  included. Another pool's swap leaves what a
   pool's shares are worth but for a unit's rounding; the pool's spot rate
   (what ranks it) is the one of its last publish, which its own swaps
   bring.
 
+- A pool whose account names no vaults (`venues/meteora-damm-v1`'s), opened just
+  after a transaction's balance of one of its vaults that no pool wanted
+  yet, quotes from the boundary that opened it. The store holds such a
+  balance until a pool wants the account, and put it once the pool, first
+  published without it, wanted it: the pool missed the vault until the
+  vault's next write, a quiet vault's for as long as nobody traded it.
 - With `route.between_busy` on, a pool of a busy mint that misses a mint of
   its own (one the node was not asked to read yet) is read again for the
   busy mint's rates when that mint comes, which publishes the pool again,
@@ -73,7 +83,13 @@ follow [semantic versioning](https://semver.org/).
   before the trade or after it, gives `live_written`, as does one not held
   at the look, or forgotten and read again since. The writes of shared
   accounts that moved them are remembered for that in
-  `index.before.waits`, 4,096 at most, 24 bytes each.
+  `index.before.waits`, 4,096 at most, 24 bytes each. A pool of
+  `venues/meteora-damm-v1` is published by its own swaps alone now, so
+  the state before its trade is
+  often older than the self-check remembers writers and refusals for
+  (`BEFORE_SLOTS`), as a quiet pool's of any venue is: about a quarter of
+  its fills are judged, from three fifths, the others `other_writer` or,
+  until it trades after a start, `unproven`.
 
 ### For whoever builds on the crates, or proves them
 

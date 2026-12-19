@@ -606,6 +606,11 @@ impl Pinned for IndexPin {
     }
 }
 
+/// **How many times a boundary publishes again what its wants made the
+/// store hold** (balances that waited for a unit to want their account):
+/// a pool's vault comes, and what the pool then reads past it.
+const WANT_ROUNDS: usize = 3;
+
 /// **The index's follower**: the index's side of the writer's loop
 /// ([`Index::follower`]).
 pub struct IndexFollower {
@@ -631,10 +636,19 @@ impl IndexFollower {
     }
 
     /// What the index wants of the store, and what its states are now
-    /// counted at, told to the store.
-    fn want(&mut self, w: &mut Writer<'_>) {
+    /// counted at, told to the store. An account a want made the store
+    /// hold as an image of the balances of it that waited for a unit to
+    /// want it ([`Writer::put_balance`]) is as a write of it: what reads
+    /// it is published again. Whether one was.
+    fn want(&mut self, w: &mut Writer<'_>) -> bool {
+        let mut came = false;
         for (key, unit, class) in self.wants.drain(..) {
+            let was = w.store().partial(&key);
             w.want(key, unit, class);
+            if !was && w.store().partial(&key) {
+                self.graph.balance(&key);
+                came = true;
+            }
         }
         // Then the rows of the accounts let go, but those wanted again.
         let graph = &mut self.graph;
@@ -646,6 +660,7 @@ impl IndexFollower {
         for (unit, bytes) in self.graph.states.drain(..) {
             w.state(unit, bytes);
         }
+        came
     }
 }
 
@@ -707,7 +722,19 @@ impl Follower for IndexFollower {
         self.graph
             .boundary(&self.index, w.store(), false, &mut self.wants);
         self.graph.before.told(&self.index);
-        self.want(w);
+        // A pool first opened wants what it read as not held; where the
+        // store held balances of it that waited, a want puts them, and the
+        // pool is published again on them before the boundary ends, as a
+        // pool whose account names its vaults finds them wanted at its
+        // own write. A few rounds at most: each wants what the last read.
+        for _ in 0..WANT_ROUNDS {
+            if !self.want(w) {
+                break;
+            }
+            self.graph
+                .boundary(&self.index, w.store(), false, &mut self.wants);
+            self.graph.before.told(&self.index);
+        }
         // How old the least fresh state is, once a bucket of slots.
         let bucket = w.store().head() / 64;
         if bucket != self.aged_at {
