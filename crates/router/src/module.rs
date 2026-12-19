@@ -110,6 +110,7 @@ impl Module {
                 by_byte: &[],
                 named: &[],
                 unquoted: &[],
+                surcharged: &[],
                 unquoted_routes: &[],
             },
             experimental: false,

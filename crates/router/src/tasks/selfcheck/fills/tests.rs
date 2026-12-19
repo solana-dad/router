@@ -1696,6 +1696,7 @@ fn a_swap_the_module_says_it_does_not_price_is_not_judged() {
         by_byte: &[],
         named: &[],
         unquoted: &[],
+        surcharged: &[],
         unquoted_routes: &[],
     };
     let short = |q: u64| q - q / 100;
@@ -2265,6 +2266,7 @@ fn a_fill_read_from_balances_is_judged_on_the_side_its_call_states() {
         by_byte: &[],
         named: &[],
         unquoted: &[],
+        surcharged: &[],
         unquoted_routes: &[],
     };
     let kit_with = |calls| {

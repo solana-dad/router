@@ -96,6 +96,7 @@ const NONE: SwapCalls = SwapCalls {
     by_byte: &[],
     named: &[],
     unquoted: &[],
+    surcharged: &[],
     unquoted_routes: &[],
 };
 
@@ -170,12 +171,35 @@ const TICKS: SwapCalls = SwapCalls {
 
 /// **The launch curves quoted in a token or SOL that move to pools of
 /// their own**: `buy_exact_in` and `sell_exact_in` pin the input,
-/// `buy_exact_out` and `sell_exact_out` the output.
+/// `buy_exact_out` and `sell_exact_out` the output. Each names a sharer's
+/// rate, a cut on top of the curve's fees that the trader's front end
+/// sets and the module's legs leave at zero: a swap whose rate is more
+/// than nothing is not the module's to quote.
 const BUYS_AND_SALES: SwapCalls = {
     use dad_venue_raydium_launchlab::program::instruction as i;
+    use dad_venue_raydium_launchlab::trade::SHARE_FEE_RATE_AT;
+    const AT: usize = SHARE_FEE_RATE_AT as usize;
     SwapCalls {
         exact_in: &[&i::BUY_EXACT_IN, &i::SELL_EXACT_IN],
         exact_out: &[&i::BUY_EXACT_OUT, &i::SELL_EXACT_OUT],
+        surcharged: &[
+            Named {
+                call: &i::BUY_EXACT_IN,
+                at: AT,
+            },
+            Named {
+                call: &i::SELL_EXACT_IN,
+                at: AT,
+            },
+            Named {
+                call: &i::BUY_EXACT_OUT,
+                at: AT,
+            },
+            Named {
+                call: &i::SELL_EXACT_OUT,
+                at: AT,
+            },
+        ],
         ..NONE
     }
 };
@@ -317,6 +341,7 @@ const CURVES: SwapCalls = {
         by_byte: &[],
         named: &[],
         unquoted: &[&d::MULTI_HOP_CURVE_SWAP],
+        surcharged: &[],
         unquoted_routes: &[dad_venue_pumpfun::program::MAYHEM_PROGRAM],
     }
 };
@@ -339,6 +364,7 @@ const CURVE_POOLS: SwapCalls = {
         by_byte: &[],
         named: &[],
         unquoted: &[&d::MULTI_HOP_SWAP],
+        surcharged: &[],
         unquoted_routes: &[dad_venue_pumpfun::program::MAYHEM_PROGRAM],
     }
 };
