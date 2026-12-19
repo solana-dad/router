@@ -35,7 +35,7 @@ follow [semantic versioning](https://semver.org/).
   (what ranks it) is the one of its last publish, which its own swaps
   bring.
 
-- A pool whose account names no vaults (Meteora DAMM v1's), opened just
+- A pool whose account names no vaults (`venues/meteora-damm-v1`'s), opened just
   after a transaction's balance of one of its vaults that no pool wanted
   yet, quotes from the boundary that opened it. The store holds such a
   balance until a pool wants the account, and put it once the pool, first
@@ -83,8 +83,9 @@ follow [semantic versioning](https://semver.org/).
   before the trade or after it, gives `live_written`, as does one not held
   at the look, or forgotten and read again since. The writes of shared
   accounts that moved them are remembered for that in
-  `index.before.waits`, 4,096 at most, 24 bytes each. A DAMM v1 pool is
-  published by its own swaps alone now, so the state before its trade is
+  `index.before.waits`, 4,096 at most, 24 bytes each. A pool of
+  `venues/meteora-damm-v1` is published by its own swaps alone now, so
+  the state before its trade is
   often older than the self-check remembers writers and refusals for
   (`BEFORE_SLOTS`), as a quiet pool's of any venue is: about a quarter of
   its fills are judged, from three fifths, the others `other_writer` or,
