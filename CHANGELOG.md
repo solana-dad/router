@@ -8,6 +8,34 @@ follow [semantic versioning](https://semver.org/).
 
 ### Protocol modules
 
+- Four protocol modules are stable, on with no setting: `venues/byreal`,
+  `venues/pancakeswap`, `venues/dlmm-pro` and `venues/juplend`. A router
+  that did not turn them on in `profile.experimental` follows them after
+  the upgrade, and its list of venues changes with them: the snapshot the
+  build before saved is not loaded, and the first start is a cold one,
+  unless `profile.exclude_venues` names the four. Each was proved again on
+  cases recorded on the chain's state of the day, every trade but one of
+  `venues/pancakeswap`'s (500,000 USDC, a walk past a transaction's
+  compute, which the router never builds), and run on a router following
+  mainnet, its swaps built and simulated on the chain, none sent. Of 143
+  simulated within three slots of their quote, 139 paid the quote to the
+  atom and 4 within 0.31 bps; three more, built with no slippage, were
+  refused by their bound, the pool having moved. Of 75 simulated six slots
+  or so after their quote, none paid more than 2.5 bps under it. The
+  self-check judged every fill of the three with a decoder to the atom or
+  within its tolerance: 2,959 of `venues/byreal`'s on one router in four
+  hours, 524 on another started fresh, and there the few of the other two
+  (4 and 1). No decoder reads `venues/juplend`'s fills, which are not
+  judged.
+- Three stay experimental. `venues/manifest` paid its quote to the atom in
+  every swap simulated (73, of up to 0.4 SOL, up to six slots after the
+  quote); it stays off until it is measured at the sizes a router routes
+  through it. `venues/archer`'s books held nothing to sell on the pairs
+  asked. `venues/deriverse` opens no pool on a router started fresh: the
+  maps read for its open are dropped as accounts no venue claims, and read
+  again, about once a second, and every quote of it is `fetching`; on a case of 20,000 USDC it spends 136,868
+  compute units for 124,848 declared. Both are to be fixed before it is on.
+
 - `venues/dlmm-pro` is proved on the build its program deployed at slot
   482,848,103 (`f5772ba1…`), its cases recorded again on it; the build of
   480,098,866 it was proved on is no longer the chain's. The program's
