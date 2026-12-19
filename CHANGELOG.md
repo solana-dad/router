@@ -66,6 +66,28 @@ follow [semantic versioning](https://semver.org/).
   fee: exact-in, up to the whole fee above the least the transaction
   delivers.
 
+### Quotes and builds
+
+- A split looks past the routes its search found. Its candidates keep room
+  for the pools of the pair, at most half of the 24, so a deep pool of the
+  pair that cannot take the whole amount alone is still among them where
+  the routes found are many. Where the best route moves the price by
+  10 bps or more, the split also prices routes of two steps through up to
+  five hubs at an eighth of the amount (`HUB_SHARE`), so that a route
+  through a hub whose pools refuse the whole amount takes a part of it.
+  Where no single route fills the amount, a split is looked for before
+  the ask is refused: routes that each fill a part serve it. On a
+  router's snapshot of mainnet, 182 asks of $1 to $100,000 priced against
+  every route (`perf`'s `oracle`): the best single route was already the
+  search's (0.03 bps left on average), but the split left 2.69 bps on
+  average below the best split of at most four routes, 19.1 bps at
+  $100,000, and refused asks that routes of the pair fill (`work_spent`).
+  It now leaves 0.74 bps on average and 1.8 at $100,000, and serves them,
+  for about 2% more quotes a search. On 1,092 live asks, each beside the
+  version before at the same slot: 906 answered instead of 888, the
+  answers of both 0.40 bps better on average and 4.0 at $100,000, and the
+  median time of a quote the same.
+
 ### Feed, forks, repairs and restarts
 
 - A Yellowstone Ping labelled `dad-tx-gap:processed:<first>:<resume>`, a
@@ -118,6 +140,11 @@ follow [semantic versioning](https://semver.org/).
   a vault a program keeps for every pool of a mint. `false` by default.
   The index reads such an account live where it is held. The kit's
   `VaultsSpec::shared` and `VaultsSpec::vaults` make pools that say so.
+- `perf`'s `oracle`: on a router's snapshot, the search's quote of each
+  ask of a list beside every route the snapshot's pools offer: the best
+  single route, and the best split of at most four routes and of more,
+  with and without the search's own rule for a split. It says how many
+  bps the search leaves below each, run by hand.
 
 ## 0.2.0 - 2026-12-17
 
