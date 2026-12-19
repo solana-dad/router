@@ -33,6 +33,12 @@
 //!    such pool either;
 //! 4. nothing opens: **unknown_pool**.
 //!
+//! **A pool its swaps do not write** (`Venue::unwritten`) is one no feed
+//! brings: each trade on it, in the sample or not, that the router does not
+//! hold it at is handed over as the trade names it ([`Sight::traded`]), with
+//! nothing read. In the sample, one only named so far is read as 3 says, not
+//! taken for forgotten.
+//!
 //! A read that fails is no answer: the trade is not looked at.
 
 use std::collections::BTreeMap;
@@ -154,8 +160,13 @@ pub trait Sight {
     /// The accounts the router holds.
     fn held(&self) -> &dyn Accounts;
 
-    /// Whether the directory notes `key` as a pool of one of `mints`.
-    fn noted(&self, key: &Address, mints: &[Address]) -> bool;
+    /// The directory's note of `key` as a pool of one of `mints`.
+    fn noted(&self, key: &Address, mints: &[Address]) -> Option<PoolNote>;
+
+    /// **A trade on a pool the router does not hold, which its swaps do
+    /// not write**: `note` is the pool as the trade names it, with no
+    /// account it reads.
+    fn traded(&self, note: PoolNote);
 
     /// **Whether `key`, an account a published pool misses, is being
     /// read**: first missed by a trade looked at less than
@@ -229,10 +240,23 @@ pub fn look(trade: &Trade, registry: &Registry, sight: &dyn Sight, deep: bool) -
             });
         }
     }
-    deeper(venue, trade, sight, deep).map(|outcome| Looked {
+    let looked = deeper(venue, trade, sight, deep).map(|outcome| Looked {
         outcome,
         published: false,
-    })
+    });
+    if let Some(named) = &trade.unwritten {
+        if matches!(sight.held().get(&named.pool), Held::NotHeld) {
+            let id = venue.info().id;
+            sight.traded(PoolNote::new(
+                named.pool,
+                id,
+                named.mints,
+                Vec::new(),
+                trade.slot,
+            ));
+        }
+    }
+    looked
 }
 
 /// The look of a trade whose pool the router does not publish.
@@ -255,7 +279,16 @@ fn deeper(venue: &dyn Venue, trade: &Trade, sight: &dyn Sight, deep: bool) -> Op
             Held::Present(_) | Held::Absent => {}
         }
     }
-    if unheld.iter().any(|k| sight.noted(k, &trade.mints)) {
+    // A note of no account is a trade's, of a pool nobody read.
+    let only_named = |note: &PoolNote| {
+        note.reads.is_empty()
+            && trade
+                .unwritten
+                .as_ref()
+                .is_some_and(|u| u.pool == note.pool)
+    };
+    let mut notes = unheld.iter().filter_map(|k| sight.noted(k, &trade.mints));
+    if notes.any(|note| !only_named(&note)) {
         return Some(Outcome::Forgotten);
     }
     if unheld.is_empty() {
@@ -443,7 +476,8 @@ mod tests {
     struct Seen {
         published: Vec<(Address, Result<(), Refusal>)>,
         held: Chain,
-        noted: Vec<Address>,
+        noted: Vec<PoolNote>,
+        traded: RefCell<Vec<PoolNote>>,
         node: Chain,
         fail: bool,
         reads: RefCell<Vec<Vec<Address>>>,
@@ -457,6 +491,7 @@ mod tests {
                 published: Vec::new(),
                 held: Chain::new(),
                 noted: Vec::new(),
+                traded: RefCell::new(Vec::new()),
                 node: Chain::new(),
                 fail: false,
                 reads: RefCell::new(Vec::new()),
@@ -483,8 +518,12 @@ mod tests {
             &self.held
         }
 
-        fn noted(&self, key: &Address, _mints: &[Address]) -> bool {
-            self.noted.contains(key)
+        fn noted(&self, key: &Address, _mints: &[Address]) -> Option<PoolNote> {
+            self.noted.iter().find(|n| n.pool == *key).cloned()
+        }
+
+        fn traded(&self, note: PoolNote) {
+            self.traded.borrow_mut().push(note);
         }
 
         fn read(&self, keys: &[Address]) -> Option<Vec<Read>> {
@@ -537,6 +576,7 @@ mod tests {
             sampled: true,
             accounts,
             mints,
+            unwritten: None,
         }
     }
 
@@ -670,6 +710,38 @@ mod tests {
         assert!(notes[0].reads.contains(&pool.state.quote_vault));
     }
 
+    /// **A pool its swaps do not write is handed over as each trade on it
+    /// names it**, sampled or not, with nothing read, until the router
+    /// holds it; one only named so far is read in the sample, not forgotten.
+    #[test]
+    fn a_pool_its_swaps_do_not_write_is_handed_over_as_named() {
+        let registry = registry();
+        let coin = address("named coin");
+        let pool = vaults(coin);
+        let id = KIT_VAULTS.info().id;
+        let mut t = trade(id, vec![pool.key], vec![coin, SOL]);
+        t.unwritten = Some(Box::new(crate::sample::Unwritten {
+            pool: pool.key,
+            mints: [coin, SOL],
+        }));
+        let named = PoolNote::new(pool.key, id, [coin, SOL], Vec::new(), 40);
+
+        let mut seen = Seen::new();
+        pool.put(&mut seen.node);
+        assert_eq!(outcome(&t, &registry, &seen, false), None);
+        assert_eq!(*seen.traded.borrow(), std::slice::from_ref(&named));
+        assert!(seen.reads.borrow().is_empty());
+
+        seen.noted = vec![named];
+        assert_eq!(outcome(&t, &registry, &seen, true), Some(Outcome::Routable));
+        assert_eq!(*seen.found.borrow(), [pool.key]);
+
+        let mut seen = Seen::new();
+        pool.put(&mut seen.held);
+        assert_eq!(outcome(&t, &registry, &seen, false), None);
+        assert!(seen.traded.borrow().is_empty(), "held");
+    }
+
     /// **A pool let go is forgotten, read for no one; a pool the venue
     /// refuses says why; nothing that opens is an unknown pool; a read
     /// that fails is no answer.**
@@ -682,7 +754,7 @@ mod tests {
         let t = trade(id, vec![pool.key], vec![coin, SOL]);
 
         let mut seen = Seen::new();
-        seen.noted = vec![pool.key];
+        seen.noted = vec![PoolNote::new(pool.key, id, [coin, SOL], Vec::new(), 5)];
         assert_eq!(
             outcome(&t, &registry, &seen, true),
             Some(Outcome::Forgotten)

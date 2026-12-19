@@ -135,6 +135,18 @@ follow [semantic versioning](https://semver.org/).
   answers of both 0.40 bps better on average and 4.0 at $100,000, and the
   median time of a quote the same.
 
+- A coin whose lookup ended before it read every pool the directory notes
+  for it is looked up again by the next request: a read the node refused
+  (an endpoint's `upstream throttled`, for one), a lookup evicted, or one
+  that spent its four rounds. The coin was taken as looked at in full, from
+  the pools the router held, and no later request read the directory for
+  it: it was quoted through the pools held until the feed brought the
+  others with a trade on them, which a quiet pool may never have. On a
+  router started from its directory with no snapshot, behind an endpoint
+  that throttled its reads, a coin with 99 pools noted had none of them
+  read, and pairs stayed up to half below a router that held their pools,
+  ask after ask.
+
 ### Feed, forks, repairs and restarts
 
 - A Yellowstone Ping labelled `dad-tx-gap:processed:<first>:<resume>`, a
@@ -166,19 +178,32 @@ follow [semantic versioning](https://semver.org/).
 
 ### Self-check
 
+- A pool whose account the swaps do not write is found on a router started
+  from nothing. No feed brings such a pool: a router learnt of it from one
+  trade in `selfcheck.sample` (16), and a coin that also had a pool the
+  feed brings was answered on that one, however thin. Every trade on such a
+  pool now notes it in the directory as the trade names it, with no read,
+  and the next request for its coin reads it, the coin asked for before or
+  not. `venues/fluxbeam` is the one module concerned.
+  `dad_router_selfcheck_named_total` counts the pools noted so.
 - A fill of a pool that reads a shared account is judged on that account
   as it was before the fill's boundary read it again, the copy the
   transaction found; another transaction's write of it in the fill's slot,
   before the trade or after it, gives `live_written`, as does one not held
   at the look, or forgotten and read again since. The writes of shared
   accounts that moved them are remembered for that in
-  `index.before.waits`, 4,096 at most, 24 bytes each. A pool of
-  `venues/meteora-damm-v1` is published by its own swaps alone now, so
-  the state before its trade is
-  often older than the self-check remembers writers and refusals for
-  (`BEFORE_SLOTS`), as a quiet pool's of any venue is: about a quarter of
-  its fills are judged, from three fifths, the others `other_writer` or,
-  until it trades after a start, `unproven`.
+  `index.before.waits`, 4,096 at most, 24 bytes each.
+- A fill on a state before older than 150 slots, a quiet pool's, is judged
+  by what the self-check let go of that pool. One transaction told as
+  writing any pool kept, or one write refused of any account they read, once
+  it was let go at its age, left every such fill `other_writer`. The slot
+  let go last is kept for each pool and each account now, 4,096 of each at
+  most in `index.before.waits` (3 MiB, from 1), and a write of a shared
+  account refused at a slot before that of the copy the fill found no longer
+  counts. On two routers started together on one feed, an hour on,
+  `venues/meteora-damm-v1` had 488 of 857 fills judged with it and 294 of
+  857 without, none past its bar in any venue; most of the others are pools
+  that had not traded since the start, or that traded twice in a slot.
 
 ### For whoever builds on the crates, or proves them
 
@@ -186,6 +211,10 @@ follow [semantic versioning](https://semver.org/).
   `venues/`, as the tool's other commands do: `dad record dlmm-pro …`
   answered "no module answers", the folder's name being none of its
   venue's spellings. A test records every module by its folder's name.
+- `Venue::unwritten`: where a swap that does not write its pool names it
+  and the two mints of its pair. `None` by default. `Sight::noted` answers
+  the directory's note, and `Sight::traded` is told each trade on such a
+  pool the router does not hold.
 - `Pool::shared`: whether an account the pool reads is one many pools
   read whose writes by the others leave the pool's price where it was, as
   a vault a program keeps for every pool of a mint. `false` by default.

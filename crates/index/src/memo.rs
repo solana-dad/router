@@ -25,7 +25,7 @@
 //! [`Venue::successors`]: dad_venue::Venue::successors
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::atomic::{AtomicU32, AtomicU64, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8, Ordering};
 use std::sync::Arc;
 
 use dad_budget::{Bound, Ledger, PartId, PartSpec, Tier};
@@ -84,6 +84,11 @@ pub(crate) struct Coin {
     /// gave it one: a request finds its published state with no list.
     ids: Box<[AtomicU32]>,
     looked: AtomicU8,
+    /// Whether the directory was given a pool of it that nobody read,
+    /// since a request last read the directory for it ([`Index::noted`]).
+    ///
+    /// [`Index::noted`]: crate::Index::noted
+    noted: AtomicBool,
     used: AtomicU64,
 }
 
@@ -106,6 +111,16 @@ impl Coin {
             Looked::Unknown => 0,
         };
         self.looked.store(n, Ordering::Release);
+    }
+
+    /// The directory was given a pool of it that nobody read, or a request
+    /// is about to read it. What was said last.
+    pub(crate) fn set_noted(&self, noted: bool) -> bool {
+        self.noted.swap(noted, Ordering::AcqRel)
+    }
+
+    pub(crate) fn noted(&self) -> bool {
+        self.noted.load(Ordering::Acquire)
     }
 
     /// The number of the pool at `at` of its pools, where it has one.
@@ -246,6 +261,7 @@ impl Memo {
             cands,
             successors: None,
             looked: AtomicU8::new(0),
+            noted: AtomicBool::new(false),
             used: AtomicU64::new(head),
         });
         for cand in entry.cands.iter() {
@@ -283,6 +299,7 @@ impl Memo {
                 .map(|id| AtomicU32::new(id.load(Ordering::Acquire)))
                 .collect(),
             looked: AtomicU8::new(had.looked.load(Ordering::Acquire)),
+            noted: AtomicBool::new(had.noted()),
             used: AtomicU64::new(had.used.load(Ordering::Relaxed)),
         });
         let (before, after) = (had.bytes(), entry.bytes());

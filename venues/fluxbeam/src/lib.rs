@@ -140,6 +140,11 @@ impl Venue for FluxBeam {
         &[&instruction::SWAP]
     }
 
+    /// A swap moves the vaults and the pool mint, and only reads the pool.
+    fn unwritten(&self) -> Option<[usize; 3]> {
+        Some([trade::POOL_AT, trade::MINT_IN_AT, trade::MINT_OUT_AT])
+    }
+
     /// The account names both mints and both vaults, A first.
     fn names(&self, role: Role, data: &[u8]) -> Option<Named> {
         let state = pool_state(role, data)?;

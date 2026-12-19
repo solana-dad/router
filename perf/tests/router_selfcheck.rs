@@ -12,8 +12,9 @@ use dad_perf::router::selfcheck;
 const HELD: [(&str, u64, u64); 4] = [
     // The list of the trades, the trade's accounts, the transaction's
     // mints and the trade's copy of them; its place in the queue is the
-    // queue's buffer, kept.
-    ("selfcheck.intake.swap", 4, 672),
+    // queue's buffer, kept. The list's first room is four trades, each with
+    // a pointer to the pool of a swap that does not write it (none here).
+    ("selfcheck.intake.swap", 4, 704),
     ("selfcheck.intake.claim", 0, 0),
     ("selfcheck.intake.none", 0, 0),
     ("selfcheck.intake.write", 0, 0),

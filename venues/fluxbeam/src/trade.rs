@@ -21,6 +21,11 @@ pub const AMOUNT_IN_AT: u16 = 1;
 /// Where the least output accepted sits: a real minimum, of what reaches
 /// the destination after the output mint's transfer fee.
 pub const MIN_OUT_AT: u16 = 9;
+/// The places of the pool, of the input's mint and of the output's, among
+/// the instruction's accounts.
+pub const POOL_AT: usize = 0;
+pub const MINT_IN_AT: usize = 9;
+pub const MINT_OUT_AT: usize = 10;
 
 /// The accounts of a swap, each already resolved.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -101,6 +106,11 @@ mod tests {
         };
         let ix = swap(&accounts, 0x0102_0304_0506_0708, 0x1112_1314_1516_1718);
         assert_eq!(ix.accounts.len(), 14);
+        // The pool is named where the module says, and not written.
+        assert_eq!(ix.accounts[POOL_AT].pubkey, accounts.pool);
+        assert!(!ix.accounts[POOL_AT].is_writable);
+        assert_eq!(ix.accounts[MINT_IN_AT].pubkey, accounts.mint_in);
+        assert_eq!(ix.accounts[MINT_OUT_AT].pubkey, accounts.mint_out);
         let data = ix.data;
         assert_eq!(data.len(), DATA_LEN);
         assert_eq!(data[..1], instruction::SWAP);

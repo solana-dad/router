@@ -655,7 +655,7 @@ fn behind_off(w: &World) {
 }
 
 /// An exact-in quote of a hundredth of a SOL for the coin.
-fn ask() -> Ask {
+pub(crate) fn ask() -> Ask {
     Ask {
         input: WRAPPED_SOL_MINT,
         output: COIN,
@@ -2036,6 +2036,48 @@ fn a_route_in_memory_is_answered_with_no_read_awaited_and_its_pool_read_behind()
     assert_eq!(pools(&next), [deep.key], "through the pool read behind");
     assert!(next.amount_out > first.amount_out);
     assert_eq!(w.node.calls().len(), 2, "from memory");
+    w.router.stop();
+}
+
+/// **A pool whose read failed is read by a later ask**, its coin looked
+/// for in full. The coin is priced through the pool held, and looked for
+/// in full; then its deeper pool, which it does not derive, is noted, and
+/// the read of it fails behind an answer. Once the node answers, the next
+/// asks read it and go through it.
+///
+/// Red (the mark of the note lifted by a fetch that read nothing): every
+/// later ask is answered on the pool held, with nothing read.
+#[test]
+fn a_noted_pool_whose_read_failed_is_read_by_a_later_ask() {
+    let w = world(Settings::default(), None, None);
+    push(&w.router, &w.chain, &keys_of(&w.pool), 20);
+    assert!(wait(&w.router, |r| from_memory(r).is_ok()), "held, priced");
+    let through = |pool: Address| {
+        let answer = block_on(w.router.quote_cold(&ask())).expect("priced");
+        answer.looked == Looked::Complete && pools(&answer) == [pool]
+    };
+    assert!(at_last(|| through(w.pool.key)), "looked for in full");
+    // A lookup an ask left behind, done before the note: the ask below
+    // would join it and read nothing.
+    assert!(at_last(|| landed(&w)), "no lookup left");
+    let deep = VaultsSpec::new(
+        address("cold noted deep"),
+        COIN,
+        WRAPPED_SOL_MINT,
+        [1 << 40, 1 << 40],
+    );
+    deep.put(&mut w.node.chain.lock().unwrap());
+    let mints = [COIN, WRAPPED_SOL_MINT];
+    let note = PoolNote::new(deep.key, KIT_VAULTS.info().id, mints, Vec::new(), 21);
+    w.router.directory().note(&note).unwrap();
+    w.router.index().noted(&COIN);
+    w.node.fail.store(true, Ordering::Relaxed);
+    let asked = |w: &World| w.node.calls().iter().flatten().any(|k| *k == deep.key);
+    let failed = block_on(w.router.quote_cold(&ask())).expect("priced from memory");
+    assert_eq!(pools(&failed), [w.pool.key]);
+    assert!(at_last(|| asked(&w) && landed(&w)), "its read failed");
+    w.node.fail.store(false, Ordering::Relaxed);
+    assert!(at_last(|| through(deep.key)), "read again");
     w.router.stop();
 }
 

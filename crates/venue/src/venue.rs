@@ -200,6 +200,16 @@ pub trait Venue: Send + Sync + 'static {
         &[]
     }
 
+    /// **Where a swap that does not write its pool names it**: the places,
+    /// among the accounts of each instruction of [`Venue::swaps`], of the
+    /// pool and of the two mints of its pair. A feed brings the accounts a
+    /// transaction writes, so it never brings such a pool: a caller that
+    /// reads the chain's transactions learns of the pool from here, with
+    /// no read. `None`, the default: a swap writes its pool.
+    fn unwritten(&self) -> Option<[usize; 3]> {
+        None
+    }
+
     /// **Open a pool from its account.** The account must be owned by the
     /// venue's program: bytes that read as a pool under another owner are
     /// [`Refusal::Degenerate`]. An account the opening reads and the caller
