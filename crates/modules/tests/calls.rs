@@ -595,6 +595,50 @@ fn a_swap_of_three_more_venues_is_read_by_its_decoder() {
     }
 }
 
+/// **A swap of the launch curves that pays a sharer's cut is not the
+/// module's to quote**: the trader's front end set a rate on top of the
+/// curve's fees, 0.5% here, which the module's legs leave at zero, so the
+/// fill is read whole, on the side its call pins, and not judged. A buy
+/// and a sale, each with the input pinned. The curve's other recorded
+/// trades name no rate and are judged as before
+/// (`a_swap_of_three_more_venues_is_read_by_its_decoder`). Red with the
+/// lists given no sharer's rate: each is judged on the module's quote,
+/// which prices no cut, 50 bps over the fill at a rate of 0.5%.
+#[test]
+fn a_swap_of_the_launch_curves_that_pays_a_sharer_is_not_quoted() {
+    use dad_venue_raydium_launchlab::MODULE as CURVES;
+    for (name, amounts) in [
+        (
+            "70cfc9ed2be96ac36b2e772a5f4e2348afaa646e1baca2048d7a16f8cdca9ef9",
+            (100_000_000, 3_390_262_178_232),
+        ),
+        (
+            "cf50783cb33f0671ea13564ca91dadd1f08144e125ffd317b8ac575f79069e84",
+            (3_390_262_178_232, 93_425_127),
+        ),
+    ] {
+        let (fills, _) = fills("raydium-launchlab", name);
+        let mine: Vec<&Fill> = fills
+            .iter()
+            .filter(|(v, _)| *v == CURVES.info().name)
+            .map(|(_, f)| f)
+            .collect();
+        let [fill] = mine[..] else {
+            panic!("{name}: one fill, {fills:?}");
+        };
+        assert_eq!(
+            (fill.source, fill.side, fill.unquoted),
+            (
+                Source::Decoder,
+                Some(Mode::ExactIn),
+                Some(Abstain::UnquotedCall)
+            ),
+            "{name}"
+        );
+        assert_eq!((fill.amount_in, fill.amount_out), amounts, "{name}");
+    }
+}
+
 /// **A swap of the whirlpools and a buy of the launch curves without logs
 /// are read by their modules' decoders** from what a feed carries: a
 /// whirlpool's `swap` and `swap_v2` from their two transfers, their mints

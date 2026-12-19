@@ -205,8 +205,24 @@ follow [semantic versioning](https://semver.org/).
   857 without, none past its bar in any venue; most of the others are pools
   that had not traded since the start, or that traded twice in a slot.
 
+- A swap of `venues/raydium-launchlab` that pays a sharer's cut, a rate
+  on top of the curve's fees that the trader's front end sets and the
+  module's legs leave at zero, is not judged (`unquoted_call`). It was
+  judged on the module's quote, which prices no cut, and read as a model
+  quote 50 bps over its fill at a rate of 0.5%: a bar of the model passed,
+  which turns the venue red at once, and with `selfcheck.stop_on_red` the
+  router held the curves out of its routes until twenty clean fills. Two
+  such trades did so on a router following mainnet within its first hour
+  once more fills were judged by their own pool (above).
+
 ### For whoever builds on the crates, or proves them
 
+- `SwapCalls` has a list `surcharged` (`Named`: a call and where the rate
+  it pays on top of the venue's fees is): a call whose rate is more than
+  nothing is not the module's to quote (`Abstain::UnquotedCall`). A
+  `SwapCalls` written field by field needs the new one (`surcharged: &[]`
+  keeps today's judgments); one made with `..SwapCalls::default()` does
+  not.
 - `dad record` and `record` take a module by the name of its folder in
   `venues/`, as the tool's other commands do: `dad record dlmm-pro …`
   answered "no module answers", the folder's name being none of its

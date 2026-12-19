@@ -89,9 +89,11 @@ pub struct Fill {
 /// their first ones (`by_byte`); those that name the amount they pin
 /// (`named`), which a fill that moved less on that side stopped short
 /// of; those the module's quote does not price (a hop the program runs
-/// for another program, on another rule); and the programs that, calling
-/// the venue's, trade on a rule the module does not quote. A swap in none
-/// of the lists is judged on either side.
+/// for another program, on another rule); those that name a cut of their
+/// own on top of the venue's fees (`surcharged`), which the module's quote
+/// does not price where it is more than nothing; and the programs that,
+/// calling the venue's, trade on a rule the module does not quote. A swap
+/// in none of the lists is judged on either side.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct SwapCalls {
     pub exact_in: &'static [&'static [u8]],
@@ -99,6 +101,11 @@ pub struct SwapCalls {
     pub by_byte: &'static [SideByte],
     pub named: &'static [Named],
     pub unquoted: &'static [&'static [u8]],
+    /// Where a call names a rate it pays on top of the venue's fees, as a
+    /// sharer's cut a trader's front end sets: eight bytes little-endian
+    /// at `at`. A call whose rate is not zero was priced on a rule the
+    /// module does not quote ([`Abstain::UnquotedCall`]).
+    pub surcharged: &'static [Named],
     pub unquoted_routes: &'static [Address],
 }
 
@@ -145,6 +152,7 @@ impl SwapCalls {
             .chain(self.exact_out)
             .chain(self.by_byte.iter().map(|b| &b.call))
             .chain(self.unquoted)
+            .chain(self.surcharged.iter().map(|s| &s.call))
             .any(|d| data.starts_with(d))
     }
 
@@ -165,11 +173,27 @@ impl SwapCalls {
         }
     }
 
+    /// Whether a call of `data` names a rate of its own on top of the
+    /// venue's fees that is more than nothing ([`SwapCalls::surcharged`]).
+    /// Data too short to hold the rate names none.
+    pub fn surcharged(&self, data: &[u8]) -> bool {
+        self.surcharged.iter().any(|s| {
+            data.starts_with(s.call)
+                && s.at
+                    .checked_add(8)
+                    .and_then(|end| data.get(s.at..end))
+                    .is_some_and(|rate| rate.iter().any(|b| *b != 0))
+        })
+    }
+
     /// Why a call of `data`, under a top-level instruction of the program
     /// `route` (the venue's own where `None`), is not the module's to
     /// quote, where it is not.
     pub fn unquoted(&self, data: &[u8], route: Option<&Address>) -> Option<Abstain> {
         if self.unquoted.iter().any(|d| data.starts_with(d)) {
+            return Some(Abstain::UnquotedCall);
+        }
+        if self.surcharged(data) {
             return Some(Abstain::UnquotedCall);
         }
         route
@@ -1385,6 +1409,43 @@ mod tests {
         assert_eq!(judge(&pool, &chain, &CLOCK, &stated), Err(Abstain::Mode));
     }
 
+    /// **A call that names a cut of its own on top of the venue's fees**
+    /// is not the module's to quote where the cut is more than nothing:
+    /// a rate of zero, data too short to hold it, or another call, say
+    /// nothing; the call's side is still its own.
+    #[test]
+    fn a_call_that_names_a_cut_of_its_own_is_quoted_only_at_zero() {
+        let calls = SwapCalls {
+            exact_in: &[&[1, 1]],
+            surcharged: &[Named {
+                call: &[1, 1],
+                at: 4,
+            }],
+            ..SwapCalls::default()
+        };
+        let data = |rate: u64| {
+            let mut d = vec![1, 1, 0, 0];
+            d.extend_from_slice(&rate.to_le_bytes());
+            d
+        };
+        assert_eq!(calls.unquoted(&data(0), None), None);
+        assert_eq!(
+            calls.unquoted(&data(5_000), None),
+            Some(Abstain::UnquotedCall)
+        );
+        assert_eq!(
+            calls.unquoted(&data(1 << 56), None),
+            Some(Abstain::UnquotedCall)
+        );
+        assert_eq!(calls.unquoted(&data(5_000)[..11], None), None, "cut short");
+        assert_eq!(
+            calls.unquoted(&[2, 1, 0, 0, 9, 9, 9, 9, 9, 9, 9, 9], None),
+            None
+        );
+        assert_eq!(calls.side(&data(5_000)), Some(Mode::ExactIn));
+        assert!(calls.names(&data(5_000)));
+    }
+
     /// **What a module says of its swaps**: the side each pins, and the
     /// calls and routes its quote does not price; the route is the
     /// top-level instruction's program where it is not the swap's own,
@@ -1399,6 +1460,7 @@ mod tests {
             by_byte: &[],
             named: &[],
             unquoted: &[&[3]],
+            surcharged: &[],
             unquoted_routes: &[ROUTE],
         };
         let ix = |program: u8, data: Vec<u8>, inner: Option<u16>| IxSeen {
