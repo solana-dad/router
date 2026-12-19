@@ -173,6 +173,34 @@ name = "dad-metrics"
 version = "0.1.0"
 
 [[package]]
+name = "dad-modules"
+version = "0.2.0"
+dependencies = [
+ "dad-router",
+ "dad-venue-archer",
+ "dad-venue-byreal",
+ "dad-venue-deriverse",
+ "dad-venue-dlmm-pro",
+ "dad-venue-fluxbeam",
+ "dad-venue-heaven",
+ "dad-venue-juplend",
+ "dad-venue-manifest",
+ "dad-venue-meteora-damm-v1",
+ "dad-venue-meteora-damm-v2",
+ "dad-venue-meteora-dbc",
+ "dad-venue-meteora-dlmm",
+ "dad-venue-moonit",
+ "dad-venue-orca-whirlpool",
+ "dad-venue-pancakeswap",
+ "dad-venue-pumpfun",
+ "dad-venue-pumpswap",
+ "dad-venue-raydium-clmm",
+ "dad-venue-raydium-cpmm",
+ "dad-venue-raydium-launchlab",
+ "dad-venue-raydium-v4",
+]
+
+[[package]]
 name = "dad-num"
 version = "0.1.1"
 
@@ -187,6 +215,7 @@ dependencies = [
  "dad-decode",
  "dad-index",
  "dad-ingest",
+ "dad-modules",
  "dad-perf-count",
  "dad-router",
  "dad-search",

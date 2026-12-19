@@ -819,6 +819,10 @@ fn search_of<M: Market>(
         };
         return (Err(why), false);
     }
+    // No route served: routes that each take a part of the amount may.
+    if let Some(answer) = split_use::instead(&mut search, b, failed.declined) {
+        return (Ok(answer), false);
+    }
     (Err(failed.why), failed.worded)
 }
 

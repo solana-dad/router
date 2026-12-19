@@ -13,6 +13,7 @@ dad-cold                # the directory a measured index notes its pools in
 dad-decode              # the trade decoder, whose reading of a transaction is measured
 dad-index               # the index, whose republish, state load and lists are measured
 dad-ingest              # the follower a measured index is told through
+dad-modules             # the public modules, whose registry a router's snapshot is loaded under (`oracle`)
 dad-router              # the router a quote request is served by, measured as the service serves it
 dad-service             # the service's decoder of a query, its quote journal and its answer's bytes, measured on a served request
 dad-search              # the search, whose quotes are counted and measured

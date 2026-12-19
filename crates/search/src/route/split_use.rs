@@ -1,5 +1,5 @@
 //! **A split**: the amount over several routes, where that pays more than
-//! the route served.
+//! the route served, or where no route is served.
 //!
 //! Looked for after a route is served, and only where the ask allows it
 //! ([`Ask::split`](super::Ask::split)), is exact in, is no cycle, and the
@@ -10,15 +10,24 @@
 //! spends nothing more.
 //!
 //! - **The candidates**, at most [`SPLIT_ROUTES`]: the routes priced at the
-//!   whole amount, the best first; each pool of the pair alone, whether it
-//!   filled the whole amount or not (a pool that refuses past an amount is
-//!   a split's natural partner). A route of three steps is no candidate.
-//!   No search is made for more: a route of two steps that refuses the
-//!   whole amount, which only a look at a smaller amount would find, is
-//!   not looked for, for the time of every quote. A pair whose routes
-//!   found do not go together, or whose bound
-//!   ([`crate::split::may_pay`]) cannot pay the least gain, costs the
-//!   look nothing more.
+//!   whole amount, the best first, leaving room for each pool of the pair
+//!   alone, up to half the places, whether it filled the whole amount or
+//!   not (a pool that refuses past an amount is a split's natural
+//!   partner, and the routes found at the whole amount through one middle
+//!   are many). Where the route served moves its price by
+//!   [`HUB_IMPACT_BPS`] or more, beside them the route through each hub
+//!   (at most [`HUBS_MOST`]) on the best pool of each leg for a share of
+//!   the amount ([`HUB_SHARE`]), priced on an allowance of its own
+//!   ([`HUB_WORK`]): a route of two steps that refuses the whole amount,
+//!   or pays less for it than another, may pay best for a part of it. A
+//!   route of three steps is no candidate. A pair whose routes found do
+//!   not go together, or whose bound ([`crate::split::may_pay`]) cannot
+//!   pay the least gain, costs the look nothing more.
+//! - **Where no route is served** ([`instead`]): no route found fills the
+//!   whole amount, or the guard declined each. Where the ask allows a
+//!   split and the pair has a pool, the same look is made, the routes
+//!   through the hubs with it, beside no route: a split that passes is
+//!   served, and otherwise the search says why it served none, as before.
 //! - **The routes that may go together**: no pool in common, at most
 //!   [`SPLIT_STEPS`] steps for any two, and none crosses a pool whose
 //!   wrapped-SOL side is native SOL (the wallet's lamports, which the
@@ -57,9 +66,12 @@ use super::quote::{Path, Search};
 use super::rank::{Candidate, Said, Whole};
 use super::references::{self, Chains, References};
 use super::ROUTES_MOST;
-use super::{Answer, Ask, Buildable, DeclinedRoute, Fixed, Flags, NoAnswer, Route, Routes, Spent};
+use super::{
+    Answer, Ask, Buildable, DeclinedRoute, Fixed, Flags, NoAnswer, PoolRefusal, Route, Routes,
+    Spent,
+};
 use crate::guard::{self, Amounts, Reference};
-use crate::market::{Market, Pinned, PoolId};
+use crate::market::{Looked, Market, MintId, Pinned, PoolId, RANKED};
 use crate::split::{self as share, Split};
 
 /// The least impact of the route served, in bps, for a split to be looked
@@ -80,6 +92,27 @@ pub const SPLIT_WORK: u32 =
 
 /// The most steps two routes of a split take together.
 pub const SPLIT_STEPS: usize = 3;
+
+/// **The share of the amount the routes through the hubs are looked for
+/// at** ([`HUB_IMPACT_BPS`]): an eighth. A route of two steps that
+/// refuses the whole amount, or pays less for it than another, may pay
+/// best for a part of it. (Measured on a router's snapshot: of a quarter
+/// and an eighth, an eighth found the partners of the most splits.)
+pub const HUB_SHARE: u64 = 8;
+
+/// **The impact of the route served, in bps, from which the routes through
+/// the hubs are looked for at a share of the amount**: ten. Under it, a
+/// route of two steps, which pays two pools' fees, pays less than what the
+/// route served gives up for a share.
+pub const HUB_IMPACT_BPS: u16 = 10;
+
+/// **The work of the look through the hubs** of its own: the two legs
+/// through each hub, each priced as a search prices a leg, the ranked
+/// pools of its pair.
+pub const HUB_WORK: u32 = (2 * HUBS_MOST * RANKED) as u32;
+
+/// The hubs a split's look goes through at the most.
+pub const HUBS_MOST: usize = 5;
 
 /// The divisions a split's look tries at the most: each after one that
 /// does not pass leaves out a route that builds on no transaction alone,
@@ -117,7 +150,6 @@ pub(super) fn split<M: Market>(
     b: &dyn Buildable,
     answer: Answer,
 ) -> Result<Answer, NoAnswer> {
-    let ask = search.ask;
     if !looked_for(search, &answer) {
         return Ok(answer);
     }
@@ -130,16 +162,126 @@ pub(super) fn split<M: Market>(
             .routes
             .first()
             .is_some_and(|route| route.hops.len() == 1);
-    if routes_found + pools < 2 || alone {
+    // A route through a hub found at a share of the amount may go with
+    // the pair's one pool, where the route served moves its price enough.
+    let hubs = answer
+        .measured
+        .impact
+        .is_some_and(|impact| impact.bps >= HUB_IMPACT_BPS)
+        && pools > 0;
+    if (routes_found + pools < 2 || alone) && !hubs {
         return Ok(answer);
     }
     // Two routes go together within three steps: one of them takes one.
     if search.seen.pair.is_empty() && search.routes.iter().all(|route| route.hops.len() > 1) {
         return Ok(answer);
     }
-    candidates(search);
-    // Nothing is priced where no two of the routes found may go together:
-    // their steps and pools first, the pools' sides only for two that do.
+    let single = Single::of(&answer);
+    match look(search, b, &single, hubs) {
+        Look::Not => Ok(answer),
+        Look::Priced(served) => {
+            // What the answer cost is what the search spent, the split's
+            // looking included.
+            let mut answer = served.unwrap_or(answer);
+            answer.spent.quotes = search.p.work.spent();
+            answer.spent.cut = search.p.work.cut();
+            Ok(answer)
+        }
+    }
+}
+
+/// **A split where no route was served**: no route found fills the whole
+/// amount, or the guard declined each, and routes that each take a part
+/// of it may: the pools of the pair, the routes found, and the routes
+/// through each hub found at a share of the amount ([`HUB_SHARE`]).
+/// `None` where none is served; the search then says why it served no
+/// route, as before.
+pub(super) fn instead<M: Market>(
+    search: &mut Search<'_, M>,
+    b: &dyn Buildable,
+    declined: Fixed<DeclinedRoute, OFFERED>,
+) -> Option<Answer> {
+    let ask = search.ask;
+    if !ask.split || ask.mode != Mode::ExactIn || search.ends.cycle() {
+        return None;
+    }
+    // Two routes go together within three steps: one of them takes one.
+    if search.seen.pair.is_empty() {
+        return None;
+    }
+    let m = search.p.m;
+    let single = Single {
+        out: 0,
+        refusals: search.seen.listed(),
+        declined,
+        looked: guarded::looked(m, ask),
+        context_slot: m.head(),
+        deep_sample: None,
+    };
+    match look(search, b, &single, true) {
+        Look::Priced(Some(answer)) => Some(answer),
+        _ => None,
+    }
+}
+
+/// **What a split's answer keeps of the route it would replace**, or of
+/// the search where it replaces none ([`instead`]).
+struct Single {
+    /// What the route pays; nothing where there is none.
+    out: u64,
+    refusals: Fixed<PoolRefusal, 16>,
+    declined: Fixed<DeclinedRoute, OFFERED>,
+    looked: Looked,
+    context_slot: u64,
+    deep_sample: Option<u64>,
+}
+
+impl Single {
+    fn of(answer: &Answer) -> Single {
+        Single {
+            out: answer.amount_out,
+            refusals: answer.refusals.clone(),
+            declined: answer.declined,
+            looked: answer.looked,
+            context_slot: answer.context_slot,
+            deep_sample: answer.deep_sample,
+        }
+    }
+}
+
+/// **How a split's look ended**: nothing priced, and the answer stands as
+/// it was; or prices asked, and a split served or none.
+#[expect(
+    clippy::large_enum_variant,
+    reason = "an answer is one value, with no allocation: a declined route is carried in place"
+)]
+enum Look {
+    Not,
+    Priced(Option<Answer>),
+}
+
+/// **The split's look**, beside `single`: its candidates, with the routes
+/// through the hubs at a share of the amount where `hubs`, their division
+/// and the split served. See the [module](self).
+fn look<M: Market>(
+    search: &mut Search<'_, M>,
+    b: &dyn Buildable,
+    single: &Single,
+    hubs: bool,
+) -> Look {
+    let ask = search.ask;
+    let spent = search.p.work.spent();
+    if hubs {
+        // The legs through the hubs are priced on an allowance of their
+        // own, however much the search spent.
+        search.p.capped = true;
+        search.p.work.allow(HUB_WORK);
+    }
+    candidates(search, hubs);
+    search.p.capped = false;
+    // Nothing more is priced where no two of the routes found may go
+    // together: their steps and pools first, the pools' sides only for
+    // two that do.
     let m = search.p.m;
     let paths_found: &[Path] = search.paths;
     let any_pair = paths_found.iter().enumerate().any(|(i, a)| {
@@ -147,8 +289,12 @@ pub(super) fn split<M: Market>(
             .iter()
             .any(|b| apart(a, b) && !native(m, a) && !native(m, b))
     });
+    let not = |search: &mut Search<'_, M>| match search.p.work.spent() == spent {
+        true => Look::Not,
+        false => Look::Priced(None),
+    };
     if !any_pair {
-        return Ok(answer);
+        return not(search);
     }
     // The amounts are priced while the work lasts, the split's own
     // allowance beside what the search spent: an amount the work cut is
@@ -163,6 +309,7 @@ pub(super) fn split<M: Market>(
     let paths = std::mem::take(search.paths);
     let mut routes = Vec::with_capacity(paths.len());
     let probe = share::probe(x);
+    let hub_spent = search.p.work.spent();
     for path in &paths {
         // A route that builds alone and in no split (a venue with no live
         // row in the program's config) is no candidate.
@@ -189,10 +336,15 @@ pub(super) fn split<M: Market>(
     }
     // Where the routes found cannot pay the least gain, nothing more is
     // looked for.
-    if !share::may_pay(x, answer.amount_out, &routes) {
+    if !share::may_pay(x, single.out, &routes) {
         search.p.capped = false;
         *search.paths = paths;
-        return Ok(answer);
+        // The answer stands as it was where only the probes were priced,
+        // as before the hubs were looked through.
+        return match hub_spent == spent {
+            true => Look::Not,
+            false => Look::Priced(None),
+        };
     }
     let mut served = None;
     // Each try after one that does not pass: without the routes of it that
@@ -203,7 +355,7 @@ pub(super) fn split<M: Market>(
     for _ in 0..TRIES {
         let Ok(found) = share::search(
             x,
-            answer.amount_out,
+            single.out,
             &routes,
             most,
             |i, j| admits(m, &paths[i], &paths[j]),
@@ -211,7 +363,7 @@ pub(super) fn split<M: Market>(
         ) else {
             break;
         };
-        match serve(search, b, &paths, &found, x, fee_bps, &answer) {
+        match serve(search, b, &paths, &found, x, fee_bps, single) {
             Ok(more) => {
                 served = Some(more);
                 break;
@@ -233,12 +385,7 @@ pub(super) fn split<M: Market>(
     }
     search.p.capped = false;
     *search.paths = paths;
-    // What the answer cost is what the search spent, the split's looking
-    // included.
-    let mut answer = served.unwrap_or(answer);
-    answer.spent.quotes = search.p.work.spent();
-    answer.spent.cut = search.p.work.cut();
-    Ok(answer)
+    Look::Priced(served)
 }
 
 /// What the program leaves of `deposit` to swap once it took a fee of
@@ -297,26 +444,67 @@ pub(super) fn own_impact_at<M: Market>(search: &mut Search<'_, M>, at: usize) ->
 
 /// **The candidates of a split found without a search**, into
 /// [`Search::paths`]: the routes priced at the whole amount and each pool
-/// of the pair alone (see the [module](self)).
-fn candidates<M: Market>(search: &mut Search<'_, M>) {
+/// of the pair alone (see the [module](self)); and where `hubs`, the route
+/// through each hub on the best pool of each leg for a share of the
+/// amount ([`HUB_SHARE`]), at most [`HUBS_MOST`] hubs, beside them.
+fn candidates<M: Market>(search: &mut Search<'_, M>, hubs: bool) {
     let mut paths = std::mem::take(search.paths);
     paths.clear();
+    // The routes found, the best first, leave room for the pools of the
+    // pair, up to half the candidates: a pool that refuses the whole
+    // amount is a split's natural partner, and the routes found at the
+    // whole amount through one middle are many.
+    let kept = SPLIT_ROUTES - search.seen.pair.len().min(SPLIT_ROUTES / 2);
     for route in search.routes.iter() {
-        add(&mut paths, as_path(route));
+        add(&mut paths, as_path(route), kept);
     }
     let (input, output) = (search.ends.input, search.ends.output);
     for &pool in search.seen.pair.iter() {
         let mut path = Path::new();
         let _ = path.push((pool, input, output));
-        add(&mut paths, path);
+        add(&mut paths, path, SPLIT_ROUTES);
+    }
+    for route in search.routes.iter() {
+        add(&mut paths, as_path(route), SPLIT_ROUTES);
+    }
+    if hubs {
+        let share = (search.amount / HUB_SHARE).max(1);
+        let walk = walk(SPLIT_STEPS);
+        let m = search.p.m;
+        let mut through: Fixed<MintId, HUBS_MOST> = Fixed::new();
+        for &hub in m
+            .hubs()
+            .iter()
+            .filter(|&&hub| hub != input && hub != output)
+        {
+            if through.push(hub).is_err() {
+                break;
+            }
+        }
+        for &hub in through.iter() {
+            if !search.joined(input, hub) || !search.joined(hub, output) {
+                continue;
+            }
+            let Some(&one) = search.leg(input, search.input, hub, share, walk).first() else {
+                continue;
+            };
+            let to_hub = search.output(&one);
+            let Some(&two) = search.leg(hub, to_hub, output, one.out, walk).first() else {
+                continue;
+            };
+            let mut path = Path::new();
+            let _ = path.push((one.pool, input, hub));
+            let _ = path.push((two.pool, hub, output));
+            add(&mut paths, path, SPLIT_ROUTES + HUBS_MOST);
+        }
     }
     *search.paths = paths;
 }
 
 /// `path` among the candidates, where it is no candidate yet, of fewer
-/// than three steps, and there is room.
-fn add(paths: &mut Vec<Path>, path: Path) {
-    if paths.len() < SPLIT_ROUTES && path.len() < SPLIT_STEPS && !paths.contains(&path) {
+/// than three steps, and there is room: fewer than `room` candidates.
+fn add(paths: &mut Vec<Path>, path: Path, room: usize) {
+    if paths.len() < room && path.len() < SPLIT_STEPS && !paths.contains(&path) {
         paths.push(path);
     }
 }
@@ -435,7 +623,7 @@ fn serve<M: Market>(
     split: &Split,
     x: u64,
     fee_bps: u16,
-    single: &Answer,
+    single: &Single,
 ) -> Result<Answer, Lost> {
     let mut lost = Lost::Other;
     served(search, b, paths, split, (x, fee_bps), single, &mut lost).ok_or(lost)
@@ -468,7 +656,7 @@ fn served<M: Market>(
     paths: &[Path],
     split: &Split,
     (x, fee_bps): (u64, u16),
-    single: &Answer,
+    single: &Single,
     lost: &mut Lost,
 ) -> Option<Answer> {
     let ask = search.ask;
@@ -1010,6 +1198,130 @@ mod tests {
             share::gain_bps(answer.amount_out, alone.amount_out) >= 1,
             "{answer:?}"
         );
+        repriced(&market, &answer);
+    }
+
+    /// The most a pool takes of `input` at `walk`, to a quarter of an
+    /// `E12`: what it pays for, and not past it.
+    fn fills(market: &MemoryMarket, pool: Address, input: Address, walk: Walk) -> u64 {
+        (1..=4_096u64)
+            .map(|k| k * E12 / 4)
+            .take_while(|&v| pays(market, pool, input, v, walk).is_some())
+            .last()
+            .unwrap_or(0)
+    }
+
+    /// A walking pool of `base` against `quote` that holds fewer bins
+    /// than the amounts here need: it refuses past what they hold.
+    fn narrow(kit: &mut Kit, base: Address, quote: Address) -> Address {
+        kit.walk_with(base, quote, |spec| {
+            (28..40).fold(spec, |spec, i| spec.bin(i, Bin { base: 0, quote: 0 }))
+        })
+    }
+
+    /// **Where no route fills the whole amount, routes that each fill a
+    /// part of it are served as a split.** Two walking pools of X against S,
+    /// each refusing the amount alone and the two together taking it: the
+    /// ask is refused without a split, and served on both with one. (No
+    /// route was served, and a split was looked for only beside one: the
+    /// ask was refused.)
+    #[test]
+    fn where_no_route_fills_the_amount_pools_that_each_fill_a_part_are_split() {
+        let [s, ..] = kit::hubs();
+        let x = mint("x");
+        let mut kit = Kit::default();
+        let one = narrow(&mut kit, x, s);
+        let two = narrow(&mut kit, x, s);
+        let market = kit.market();
+        let (alone, shared) = (
+            fills(&market, one, s, super::walk(1)),
+            fills(&market, one, s, walk(SPLIT_STEPS)),
+        );
+        let amount = alone + E12 / 4;
+        assert!(amount < 2 * shared, "{alone} {shared}");
+        let mut asked = ask(s, x, amount, 2);
+        asked.limits = kit::HALF;
+        assert!(kit::quote(&market, &asked).is_err());
+        asked.split = true;
+        let answer = kit::quote(&market, &asked).unwrap();
+        let pools: Vec<Address> = answer.routes.iter().map(|r| r.steps[0].pool).collect();
+        assert!(pools.contains(&one) && pools.contains(&two), "{answer:?}");
+        assert_eq!(answer.amount_in, amount);
+        repriced(&market, &answer);
+    }
+
+    /// **A route through a hub that refuses the whole amount takes a
+    /// share.** A buys B on a pool of vaults its amount moves by about two
+    /// percent, or through the hub U, on a deep pool of A and U and a
+    /// walking pool of U and B at a better price that refuses the whole
+    /// amount: the split gives the route through U a share, found at a
+    /// share of the amount, and pays more than the pool of the pair alone.
+    /// (The route through U was priced at the whole amount only, refused,
+    /// and no candidate: the pool of the pair was served alone.)
+    #[test]
+    fn a_route_through_a_hub_that_refuses_the_whole_amount_takes_a_share() {
+        let [_, u, ..] = kit::hubs();
+        let (a, b) = (mint("a"), mint("b"));
+        let mut kit = Kit::default();
+        kit.pool(a, u, [DEEP * E12, DEEP * E12], 1);
+        let walking = narrow(&mut kit, b, u);
+        let market = kit.market();
+        let amount = 2 * fills(&market, walking, u, walk(SPLIT_STEPS));
+        let direct = kit.pool(a, b, [50 * amount, 50 * amount], 30);
+        let market = kit.market();
+        let mut asked = ask(a, b, amount, 2);
+        asked.limits = kit::HALF;
+        let alone = kit::quote(&market, &asked).unwrap();
+        assert_eq!(kit::pools(&alone), [direct], "{alone:?}");
+        asked.split = true;
+        let answer = kit::quote(&market, &asked).unwrap();
+        let through: Vec<Vec<Address>> = answer
+            .routes
+            .iter()
+            .map(|r| r.steps.iter().map(|step| step.pool).collect())
+            .collect();
+        assert!(
+            through.iter().any(|pools| pools.contains(&walking)),
+            "{answer:?}"
+        );
+        assert!(
+            share::gain_bps(answer.amount_out, alone.amount_out) >= 1,
+            "{answer:?}"
+        );
+        repriced(&market, &answer);
+    }
+
+    /// **The pools of the pair keep their room among a split's candidates
+    /// where the routes found are many.** A buys B on a pool of vaults its
+    /// amount moves, through thirty middles, each a route found at the
+    /// whole amount, or on a walking pool of the pair at a better price
+    /// that refuses the whole amount: the walking pool takes a share.
+    /// (The routes found filled every candidate's place, the pool of the
+    /// pair was none, and the split went without it.)
+    #[test]
+    fn the_pools_of_the_pair_keep_their_room_where_the_routes_found_are_many() {
+        let (a, b) = (mint("a"), mint("b"));
+        let mut kit = Kit::default();
+        let walking = narrow(&mut kit, b, a);
+        let market = kit.market();
+        let amount = 2 * fills(&market, walking, a, walk(SPLIT_STEPS));
+        kit.pool(a, b, [50 * amount, 50 * amount], 30);
+        for i in 0..30 {
+            let m = mint(&format!("middle {i}"));
+            kit.pool(a, m, [20 * amount, 20 * amount], 30);
+            kit.pool(m, b, [20 * amount, 20 * amount], 30);
+        }
+        let market = kit.market();
+        let mut asked = ask(a, b, amount, 2);
+        asked.limits = kit::HALF;
+        asked.split = true;
+        let answer = kit::quote(&market, &asked).unwrap();
+        let pools: Vec<Address> = answer
+            .routes
+            .iter()
+            .flat_map(|r| r.steps.iter().map(|step| step.pool))
+            .collect();
+        assert!(pools.contains(&walking), "{answer:?}");
         repriced(&market, &answer);
     }
 }

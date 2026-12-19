@@ -109,7 +109,7 @@ pub(super) fn flags(
 }
 
 /// Whether the two mints were looked for in full, and if not how.
-fn looked<M: Market>(m: &M, ask: &Ask) -> Looked {
+pub(super) fn looked<M: Market>(m: &M, ask: &Ask) -> Looked {
     match (m.looked(&ask.input), m.looked(&ask.output)) {
         (Looked::Complete, Looked::Complete) => Looked::Complete,
         (Looked::Fetching, _) | (_, Looked::Fetching) => Looked::Fetching,

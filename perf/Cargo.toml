@@ -44,6 +44,9 @@ serde_json = "1"
 # its decoder, its record kept in the log's ring, its answer's bytes.
 dad-router = { path = "../crates/router" }
 dad-service = { path = "../crates/service" }
+# The public modules as a router of them holds them: the registry a
+# snapshot of such a router is read with (`oracle`).
+dad-modules = { path = "../crates/modules" }
 # The search, and the made-up venues its market is made of: what a
 # search costs, on pools no module names.
 dad-search = { path = "../crates/search" }
