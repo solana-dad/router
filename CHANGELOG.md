@@ -220,17 +220,17 @@ follow [semantic versioning](https://semver.org/).
   disabled: they are `stopped` (`dad_router_selfcheck_trades_total`), and
   kept apart as the forgotten are. A curve a buy completes is looked at in
   the trades of its last slots once the stop is written, and each was
-  counted against the venue: on a router following mainnet,
-  `unroutable:PumpFunBc` and `unroutable:MeteoraDbc` went on and off 16
-  times in fifty minutes, for 156 and 83 such trades of 199,000 and 13,000,
+  counted against the venue: on a router following mainnet, the
+  `unroutable` of two bonding curves' venues went on and off 16 times in
+  fifty minutes, for 156 and 83 such trades of 199,000 and 13,000,
   while the fill check, on the state each trade found, refused none as
   inactive. A pool the chain fills that had stopped before is still the
   fill check's to say (`refused:inactive`).
 - `selfcheck_blind:<venue>` waits 64 slots of the head (about 25 seconds)
   for the trade of a write that ends 1,024 slots with no trade of the
   venue seen. The write comes first, and the first trade of a quiet venue
-  made it blind for the half second between: `selfcheck_blind:Moonit`
-  went on and off seven times in four and a half hours.
+  made it blind for the half second between: one venue's
+  `selfcheck_blind` went on and off seven times in four and a half hours.
 
 ### For whoever builds on the crates, or proves them
 
