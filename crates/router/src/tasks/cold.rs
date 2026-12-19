@@ -1871,10 +1871,10 @@ pub(crate) async fn fetched(
     read(ctx, asked, waits, until).await
 }
 
-/// The freshness check and discovery on `answer`, inside `until`. Under
-/// the light profile a pool the feed does not follow, older than eight
-/// slots, is read or the quote is refused; the full profile returns
-/// `answer`.
+/// The freshness check and discovery on `answer`, inside `until`. A pool
+/// behind the gate the search met is read or the quote is refused
+/// ([`crate::profile::read_gated`]); under the light profile so is a pool
+/// the feed does not follow, older than eight slots.
 #[expect(
     clippy::result_large_err,
     reason = "the search's own answer, carried in place with no allocation"
@@ -1885,6 +1885,7 @@ pub(crate) async fn finish(
     answer: Result<Answer, NoAnswer>,
     until: Instant,
 ) -> Result<Answer, NoAnswer> {
+    let answer = crate::profile::read_gated(ctx, asked, answer, until).await;
     let answer = crate::profile::reread(ctx, asked, answer, until).await;
     discover::after(ctx, asked, answer, until).await
 }

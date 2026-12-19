@@ -68,6 +68,9 @@ pub const DUST: u64 = 10_000_000;
 /// answer names ([`Seen::wanted`]).
 pub const WANTED_MOST: usize = 64;
 
+/// **The most pools behind the gate a search keeps** ([`Seen::behind`]).
+pub const GATED_MOST: usize = 64;
+
 /// **What a search met while it priced**, beside its routes.
 #[derive(Debug, Default)]
 pub(super) struct Seen {
@@ -79,6 +82,10 @@ pub(super) struct Seen {
     /// [`WANTED_MOST`]: what a caller that reads them all in one call asks
     /// for ([`super::Scratch::wanted`]), where an answer names the first.
     pub(super) wanted: Vec<Address>,
+    /// Every pool behind the gate it met, once each, at most
+    /// [`GATED_MOST`], whether it answered or not: what a caller that
+    /// reads them asks for ([`super::Scratch::gated`]).
+    pub(super) behind: Vec<PoolId>,
     /// How many pools the pair has, and those of them the ask's venues
     /// allow, in the pair's fixed order.
     pub(super) pair_pools: usize,
@@ -98,6 +105,7 @@ impl Seen {
         self.gated = false;
         self.missing.clear();
         self.wanted.clear();
+        self.behind.clear();
         self.pair_pools = 0;
         self.pair.clear();
         self.refused.clear();
@@ -108,6 +116,7 @@ impl Seen {
     /// The bytes the lists hold, at their capacities.
     pub(super) fn held(&self) -> usize {
         self.wanted.capacity() * size_of::<Address>()
+            + self.behind.capacity() * size_of::<PoolId>()
             + self.pair.capacity() * size_of::<PoolId>()
             + self.refused.capacity() * size_of::<(usize, PoolId, PoolRefusal)>()
             + self.first.capacity() * size_of::<PoolId>()
@@ -126,6 +135,13 @@ impl Seen {
                 }
             }
             Unpriced::Refused(_) => {}
+        }
+    }
+
+    /// Notes a pool behind the gate, once, [`GATED_MOST`] at most.
+    pub(super) fn gated(&mut self, pool: PoolId) {
+        if self.behind.len() < GATED_MOST && !self.behind.contains(&pool) {
+            self.behind.push(pool);
         }
     }
 

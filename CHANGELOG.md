@@ -74,6 +74,26 @@ follow [semantic versioning](https://semver.org/).
   `dad-gap:` is for account writes: the balances of the vaults it follows
   come with the transactions. It was read as a keepalive, and the hole
   left those balances behind until the vaults were written again.
+- A request whose search meets a pool behind the gate (a hole in the feed
+  being repaired, a slot the chain left not read again) reads that pool
+  before it is answered: its accounts and its two mints, 32 pools a read,
+  two reads at most, on the request's own lane within `request.cold_ms`,
+  and the search runs again on what was read. It is never answered on the
+  pools left alone: where the read fails, is late, or the pool is still
+  behind once read (a node behind the feed), it is refused. A request was
+  refused `reread_gate` in a millisecond with no read tried, or answered
+  on the other pools of its pair however far below the one left out
+  (654 bps below on a pair whose main pool was behind the gate after a
+  cut). New counters `quotes_gated_read_total` and
+  `quotes_gated_refused_total`.
+- A node whose `rpc.discover` does not name `getBlock`, with `rpc.blocks`
+  left at `none`, is asked for one block (the first slot's, with no
+  transaction): a block, or the node's word that it has no such block,
+  says it serves them. solana.dad's discovery names its own methods alone,
+  and a router left at the defaults repaired every reconnect of the feed
+  by reading everything it held again, at `rpc.calls_per_second`, its
+  pools behind the gate for minutes; a short hole is now repaired by the
+  keys its blocks wrote.
 
 ### Self-check
 

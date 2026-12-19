@@ -762,3 +762,146 @@ fn a_stopped_pools_last_state_behind_the_gate_is_no_reference() {
     assert!(index.stopped(a, b).is_some(), "the index holds it still");
     router.stop();
 }
+
+/// Runs `f` to its end on this thread.
+fn block_on<F: std::future::Future>(f: F) -> F::Output {
+    use std::task::{Context, Poll, Wake, Waker};
+    struct Unpark(std::thread::Thread);
+    impl Wake for Unpark {
+        fn wake(self: Arc<Self>) {
+            self.0.unpark();
+        }
+    }
+    let waker = Waker::from(Arc::new(Unpark(std::thread::current())));
+    let mut cx = Context::from_waker(&waker);
+    let mut f = std::pin::pin!(f);
+    loop {
+        if let Poll::Ready(out) = f.as_mut().poll(&mut cx) {
+            return out;
+        }
+        std::thread::park_timeout(Duration::from_millis(20));
+    }
+}
+
+/// **A quote while a cut in the stream is repaired reads the pools behind
+/// the gate its search meets, or is refused**: two pools of a coin against
+/// SOL, the one that pays more written last before the cut (its coin's
+/// vault again in the cut, which the feed never brings), the other written
+/// again after it. While the repair runs (the node fails every call of the
+/// background lane and every block), the first is behind the gate. With
+/// the node failing every call, the quote is refused, never answered on
+/// the other pool alone; once the node answers, the quote reads the first
+/// pool on the request's own lane and is answered on it, as the node holds
+/// it. Red without the reads: answered on the pool that pays 5% less.
+#[test]
+fn a_quote_during_a_repair_reads_the_pools_behind_the_gate_or_is_refused() {
+    use dad_search::market::Status;
+    use dad_search::route::{Ask, NoAnswer, VenueSet};
+    use dad_testkit::accounts::Chain;
+    use dad_testkit::vaults::VaultsSpec;
+    use dad_token::address::WRAPPED_SOL_MINT as SOL;
+
+    let coin = coin(9);
+    // A SOL each; 2.1 coins a SOL, then 2, then 2.2 once the cut moved it.
+    let more = VaultsSpec::canonical(coin, [2_100_000_000, 1_000_000_000]);
+    let less = VaultsSpec::new(
+        Address::new_from_array([0x62; 32]),
+        coin,
+        SOL,
+        [2_000_000_000, 1_000_000_000],
+    );
+    let moved = VaultsSpec::canonical(coin, [2_200_000_000, 1_000_000_000]);
+    // A pool's accounts, its own first: the store admits a vault once a
+    // pool wants it.
+    let written = |spec: &VaultsSpec, slot: u64| -> Vec<Event> {
+        let mut chain = Chain::new();
+        spec.put(&mut chain);
+        let mut accounts: Vec<_> = chain.iter().map(|(k, a)| (*k, a.clone())).collect();
+        accounts.sort_by_key(|(k, _)| *k != spec.key);
+        accounts.iter().map(|(k, a)| write(*k, a, slot)).collect()
+    };
+    let (feed, hands) = hand(abilities());
+    let router = start(Box::new(feed), hands.node.clone(), settings());
+    let mut before = genesis();
+    before.extend(written(&more, FIRST));
+    before.extend(written(&less, FIRST));
+    before.extend(slots(FIRST + 1, FIRST + 10, |_| Vec::new()));
+    hands.all(before);
+    let trades = |r: &Router| {
+        let pools = r.index().census().pools;
+        [more.key, less.key].iter().all(|key| {
+            pools
+                .iter()
+                .any(|p| p.key == *key && p.status == Status::Trades)
+        })
+    };
+    assert!(within(60, || trades(&router)), "both pools trade");
+    settles(&router, &hands.node, 30);
+
+    // The cut: ten slots the feed never brings, the coin's vault of the
+    // pool that pays more written in them; then the second session.
+    hands.node.fail_background(true);
+    hands.say(Event::Closed(Why::Ended));
+    let vault = more.state.base_vault;
+    let in_cut = written(&moved, FIRST + 12)
+        .into_iter()
+        .filter(|e| matches!(e, Event::Account(w) if w.key == vault));
+    for e in in_cut.chain(slots(FIRST + 11, FIRST + 20, |_| Vec::new())) {
+        hands.lose(e);
+    }
+    hands.say(opened(2, None));
+    let mut after = written(&less, FIRST + 21);
+    after.extend(slots(FIRST + 21, FIRST + 30, |_| Vec::new()));
+    hands.all(after);
+    let repairing = |r: &Router| {
+        let fresh = matches!(r.store().get(&less.state.base_vault), Got::Present(_, s, _) if s > FIRST + 20);
+        fresh && r.store().coverage().repairing()
+    };
+    assert!(within(60, || repairing(&router)), "the repair runs");
+    let gated = |r: &Router| {
+        let pools = r.index().census().pools;
+        pools
+            .iter()
+            .any(|p| p.key == more.key && p.status == Status::Gated)
+    };
+    assert!(
+        within(60, || gated(&router)),
+        "the pool that pays more is behind the gate"
+    );
+
+    let ask = Ask {
+        input: SOL,
+        output: coin,
+        amount: 1_000_000,
+        mode: dad_venue::Mode::ExactIn,
+        slippage_bps: 50,
+        max_steps: 3,
+        venues: VenueSet::ALL,
+        split: false,
+        deposit: None,
+        reserve_keys: 0,
+        limits: dad_search::guard::Limits::DEFAULT,
+        work: 1_024,
+        until: None,
+        sample_deep: false,
+    };
+    // The node down: refused, not answered on the pool that pays less.
+    hands.node.fail_next(u32::MAX);
+    let refused = block_on(router.quote_cold(&ask));
+    assert!(
+        matches!(refused, Err(NoAnswer::RereadUnanswered)),
+        "{refused:?}"
+    );
+    // The node back: the pool behind the gate read, and quoted as it is.
+    hands.node.fail_next(0);
+    let answer = block_on(router.quote_cold(&ask)).expect("answered");
+    let step = answer.routes[0].steps[0];
+    assert_eq!(step.pool, more.key, "{answer:?}");
+    // 2.2 coins a SOL less the fee: more than 2.1 pays.
+    assert!(answer.amount_out > 2_150_000, "{answer:?}");
+    assert!(
+        router.store().coverage().repairing(),
+        "the repair still runs"
+    );
+    router.stop();
+}

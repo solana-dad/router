@@ -36,6 +36,9 @@ pub(crate) const BLOCK_NOT_AVAILABLE: i64 = -32004;
 /// A node's codes for a slot that has no block: skipped, or skipped and
 /// so missing from its long-term store.
 pub(crate) const SLOT_SKIPPED: [i64; 2] = [-32007, -32009];
+/// A node's codes for a block it serves no more (cleaned up), not yet, or
+/// of a slot that has none: each said by a node that serves blocks.
+pub(crate) const NO_SUCH_BLOCK: [i64; 4] = [-32001, BLOCK_NOT_AVAILABLE, -32007, -32009];
 
 fn request(id: u64, method: &str, params: &str) -> Vec<u8> {
     format!("{{\"jsonrpc\":\"2.0\",\"id\":{id},\"method\":\"{method}\",\"params\":{params}}}")
@@ -88,6 +91,17 @@ pub(crate) fn block(id: u64, slot: u64) -> Vec<u8> {
             "[{slot},{{\"commitment\":\"confirmed\",\"transactionDetails\":\"accounts\",\
              \"rewards\":false,\"maxSupportedTransactionVersion\":1}}]"
         ),
+    )
+}
+
+/// `getBlock` of the first slot with no transaction and no reward: a few
+/// hundred bytes where the node serves blocks ([`crate::JsonRpc::open`]).
+pub(crate) fn block_probe(id: u64) -> Vec<u8> {
+    request(
+        id,
+        "getBlock",
+        "[0,{\"commitment\":\"confirmed\",\"transactionDetails\":\"none\",\
+         \"rewards\":false,\"maxSupportedTransactionVersion\":1}]",
     )
 }
 

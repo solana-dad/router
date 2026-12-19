@@ -80,13 +80,15 @@ answers that discovery is unavailable, the standard reader still starts.
 solana.dad answers it on mainnet, keyed or keyless, with the DAD methods
 the origin serves and the caller's plan allows, `getMarket` among them:
 the market lookup is on with no setting. Its document does not list the
-standard Solana methods, so `blocks` and `program_scan` stay off there,
-as on an endpoint without discovery. A plan without DAD methods gets an
+standard Solana methods, so `program_scan` stays off there, as on an
+endpoint without discovery; blocks are asked for, there and on an
+endpoint without discovery, with one `getBlock` of the first slot at the
+start (`rpc.blocks = none`). A plan without DAD methods gets an
 empty list, and devnet and testnet do not serve discovery.
 `rpc.market_lookup = true` enables only the market lookup on an endpoint
 that serves `getMarket` but not `rpc.discover`, `rpc.blocks = true`
-the repair by blocks on one that serves `getBlock` without naming it
-(solana.dad among them), and `rpc.block_stats = true` the chain's price
+the repair by blocks with no block asked at the start, and
+`rpc.block_stats = true` the chain's price
 from each block's prices on one that serves `getBlockStats` without
 naming it.
 `false` disables the lookup even if advertised, and `none` (the default)

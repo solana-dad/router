@@ -105,6 +105,8 @@ reads and the snapshot, whatever the feed's kind.
 | `dad_router_repair_jobs_returned_total` | counter | Reads of a repair dropped unanswered: asked again. |
 | `dad_router_repair_backlog` | gauge | What waits to be read for a repair. |
 | `dad_router_repair_stalled_seconds` | gauge | How long a repair with a backlog has made no progress; at 300 readiness is red `reread_stalled`. |
+| `dad_router_quotes_gated_read_total` | counter | Reads made for a request of the pools behind the gate its search met (a hole in the feed being repaired, a slot the chain left not read again), 32 pools a read, two reads a request at most. |
+| `dad_router_quotes_gated_refused_total` | counter | Requests refused (`reread_gate`) because a pool behind the gate their search met was still behind once read (a node behind the feed), or more were behind than two reads bring. |
 | `dad_router_dead_slots_total` | counter | Slots the chain left (said dead, off the confirmed fork, or off the fork of the tip as soon as a slot processed shows it), their writes read again. |
 | `dad_router_forks_at_tip_total` | counter | Slots left as soon as a slot processed showed them off the tip's fork (the highest slot processed and its ancestors), before any confirmation: the pools that read what they wrote are behind the gate (`reread_gate`) until it is read again or written over by the fork taken. |
 | `dad_router_forks_alive_total` | counter | Slots left at the tip that a later tip was built on again: alive, what they wrote verified again. |

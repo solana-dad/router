@@ -134,6 +134,14 @@ impl Scratch {
         &self.seen.wanted
     }
 
+    /// **Every pool behind the gate the last search in these buffers met**
+    /// ([`Status::Gated`](crate::market::Status::Gated)) and priced
+    /// nothing on, once each, in the order met, at most 64, whether it
+    /// answered or not: what a caller reads so that they are priced.
+    pub fn gated(&self) -> &[crate::market::PoolId] {
+        &self.seen.behind
+    }
+
     /// **The bytes the buffers hold**, at their capacities: the places of
     /// each list and each table, at the size of an entry. A search grows
     /// them to what its ask prices and no search shrinks them, so this is
@@ -1096,6 +1104,9 @@ impl<'a, M: Market> Search<'a, M> {
         };
         let why = priced.err().map(|why| self.p.prices.why(why));
         if let Some(why) = why {
+            if matches!(why, Unpriced::Gated) {
+                self.seen.gated(pool);
+            }
             self.seen.unpriced(why);
         }
         if self.reverse {

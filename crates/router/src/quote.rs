@@ -431,9 +431,10 @@ impl Router {
                 answer = from_memory_kept(&self.ctx, &asked);
             }
             // On the full profile a served route needs neither a pool
-            // reread nor discovery. Keep its answer out of both futures.
+            // reread nor discovery. Keep its answer out of both futures:
+            // only the pools behind the gate its search met are read.
             let ended = if answer.is_ok() && !self.ctx.tasks.profile.is_light() {
-                answer
+                crate::profile::read_gated(&self.ctx, &asked, answer, until).await
             } else {
                 crate::tasks::cold::finish(&self.ctx, &asked, answer, until).await
             };
@@ -917,6 +918,24 @@ pub(crate) fn from_memory_wanted(
     with_scratch(|s| {
         let answer = from_memory(ctx, asked, s);
         wanted.extend_from_slice(s.wanted());
+        answer
+    })
+}
+
+/// [`from_memory_kept`], and into `gated` the pools behind the gate its
+/// search met ([`Scratch::gated`]).
+#[expect(
+    clippy::result_large_err,
+    reason = "the search's own answer, carried in place with no allocation"
+)]
+pub(crate) fn from_memory_gated(
+    ctx: &Ctx,
+    asked: &Asked,
+    gated: &mut Vec<dad_search::market::PoolId>,
+) -> Result<Answer, NoAnswer> {
+    with_scratch(|s| {
+        let answer = from_memory(ctx, asked, s);
+        gated.extend_from_slice(s.gated());
         answer
     })
 }

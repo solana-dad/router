@@ -23,6 +23,19 @@ streams none. Where the endpoint does stream transactions, state it with
 `feed.transactions = true` ([what a provider says](providers.md)); where
 it does not, run the light profile, which follows vaults by address.
 
+A reconnect of the feed is a hole: until its repair is done, a pool that
+holds an account written before the hole's end is behind the gate and
+priced on nothing. The repair reads the keys the hole's blocks wrote
+where the node serves blocks (`rpc.blocks`) and the hole is 600 slots at
+most, else everything held again. Meanwhile **a request that may read
+(`/quote`, a build of a pair) reads the pools behind the gate its search
+meets** (each pool's accounts and its two mints, 32 pools a read, two
+reads at most, within `request.cold_ms`) and is answered on what it read.
+It is never answered on the pools left alone: where a read fails or is
+late it is refused `reread_busy` or `reread_unanswered`, and where a pool
+is still behind once read (a node behind the feed) or more pools are
+behind than two reads bring, `reread_gate`.
+
 ### Venues, mints and pools of an instance
 
 An instance that follows a set of pairs need not follow the chain:
@@ -313,7 +326,7 @@ account is followed only from then on.
   (above), and counted.
 - **A reconnect** is a hole, as under the full profile: every account
   held below the hole's end is read again, by address, and its pools are
-  behind the gate until it was.
+  behind the gate until it was, or until a request reads them.
 - **A notification the provider drops** on a followed account is
   repaired where the feed streams transactions and the account is a
   chosen coin's: a vault's balance comes with the transaction that moved

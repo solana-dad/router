@@ -155,9 +155,10 @@ pub struct Settings {
     pub abilities: Option<Abilities>,
     /// Override only `getMarket`, without skipping standard discovery.
     pub market_lookup: Option<bool>,
-    /// Override only `getBlock`, without skipping standard discovery: an
-    /// endpoint whose discovery lists its own methods alone, as
-    /// solana.dad's does, serves blocks it does not name.
+    /// Override only `getBlock`, without skipping standard discovery.
+    /// `None`: where discovery does not name it, one block is asked
+    /// ([`JsonRpc::open`]): an endpoint whose discovery lists its own
+    /// methods alone, as solana.dad's does, serves blocks it does not name.
     pub blocks: Option<bool>,
     /// Override only `getBlockStats`, without skipping standard discovery.
     pub block_stats: Option<bool>,
@@ -439,9 +440,10 @@ impl JsonRpc {
 
     /// The reader of `settings`, with the abilities they state, or else
     /// those the endpoint's discovery names: the baseline where it answers
-    /// with anything but a document of its methods. An endpoint that does
-    /// not answer at all, after the background lane's attempts, does not
-    /// open.
+    /// with anything but a document of its methods. Blocks not stated nor
+    /// named are asked for once ([`JsonRpc::gives_blocks`]). An endpoint
+    /// that does not answer its discovery at all, after the background
+    /// lane's attempts, does not open.
     pub async fn open(settings: Settings) -> Result<JsonRpc, OpenError> {
         let stated = settings.abilities.is_some();
         let market_lookup = settings.market_lookup;
@@ -455,6 +457,8 @@ impl JsonRpc {
             }
             if let Some(stated) = blocks {
                 reader.abilities.blocks = stated;
+            } else if !reader.abilities.blocks {
+                reader.abilities.blocks = reader.gives_blocks().await;
             }
             if let Some(stated) = block_stats {
                 reader.abilities.block_stats = stated;
@@ -478,6 +482,30 @@ impl JsonRpc {
         })
         .await
         .map_err(Missed::told)
+    }
+
+    /// **Whether the node serves blocks, where its discovery does not name
+    /// `getBlock`**: an endpoint whose discovery lists its own methods
+    /// alone, as solana.dad's does, or that has none, may serve them, and
+    /// without them every hole in the feed is repaired by reading again
+    /// everything held. One `getBlock` of the first slot, with no
+    /// transaction in it: a block, or a node's word that it has no such
+    /// block, is a yes; any other answer, or none, a no.
+    async fn gives_blocks(&self) -> bool {
+        self.call(
+            answer::block_probe,
+            Lane::Background,
+            self.call_in,
+            |a, id| {
+                Ok(match answer::reply::<serde::de::IgnoredAny>(&a.body, id) {
+                    Ok(Reply::Result(_) | Reply::Null) => a.status == 200,
+                    Ok(Reply::Error { code, .. }) => answer::NO_SUCH_BLOCK.contains(&code),
+                    Err(_) => false,
+                })
+            },
+        )
+        .await
+        .unwrap_or(false)
     }
 
     /// A call's turn on its lane: taken at once or refused, immediate;

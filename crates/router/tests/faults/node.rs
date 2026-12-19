@@ -55,6 +55,9 @@ struct Faults {
     down_after: Option<(u32, u32)>,
     /// The blocks of these slots fail.
     lost_blocks: BTreeSet<u64>,
+    /// Every call of the background lane fails, and every block: a repair
+    /// that cannot end, while the requests' own reads are answered.
+    background_fails: bool,
 }
 
 /// **The made-up node.** See [the module](self).
@@ -182,6 +185,17 @@ impl Node {
         lock(&self.faults).lost_blocks.insert(slot);
     }
 
+    /// Every call of the background lane and every block fails (`true`),
+    /// or is answered.
+    pub fn fail_background(&self, fail: bool) {
+        lock(&self.faults).background_fails = fail;
+    }
+
+    /// A call that fails at once, as a node down does.
+    fn down<'a, T: Send + 'a>() -> Reading<'a, T> {
+        Box::pin(async { Err(ReadError::Transient("the node is down".to_string())) })
+    }
+
     /// The keys asked so far, in order, each as often as asked.
     pub fn asked(&self) -> Vec<Address> {
         lock(&self.asked).clone()
@@ -291,7 +305,10 @@ impl Reader for Node {
 
     /// Each account at the node's head, or at its own write where that is
     /// later; one the chain never wrote, absent.
-    fn accounts<'a>(&'a self, keys: &'a [Address], _lane: Lane) -> Reading<'a, Vec<Read>> {
+    fn accounts<'a>(&'a self, keys: &'a [Address], lane: Lane) -> Reading<'a, Vec<Read>> {
+        if lane == Lane::Background && lock(&self.faults).background_fails {
+            return Node::down();
+        }
         lock(&self.asked).extend_from_slice(keys);
         self.answer(keys, move |held| {
             Ok(keys
@@ -309,6 +326,9 @@ impl Reader for Node {
     }
 
     fn block_writes<'a>(&'a self, slot: u64) -> Reading<'a, Option<Vec<Address>>> {
+        if lock(&self.faults).background_fails {
+            return Node::down();
+        }
         let lost = lock(&self.faults).lost_blocks.contains(&slot);
         self.answer(&[], move |held| {
             if lost {
