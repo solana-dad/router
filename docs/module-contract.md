@@ -114,6 +114,7 @@ written:
 | `Venue::scan(mint)` | The scans of the venue's program (owner, length where the pools have one, 32 bytes at an offset) that find the pools carrying `mint` that `derive` does not give. Empty for a venue whose pools are all derived. |
 | `Venue::tiers(a, b)` | The pools of two mints at the venue's fee tiers, where an address takes both mints and a tier (a concentrated venue): most do not exist. Read for the coins a light profile is started for, whose provider may offer no scan. Empty, the default. |
 | `Venue::swaps()` | The instructions of the venue's program that are swaps, each by the first bytes of its data (an Anchor discriminator, a tag): what the self-check counts as a trade of the venue, with no decoder. A fee claim, a liquidity change, a creation or an event the program logs to itself is not one. Empty, the default: no trade of the venue is seen. |
+| `Venue::unwritten()` | Where the swaps of the venue do not write the pool's account: the places, among a swap's accounts, of the pool and of the two mints of its pair. No feed brings such a pool, so the router notes it from every trade on it, with no read. `None`, the default: a swap writes its pool. |
 
 `dad_venue::check::bytes` holds the three to the pool opened from the same
 account, and `check::descriptor` calls it, with the module's `Venue` as its

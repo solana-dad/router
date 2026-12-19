@@ -40,7 +40,7 @@ process. What it supplies:
 | Its pools found from a coin, named from their bytes, stopped by their bytes, found by a scan | `derive`, `names`, `trading`, `scan` |
 | Its pools opened, quoted, measured at their spot rate, and their legs | `open` and `Pool` |
 | Its row in the `swap` program's config | `row` |
-| The instructions of its program that are swaps | `swaps` |
+| The instructions of its program that are swaps, and where one that does not write its pool names it | `swaps`, `unwritten` |
 | The builds of its program it was proved on, and its proofs, in its own repository | `Info::proved` |
 
 And what the build says of it:

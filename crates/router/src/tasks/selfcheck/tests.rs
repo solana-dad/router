@@ -9,6 +9,7 @@
 //! - a pool the chain trades that the router never saw is read, opened
 //!   and noted after one trade of the sample, and listed; trades of a pool
 //!   the router let go are counted apart and turn no alarm on;
+//! - a pool its venue's swaps do not write is found from any trade on it;
 //! - a feed of record with no transaction says the check is off.
 
 use std::collections::BTreeMap;
@@ -17,7 +18,8 @@ use std::sync::{Arc, Mutex};
 use dad_api::{ReadyView, Warning};
 use dad_cold::PoolNote;
 use dad_metrics::Report;
-use dad_search::market::Market;
+use dad_search::market::{Looked, Market};
+use dad_search::route::Ask;
 use dad_selfcheck::routable::FETCH_SLOTS;
 use dad_source::{Abilities, Blockhash, Lane, Read, ReadError, Reader, Reading, ScanFilter};
 use dad_source::{
@@ -32,7 +34,9 @@ use dad_venue::{Accounts, Address, Held, Venue};
 
 use super::lock;
 use crate::start::{begin, Inside};
-use crate::tasks::cold::tests::{clock, keys_of, kit, own, push, wait, NODE_SLOT, USD};
+use crate::tasks::cold::tests::{
+    ask, block_on, clock, keys_of, kit, own, pools, push, wait, Builds, NODE_SLOT, USD,
+};
 use crate::{Extras, Router, Settings};
 
 /// A node of a made-up chain at [`NODE_SLOT`], counting its calls.
@@ -115,6 +119,15 @@ fn pool(name: &str, coin: Address) -> VaultsSpec {
 /// A router of the kit, one transaction in `sample` in the sample, on a
 /// node of `chain`; the clock and the hubs' pool written at slot 10.
 fn router(chain: Chain, sample: u32) -> (Router, Arc<Node>) {
+    router_of(kit(), chain, sample)
+}
+
+/// [`router`] of `modules`.
+fn router_of(
+    modules: Vec<crate::module::Module>,
+    chain: Chain,
+    sample: u32,
+) -> (Router, Arc<Node>) {
     let mut settings = Settings::default();
     settings.selfcheck.sample = sample;
     // The kit's modules name no build of their programs: unverified
@@ -125,7 +138,7 @@ fn router(chain: Chain, sample: u32) -> (Router, Arc<Node>) {
         calls: Mutex::new(Vec::new()),
     });
     let router = begin(
-        kit(),
+        modules,
         settings,
         Vec::new(),
         node.clone(),
@@ -474,6 +487,104 @@ fn an_unknown_traded_pool_is_noted_after_one_sample_and_forgotten_counted_apart(
         "a verdict kept since"
     );
     assert!(warned(&router.ready(), Warning::Unroutable).is_empty());
+    router.stop();
+}
+
+/// The kit's vaults, whose swaps here read the pool and do not write it:
+/// the pool, then its two mints, first among a swap's accounts.
+struct Unwritten;
+
+impl Venue for Unwritten {
+    fn info(&self) -> &'static dad_venue::Info {
+        KIT_VAULTS.info()
+    }
+    fn names(&self, role: dad_venue::Role, data: &[u8]) -> Option<dad_venue::Named> {
+        KIT_VAULTS.names(role, data)
+    }
+    fn trading(&self, role: dad_venue::Role, data: &[u8]) -> Option<bool> {
+        KIT_VAULTS.trading(role, data)
+    }
+    fn swaps(&self) -> &'static [&'static [u8]] {
+        KIT_VAULTS.swaps()
+    }
+    fn unwritten(&self) -> Option<[usize; 3]> {
+        Some([0, 1, 2])
+    }
+    fn open(
+        &self,
+        at: &dad_venue::Candidate,
+        accounts: &dyn Accounts,
+    ) -> Result<Arc<dyn dad_venue::Pool>, dad_venue::Refusal> {
+        KIT_VAULTS.open(at, accounts)
+    }
+    fn row(&self) -> dad_venue::Row {
+        KIT_VAULTS.row()
+    }
+}
+
+/// **A pool its swaps do not write is found from any trade on it**, out of
+/// the sample, by a coin already asked for: a request for the coin first,
+/// answered no route, or on a thin pool the router holds; then one trade
+/// out of the sample on the coin's pool, which is noted with nothing read;
+/// then the same request, which reads the pool and is priced on it.
+///
+/// Red (only the sample noted): never noted. Red (noted, the coin looked
+/// at in full still): every later request is answered as the first.
+#[test]
+fn a_pool_its_swaps_do_not_write_is_found_from_a_trade_out_of_the_sample() {
+    static UNWRITTEN: Unwritten = Unwritten;
+    let (lone, beside) = (address("lone coin"), address("coin with a thin pool"));
+    let thin = VaultsSpec::new(
+        address("thin pool"),
+        beside,
+        WRAPPED_SOL_MINT,
+        [1 << 30, 1 << 30],
+    );
+    let traded = [pool("read only a", lone), pool("read only b", beside)];
+    let on_chain = chain(&[thin, traded[0], traded[1]]);
+    let modules = vec![crate::module::Module::new(&UNWRITTEN)];
+    let (router, node) = router_of(modules, on_chain.clone(), 16);
+    let _ = router.ctx.tasks.cold.builds.set(Box::new(Builds));
+    push(&router, &on_chain, &keys_of(&thin), 11);
+    let ask = |coin: Address| {
+        let ask = Ask {
+            output: coin,
+            ..ask()
+        };
+        let answer = block_on(router.quote_cold(&ask)).ok()?;
+        Some((answer.looked, pools(&answer)))
+    };
+    let read = |key: Address| (node.calls.lock().unwrap().iter().flatten()).any(|k| *k == key);
+    assert!(wait(&router, |r| r.index().mint(&beside).is_some()));
+    assert!(ask(lone).is_none());
+    assert!(wait(&router, |_| ask(beside)
+        == Some((Looked::Complete, vec![thin.key]))));
+
+    for (n, p) in (1..).zip(&traded) {
+        let mints = [p.state.base, WRAPPED_SOL_MINT];
+        let accounts = [p.key, mints[0], mints[1], p.state.base_vault];
+        send(&router, swap(n, 20, &accounts, &mints, false));
+    }
+    slots(&router, 12, 30);
+    let noted = |coin: Address| {
+        let mut notes = Vec::new();
+        (router.directory().pools_of(&coin, None, &mut notes)).unwrap();
+        notes
+    };
+    for p in &traded {
+        let coin = p.state.base;
+        assert!(wait(&router, |_| !noted(coin).is_empty()), "never noted");
+        assert_eq!(noted(coin)[0].pool, p.key);
+        assert_eq!(noted(coin)[0].mints, [coin, WRAPPED_SOL_MINT]);
+        assert!(!read(p.key), "noted with no read");
+    }
+    for p in &traded {
+        let coin = p.state.base;
+        assert!(
+            wait(&router, |_| ask(coin).is_some_and(|(_, at)| at == [p.key])),
+            "priced on the pool traded"
+        );
+    }
     router.stop();
 }
 

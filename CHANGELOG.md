@@ -166,6 +166,14 @@ follow [semantic versioning](https://semver.org/).
 
 ### Self-check
 
+- A pool whose account the swaps do not write is found on a router started
+  from nothing. No feed brings such a pool: a router learnt of it from one
+  trade in `selfcheck.sample` (16), and a coin that also had a pool the
+  feed brings was answered on that one, however thin. Every trade on such a
+  pool now notes it in the directory as the trade names it, with no read,
+  and the next request for its coin reads it, the coin asked for before or
+  not. `venues/fluxbeam` is the one module concerned.
+  `dad_router_selfcheck_named_total` counts the pools noted so.
 - A fill of a pool that reads a shared account is judged on that account
   as it was before the fill's boundary read it again, the copy the
   transaction found; another transaction's write of it in the fill's slot,
@@ -186,6 +194,10 @@ follow [semantic versioning](https://semver.org/).
   `venues/`, as the tool's other commands do: `dad record dlmm-pro …`
   answered "no module answers", the folder's name being none of its
   venue's spellings. A test records every module by its folder's name.
+- `Venue::unwritten`: where a swap that does not write its pool names it
+  and the two mints of its pair. `None` by default. `Sight::noted` answers
+  the directory's note, and `Sight::traded` is told each trade on such a
+  pool the router does not hold.
 - `Pool::shared`: whether an account the pool reads is one many pools
   read whose writes by the others leave the pool's price where it was, as
   a vault a program keeps for every pool of a mint. `false` by default.

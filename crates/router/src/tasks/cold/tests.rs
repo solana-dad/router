@@ -655,7 +655,7 @@ fn behind_off(w: &World) {
 }
 
 /// An exact-in quote of a hundredth of a SOL for the coin.
-fn ask() -> Ask {
+pub(crate) fn ask() -> Ask {
     Ask {
         input: WRAPPED_SOL_MINT,
         output: COIN,

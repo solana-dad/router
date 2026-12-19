@@ -25,6 +25,11 @@
 //! read the directory for the mint, whole, and read every pool it lists
 //! that the index does not hold, when it lifts the mark
 //! ([`Index::relist`]). A mint is listed again once both are nothing.
+//!
+//! **A pool the index never held** can be noted in the directory with no
+//! read, by a trade that names it: a coin a request looked at already is
+//! then not looked at in full either ([`Index::noted`]), until a request
+//! reads the directory for it ([`Index::notes_read`]).
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -159,6 +164,26 @@ impl Index {
                 }
                 lifted
             })
+    }
+
+    /// **The directory was given a pool of the mint at `key`** that nobody
+    /// read: one a trade named. A coin a request looked at is not looked
+    /// at in full any more, until a request reads the directory for it
+    /// ([`Index::notes_read`]). Nothing is kept for a coin the memo does
+    /// not hold: the first request for it reads the directory.
+    pub fn noted(&self, key: &Address) {
+        if let Some(coin) = self.derived.get(key) {
+            coin.set_noted(true);
+        }
+    }
+
+    /// **A request is about to read the directory for the mint at `key`**:
+    /// said before the read, so that a pool given since counts again.
+    /// Whether one was given since the last.
+    pub fn notes_read(&self, key: &Address) -> bool {
+        self.derived
+            .get(key)
+            .is_some_and(|coin| coin.set_noted(false))
     }
 }
 

@@ -17,7 +17,10 @@
 //! of it is held (on the background lane, [`READ_WAIT`] at most), and a
 //! pool found that way is noted in the directory and handed to the writer
 //! as a read (one a mint of the trade derives is handed over and not
-//! noted). Each is counted by venue and outcome: every trade of the
+//! noted). A pool the venue's swaps do not write, which no feed brings,
+//! is noted from every trade on it, as the trade names it and with no
+//! read, and its coins are looked at again by the next request that names
+//! them. Each is counted by venue and outcome: every trade of the
 //! sample in one series, every trade a published pool answered in
 //! another.
 //!
@@ -129,6 +132,8 @@ struct Counts {
     reads_failed: AtomicU64,
     /// Pools it found and noted.
     noted: AtomicU64,
+    /// Pools it noted as a trade names them, with no read.
+    named: AtomicU64,
     /// Builds refused for the rent, and the head at the last.
     rent_declines: AtomicU64,
     rent_last: AtomicU64,
@@ -702,6 +707,12 @@ impl Task for SelfCheck {
             &[],
             n(&c.noted),
         );
+        out.counter(
+            "selfcheck_named_total",
+            "Pools the self-check noted as a trade names them, with no read.",
+            &[],
+            n(&c.named),
+        );
     }
 
     fn stopping(&self, _ctx: &Ctx) {
@@ -1073,16 +1084,39 @@ impl Sight for Seen<'_> {
         &*self.ctx.store
     }
 
-    /// The directory's notes of each mint of the trade that is not a hub.
-    fn noted(&self, key: &Address, mints: &[Address]) -> bool {
+    /// Among the directory's notes of each mint of the trade that is not a
+    /// hub.
+    fn noted(&self, key: &Address, mints: &[Address]) -> Option<PoolNote> {
         let mut notes = Vec::new();
         mints
             .iter()
             .filter(|m| !self.ctx.settings.route.hubs.contains(m))
-            .any(|m| match self.ctx.dir.pools_of(m, None, &mut notes) {
-                Ok(()) => notes.iter().any(|n| n.pool == *key),
-                Err(DirectoryError::ByPair { .. } | DirectoryError::Failed(_)) => false,
+            .find_map(|m| match self.ctx.dir.pools_of(m, None, &mut notes) {
+                Ok(()) => notes.iter().find(|n| n.pool == *key).cloned(),
+                Err(DirectoryError::ByPair { .. } | DirectoryError::Failed(_)) => None,
             })
+    }
+
+    /// Noted in the directory where it is not yet, with no read; each of
+    /// its coins is looked at again by the next request that names it. A
+    /// pool of two hubs is not: no request reads the directory for a hub.
+    fn traded(&self, note: PoolNote) {
+        let hubs = &self.ctx.settings.route.hubs;
+        let coins = note.mints;
+        let mut coins = coins.iter().filter(|m| !hubs.contains(m)).peekable();
+        if coins.peek().is_none() {
+            return;
+        }
+        if self.noted(&note.pool, &note.mints).is_none() {
+            let counts = &self.ctx.tasks.selfcheck.counts;
+            counts.named.fetch_add(1, Ordering::Relaxed);
+            if self.ctx.dir.note(&note).is_err() {
+                return;
+            }
+        }
+        for coin in coins {
+            self.ctx.index.noted(coin);
+        }
     }
 
     /// Met first less than `FETCH_SLOTS` before `slot`; an account met

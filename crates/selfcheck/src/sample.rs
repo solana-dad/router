@@ -72,12 +72,24 @@ pub struct Trade {
     pub accounts: Vec<Address>,
     /// The mints of the transaction's token balances, each once.
     pub mints: Vec<Address>,
+    /// The pool, where the swap does not write it.
+    pub unwritten: Option<Box<Unwritten>>,
+}
+
+/// **The pool of a swap that does not write it**, as the instruction names
+/// it ([`Venue::unwritten`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Unwritten {
+    pub pool: Address,
+    /// The two mints of its pair.
+    pub mints: [Address; 2],
 }
 
 impl Trade {
     /// What it is counted at in the queue.
     pub fn bytes(&self) -> u64 {
-        TRADE_BYTES + 32 * (self.accounts.len() + self.mints.len()) as u64
+        let unwritten = self.unwritten.as_ref().map_or(0, |_| 3);
+        TRADE_BYTES + 32 * (self.accounts.len() + self.mints.len() + unwritten) as u64
     }
 }
 
@@ -135,6 +147,13 @@ fn cut<'r>(
         }
         let mut signature = [0u8; 8];
         signature.copy_from_slice(&tx.signature[..8]);
+        let at = |place: usize| ix.accounts.get(place).and_then(|a| key(*a));
+        let unwritten = venue.unwritten().and_then(|[pool, a, b]| {
+            Some(Box::new(Unwritten {
+                pool: at(pool)?,
+                mints: [at(a)?, at(b)?],
+            }))
+        });
         out.push(Trade {
             venue: venue.info().id,
             slot: tx.slot,
@@ -142,6 +161,7 @@ fn cut<'r>(
             sampled: sampled(&tx.signature, every),
             accounts,
             mints: mints.clone(),
+            unwritten,
         });
     }
 }
@@ -516,6 +536,7 @@ mod tests {
             sampled: true,
             accounts: vec![key(1)],
             mints: vec![key(2)],
+            unwritten: None,
         };
         for _ in 0..1_000 {
             queue.offer(trade.clone());

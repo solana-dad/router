@@ -274,7 +274,8 @@ impl Market for Index {
 
     /// A hub is looked at in full; a coin a pool of which the store forgot
     /// and the index has not published again, not (the directory that
-    /// would list it is not read yet); else, as the writer last worked out
+    /// would list it is not read yet), nor one the directory was given a
+    /// pool of since ([`Index::noted`]); else, as the writer last worked out
     /// the pools it derives ([`Index::look`]); a coin no request looked at
     /// lately, not at all.
     fn looked(&self, mint: &Address) -> Looked {
@@ -288,6 +289,7 @@ impl Market for Index {
         }
         self.derived
             .get(mint)
+            .filter(|coin| !coin.noted())
             .map_or(Looked::Unknown, |coin| coin.looked())
     }
 

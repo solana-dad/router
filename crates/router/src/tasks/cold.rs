@@ -1139,6 +1139,7 @@ fn from_directory(ctx: &Ctx, mint: &Address, other: Option<&Address>) -> Noted {
     // The mark before the read: one a pool let go since adds is not
     // lifted by this read.
     let seen = ctx.index.left(mint);
+    ctx.index.notes_read(mint);
     let whole = match ctx.dir.pools_of_whole(mint, &mut notes) {
         Ok(whole) => whole,
         Err(DirectoryError::ByPair { .. }) => {
