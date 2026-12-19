@@ -1413,6 +1413,31 @@ enum Fetched {
     Unlanded,
 }
 
+/// **The coins of a fetch, and the mints across their pools**: as it ends,
+/// each is marked as given a pool nobody read
+/// ([`Index::noted`](dad_index::Index::noted)), unless the fetch read every
+/// pool the directory notes for them. What it read of the pools a coin
+/// derives leaves the coin looked for in full, and a route through any
+/// other pool would then answer every later ask, the pools a fetch that
+/// failed, was evicted or dropped, or spent its rounds never read for no
+/// one.
+struct Unread {
+    ctx: Arc<Ctx>,
+    coins: Vec<Address>,
+    /// Whether every pool noted was read.
+    read: bool,
+}
+
+impl Drop for Unread {
+    fn drop(&mut self) {
+        if !self.read {
+            for coin in &self.coins {
+                self.ctx.index.noted(coin);
+            }
+        }
+    }
+}
+
 /// **A fetch**, led with `lead` (see the [module](self)): rounds of
 /// reads on `lane`, each handed to the writer, until nothing new is
 /// named or four rounds; then the mints read whole listed again.
@@ -1446,6 +1471,11 @@ async fn fetch(ctx: Arc<Ctx>, first: First, ask: Asked, mut lane: Lane) -> Fetch
     } = first;
     // The coins and the mints across their pools ([`bridges`]).
     let mut reach: Vec<Address> = coins.iter().chain(&bridged).copied().collect();
+    let mut unread = Unread {
+        ctx: ctx.clone(),
+        coins: reach.clone(),
+        read: false,
+    };
     let mut nulls: Vec<Address> = Vec::new();
     // What a walk named that a read answered `null` below no slot it was
     // wanted at, its read kept, to settle or read again once a pool misses
@@ -1555,6 +1585,7 @@ async fn fetch(ctx: Arc<Ctx>, first: First, ask: Asked, mut lane: Lane) -> Fetch
         // coin: that coin's pools are read next round with it.
         let across = bridges(&ctx, &coins, &reach[coins.len()..]);
         reach.extend(&across);
+        unread.coins.extend(&across);
         let task = ctx.clone();
         let found = match across.is_empty() {
             true => Vec::new(),
@@ -1634,6 +1665,8 @@ async fn fetch(ctx: Arc<Ctx>, first: First, ask: Asked, mut lane: Lane) -> Fetch
             add(&counts.relisted, 1);
         }
     }
+    unread.read = outcome == Fetched::Done
+        && (noted.iter()).all(|pool| plan.asked(pool) || known(&ctx.store, pool));
     outcome
 }
 

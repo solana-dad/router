@@ -27,9 +27,11 @@
 //! ([`Index::relist`]). A mint is listed again once both are nothing.
 //!
 //! **A pool the index never held** can be noted in the directory with no
-//! read, by a trade that names it: a coin a request looked at already is
-//! then not looked at in full either ([`Index::noted`]), until a request
-//! reads the directory for it ([`Index::notes_read`]).
+//! read, by a trade that names it, or left unread by a lookup that ended
+//! first (a read that failed, a lookup evicted or out of rounds): a coin a
+//! request looked at already is then not looked at in full either
+//! ([`Index::noted`]), until a request reads the directory for it
+//! ([`Index::notes_read`]).
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -167,10 +169,11 @@ impl Index {
     }
 
     /// **The directory was given a pool of the mint at `key`** that nobody
-    /// read: one a trade named. A coin a request looked at is not looked
-    /// at in full any more, until a request reads the directory for it
-    /// ([`Index::notes_read`]). Nothing is kept for a coin the memo does
-    /// not hold: the first request for it reads the directory.
+    /// read: one a trade named, or one a lookup that ended first did not
+    /// read. A coin a request looked at is not looked at in full any more,
+    /// until a request reads the directory for it ([`Index::notes_read`]).
+    /// Nothing is kept for a coin the memo does not hold: the first request
+    /// for it reads the directory.
     pub fn noted(&self, key: &Address) {
         if let Some(coin) = self.derived.get(key) {
             coin.set_noted(true);

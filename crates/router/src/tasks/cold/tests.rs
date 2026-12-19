@@ -2039,6 +2039,45 @@ fn a_route_in_memory_is_answered_with_no_read_awaited_and_its_pool_read_behind()
     w.router.stop();
 }
 
+/// **A pool whose read failed is read by a later ask**, its coin looked
+/// for in full. The coin is priced through the pool held, and looked for
+/// in full; then its deeper pool, which it does not derive, is noted, and
+/// the read of it fails behind an answer. Once the node answers, the next
+/// asks read it and go through it.
+///
+/// Red (the mark of the note lifted by a fetch that read nothing): every
+/// later ask is answered on the pool held, with nothing read.
+#[test]
+fn a_noted_pool_whose_read_failed_is_read_by_a_later_ask() {
+    let w = world(Settings::default(), None, None);
+    push(&w.router, &w.chain, &keys_of(&w.pool), 20);
+    assert!(wait(&w.router, |r| from_memory(r).is_ok()), "held, priced");
+    let through = |pool: Address| {
+        let answer = block_on(w.router.quote_cold(&ask())).expect("priced");
+        answer.looked == Looked::Complete && pools(&answer) == [pool]
+    };
+    assert!(at_last(|| through(w.pool.key)), "looked for in full");
+    let deep = VaultsSpec::new(
+        address("cold noted deep"),
+        COIN,
+        WRAPPED_SOL_MINT,
+        [1 << 40, 1 << 40],
+    );
+    deep.put(&mut w.node.chain.lock().unwrap());
+    let mints = [COIN, WRAPPED_SOL_MINT];
+    let note = PoolNote::new(deep.key, KIT_VAULTS.info().id, mints, Vec::new(), 21);
+    w.router.directory().note(&note).unwrap();
+    w.router.index().noted(&COIN);
+    w.node.fail.store(true, Ordering::Relaxed);
+    let asked = |w: &World| w.node.calls().iter().flatten().any(|k| *k == deep.key);
+    let failed = block_on(w.router.quote_cold(&ask())).expect("priced from memory");
+    assert_eq!(pools(&failed), [w.pool.key]);
+    assert!(at_last(|| asked(&w) && landed(&w)), "its read failed");
+    w.node.fail.store(false, Ordering::Relaxed);
+    assert!(at_last(|| through(deep.key)), "read again");
+    w.router.stop();
+}
+
 /// **A pool listed without its vaults is read in one call.** The feed
 /// brought the pool's account alone: the index lists it, missing its
 /// first vault, and says that one account. The request has no route and

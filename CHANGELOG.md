@@ -135,6 +135,18 @@ follow [semantic versioning](https://semver.org/).
   answers of both 0.40 bps better on average and 4.0 at $100,000, and the
   median time of a quote the same.
 
+- A coin whose lookup ended before it read every pool the directory notes
+  for it is looked up again by the next request: a read the node refused
+  (an endpoint's `upstream throttled`, for one), a lookup evicted, or one
+  that spent its four rounds. The coin was taken as looked at in full, from
+  the pools the router held, and no later request read the directory for
+  it: it was quoted through the pools held until the feed brought the
+  others with a trade on them, which a quiet pool may never have. On a
+  router started from its directory with no snapshot, behind an endpoint
+  that throttled its reads, a coin with 99 pools noted had none of them
+  read, and pairs stayed up to half below a router that held their pools,
+  ask after ask.
+
 ### Feed, forks, repairs and restarts
 
 - A Yellowstone Ping labelled `dad-tx-gap:processed:<first>:<resume>`, a
