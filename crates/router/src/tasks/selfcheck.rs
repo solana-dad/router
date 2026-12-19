@@ -28,11 +28,11 @@
 //!
 //! - `unroutable:<venue>`: more than ten of the venue's last thousand
 //!   trades of the sample are on pools the router cannot route (the
-//!   forgotten apart, which a request reads again); the detail says how
-//!   many, of what;
+//!   forgotten apart, which a request reads again, and the stopped, which
+//!   nobody trades); the detail says how many, of what;
 //! - `selfcheck_blind:<venue>`: the feed writes the venue's pools and no
-//!   trade of it has reached the check for 1,024 slots (not said while
-//!   `selfcheck_off` is);
+//!   trade of it has reached the check for 1,024 slots, nor in the 64
+//!   slots of the head since (not said while `selfcheck_off` is);
 //! - `selfcheck_dropping`: more than one trade in a hundred offered lately
 //!   was dropped;
 //! - `selfcheck_off`: the feed of record streams no transaction, so the
@@ -577,6 +577,7 @@ impl Task for SelfCheck {
         }
         let streams = self.streams.load(Ordering::Relaxed);
         let venues = self.venues();
+        let head = ctx.store.head();
         for (place, venue) in self.registry.venues().iter().enumerate() {
             let name = venue.info().name;
             if venues.unroutable(place) {
@@ -597,7 +598,7 @@ impl Task for SelfCheck {
             }
             // While no transaction is streamed, every venue would read
             // blind: `selfcheck_off` says it once.
-            if streams && venues.blind(place) {
+            if streams && venues.blind(place, head) {
                 view.warnings.push(Said {
                     code: Warning::SelfcheckBlind,
                     name: Some(name.to_string()),
@@ -622,6 +623,7 @@ impl Task for SelfCheck {
         self.report_fills(ctx, out);
         let streams = self.streams.load(Ordering::Relaxed);
         let venues = self.venues();
+        let head = ctx.store.head();
         for (place, venue) in self.registry.venues().iter().enumerate() {
             let name = venue.info().name;
             if let Some(v) = venues.venue(place) {
@@ -654,7 +656,7 @@ impl Task for SelfCheck {
                 // of its fills kept not judged.
                 (
                     "blind",
-                    streams && (venues.blind(place) || venues.abstaining(place).is_some()),
+                    streams && (venues.blind(place, head) || venues.abstaining(place).is_some()),
                 ),
             ] {
                 out.gauge(

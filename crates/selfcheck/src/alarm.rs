@@ -4,9 +4,11 @@
 //! that say what they count ([`Venue`]): every trade a pool the router
 //! publishes answered, sampled or not; and every trade of the sample,
 //! whatever answered it, which is the chain's share. The trades of the
-//! sample, but those of a pool forgotten (which a request reads again) or
-//! of an account being fetched ([`Outcome::Fetching`]), are kept for each
-//! venue, the last [`WINDOW`]:
+//! sample, but those of a pool forgotten (which a request reads again), of
+//! an account being fetched ([`Outcome::Fetching`]) or of a pool its own
+//! account says stopped ([`Outcome::Stopped`]: nobody trades it now, and a
+//! curve a buy completes is looked at in the trades of its last slots
+//! once it is), are kept for each venue, the last [`WINDOW`]:
 //!
 //! - **`unroutable:<venue>`**: more than one in a hundred of them is a
 //!   trade the router cannot route ([`Venues::unroutable`]), that is more
@@ -15,8 +17,10 @@
 //! - **`selfcheck_blind:<venue>`**: a transaction wrote a pool of the venue
 //!   (a read of it, the store's at the start or a repair's, is none)
 //!   [`BLIND_SLOTS`] slots or more after the check last saw a trade of it
-//!   (or after it began, where it saw none): its pools move and no trade
-//!   of them reaches the check ([`Venues::blind`]); or, of the venue's
+//!   (or after it began, where it saw none), and no trade of it seen in
+//!   the [`BLIND_GRACE`] slots of the head since that write: its pools
+//!   move and no trade of them reaches the check ([`Venues::blind`]); or,
+//!   of the venue's
 //!   last [`FILL_WINDOW`] trades on pools whose state before is kept
 //!   ([`FILL_LEAST`] at least), fewer than [`FILL_LEAST`] were judged, at
 //!   a share that would leave fewer than [`FILL_LEAST`] of a full window
@@ -47,6 +51,12 @@ pub const UNROUTABLE_MOST: usize = WINDOW / 100;
 /// **Slots of a venue's pools written with no trade of it seen** that
 /// make the check blind to it.
 pub const BLIND_SLOTS: u64 = 1_024;
+
+/// **Slots of the head a write past [`BLIND_SLOTS`] waits for its trade**
+/// before the check is blind: the feed brings a pool's write before the
+/// trade that made it reaches the check, and the first trade of a quiet
+/// venue would make it blind for the moment between. About 25 seconds.
+pub const BLIND_GRACE: u64 = 64;
 
 /// **The last trades of a venue on pools whose state before is kept**,
 /// judged or not, kept for each venue.
@@ -92,6 +102,9 @@ pub struct Venue {
     /// The slot of the last trade seen, and of the last write of a pool.
     pub traded: Option<u64>,
     pub written: Option<u64>,
+    /// The slot of the first write [`BLIND_SLOTS`] or more past the last
+    /// trade seen, while no trade since says otherwise.
+    unseen: Option<u64>,
     /// Of the last trades on pools whose state before is kept, whether
     /// each was judged; and how many of them were not.
     fills: VecDeque<bool>,
@@ -149,15 +162,23 @@ impl Venues {
     /// **A trade of the venue at `place` was seen** at `slot`, looked at
     /// or not.
     pub fn traded(&mut self, place: usize, slot: u64) {
+        let began = self.began.unwrap_or(slot);
         if let Some(v) = self.at(place, slot) {
             v.traded = Some(v.traded.map_or(slot, |s| s.max(slot)));
+            if !v.unseen_since(began) {
+                v.unseen = None;
+            }
         }
     }
 
     /// **A pool of the venue at `place` was written** at `slot`.
     pub fn written(&mut self, place: usize, slot: u64) {
+        let began = self.began.unwrap_or(slot);
         if let Some(v) = self.at(place, slot) {
             v.written = Some(v.written.map_or(slot, |s| s.max(slot)));
+            if v.unseen.is_none() && v.unseen_since(began) {
+                v.unseen = Some(slot);
+            }
         }
     }
 
@@ -175,7 +196,10 @@ impl Venues {
             return;
         }
         *v.sampled.entry(outcome.label()).or_default() += 1;
-        if matches!(outcome, Outcome::Forgotten | Outcome::Fetching) {
+        if matches!(
+            outcome,
+            Outcome::Forgotten | Outcome::Fetching | Outcome::Stopped
+        ) {
             return;
         }
         if v.last.len() == WINDOW {
@@ -255,18 +279,27 @@ impl Venues {
         out
     }
 
-    /// **Whether the check is blind to the venue**: a pool of it written
-    /// [`BLIND_SLOTS`] or more after its last trade seen, or after the
-    /// check began.
-    pub fn blind(&self, place: usize) -> bool {
+    /// **Whether the check is blind to the venue at `head`**: a pool of it
+    /// written [`BLIND_SLOTS`] or more after its last trade seen, or after
+    /// the check began, [`BLIND_GRACE`] slots or more before `head`, and no
+    /// trade of it seen since that says otherwise.
+    pub fn blind(&self, place: usize, head: u64) -> bool {
         let (Some(v), Some(began)) = (self.venues.get(place), self.began) else {
             return false;
         };
-        if v.declined {
-            return false;
-        }
-        let since = v.traded.unwrap_or(began).max(began);
-        v.written
+        !v.declined
+            && v.unseen_since(began)
+            && v.unseen
+                .is_some_and(|w| head >= w.saturating_add(BLIND_GRACE))
+    }
+}
+
+impl Venue {
+    /// Whether a pool of it was written [`BLIND_SLOTS`] or more after its
+    /// last trade seen, or after `began`.
+    fn unseen_since(&self, began: u64) -> bool {
+        let since = self.traded.unwrap_or(began).max(began);
+        self.written
             .is_some_and(|w| w >= since.saturating_add(BLIND_SLOTS))
     }
 }
@@ -284,8 +317,8 @@ mod tests {
 
     /// **The alarm is more than one in a hundred of the last thousand of
     /// the sample**: ten unroutable is not, eleven is; the forgotten, the
-    /// fetching and the trades out of the sample are counted and kept
-    /// apart; a
+    /// fetching, the stopped and the trades out of the sample are counted
+    /// and kept apart; a
     /// thousand routable trades after them put it out.
     #[test]
     fn the_alarm_is_more_than_one_in_a_hundred_of_the_last_thousand() {
@@ -296,11 +329,12 @@ mod tests {
         for _ in 0..500 {
             v.looked(0, deep(Outcome::Forgotten), true);
             v.looked(0, deep(Outcome::Fetching), true);
+            v.looked(0, deep(Outcome::Stopped), true);
             v.looked(0, deep(Outcome::Missing), false);
         }
         assert!(
             !v.unroutable(0),
-            "ten, and the forgotten and fetching apart"
+            "ten, and the forgotten, fetching and stopped apart"
         );
         v.looked(0, deep(Outcome::Refused("refused:degenerate")), true);
         assert!(v.unroutable(0));
@@ -311,6 +345,7 @@ mod tests {
         assert_eq!(reasons.get("refused:degenerate"), Some(&1));
         let counted = &v.venue(0).unwrap().sampled;
         assert_eq!(counted.get("forgotten"), Some(&500));
+        assert_eq!(counted.get("stopped"), Some(&500));
         assert_eq!(counted.get("missing"), None, "out of the sample");
         v.looked(
             0,
@@ -330,20 +365,52 @@ mod tests {
     }
 
     /// **Blind: a venue's pools written 1,024 slots past its last trade
-    /// seen**, or past the start where none was.
+    /// seen**, or past the start where none was, once the head is
+    /// [`BLIND_GRACE`] slots past that write with no trade of it seen.
     #[test]
     fn a_venue_whose_pools_move_with_no_trade_seen_is_blind() {
         let mut v = Venues::new(2);
+        let late = 100 + BLIND_SLOTS + BLIND_GRACE;
         v.written(0, 100);
         v.written(0, 100 + BLIND_SLOTS - 1);
-        assert!(!v.blind(0));
+        assert!(!v.blind(0, late));
         v.written(0, 100 + BLIND_SLOTS);
-        assert!(v.blind(0), "none seen since the start");
+        assert!(!v.blind(0, late - 1), "its trade may come yet");
+        assert!(v.blind(0, late), "none seen since the start");
         v.traded(0, 2_000);
-        assert!(!v.blind(0));
+        assert!(!v.blind(0, 3_000 + BLIND_SLOTS));
         v.written(0, 2_000 + BLIND_SLOTS);
-        assert!(v.blind(0));
-        assert!(!v.blind(1), "no pool of it written");
+        v.written(0, 2_000 + BLIND_SLOTS + 10);
+        assert!(
+            v.blind(0, 2_000 + BLIND_SLOTS + BLIND_GRACE),
+            "from its first write past"
+        );
+        assert!(!v.blind(1, u64::MAX), "no pool of it written");
+    }
+
+    /// **The first trade of a quiet venue, its write come first, does not
+    /// make the check blind**: the trade reaches it within
+    /// [`BLIND_GRACE`] slots of the head; a trade older than the write
+    /// does not put it out.
+    ///
+    /// Red (blind at the write): a venue quiet for seven minutes went
+    /// blind and back within a second at each first trade.
+    #[test]
+    fn a_quiet_venues_write_before_its_trade_is_not_blind() {
+        let mut v = Venues::new(1);
+        v.begin(100);
+        v.traded(0, 100);
+        let w = 100 + BLIND_SLOTS + 500;
+        v.written(0, w);
+        assert!(!v.blind(0, w + 1));
+        v.traded(0, w);
+        assert!(!v.blind(0, w + BLIND_GRACE), "its trade came");
+        v.written(0, w + BLIND_SLOTS);
+        v.traded(0, w - 5);
+        assert!(
+            v.blind(0, w + BLIND_SLOTS + BLIND_GRACE),
+            "a trade before it"
+        );
     }
 
     /// **A venue its module declines raises no alarm**: every trade of it
@@ -363,8 +430,9 @@ mod tests {
             }
             v.written(place, 1_000 + BLIND_SLOTS);
         }
-        assert!(!v.unroutable(0) && !v.blind(0) && v.abstaining(0).is_none());
-        assert!(v.unroutable(1) && v.blind(1) && v.abstaining(1).is_some());
+        let head = 1_000 + BLIND_SLOTS + BLIND_GRACE;
+        assert!(!v.unroutable(0) && !v.blind(0, head) && v.abstaining(0).is_none());
+        assert!(v.unroutable(1) && v.blind(1, head) && v.abstaining(1).is_some());
         assert_eq!(v.share_bps(0), 10_000, "counted all the same");
     }
 
