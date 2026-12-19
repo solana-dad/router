@@ -11,8 +11,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-APIS = {"dad":"http://127.0.0.1:4700", "raptor":"http://127.0.0.1:8080",
-        "raptor_hosted":"https://raptor.solanatracker.io", "jupiter":"https://api.jup.ag/swap/v1"}
+from routerconf import router as described
+
 ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 
 
@@ -208,27 +208,25 @@ def after(sim, accounts, native):
 WSOL = "So11111111111111111111111111111111111111112"
 
 
-def test(router, case, taker, jit, funded=False):
+def test(router, conf, case, taker, jit, funded=False):
     headers = {}
-    if router == "jupiter" and os.getenv("JUPITER_API_KEY"):
-        headers["x-api-key"] = os.environ["JUPITER_API_KEY"]
+    key = os.getenv(conf["key_env"]) if conf.get("key_env") else None
+    if key:
+        headers[conf.get("key_header", "x-api-key")] = key
     q = dict(inputMint=case["input"],outputMint=case["output"],amount=case["atoms"],slippageBps=50)
-    if router.startswith("raptor") and jit is not None:
+    if jit is not None:
         q["jitRouting"] = jit
+    base = conf["url"].rstrip("/")
     start = time.monotonic()
-    status, quote = request(APIS[router]+"/quote?"+urllib.parse.urlencode(q),headers=headers)
+    status, quote = request(base+"/quote?"+urllib.parse.urlencode(q),headers=headers)
     evidence = {"router":router,"case":case,"jit_requested":jit,"quote_status":status}
     if status != 200:
         return evidence | {"quote_error":quote}
-    if router == "jupiter":
-        # Same keyless bucket includes quote AND swap.
-        time.sleep(max(0,(1.1 if headers else 2.1)-(time.monotonic()-start)))
-    params = {"quoteResponse":quote,"userPublicKey":taker}
-    if router.startswith("raptor"):
-        params["txVersion"] = "V0"
-    elif router == "dad":
-        params["serialize"] = True
-    status, build = request(APIS[router]+"/swap",params,headers)
+    # A rate-limited API counts the quote and the build in the same bucket.
+    spacing = conf.get("interval_ms", 0) if key or not conf.get("key_env") else conf.get("keyless_interval_ms", conf.get("interval_ms", 0))
+    time.sleep(max(0, spacing/1000-(time.monotonic()-start)))
+    params = {"quoteResponse":quote,"userPublicKey":taker} | conf.get("swap", {})
+    status, build = request(base+"/swap",params,headers)
     evidence.update(quote_out=quote.get("outAmount",quote.get("amountOut")), quote_slot=quote.get("contextSlot"),
                     jit_returned=quote.get("jitRouting"), build_status=status)
     if status != 200 or not build.get("swapTransaction"):
@@ -264,16 +262,19 @@ def test(router, case, taker, jit, funded=False):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("router",choices=APIS)
+    p.add_argument("router",help="a name from the routers file")
     p.add_argument("dataset",type=Path)
     p.add_argument("case_id")
     p.add_argument("output",type=Path)
-    p.add_argument("--jit",choices=["false","auto","true"])
+    p.add_argument("--jit",choices=["false","auto","true"],help="send jitRouting with the quote, for routers that take it")
+    p.add_argument("--routers-file",type=Path,help="default: $BENCH_ROUTERS or configs/routers.json")
     p.add_argument("--taker", help="a public funded address to simulate as (never its key; nothing is signed)")
     a = p.parse_args()
     case = next(c for c in json.loads(a.dataset.read_text())["cases"] if c["id"] == a.case_id)
-    data = json.dumps(test(a.router,case,a.taker or dummy_pubkey(),a.jit,funded=bool(a.taker)))
-    for secret in filter(None,(os.getenv(k) for k in ("YELLOWSTONE_TOKEN","RPC_TOKEN","JUPITER_API_KEY","RPC_URL"))):
+    conf = described(a.router,a.routers_file)
+    data = json.dumps(test(a.router,conf,case,a.taker or dummy_pubkey(),a.jit,funded=bool(a.taker)))
+    keys = ("YELLOWSTONE_TOKEN","RPC_TOKEN","RPC_URL") + ((conf["key_env"],) if conf.get("key_env") else ())
+    for secret in filter(None,(os.getenv(k) for k in keys)):
         data = data.replace(secret,"[redacted]")
     with a.output.open("a") as f:
         f.write(data+"\n")

@@ -1,0 +1,54 @@
+{
+  "_note": "Copy to configs/routers.json (or point BENCH_ROUTERS at your copy) and describe every router you compare. Each one speaks the same quote API: GET <url>/quote?inputMint&outputMint&amount&slippageBps, and POST <url>/swap for unsigned builds. Answers may name their amounts inAmount/outAmount/otherAmountThreshold or amountIn/amountOut/minAmountOut; the benchmark reads either. A router on 127.0.0.1 is local (load ramps allowed); any other URL is hosted. Keys come from the environment variable named in key_env, never from this file.",
+  "routers": {
+    "dad": {
+      "url": "http://127.0.0.1:4700",
+      "version": "96aad60c5ec182f0bd30e380d4837c9ec2d2c992",
+      "common_filters": {
+        "maxHops": "1",
+        "onlyDirectRoutes": "true",
+        "includeDex": "Orca Whirlpool",
+        "allowSplit": "false"
+      },
+      "swap": {
+        "serialize": true
+      }
+    },
+    "local-b": {
+      "_note": "Another router run on this host by scripts/router.py: its own flags and environment under launch. {rpc_url} is RPC_URL with RPC_TOKEN as its last path segment; {rpc_base}, {rpc_token}, {feed_url}, {feed_token}, {rps}, {workers}, {budget_mib}, {common_pools} and {common_mints} are filled in too.",
+      "url": "http://127.0.0.1:8080",
+      "version": "the release you run",
+      "common_filters": {
+        "maxHops": "1",
+        "onlyDirectRoutes": "true",
+        "pools": "{common_pools}"
+      },
+      "ready_filters": {
+        "pools": "{common_pools}",
+        "onlyDirectRoutes": "true",
+        "maxHops": "1"
+      },
+      "ready_log": "a line its log prints once its index is complete",
+      "swap": {},
+      "launch": {
+        "env": {
+          "RPC_URL": "{rpc_url}",
+          "YELLOWSTONE_ENDPOINT": "{feed_url}",
+          "YELLOWSTONE_TOKEN": "{feed_token}",
+          "HOME": "/work"
+        },
+        "args": [],
+        "common_args": [],
+        "budget_args": []
+      }
+    },
+    "hosted-a": {
+      "url": "https://quote.example.com/v1",
+      "version": "hosted",
+      "key_env": "HOSTED_A_API_KEY",
+      "key_header": "x-api-key",
+      "interval_ms": 1100,
+      "keyless_interval_ms": 2100
+    }
+  }
+}
