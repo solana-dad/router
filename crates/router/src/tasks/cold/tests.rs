@@ -2057,6 +2057,9 @@ fn a_noted_pool_whose_read_failed_is_read_by_a_later_ask() {
         answer.looked == Looked::Complete && pools(&answer) == [pool]
     };
     assert!(at_last(|| through(w.pool.key)), "looked for in full");
+    // A lookup an ask left behind, done before the note: the ask below
+    // would join it and read nothing.
+    assert!(at_last(|| landed(&w)), "no lookup left");
     let deep = VaultsSpec::new(
         address("cold noted deep"),
         COIN,

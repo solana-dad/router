@@ -559,6 +559,14 @@ fn a_pool_its_swaps_do_not_write_is_found_from_a_trade_out_of_the_sample() {
     assert!(ask(lone).is_none());
     assert!(wait(&router, |_| ask(beside)
         == Some((Looked::Complete, vec![thin.key]))));
+    // A lookup the asks left behind, done before the trades: one still
+    // out would read the directory after the note.
+    let cold = &router.ctx.tasks.cold;
+    let out = |coin: &Address| cold.in_flight(coin);
+    assert!(
+        wait(&router, |_| !out(&lone) && !out(&beside)),
+        "no lookup left"
+    );
 
     for (n, p) in (1..).zip(&traded) {
         let mints = [p.state.base, WRAPPED_SOL_MINT];
