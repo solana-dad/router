@@ -1,0 +1,14 @@
+# Every crate the benchmark workspace (`benchmark/`) depends on directly,
+# and why. The gate holds this list as it holds the main workspace's.
+# Nothing that ships links this workspace: it measures routers from
+# outside, over HTTP, and links no crate of the router.
+#
+# The workspace's own crate, `dad-router-benchmark`, is not listed, as the
+# lane leaves it out.
+
+anyhow        # the runner's errors, with the context of the file or request that failed
+futures-util  # the paired requests of a group, sent together, and the open-loop arrivals
+reqwest       # the HTTP client of every adapter, with rustls and HTTP/2
+serde         # plans, datasets and the rows the runner writes
+serde_json    # the same, as JSON and JSON lines
+tokio         # the runtime and the clock the arrivals are scheduled on

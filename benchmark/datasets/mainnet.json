@@ -1,0 +1,1633 @@
+{
+  "seed": 29291824,
+  "as_of": "2026-12-18T16:59:31.015098+00:00",
+  "mint_rpc": "https://solana.dad",
+  "mint_slot": 483078962,
+  "price_source": "https://api.dexscreener.com",
+  "recent_profile_pair": "FBo9Ci5sXTsSb6aeKRrjz7NW2LzW3pvFtNNoHi6JAUhf",
+  "recent_profile_pair_created_at_ms": 1797612418000,
+  "pool_programs": {
+    "Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc"
+  },
+  "mints": {
+    "SOL": {
+      "address": "So11111111111111111111111111111111111111112",
+      "decimals": 9,
+      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "extensions": [],
+      "price_usd": "56.96",
+      "price_pair": "Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE",
+      "price_method": "base_priceUsd",
+      "liquidity_usd": "14192857.47"
+    },
+    "USDC": {
+      "address": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "decimals": 6,
+      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "extensions": [],
+      "price_usd": "1.00016",
+      "price_pair": "DJNtGuBGEQiUCWE8F981M2C3ZghZt2XLD8f2sQdZ6rsZ",
+      "price_method": "base_priceUsd",
+      "liquidity_usd": "477434.25"
+    },
+    "USDT": {
+      "address": "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
+      "decimals": 6,
+      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "extensions": [],
+      "price_usd": "0.9991",
+      "price_pair": "22HUWiJaTNph96KQTKZVy2wg8KzfCems5nyW7E5H5J6w",
+      "price_method": "base_priceUsd",
+      "liquidity_usd": "118570.12"
+    },
+    "JUP": {
+      "address": "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+      "decimals": 6,
+      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "extensions": [],
+      "price_usd": "0.1986",
+      "price_pair": "C1MgLojNLWBKADvu9BHdtgzz1oZX4dZ5zGdGcgvvW8Wz",
+      "price_method": "base_priceUsd",
+      "liquidity_usd": "396859.88"
+    },
+    "JTO": {
+      "address": "jtojtomepa8beP8AuQc6eXt5FriJwfFMwQx2v2f9mCL",
+      "decimals": 9,
+      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "extensions": [],
+      "price_usd": "0.1545",
+      "price_pair": "93MjUKNKxazKmgS3GBX2Gj2BttEjJUyi7NYeyDHdHSc2",
+      "price_method": "base_priceUsd",
+      "liquidity_usd": "14632.93"
+    },
+    "JitoSOL": {
+      "address": "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn",
+      "decimals": 9,
+      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "extensions": [],
+      "price_usd": "74.92",
+      "price_pair": "5hWJUNTtEtKmKgDXpthJXXRRmJrz5vJ7uJzrUNVdrwLg",
+      "price_method": "base_priceUsd",
+      "liquidity_usd": "189034.69"
+    },
+    "mSOL": {
+      "address": "mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So",
+      "decimals": 9,
+      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "extensions": [],
+      "price_usd": "80.94",
+      "price_pair": "AqJ5JYNb7ApkJwvbuXxPnTtKeuizjvC1s2fkp382y9LC",
+      "price_method": "base_priceUsd",
+      "liquidity_usd": "111760.06"
+    },
+    "BONK": {
+      "address": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+      "decimals": 5,
+      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "extensions": [],
+      "price_usd": "0.000001940",
+      "price_pair": "5zpyutJu9ee6jFymDGoK7F6S5Kczqtc9FomP3ueKuyA9",
+      "price_method": "base_priceUsd",
+      "liquidity_usd": "203504.81"
+    },
+    "TRUMP": {
+      "address": "6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN",
+      "decimals": 6,
+      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "extensions": [],
+      "price_usd": "0.7530",
+      "price_pair": "Ckp1kwZqosaLU1h3zWtuaMBubyWM7LX3cxYezRVin7p2",
+      "price_method": "base_priceUsd",
+      "liquidity_usd": "96122.85"
+    },
+    "PONKE": {
+      "address": "5z3EqYQo9HiCEs3R84RCDMu2n7anpDMxRhdK8PSWmrRC",
+      "decimals": 9,
+      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "extensions": [],
+      "price_usd": "0.01128",
+      "price_pair": "5uTwG3y3F5cx4YkodgTjWEHDrX5HDKZ5bZZ72x8eQ6zE",
+      "price_method": "base_priceUsd",
+      "liquidity_usd": "786508.28"
+    },
+    "DUST": {
+      "address": "DUSTawucrTsGU8hcqRdHDCbuYhCPADMLM2VcCb8VnFnQ",
+      "decimals": 9,
+      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "extensions": [],
+      "price_usd": "0.005896",
+      "price_pair": "DySLzKey6Aqwaydi3QgpauewUtKjURaAza4rJZxkznHN",
+      "price_method": "base_priceUsd",
+      "liquidity_usd": "3911.24"
+    },
+    "BERN": {
+      "address": "CKfatsPMUf8SkiURsDXs7eK6GWb4Jsd6UDbs7twMCWxo",
+      "decimals": 5,
+      "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "extensions": [
+        1
+      ],
+      "price_usd": "0.0006169",
+      "price_pair": "Ebbpz3PWLaQxj2oyK967RgEPbcPypjQCoZ3tpB4fwLsk",
+      "price_method": "base_priceUsd",
+      "liquidity_usd": "226276.14"
+    },
+    "PYUSD": {
+      "address": "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo",
+      "decimals": 6,
+      "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "extensions": [
+        3,
+        12,
+        1,
+        4,
+        16,
+        14,
+        18,
+        19
+      ],
+      "price_usd": "1.00013",
+      "price_pair": "9tXiuRRw7kbejLhZXtxDxYs2REe43uH2e7k1kocgdM9B",
+      "price_method": "base_priceUsd",
+      "liquidity_usd": "15799331.37"
+    },
+    "NO_ROUTE": {
+      "address": "9pan9bMn5HatX4EJdBwg9VgCa7Uz5HL8N1m5D3NdXejP",
+      "decimals": 9,
+      "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "extensions": [],
+      "price_usd": null
+    },
+    "NEW": {
+      "address": "3qQ6vda3rgrTaBVMnZQLdgjbo1bowgzD6gsWY6Copump",
+      "decimals": 6,
+      "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "extensions": [
+        18,
+        19
+      ],
+      "price_usd": "0.00004106",
+      "price_pair": "FBo9Ci5sXTsSb6aeKRrjz7NW2LzW3pvFtNNoHi6JAUhf",
+      "price_method": "base_priceUsd",
+      "liquidity_usd": "12072.43"
+    }
+  },
+  "cases": [
+    {
+      "id": "SOL/USDC/1",
+      "category": "core",
+      "input": "So11111111111111111111111111111111111111112",
+      "output": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "atoms": "17556179",
+      "usd": 1
+    },
+    {
+      "id": "SOL/USDC/10",
+      "category": "core",
+      "input": "So11111111111111111111111111111111111111112",
+      "output": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "atoms": "175561797",
+      "usd": 10
+    },
+    {
+      "id": "SOL/USDC/100",
+      "category": "core",
+      "input": "So11111111111111111111111111111111111111112",
+      "output": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "atoms": "1755617977",
+      "usd": 100
+    },
+    {
+      "id": "SOL/USDC/1000",
+      "category": "core",
+      "input": "So11111111111111111111111111111111111111112",
+      "output": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "atoms": "17556179775",
+      "usd": 1000
+    },
+    {
+      "id": "SOL/USDC/10000",
+      "category": "core",
+      "input": "So11111111111111111111111111111111111111112",
+      "output": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "atoms": "175561797752",
+      "usd": 10000
+    },
+    {
+      "id": "SOL/USDC/100000",
+      "category": "core",
+      "input": "So11111111111111111111111111111111111111112",
+      "output": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "atoms": "1755617977528",
+      "usd": 100000
+    },
+    {
+      "id": "USDC/SOL/1",
+      "category": "core",
+      "input": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "output": "So11111111111111111111111111111111111111112",
+      "atoms": "999840",
+      "usd": 1
+    },
+    {
+      "id": "USDC/SOL/10",
+      "category": "core",
+      "input": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "output": "So11111111111111111111111111111111111111112",
+      "atoms": "9998400",
+      "usd": 10
+    },
+    {
+      "id": "USDC/SOL/100",
+      "category": "core",
+      "input": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "output": "So11111111111111111111111111111111111111112",
+      "atoms": "99984002",
+      "usd": 100
+    },
+    {
+      "id": "USDC/SOL/1000",
+      "category": "core",
+      "input": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "output": "So11111111111111111111111111111111111111112",
+      "atoms": "999840025",
+      "usd": 1000
+    },
+    {
+      "id": "USDC/SOL/10000",
+      "category": "core",
+      "input": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "output": "So11111111111111111111111111111111111111112",
+      "atoms": "9998400255",
+      "usd": 10000
+    },
+    {
+      "id": "USDC/SOL/100000",
+      "category": "core",
+      "input": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "output": "So11111111111111111111111111111111111111112",
+      "atoms": "99984002559",
+      "usd": 100000
+    },
+    {
+      "id": "SOL/USDT/1",
+      "category": "core",
+      "input": "So11111111111111111111111111111111111111112",
+      "output": "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
+      "atoms": "17556179",
+      "usd": 1
+    },
+    {
+      "id": "SOL/USDT/10",
+      "category": "core",
+      "input": "So11111111111111111111111111111111111111112",
+      "output": "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
+      "atoms": "175561797",
+      "usd": 10
+    },
+    {
+      "id": "SOL/USDT/100",
+      "category": "core",
+      "input": "So11111111111111111111111111111111111111112",
+      "output": "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
+      "atoms": "1755617977",
+      "usd": 100
+    },
+    {
+      "id": "SOL/USDT/1000",
+      "category": "core",
+      "input": "So11111111111111111111111111111111111111112",
+      "output": "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
+      "atoms": "17556179775",
+      "usd": 1000
+    },
+    {
+      "id": "SOL/USDT/10000",
+      "category": "core",
+      "input": "So11111111111111111111111111111111111111112",
+      "output": "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
+      "atoms": "175561797752",
+      "usd": 10000
+    },
+    {
+      "id": "SOL/USDT/100000",
+      "category": "core",
+      "input": "So11111111111111111111111111111111111111112",
+      "output": "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
+      "atoms": "1755617977528",
+      "usd": 100000
+    },
+    {
+      "id": "USDT/SOL/1",
+      "category": "core",
+      "input": "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
+      "output": "So11111111111111111111111111111111111111112",
+      "atoms": "1000900",
+      "usd": 1
+    },
+    {
+      "id": "USDT/SOL/10",
+      "category": "core",
+      "input": "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
+      "output": "So11111111111111111111111111111111111111112",
+      "atoms": "10009008",
+      "usd": 10
+    },
+    {
+      "id": "USDT/SOL/100",
+      "category": "core",
+      "input": "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
+      "output": "So11111111111111111111111111111111111111112",
+      "atoms": "100090081",
+      "usd": 100
+    },
+    {
+      "id": "USDT/SOL/1000",
+      "category": "core",
+      "input": "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
+      "output": "So11111111111111111111111111111111111111112",
+      "atoms": "1000900810",
+      "usd": 1000
+    },
+    {
+      "id": "USDT/SOL/10000",
+      "category": "core",
+      "input": "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
+      "output": "So11111111111111111111111111111111111111112",
+      "atoms": "10009008107",
+      "usd": 10000
+    },
+    {
+      "id": "USDT/SOL/100000",
+      "category": "core",
+      "input": "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
+      "output": "So11111111111111111111111111111111111111112",
+      "atoms": "100090081072",
+      "usd": 100000
+    },
+    {
+      "id": "USDC/USDT/1",
+      "category": "stable",
+      "input": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "output": "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
+      "atoms": "999840",
+      "usd": 1
+    },
+    {
+      "id": "USDC/USDT/10",
+      "category": "stable",
+      "input": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "output": "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
+      "atoms": "9998400",
+      "usd": 10
+    },
+    {
+      "id": "USDC/USDT/100",
+      "category": "stable",
+      "input": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "output": "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
+      "atoms": "99984002",
+      "usd": 100
+    },
+    {
+      "id": "USDC/USDT/1000",
+      "category": "stable",
+      "input": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "output": "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
+      "atoms": "999840025",
+      "usd": 1000
+    },
+    {
+      "id": "USDC/USDT/10000",
+      "category": "stable",
+      "input": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "output": "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
+      "atoms": "9998400255",
+      "usd": 10000
+    },
+    {
+      "id": "USDC/USDT/100000",
+      "category": "stable",
+      "input": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "output": "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
+      "atoms": "99984002559",
+      "usd": 100000
+    },
+    {
+      "id": "USDT/USDC/1",
+      "category": "stable",
+      "input": "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
+      "output": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "atoms": "1000900",
+      "usd": 1
+    },
+    {
+      "id": "USDT/USDC/10",
+      "category": "stable",
+      "input": "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
+      "output": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "atoms": "10009008",
+      "usd": 10
+    },
+    {
+      "id": "USDT/USDC/100",
+      "category": "stable",
+      "input": "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
+      "output": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "atoms": "100090081",
+      "usd": 100
+    },
+    {
+      "id": "USDT/USDC/1000",
+      "category": "stable",
+      "input": "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
+      "output": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "atoms": "1000900810",
+      "usd": 1000
+    },
+    {
+      "id": "USDT/USDC/10000",
+      "category": "stable",
+      "input": "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
+      "output": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "atoms": "10009008107",
+      "usd": 10000
+    },
+    {
+      "id": "USDT/USDC/100000",
+      "category": "stable",
+      "input": "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
+      "output": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "atoms": "100090081072",
+      "usd": 100000
+    },
+    {
+      "id": "JUP/SOL/1",
+      "category": "high",
+      "input": "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+      "output": "So11111111111111111111111111111111111111112",
+      "atoms": "5035246",
+      "usd": 1
+    },
+    {
+      "id": "JUP/SOL/10",
+      "category": "high",
+      "input": "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+      "output": "So11111111111111111111111111111111111111112",
+      "atoms": "50352467",
+      "usd": 10
+    },
+    {
+      "id": "JUP/SOL/100",
+      "category": "high",
+      "input": "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+      "output": "So11111111111111111111111111111111111111112",
+      "atoms": "503524672",
+      "usd": 100
+    },
+    {
+      "id": "JUP/SOL/1000",
+      "category": "high",
+      "input": "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+      "output": "So11111111111111111111111111111111111111112",
+      "atoms": "5035246727",
+      "usd": 1000
+    },
+    {
+      "id": "JUP/SOL/10000",
+      "category": "high",
+      "input": "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+      "output": "So11111111111111111111111111111111111111112",
+      "atoms": "50352467270",
+      "usd": 10000
+    },
+    {
+      "id": "JUP/SOL/100000",
+      "category": "high",
+      "input": "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+      "output": "So11111111111111111111111111111111111111112",
+      "atoms": "503524672708",
+      "usd": 100000
+    },
+    {
+      "id": "SOL/JUP/1",
+      "category": "high",
+      "input": "So11111111111111111111111111111111111111112",
+      "output": "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+      "atoms": "17556179",
+      "usd": 1
+    },
+    {
+      "id": "SOL/JUP/10",
+      "category": "high",
+      "input": "So11111111111111111111111111111111111111112",
+      "output": "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+      "atoms": "175561797",
+      "usd": 10
+    },
+    {
+      "id": "SOL/JUP/100",
+      "category": "high",
+      "input": "So11111111111111111111111111111111111111112",
+      "output": "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+      "atoms": "1755617977",
+      "usd": 100
+    },
+    {
+      "id": "SOL/JUP/1000",
+      "category": "high",
+      "input": "So11111111111111111111111111111111111111112",
+      "output": "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+      "atoms": "17556179775",
+      "usd": 1000
+    },
+    {
+      "id": "SOL/JUP/10000",
+      "category": "high",
+      "input": "So11111111111111111111111111111111111111112",
+      "output": "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+      "atoms": "175561797752",
+      "usd": 10000
+    },
+    {
+      "id": "SOL/JUP/100000",
+      "category": "high",
+      "input": "So11111111111111111111111111111111111111112",
+      "output": "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+      "atoms": "1755617977528",
+      "usd": 100000
+    },
+    {
+      "id": "JTO/USDC/1",
+      "category": "high",
+      "input": "jtojtomepa8beP8AuQc6eXt5FriJwfFMwQx2v2f9mCL",
+      "output": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "atoms": "6472491909",
+      "usd": 1
+    },
+    {
+      "id": "JTO/USDC/10",
+      "category": "high",
+      "input": "jtojtomepa8beP8AuQc6eXt5FriJwfFMwQx2v2f9mCL",
+      "output": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "atoms": "64724919093",
+      "usd": 10
+    },
+    {
+      "id": "JTO/USDC/100",
+      "category": "high",
+      "input": "jtojtomepa8beP8AuQc6eXt5FriJwfFMwQx2v2f9mCL",
+      "output": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "atoms": "647249190938",
+      "usd": 100
+    },
+    {
+      "id": "JTO/USDC/1000",
+      "category": "high",
+      "input": "jtojtomepa8beP8AuQc6eXt5FriJwfFMwQx2v2f9mCL",
+      "output": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "atoms": "6472491909385",
+      "usd": 1000
+    },
+    {
+      "id": "JTO/USDC/10000",
+      "category": "high",
+      "input": "jtojtomepa8beP8AuQc6eXt5FriJwfFMwQx2v2f9mCL",
+      "output": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "atoms": "64724919093851",
+      "usd": 10000
+    },
+    {
+      "id": "JTO/USDC/100000",
+      "category": "high",
+      "input": "jtojtomepa8beP8AuQc6eXt5FriJwfFMwQx2v2f9mCL",
+      "output": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "atoms": "647249190938511",
+      "usd": 100000
+    },
+    {
+      "id": "USDC/JTO/1",
+      "category": "high",
+      "input": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "output": "jtojtomepa8beP8AuQc6eXt5FriJwfFMwQx2v2f9mCL",
+      "atoms": "999840",
+      "usd": 1
+    },
+    {
+      "id": "USDC/JTO/10",
+      "category": "high",
+      "input": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "output": "jtojtomepa8beP8AuQc6eXt5FriJwfFMwQx2v2f9mCL",
+      "atoms": "9998400",
+      "usd": 10
+    },
+    {
+      "id": "USDC/JTO/100",
+      "category": "high",
+      "input": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "output": "jtojtomepa8beP8AuQc6eXt5FriJwfFMwQx2v2f9mCL",
+      "atoms": "99984002",
+      "usd": 100
+    },
+    {
+      "id": "USDC/JTO/1000",
+      "category": "high",
+      "input": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "output": "jtojtomepa8beP8AuQc6eXt5FriJwfFMwQx2v2f9mCL",
+      "atoms": "999840025",
+      "usd": 1000
+    },
+    {
+      "id": "USDC/JTO/10000",
+      "category": "high",
+      "input": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "output": "jtojtomepa8beP8AuQc6eXt5FriJwfFMwQx2v2f9mCL",
+      "atoms": "9998400255",
+      "usd": 10000
+    },
+    {
+      "id": "USDC/JTO/100000",
+      "category": "high",
+      "input": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "output": "jtojtomepa8beP8AuQc6eXt5FriJwfFMwQx2v2f9mCL",
+      "atoms": "99984002559",
+      "usd": 100000
+    },
+    {
+      "id": "JitoSOL/SOL/1",
+      "category": "lst",
+      "input": "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn",
+      "output": "So11111111111111111111111111111111111111112",
+      "atoms": "13347570",
+      "usd": 1
+    },
+    {
+      "id": "JitoSOL/SOL/10",
+      "category": "lst",
+      "input": "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn",
+      "output": "So11111111111111111111111111111111111111112",
+      "atoms": "133475707",
+      "usd": 10
+    },
+    {
+      "id": "JitoSOL/SOL/100",
+      "category": "lst",
+      "input": "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn",
+      "output": "So11111111111111111111111111111111111111112",
+      "atoms": "1334757074",
+      "usd": 100
+    },
+    {
+      "id": "JitoSOL/SOL/1000",
+      "category": "lst",
+      "input": "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn",
+      "output": "So11111111111111111111111111111111111111112",
+      "atoms": "13347570742",
+      "usd": 1000
+    },
+    {
+      "id": "JitoSOL/SOL/10000",
+      "category": "lst",
+      "input": "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn",
+      "output": "So11111111111111111111111111111111111111112",
+      "atoms": "133475707421",
+      "usd": 10000
+    },
+    {
+      "id": "JitoSOL/SOL/100000",
+      "category": "lst",
+      "input": "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn",
+      "output": "So11111111111111111111111111111111111111112",
+      "atoms": "1334757074212",
+      "usd": 100000
+    },
+    {
+      "id": "SOL/JitoSOL/1",
+      "category": "lst",
+      "input": "So11111111111111111111111111111111111111112",
+      "output": "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn",
+      "atoms": "17556179",
+      "usd": 1
+    },
+    {
+      "id": "SOL/JitoSOL/10",
+      "category": "lst",
+      "input": "So11111111111111111111111111111111111111112",
+      "output": "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn",
+      "atoms": "175561797",
+      "usd": 10
+    },
+    {
+      "id": "SOL/JitoSOL/100",
+      "category": "lst",
+      "input": "So11111111111111111111111111111111111111112",
+      "output": "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn",
+      "atoms": "1755617977",
+      "usd": 100
+    },
+    {
+      "id": "SOL/JitoSOL/1000",
+      "category": "lst",
+      "input": "So11111111111111111111111111111111111111112",
+      "output": "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn",
+      "atoms": "17556179775",
+      "usd": 1000
+    },
+    {
+      "id": "SOL/JitoSOL/10000",
+      "category": "lst",
+      "input": "So11111111111111111111111111111111111111112",
+      "output": "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn",
+      "atoms": "175561797752",
+      "usd": 10000
+    },
+    {
+      "id": "SOL/JitoSOL/100000",
+      "category": "lst",
+      "input": "So11111111111111111111111111111111111111112",
+      "output": "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn",
+      "atoms": "1755617977528",
+      "usd": 100000
+    },
+    {
+      "id": "mSOL/JitoSOL/1",
+      "category": "lst_cross",
+      "input": "mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So",
+      "output": "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn",
+      "atoms": "12354830",
+      "usd": 1
+    },
+    {
+      "id": "mSOL/JitoSOL/10",
+      "category": "lst_cross",
+      "input": "mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So",
+      "output": "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn",
+      "atoms": "123548307",
+      "usd": 10
+    },
+    {
+      "id": "mSOL/JitoSOL/100",
+      "category": "lst_cross",
+      "input": "mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So",
+      "output": "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn",
+      "atoms": "1235483073",
+      "usd": 100
+    },
+    {
+      "id": "mSOL/JitoSOL/1000",
+      "category": "lst_cross",
+      "input": "mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So",
+      "output": "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn",
+      "atoms": "12354830738",
+      "usd": 1000
+    },
+    {
+      "id": "mSOL/JitoSOL/10000",
+      "category": "lst_cross",
+      "input": "mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So",
+      "output": "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn",
+      "atoms": "123548307388",
+      "usd": 10000
+    },
+    {
+      "id": "mSOL/JitoSOL/100000",
+      "category": "lst_cross",
+      "input": "mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So",
+      "output": "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn",
+      "atoms": "1235483073881",
+      "usd": 100000
+    },
+    {
+      "id": "JitoSOL/mSOL/1",
+      "category": "lst_cross",
+      "input": "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn",
+      "output": "mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So",
+      "atoms": "13347570",
+      "usd": 1
+    },
+    {
+      "id": "JitoSOL/mSOL/10",
+      "category": "lst_cross",
+      "input": "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn",
+      "output": "mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So",
+      "atoms": "133475707",
+      "usd": 10
+    },
+    {
+      "id": "JitoSOL/mSOL/100",
+      "category": "lst_cross",
+      "input": "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn",
+      "output": "mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So",
+      "atoms": "1334757074",
+      "usd": 100
+    },
+    {
+      "id": "JitoSOL/mSOL/1000",
+      "category": "lst_cross",
+      "input": "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn",
+      "output": "mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So",
+      "atoms": "13347570742",
+      "usd": 1000
+    },
+    {
+      "id": "JitoSOL/mSOL/10000",
+      "category": "lst_cross",
+      "input": "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn",
+      "output": "mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So",
+      "atoms": "133475707421",
+      "usd": 10000
+    },
+    {
+      "id": "JitoSOL/mSOL/100000",
+      "category": "lst_cross",
+      "input": "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn",
+      "output": "mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So",
+      "atoms": "1334757074212",
+      "usd": 100000
+    },
+    {
+      "id": "BONK/SOL/1",
+      "category": "meme",
+      "input": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+      "output": "So11111111111111111111111111111111111111112",
+      "atoms": "51546391752",
+      "usd": 1
+    },
+    {
+      "id": "BONK/SOL/10",
+      "category": "meme",
+      "input": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+      "output": "So11111111111111111111111111111111111111112",
+      "atoms": "515463917525",
+      "usd": 10
+    },
+    {
+      "id": "BONK/SOL/100",
+      "category": "meme",
+      "input": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+      "output": "So11111111111111111111111111111111111111112",
+      "atoms": "5154639175257",
+      "usd": 100
+    },
+    {
+      "id": "BONK/SOL/1000",
+      "category": "meme",
+      "input": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+      "output": "So11111111111111111111111111111111111111112",
+      "atoms": "51546391752577",
+      "usd": 1000
+    },
+    {
+      "id": "BONK/SOL/10000",
+      "category": "meme",
+      "input": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+      "output": "So11111111111111111111111111111111111111112",
+      "atoms": "515463917525773",
+      "usd": 10000
+    },
+    {
+      "id": "BONK/SOL/100000",
+      "category": "meme",
+      "input": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+      "output": "So11111111111111111111111111111111111111112",
+      "atoms": "5154639175257731",
+      "usd": 100000
+    },
+    {
+      "id": "SOL/BONK/1",
+      "category": "meme",
+      "input": "So11111111111111111111111111111111111111112",
+      "output": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+      "atoms": "17556179",
+      "usd": 1
+    },
+    {
+      "id": "SOL/BONK/10",
+      "category": "meme",
+      "input": "So11111111111111111111111111111111111111112",
+      "output": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+      "atoms": "175561797",
+      "usd": 10
+    },
+    {
+      "id": "SOL/BONK/100",
+      "category": "meme",
+      "input": "So11111111111111111111111111111111111111112",
+      "output": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+      "atoms": "1755617977",
+      "usd": 100
+    },
+    {
+      "id": "SOL/BONK/1000",
+      "category": "meme",
+      "input": "So11111111111111111111111111111111111111112",
+      "output": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+      "atoms": "17556179775",
+      "usd": 1000
+    },
+    {
+      "id": "SOL/BONK/10000",
+      "category": "meme",
+      "input": "So11111111111111111111111111111111111111112",
+      "output": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+      "atoms": "175561797752",
+      "usd": 10000
+    },
+    {
+      "id": "SOL/BONK/100000",
+      "category": "meme",
+      "input": "So11111111111111111111111111111111111111112",
+      "output": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+      "atoms": "1755617977528",
+      "usd": 100000
+    },
+    {
+      "id": "TRUMP/USDC/1",
+      "category": "meme",
+      "input": "6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN",
+      "output": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "atoms": "1328021",
+      "usd": 1
+    },
+    {
+      "id": "TRUMP/USDC/10",
+      "category": "meme",
+      "input": "6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN",
+      "output": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "atoms": "13280212",
+      "usd": 10
+    },
+    {
+      "id": "TRUMP/USDC/100",
+      "category": "meme",
+      "input": "6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN",
+      "output": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "atoms": "132802124",
+      "usd": 100
+    },
+    {
+      "id": "TRUMP/USDC/1000",
+      "category": "meme",
+      "input": "6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN",
+      "output": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "atoms": "1328021248",
+      "usd": 1000
+    },
+    {
+      "id": "TRUMP/USDC/10000",
+      "category": "meme",
+      "input": "6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN",
+      "output": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "atoms": "13280212483",
+      "usd": 10000
+    },
+    {
+      "id": "TRUMP/USDC/100000",
+      "category": "meme",
+      "input": "6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN",
+      "output": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "atoms": "132802124833",
+      "usd": 100000
+    },
+    {
+      "id": "USDC/TRUMP/1",
+      "category": "meme",
+      "input": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "output": "6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN",
+      "atoms": "999840",
+      "usd": 1
+    },
+    {
+      "id": "USDC/TRUMP/10",
+      "category": "meme",
+      "input": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "output": "6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN",
+      "atoms": "9998400",
+      "usd": 10
+    },
+    {
+      "id": "USDC/TRUMP/100",
+      "category": "meme",
+      "input": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "output": "6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN",
+      "atoms": "99984002",
+      "usd": 100
+    },
+    {
+      "id": "USDC/TRUMP/1000",
+      "category": "meme",
+      "input": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "output": "6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN",
+      "atoms": "999840025",
+      "usd": 1000
+    },
+    {
+      "id": "USDC/TRUMP/10000",
+      "category": "meme",
+      "input": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "output": "6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN",
+      "atoms": "9998400255",
+      "usd": 10000
+    },
+    {
+      "id": "USDC/TRUMP/100000",
+      "category": "meme",
+      "input": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "output": "6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN",
+      "atoms": "99984002559",
+      "usd": 100000
+    },
+    {
+      "id": "PONKE/USDC/1",
+      "category": "medium",
+      "input": "5z3EqYQo9HiCEs3R84RCDMu2n7anpDMxRhdK8PSWmrRC",
+      "output": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "atoms": "88652482269",
+      "usd": 1
+    },
+    {
+      "id": "PONKE/USDC/10",
+      "category": "medium",
+      "input": "5z3EqYQo9HiCEs3R84RCDMu2n7anpDMxRhdK8PSWmrRC",
+      "output": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "atoms": "886524822695",
+      "usd": 10
+    },
+    {
+      "id": "PONKE/USDC/100",
+      "category": "medium",
+      "input": "5z3EqYQo9HiCEs3R84RCDMu2n7anpDMxRhdK8PSWmrRC",
+      "output": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "atoms": "8865248226950",
+      "usd": 100
+    },
+    {
+      "id": "PONKE/USDC/1000",
+      "category": "medium",
+      "input": "5z3EqYQo9HiCEs3R84RCDMu2n7anpDMxRhdK8PSWmrRC",
+      "output": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "atoms": "88652482269503",
+      "usd": 1000
+    },
+    {
+      "id": "PONKE/USDC/10000",
+      "category": "medium",
+      "input": "5z3EqYQo9HiCEs3R84RCDMu2n7anpDMxRhdK8PSWmrRC",
+      "output": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "atoms": "886524822695035",
+      "usd": 10000
+    },
+    {
+      "id": "PONKE/USDC/100000",
+      "category": "medium",
+      "input": "5z3EqYQo9HiCEs3R84RCDMu2n7anpDMxRhdK8PSWmrRC",
+      "output": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "atoms": "8865248226950354",
+      "usd": 100000
+    },
+    {
+      "id": "USDC/PONKE/1",
+      "category": "medium",
+      "input": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "output": "5z3EqYQo9HiCEs3R84RCDMu2n7anpDMxRhdK8PSWmrRC",
+      "atoms": "999840",
+      "usd": 1
+    },
+    {
+      "id": "USDC/PONKE/10",
+      "category": "medium",
+      "input": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "output": "5z3EqYQo9HiCEs3R84RCDMu2n7anpDMxRhdK8PSWmrRC",
+      "atoms": "9998400",
+      "usd": 10
+    },
+    {
+      "id": "USDC/PONKE/100",
+      "category": "medium",
+      "input": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "output": "5z3EqYQo9HiCEs3R84RCDMu2n7anpDMxRhdK8PSWmrRC",
+      "atoms": "99984002",
+      "usd": 100
+    },
+    {
+      "id": "USDC/PONKE/1000",
+      "category": "medium",
+      "input": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "output": "5z3EqYQo9HiCEs3R84RCDMu2n7anpDMxRhdK8PSWmrRC",
+      "atoms": "999840025",
+      "usd": 1000
+    },
+    {
+      "id": "USDC/PONKE/10000",
+      "category": "medium",
+      "input": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "output": "5z3EqYQo9HiCEs3R84RCDMu2n7anpDMxRhdK8PSWmrRC",
+      "atoms": "9998400255",
+      "usd": 10000
+    },
+    {
+      "id": "USDC/PONKE/100000",
+      "category": "medium",
+      "input": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "output": "5z3EqYQo9HiCEs3R84RCDMu2n7anpDMxRhdK8PSWmrRC",
+      "atoms": "99984002559",
+      "usd": 100000
+    },
+    {
+      "id": "DUST/SOL/1",
+      "category": "low",
+      "input": "DUSTawucrTsGU8hcqRdHDCbuYhCPADMLM2VcCb8VnFnQ",
+      "output": "So11111111111111111111111111111111111111112",
+      "atoms": "169606512890",
+      "usd": 1
+    },
+    {
+      "id": "DUST/SOL/10",
+      "category": "low",
+      "input": "DUSTawucrTsGU8hcqRdHDCbuYhCPADMLM2VcCb8VnFnQ",
+      "output": "So11111111111111111111111111111111111111112",
+      "atoms": "1696065128900",
+      "usd": 10
+    },
+    {
+      "id": "DUST/SOL/100",
+      "category": "low",
+      "input": "DUSTawucrTsGU8hcqRdHDCbuYhCPADMLM2VcCb8VnFnQ",
+      "output": "So11111111111111111111111111111111111111112",
+      "atoms": "16960651289009",
+      "usd": 100
+    },
+    {
+      "id": "DUST/SOL/1000",
+      "category": "low",
+      "input": "DUSTawucrTsGU8hcqRdHDCbuYhCPADMLM2VcCb8VnFnQ",
+      "output": "So11111111111111111111111111111111111111112",
+      "atoms": "169606512890094",
+      "usd": 1000
+    },
+    {
+      "id": "DUST/SOL/10000",
+      "category": "low",
+      "input": "DUSTawucrTsGU8hcqRdHDCbuYhCPADMLM2VcCb8VnFnQ",
+      "output": "So11111111111111111111111111111111111111112",
+      "atoms": "1696065128900949",
+      "usd": 10000
+    },
+    {
+      "id": "DUST/SOL/100000",
+      "category": "low",
+      "input": "DUSTawucrTsGU8hcqRdHDCbuYhCPADMLM2VcCb8VnFnQ",
+      "output": "So11111111111111111111111111111111111111112",
+      "atoms": "16960651289009497",
+      "usd": 100000
+    },
+    {
+      "id": "SOL/DUST/1",
+      "category": "low",
+      "input": "So11111111111111111111111111111111111111112",
+      "output": "DUSTawucrTsGU8hcqRdHDCbuYhCPADMLM2VcCb8VnFnQ",
+      "atoms": "17556179",
+      "usd": 1
+    },
+    {
+      "id": "SOL/DUST/10",
+      "category": "low",
+      "input": "So11111111111111111111111111111111111111112",
+      "output": "DUSTawucrTsGU8hcqRdHDCbuYhCPADMLM2VcCb8VnFnQ",
+      "atoms": "175561797",
+      "usd": 10
+    },
+    {
+      "id": "SOL/DUST/100",
+      "category": "low",
+      "input": "So11111111111111111111111111111111111111112",
+      "output": "DUSTawucrTsGU8hcqRdHDCbuYhCPADMLM2VcCb8VnFnQ",
+      "atoms": "1755617977",
+      "usd": 100
+    },
+    {
+      "id": "SOL/DUST/1000",
+      "category": "low",
+      "input": "So11111111111111111111111111111111111111112",
+      "output": "DUSTawucrTsGU8hcqRdHDCbuYhCPADMLM2VcCb8VnFnQ",
+      "atoms": "17556179775",
+      "usd": 1000
+    },
+    {
+      "id": "SOL/DUST/10000",
+      "category": "low",
+      "input": "So11111111111111111111111111111111111111112",
+      "output": "DUSTawucrTsGU8hcqRdHDCbuYhCPADMLM2VcCb8VnFnQ",
+      "atoms": "175561797752",
+      "usd": 10000
+    },
+    {
+      "id": "SOL/DUST/100000",
+      "category": "low",
+      "input": "So11111111111111111111111111111111111111112",
+      "output": "DUSTawucrTsGU8hcqRdHDCbuYhCPADMLM2VcCb8VnFnQ",
+      "atoms": "1755617977528",
+      "usd": 100000
+    },
+    {
+      "id": "PONKE/DUST/1",
+      "category": "multihop_candidate",
+      "input": "5z3EqYQo9HiCEs3R84RCDMu2n7anpDMxRhdK8PSWmrRC",
+      "output": "DUSTawucrTsGU8hcqRdHDCbuYhCPADMLM2VcCb8VnFnQ",
+      "atoms": "88652482269",
+      "usd": 1
+    },
+    {
+      "id": "PONKE/DUST/10",
+      "category": "multihop_candidate",
+      "input": "5z3EqYQo9HiCEs3R84RCDMu2n7anpDMxRhdK8PSWmrRC",
+      "output": "DUSTawucrTsGU8hcqRdHDCbuYhCPADMLM2VcCb8VnFnQ",
+      "atoms": "886524822695",
+      "usd": 10
+    },
+    {
+      "id": "PONKE/DUST/100",
+      "category": "multihop_candidate",
+      "input": "5z3EqYQo9HiCEs3R84RCDMu2n7anpDMxRhdK8PSWmrRC",
+      "output": "DUSTawucrTsGU8hcqRdHDCbuYhCPADMLM2VcCb8VnFnQ",
+      "atoms": "8865248226950",
+      "usd": 100
+    },
+    {
+      "id": "PONKE/DUST/1000",
+      "category": "multihop_candidate",
+      "input": "5z3EqYQo9HiCEs3R84RCDMu2n7anpDMxRhdK8PSWmrRC",
+      "output": "DUSTawucrTsGU8hcqRdHDCbuYhCPADMLM2VcCb8VnFnQ",
+      "atoms": "88652482269503",
+      "usd": 1000
+    },
+    {
+      "id": "PONKE/DUST/10000",
+      "category": "multihop_candidate",
+      "input": "5z3EqYQo9HiCEs3R84RCDMu2n7anpDMxRhdK8PSWmrRC",
+      "output": "DUSTawucrTsGU8hcqRdHDCbuYhCPADMLM2VcCb8VnFnQ",
+      "atoms": "886524822695035",
+      "usd": 10000
+    },
+    {
+      "id": "PONKE/DUST/100000",
+      "category": "multihop_candidate",
+      "input": "5z3EqYQo9HiCEs3R84RCDMu2n7anpDMxRhdK8PSWmrRC",
+      "output": "DUSTawucrTsGU8hcqRdHDCbuYhCPADMLM2VcCb8VnFnQ",
+      "atoms": "8865248226950354",
+      "usd": 100000
+    },
+    {
+      "id": "DUST/PONKE/1",
+      "category": "multihop_candidate",
+      "input": "DUSTawucrTsGU8hcqRdHDCbuYhCPADMLM2VcCb8VnFnQ",
+      "output": "5z3EqYQo9HiCEs3R84RCDMu2n7anpDMxRhdK8PSWmrRC",
+      "atoms": "169606512890",
+      "usd": 1
+    },
+    {
+      "id": "DUST/PONKE/10",
+      "category": "multihop_candidate",
+      "input": "DUSTawucrTsGU8hcqRdHDCbuYhCPADMLM2VcCb8VnFnQ",
+      "output": "5z3EqYQo9HiCEs3R84RCDMu2n7anpDMxRhdK8PSWmrRC",
+      "atoms": "1696065128900",
+      "usd": 10
+    },
+    {
+      "id": "DUST/PONKE/100",
+      "category": "multihop_candidate",
+      "input": "DUSTawucrTsGU8hcqRdHDCbuYhCPADMLM2VcCb8VnFnQ",
+      "output": "5z3EqYQo9HiCEs3R84RCDMu2n7anpDMxRhdK8PSWmrRC",
+      "atoms": "16960651289009",
+      "usd": 100
+    },
+    {
+      "id": "DUST/PONKE/1000",
+      "category": "multihop_candidate",
+      "input": "DUSTawucrTsGU8hcqRdHDCbuYhCPADMLM2VcCb8VnFnQ",
+      "output": "5z3EqYQo9HiCEs3R84RCDMu2n7anpDMxRhdK8PSWmrRC",
+      "atoms": "169606512890094",
+      "usd": 1000
+    },
+    {
+      "id": "DUST/PONKE/10000",
+      "category": "multihop_candidate",
+      "input": "DUSTawucrTsGU8hcqRdHDCbuYhCPADMLM2VcCb8VnFnQ",
+      "output": "5z3EqYQo9HiCEs3R84RCDMu2n7anpDMxRhdK8PSWmrRC",
+      "atoms": "1696065128900949",
+      "usd": 10000
+    },
+    {
+      "id": "DUST/PONKE/100000",
+      "category": "multihop_candidate",
+      "input": "DUSTawucrTsGU8hcqRdHDCbuYhCPADMLM2VcCb8VnFnQ",
+      "output": "5z3EqYQo9HiCEs3R84RCDMu2n7anpDMxRhdK8PSWmrRC",
+      "atoms": "16960651289009497",
+      "usd": 100000
+    },
+    {
+      "id": "NEW/SOL/1",
+      "category": "recent",
+      "input": "3qQ6vda3rgrTaBVMnZQLdgjbo1bowgzD6gsWY6Copump",
+      "output": "So11111111111111111111111111111111111111112",
+      "atoms": "24354603019",
+      "usd": 1
+    },
+    {
+      "id": "NEW/SOL/10",
+      "category": "recent",
+      "input": "3qQ6vda3rgrTaBVMnZQLdgjbo1bowgzD6gsWY6Copump",
+      "output": "So11111111111111111111111111111111111111112",
+      "atoms": "243546030199",
+      "usd": 10
+    },
+    {
+      "id": "NEW/SOL/100",
+      "category": "recent",
+      "input": "3qQ6vda3rgrTaBVMnZQLdgjbo1bowgzD6gsWY6Copump",
+      "output": "So11111111111111111111111111111111111111112",
+      "atoms": "2435460301997",
+      "usd": 100
+    },
+    {
+      "id": "NEW/SOL/1000",
+      "category": "recent",
+      "input": "3qQ6vda3rgrTaBVMnZQLdgjbo1bowgzD6gsWY6Copump",
+      "output": "So11111111111111111111111111111111111111112",
+      "atoms": "24354603019970",
+      "usd": 1000
+    },
+    {
+      "id": "NEW/SOL/10000",
+      "category": "recent",
+      "input": "3qQ6vda3rgrTaBVMnZQLdgjbo1bowgzD6gsWY6Copump",
+      "output": "So11111111111111111111111111111111111111112",
+      "atoms": "243546030199707",
+      "usd": 10000
+    },
+    {
+      "id": "NEW/SOL/100000",
+      "category": "recent",
+      "input": "3qQ6vda3rgrTaBVMnZQLdgjbo1bowgzD6gsWY6Copump",
+      "output": "So11111111111111111111111111111111111111112",
+      "atoms": "2435460301997077",
+      "usd": 100000
+    },
+    {
+      "id": "SOL/NEW/1",
+      "category": "recent",
+      "input": "So11111111111111111111111111111111111111112",
+      "output": "3qQ6vda3rgrTaBVMnZQLdgjbo1bowgzD6gsWY6Copump",
+      "atoms": "17556179",
+      "usd": 1
+    },
+    {
+      "id": "SOL/NEW/10",
+      "category": "recent",
+      "input": "So11111111111111111111111111111111111111112",
+      "output": "3qQ6vda3rgrTaBVMnZQLdgjbo1bowgzD6gsWY6Copump",
+      "atoms": "175561797",
+      "usd": 10
+    },
+    {
+      "id": "SOL/NEW/100",
+      "category": "recent",
+      "input": "So11111111111111111111111111111111111111112",
+      "output": "3qQ6vda3rgrTaBVMnZQLdgjbo1bowgzD6gsWY6Copump",
+      "atoms": "1755617977",
+      "usd": 100
+    },
+    {
+      "id": "SOL/NEW/1000",
+      "category": "recent",
+      "input": "So11111111111111111111111111111111111111112",
+      "output": "3qQ6vda3rgrTaBVMnZQLdgjbo1bowgzD6gsWY6Copump",
+      "atoms": "17556179775",
+      "usd": 1000
+    },
+    {
+      "id": "SOL/NEW/10000",
+      "category": "recent",
+      "input": "So11111111111111111111111111111111111111112",
+      "output": "3qQ6vda3rgrTaBVMnZQLdgjbo1bowgzD6gsWY6Copump",
+      "atoms": "175561797752",
+      "usd": 10000
+    },
+    {
+      "id": "SOL/NEW/100000",
+      "category": "recent",
+      "input": "So11111111111111111111111111111111111111112",
+      "output": "3qQ6vda3rgrTaBVMnZQLdgjbo1bowgzD6gsWY6Copump",
+      "atoms": "1755617977528",
+      "usd": 100000
+    },
+    {
+      "id": "BERN/SOL/1",
+      "category": "transfer_fee",
+      "input": "CKfatsPMUf8SkiURsDXs7eK6GWb4Jsd6UDbs7twMCWxo",
+      "output": "So11111111111111111111111111111111111111112",
+      "atoms": "162100826",
+      "usd": 1
+    },
+    {
+      "id": "BERN/SOL/10",
+      "category": "transfer_fee",
+      "input": "CKfatsPMUf8SkiURsDXs7eK6GWb4Jsd6UDbs7twMCWxo",
+      "output": "So11111111111111111111111111111111111111112",
+      "atoms": "1621008267",
+      "usd": 10
+    },
+    {
+      "id": "BERN/SOL/100",
+      "category": "transfer_fee",
+      "input": "CKfatsPMUf8SkiURsDXs7eK6GWb4Jsd6UDbs7twMCWxo",
+      "output": "So11111111111111111111111111111111111111112",
+      "atoms": "16210082671",
+      "usd": 100
+    },
+    {
+      "id": "BERN/SOL/1000",
+      "category": "transfer_fee",
+      "input": "CKfatsPMUf8SkiURsDXs7eK6GWb4Jsd6UDbs7twMCWxo",
+      "output": "So11111111111111111111111111111111111111112",
+      "atoms": "162100826714",
+      "usd": 1000
+    },
+    {
+      "id": "BERN/SOL/10000",
+      "category": "transfer_fee",
+      "input": "CKfatsPMUf8SkiURsDXs7eK6GWb4Jsd6UDbs7twMCWxo",
+      "output": "So11111111111111111111111111111111111111112",
+      "atoms": "1621008267142",
+      "usd": 10000
+    },
+    {
+      "id": "BERN/SOL/100000",
+      "category": "transfer_fee",
+      "input": "CKfatsPMUf8SkiURsDXs7eK6GWb4Jsd6UDbs7twMCWxo",
+      "output": "So11111111111111111111111111111111111111112",
+      "atoms": "16210082671421",
+      "usd": 100000
+    },
+    {
+      "id": "SOL/BERN/1",
+      "category": "transfer_fee",
+      "input": "So11111111111111111111111111111111111111112",
+      "output": "CKfatsPMUf8SkiURsDXs7eK6GWb4Jsd6UDbs7twMCWxo",
+      "atoms": "17556179",
+      "usd": 1
+    },
+    {
+      "id": "SOL/BERN/10",
+      "category": "transfer_fee",
+      "input": "So11111111111111111111111111111111111111112",
+      "output": "CKfatsPMUf8SkiURsDXs7eK6GWb4Jsd6UDbs7twMCWxo",
+      "atoms": "175561797",
+      "usd": 10
+    },
+    {
+      "id": "SOL/BERN/100",
+      "category": "transfer_fee",
+      "input": "So11111111111111111111111111111111111111112",
+      "output": "CKfatsPMUf8SkiURsDXs7eK6GWb4Jsd6UDbs7twMCWxo",
+      "atoms": "1755617977",
+      "usd": 100
+    },
+    {
+      "id": "SOL/BERN/1000",
+      "category": "transfer_fee",
+      "input": "So11111111111111111111111111111111111111112",
+      "output": "CKfatsPMUf8SkiURsDXs7eK6GWb4Jsd6UDbs7twMCWxo",
+      "atoms": "17556179775",
+      "usd": 1000
+    },
+    {
+      "id": "SOL/BERN/10000",
+      "category": "transfer_fee",
+      "input": "So11111111111111111111111111111111111111112",
+      "output": "CKfatsPMUf8SkiURsDXs7eK6GWb4Jsd6UDbs7twMCWxo",
+      "atoms": "175561797752",
+      "usd": 10000
+    },
+    {
+      "id": "SOL/BERN/100000",
+      "category": "transfer_fee",
+      "input": "So11111111111111111111111111111111111111112",
+      "output": "CKfatsPMUf8SkiURsDXs7eK6GWb4Jsd6UDbs7twMCWxo",
+      "atoms": "1755617977528",
+      "usd": 100000
+    },
+    {
+      "id": "PYUSD/USDC/1",
+      "category": "token_2022",
+      "input": "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo",
+      "output": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "atoms": "999870",
+      "usd": 1
+    },
+    {
+      "id": "PYUSD/USDC/10",
+      "category": "token_2022",
+      "input": "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo",
+      "output": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "atoms": "9998700",
+      "usd": 10
+    },
+    {
+      "id": "PYUSD/USDC/100",
+      "category": "token_2022",
+      "input": "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo",
+      "output": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "atoms": "99987001",
+      "usd": 100
+    },
+    {
+      "id": "PYUSD/USDC/1000",
+      "category": "token_2022",
+      "input": "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo",
+      "output": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "atoms": "999870016",
+      "usd": 1000
+    },
+    {
+      "id": "PYUSD/USDC/10000",
+      "category": "token_2022",
+      "input": "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo",
+      "output": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "atoms": "9998700168",
+      "usd": 10000
+    },
+    {
+      "id": "PYUSD/USDC/100000",
+      "category": "token_2022",
+      "input": "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo",
+      "output": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "atoms": "99987001689",
+      "usd": 100000
+    },
+    {
+      "id": "USDC/PYUSD/1",
+      "category": "token_2022",
+      "input": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "output": "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo",
+      "atoms": "999840",
+      "usd": 1
+    },
+    {
+      "id": "USDC/PYUSD/10",
+      "category": "token_2022",
+      "input": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "output": "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo",
+      "atoms": "9998400",
+      "usd": 10
+    },
+    {
+      "id": "USDC/PYUSD/100",
+      "category": "token_2022",
+      "input": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "output": "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo",
+      "atoms": "99984002",
+      "usd": 100
+    },
+    {
+      "id": "USDC/PYUSD/1000",
+      "category": "token_2022",
+      "input": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "output": "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo",
+      "atoms": "999840025",
+      "usd": 1000
+    },
+    {
+      "id": "USDC/PYUSD/10000",
+      "category": "token_2022",
+      "input": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "output": "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo",
+      "atoms": "9998400255",
+      "usd": 10000
+    },
+    {
+      "id": "USDC/PYUSD/100000",
+      "category": "token_2022",
+      "input": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "output": "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo",
+      "atoms": "99984002559",
+      "usd": 100000
+    },
+    {
+      "id": "NO_ROUTE/USDC/1",
+      "category": "negative_control",
+      "input": "9pan9bMn5HatX4EJdBwg9VgCa7Uz5HL8N1m5D3NdXejP",
+      "output": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "atoms": "1000000000",
+      "usd": 0
+    },
+    {
+      "id": "USDC/NO_ROUTE/1",
+      "category": "negative_control",
+      "input": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "output": "9pan9bMn5HatX4EJdBwg9VgCa7Uz5HL8N1m5D3NdXejP",
+      "atoms": "999840",
+      "usd": 1
+    }
+  ]
+}
