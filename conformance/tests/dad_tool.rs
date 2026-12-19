@@ -250,6 +250,61 @@ fn record_from_a_case_is_that_case() {
     }
 }
 
+/// **`record` takes every module by the name of its folder**, as the
+/// tool's other commands do: each module's first case, played back from
+/// itself, is recorded again under its folder's name, its pool among
+/// what it read.
+///
+/// Red (a module looked for by its venue's spellings only): `dlmm-pro`,
+/// none of its venue's spellings, answered by no module.
+#[test]
+fn record_takes_every_module_by_its_folder() {
+    let out = Path::new(env!("CARGO_TARGET_TMPDIR")).join("dad-tool-record-folders");
+    let _ = std::fs::remove_dir_all(&out);
+    for (folder, venue) in dad_conformance::prove::modules() {
+        let (mut recorded_one, mut found) = (false, false);
+        // A case whose program was deployed again since it was read is
+        // not recorded from itself (each of Manifest's): the next of the
+        // module's is, and the refusal, which names the program, says
+        // the module was found.
+        for (name, original) in
+            dad_conformance::case::cases(&cases_dir(), &format!("{folder}-")).unwrap()
+        {
+            let bench = Bench::new(&original, &programs_dir()).unwrap();
+            let pool = pools(venue, &original, &bench).unwrap().remove(0).key();
+            let by = recorded_by(venue, &original, &bench, &pool);
+            let played = Played {
+                case: original.clone(),
+                programs: programs_dir(),
+            };
+            match dad_conformance::record::record(
+                &played,
+                folder,
+                &by.to_string(),
+                &[],
+                &out.join(&name),
+                &out.join("programs"),
+            ) {
+                Ok(()) => {
+                    let recorded = Case::load(&out.join(&name)).unwrap();
+                    assert_eq!(recorded.slot, original.slot, "{name}");
+                    assert!(recorded.accounts.contains_key(&pool), "{name}");
+                    recorded_one = true;
+                    break;
+                }
+                Err(why) => {
+                    assert!(
+                        !why.contains("no module answers"),
+                        "{folder}, {name}: {why}"
+                    );
+                    found |= why.contains("record again");
+                }
+            }
+        }
+        assert!(recorded_one || found, "{folder}: no case recorded");
+    }
+}
+
 /// **The proof's fresh cases record a curve from its mint**: a Pump.fun
 /// curve names no mint and does not open from its own address, and the
 /// fresh piece recorded every case by its pool's address, so on Pump's

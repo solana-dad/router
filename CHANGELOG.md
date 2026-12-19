@@ -182,6 +182,10 @@ follow [semantic versioning](https://semver.org/).
 
 ### For whoever builds on the crates, or proves them
 
+- `dad record` and `record` take a module by the name of its folder in
+  `venues/`, as the tool's other commands do: `dad record dlmm-pro …`
+  answered "no module answers", the folder's name being none of its
+  venue's spellings. A test records every module by its folder's name.
 - `Pool::shared`: whether an account the pool reads is one many pools
   read whose writes by the others leave the pool's price where it was, as
   a vault a program keeps for every pool of a mint. `false` by default.
