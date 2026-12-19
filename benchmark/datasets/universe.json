@@ -1,0 +1,101 @@
+{
+  "seed": 29291824,
+  "mints": {
+    "SOL": "So11111111111111111111111111111111111111112",
+    "USDC": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    "USDT": "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
+    "JUP": "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+    "JTO": "jtojtomepa8beP8AuQc6eXt5FriJwfFMwQx2v2f9mCL",
+    "JitoSOL": "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn",
+    "mSOL": "mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So",
+    "BONK": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+    "TRUMP": "6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN",
+    "PONKE": "5z3EqYQo9HiCEs3R84RCDMu2n7anpDMxRhdK8PSWmrRC",
+    "DUST": "DUSTawucrTsGU8hcqRdHDCbuYhCPADMLM2VcCb8VnFnQ",
+    "BERN": "CKfatsPMUf8SkiURsDXs7eK6GWb4Jsd6UDbs7twMCWxo",
+    "PYUSD": "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo",
+    "NO_ROUTE": "9pan9bMn5HatX4EJdBwg9VgCa7Uz5HL8N1m5D3NdXejP"
+  },
+  "pairs": [
+    [
+      "SOL",
+      "USDC",
+      "core"
+    ],
+    [
+      "SOL",
+      "USDT",
+      "core"
+    ],
+    [
+      "USDC",
+      "USDT",
+      "stable"
+    ],
+    [
+      "JUP",
+      "SOL",
+      "high"
+    ],
+    [
+      "JTO",
+      "USDC",
+      "high"
+    ],
+    [
+      "JitoSOL",
+      "SOL",
+      "lst"
+    ],
+    [
+      "mSOL",
+      "JitoSOL",
+      "lst_cross"
+    ],
+    [
+      "BONK",
+      "SOL",
+      "meme"
+    ],
+    [
+      "TRUMP",
+      "USDC",
+      "meme"
+    ],
+    [
+      "PONKE",
+      "USDC",
+      "medium"
+    ],
+    [
+      "DUST",
+      "SOL",
+      "low"
+    ],
+    [
+      "PONKE",
+      "DUST",
+      "multihop_candidate"
+    ],
+    [
+      "NEW",
+      "SOL",
+      "recent"
+    ],
+    [
+      "BERN",
+      "SOL",
+      "transfer_fee"
+    ],
+    [
+      "PYUSD",
+      "USDC",
+      "token_2022"
+    ],
+    [
+      "NO_ROUTE",
+      "USDC",
+      "negative_control"
+    ]
+  ]
+}

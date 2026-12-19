@@ -76,6 +76,7 @@ it guarantees and its limits.
 | `program/` | The `swap` program, which runs a route's steps on chain ([build and config](program/README.md)) |
 | `conformance/` | Each module proved on its venue's real program, in an SVM, on accounts recorded from mainnet ([what is proved](conformance/README.md)); also the `dad` tool ([its page](docs/tools.md)) |
 | `perf/` | What one call costs: exact allocation, read and derivation counts, and timings |
+| `benchmark/` | The router against other routers and hosted quote APIs, measured from outside: price, coverage, latency, memory ([how to run it](benchmark/README.md)) |
 | `replay/` | Recording a live provider and serving it back; the search oracle and a feed census |
 | `seam/` | A made-up private build that extends the router without changing it ([a build of your own](docs/private-build.md)) |
 | `checks/` | The gate and its lists; `checks/program-watch` reports venue program upgrades |

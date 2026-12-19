@@ -1,0 +1,273 @@
+{
+  "seed": 29291824,
+  "as_of": "2026-12-18T16:59:31.015098+00:00",
+  "mint_rpc": "https://solana.dad",
+  "mint_slot": 483078962,
+  "price_source": "https://api.dexscreener.com",
+  "recent_profile_pair": "FBo9Ci5sXTsSb6aeKRrjz7NW2LzW3pvFtNNoHi6JAUhf",
+  "recent_profile_pair_created_at_ms": 1797612418000,
+  "pool_programs": {
+    "Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc"
+  },
+  "mints": {
+    "SOL": {
+      "address": "So11111111111111111111111111111111111111112",
+      "decimals": 9,
+      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "extensions": [],
+      "price_usd": "56.96",
+      "price_pair": "Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE",
+      "price_method": "base_priceUsd",
+      "liquidity_usd": "14192857.47"
+    },
+    "USDC": {
+      "address": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "decimals": 6,
+      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "extensions": [],
+      "price_usd": "1.00016",
+      "price_pair": "DJNtGuBGEQiUCWE8F981M2C3ZghZt2XLD8f2sQdZ6rsZ",
+      "price_method": "base_priceUsd",
+      "liquidity_usd": "477434.25"
+    },
+    "USDT": {
+      "address": "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
+      "decimals": 6,
+      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "extensions": [],
+      "price_usd": "0.9991",
+      "price_pair": "22HUWiJaTNph96KQTKZVy2wg8KzfCems5nyW7E5H5J6w",
+      "price_method": "base_priceUsd",
+      "liquidity_usd": "118570.12"
+    },
+    "JUP": {
+      "address": "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+      "decimals": 6,
+      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "extensions": [],
+      "price_usd": "0.1986",
+      "price_pair": "C1MgLojNLWBKADvu9BHdtgzz1oZX4dZ5zGdGcgvvW8Wz",
+      "price_method": "base_priceUsd",
+      "liquidity_usd": "396859.88"
+    },
+    "JTO": {
+      "address": "jtojtomepa8beP8AuQc6eXt5FriJwfFMwQx2v2f9mCL",
+      "decimals": 9,
+      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "extensions": [],
+      "price_usd": "0.1545",
+      "price_pair": "93MjUKNKxazKmgS3GBX2Gj2BttEjJUyi7NYeyDHdHSc2",
+      "price_method": "base_priceUsd",
+      "liquidity_usd": "14632.93"
+    },
+    "JitoSOL": {
+      "address": "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn",
+      "decimals": 9,
+      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "extensions": [],
+      "price_usd": "74.92",
+      "price_pair": "5hWJUNTtEtKmKgDXpthJXXRRmJrz5vJ7uJzrUNVdrwLg",
+      "price_method": "base_priceUsd",
+      "liquidity_usd": "189034.69"
+    },
+    "mSOL": {
+      "address": "mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So",
+      "decimals": 9,
+      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "extensions": [],
+      "price_usd": "80.94",
+      "price_pair": "AqJ5JYNb7ApkJwvbuXxPnTtKeuizjvC1s2fkp382y9LC",
+      "price_method": "base_priceUsd",
+      "liquidity_usd": "111760.06"
+    },
+    "BONK": {
+      "address": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+      "decimals": 5,
+      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "extensions": [],
+      "price_usd": "0.000001940",
+      "price_pair": "5zpyutJu9ee6jFymDGoK7F6S5Kczqtc9FomP3ueKuyA9",
+      "price_method": "base_priceUsd",
+      "liquidity_usd": "203504.81"
+    },
+    "TRUMP": {
+      "address": "6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN",
+      "decimals": 6,
+      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "extensions": [],
+      "price_usd": "0.7530",
+      "price_pair": "Ckp1kwZqosaLU1h3zWtuaMBubyWM7LX3cxYezRVin7p2",
+      "price_method": "base_priceUsd",
+      "liquidity_usd": "96122.85"
+    },
+    "PONKE": {
+      "address": "5z3EqYQo9HiCEs3R84RCDMu2n7anpDMxRhdK8PSWmrRC",
+      "decimals": 9,
+      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "extensions": [],
+      "price_usd": "0.01128",
+      "price_pair": "5uTwG3y3F5cx4YkodgTjWEHDrX5HDKZ5bZZ72x8eQ6zE",
+      "price_method": "base_priceUsd",
+      "liquidity_usd": "786508.28"
+    },
+    "DUST": {
+      "address": "DUSTawucrTsGU8hcqRdHDCbuYhCPADMLM2VcCb8VnFnQ",
+      "decimals": 9,
+      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "extensions": [],
+      "price_usd": "0.005896",
+      "price_pair": "DySLzKey6Aqwaydi3QgpauewUtKjURaAza4rJZxkznHN",
+      "price_method": "base_priceUsd",
+      "liquidity_usd": "3911.24"
+    },
+    "BERN": {
+      "address": "CKfatsPMUf8SkiURsDXs7eK6GWb4Jsd6UDbs7twMCWxo",
+      "decimals": 5,
+      "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "extensions": [
+        1
+      ],
+      "price_usd": "0.0006169",
+      "price_pair": "Ebbpz3PWLaQxj2oyK967RgEPbcPypjQCoZ3tpB4fwLsk",
+      "price_method": "base_priceUsd",
+      "liquidity_usd": "226276.14"
+    },
+    "PYUSD": {
+      "address": "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo",
+      "decimals": 6,
+      "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "extensions": [
+        3,
+        12,
+        1,
+        4,
+        16,
+        14,
+        18,
+        19
+      ],
+      "price_usd": "1.00013",
+      "price_pair": "9tXiuRRw7kbejLhZXtxDxYs2REe43uH2e7k1kocgdM9B",
+      "price_method": "base_priceUsd",
+      "liquidity_usd": "15799331.37"
+    },
+    "NO_ROUTE": {
+      "address": "9pan9bMn5HatX4EJdBwg9VgCa7Uz5HL8N1m5D3NdXejP",
+      "decimals": 9,
+      "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "extensions": [],
+      "price_usd": null
+    },
+    "NEW": {
+      "address": "3qQ6vda3rgrTaBVMnZQLdgjbo1bowgzD6gsWY6Copump",
+      "decimals": 6,
+      "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "extensions": [
+        18,
+        19
+      ],
+      "price_usd": "0.00004106",
+      "price_pair": "FBo9Ci5sXTsSb6aeKRrjz7NW2LzW3pvFtNNoHi6JAUhf",
+      "price_method": "base_priceUsd",
+      "liquidity_usd": "12072.43"
+    }
+  },
+  "cases": [
+    {
+      "id": "SOL/USDC/1",
+      "category": "core",
+      "input": "So11111111111111111111111111111111111111112",
+      "output": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "atoms": "17556179",
+      "usd": 1
+    },
+    {
+      "id": "SOL/USDC/10",
+      "category": "core",
+      "input": "So11111111111111111111111111111111111111112",
+      "output": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "atoms": "175561797",
+      "usd": 10
+    },
+    {
+      "id": "SOL/USDC/100",
+      "category": "core",
+      "input": "So11111111111111111111111111111111111111112",
+      "output": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "atoms": "1755617977",
+      "usd": 100
+    },
+    {
+      "id": "SOL/USDC/1000",
+      "category": "core",
+      "input": "So11111111111111111111111111111111111111112",
+      "output": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "atoms": "17556179775",
+      "usd": 1000
+    },
+    {
+      "id": "SOL/USDC/10000",
+      "category": "core",
+      "input": "So11111111111111111111111111111111111111112",
+      "output": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "atoms": "175561797752",
+      "usd": 10000
+    },
+    {
+      "id": "SOL/USDC/100000",
+      "category": "core",
+      "input": "So11111111111111111111111111111111111111112",
+      "output": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "atoms": "1755617977528",
+      "usd": 100000
+    },
+    {
+      "id": "USDC/SOL/1",
+      "category": "core",
+      "input": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "output": "So11111111111111111111111111111111111111112",
+      "atoms": "999840",
+      "usd": 1
+    },
+    {
+      "id": "USDC/SOL/10",
+      "category": "core",
+      "input": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "output": "So11111111111111111111111111111111111111112",
+      "atoms": "9998400",
+      "usd": 10
+    },
+    {
+      "id": "USDC/SOL/100",
+      "category": "core",
+      "input": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "output": "So11111111111111111111111111111111111111112",
+      "atoms": "99984002",
+      "usd": 100
+    },
+    {
+      "id": "USDC/SOL/1000",
+      "category": "core",
+      "input": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "output": "So11111111111111111111111111111111111111112",
+      "atoms": "999840025",
+      "usd": 1000
+    },
+    {
+      "id": "USDC/SOL/10000",
+      "category": "core",
+      "input": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "output": "So11111111111111111111111111111111111111112",
+      "atoms": "9998400255",
+      "usd": 10000
+    },
+    {
+      "id": "USDC/SOL/100000",
+      "category": "core",
+      "input": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "output": "So11111111111111111111111111111111111111112",
+      "atoms": "99984002559",
+      "usd": 100000
+    }
+  ]
+}

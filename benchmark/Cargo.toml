@@ -1,0 +1,27 @@
+# Daddy's Router against other Solana routers and hosted quote APIs: quote
+# price, coverage, latency, memory and unsigned builds, on a frozen dataset.
+# A workspace of its own: an HTTP client and nothing of the router, which it
+# measures from outside, as a released binary.
+[package]
+name = "dad-router-benchmark"
+description = "Daddy's Router measured against other Solana routers and hosted quote APIs, from outside, over HTTP: paired quotes on a frozen dataset, load ramps, memory limits and unsigned builds."
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.98"
+license = "Apache-2.0"
+repository = "https://github.com/solana-dad/router"
+publish = false
+
+[workspace]
+
+[[bin]]
+name = "dad-router-benchmark"
+path = "bench/main.rs"
+
+[dependencies]
+anyhow = "1"
+futures-util = "0.3"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "http2"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }

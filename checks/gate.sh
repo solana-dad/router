@@ -84,6 +84,7 @@ crates=(
 # others. A workspace missing from this list fails the gate
 # (workspaces_are_listed). The change that writes one adds its line.
 extras=(
+    benchmark
     replay
     seam
 )
@@ -471,7 +472,13 @@ locks_agree() {
             if (depth == 1) inside = (name ~ /^dad-/ && !index(own, " " name " "))
             if (depth >= 1 && inside) print name, $2
         }' | LC_ALL=C sort -u -k1,1 -k2,2) || return 1
-    [[ -n $ours && -n $theirs ]] || return 1
+    [[ -n $ours ]] || return 1
+    # A workspace that links no crate of the router (the benchmark, which
+    # measures a released binary over HTTP) has nothing to agree on.
+    if [[ -z $theirs ]]; then
+        echo "no crate of the router under the other workspace: nothing to agree on"
+        return 0
+    fi
     # A crate both link, at another version in the other workspace.
     other=$(LC_ALL=C join <(echo "$ours") <(echo "$theirs") | awk '$2 != $3')
     if [[ -n $other ]]; then

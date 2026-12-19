@@ -8,6 +8,7 @@
 # tests use made-up ones.
 
 README.md                       # the table of the modules
+benchmark/                      # the common lane: one Whirlpool pool, by its program and its module's name, as each router is asked for it
 conformance/                    # the bench: each module proved on its venue's program, with its recorded cases
 crates/decode/tests/data/      # recorded transactions the trade decoder is held to: they name the programs they call
 crates/frame/src/lib.rs         # the pool frame's tests: a venue's identifier on the wire
