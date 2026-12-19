@@ -654,7 +654,7 @@ fn main() -> ExitCode {
             .into_values()
             .filter_map(|(_, path)| Some((p.route(from, &path, sixteenth, SPLIT_WALK)?, path)))
             .collect();
-        ranked.sort_by(|a, b| b.0.cmp(&a.0));
+        ranked.sort_by_key(|a| std::cmp::Reverse(a.0));
         ranked.truncate(CANDIDATES);
         let parts = o.parts as usize;
         let paths: Vec<Hops> = ranked.into_iter().map(|(_, path)| path).collect();
