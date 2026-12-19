@@ -362,7 +362,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
         [
             ("archer", 40_000),
             ("byreal", 81_066),
-            ("deriverse", 80_000),
+            ("deriverse", 43_700),
             ("dlmm-pro", 44_000),
             ("fluxbeam", 100_000),
             ("heaven", 43_070),
@@ -439,21 +439,21 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
                 "deriverse",
                 Before::There,
                 (4, 8, 0, 0),
-                room(32_783, 287),
+                room(19_823, 196),
                 0
             ),
             (
                 "deriverse",
                 Before::Absent,
                 (4, 4, 4, 0),
-                room(34_521, 276),
+                room(21_561, 192),
                 0
             ),
             (
                 "deriverse",
                 Before::Lamports,
                 (4, 4, 0, 4),
-                room(35_137, 273),
+                room(22_177, 191),
                 0
             ),
             (
@@ -1030,7 +1030,7 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 4,
                 8_730,
                 none,
-                Some(23_704)
+                Some(7_064)
             ),
             (
                 "found, and absent",
@@ -1184,7 +1184,7 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 4,
                 11_811,
                 none,
-                Some(20_623)
+                Some(3_983)
             ),
             (
                 "found, and lamports",
@@ -1352,7 +1352,7 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 4,
                 2_797,
                 none,
-                Some(31_440)
+                Some(14_800)
             ),
             (
                 "absent, and lamports",
@@ -1683,7 +1683,10 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
     // fourteen of Orca Whirlpool and every one of PancakeSwap.
     // Said absent and lamports: none. Archer's swaps are past their limit
     // in none of the three, and one of Manifest's two in each of the first
-    // two, by up to 3,635 and 9,797 units.
+    // two, by up to 3,635 and 9,797 units. One of Deriverse's two said
+    // there and absent, by 2,368 units, and both said there and lamports,
+    // by up to 8,530: its legs declare what their walks' steps burn, a few
+    // thousand units over it.
     let none = (0, 0);
     assert_eq!(
         seen,
@@ -1695,8 +1698,8 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 "deriverse",
                 2,
                 17_804,
-                none,
-                Some(14_161)
+                (1, 2_368),
+                Some(1_201)
             ),
             ("found, and absent", "dlmm-pro", 14, 22_427, none, Some(748)),
             (
@@ -1832,8 +1835,8 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 "deriverse",
                 2,
                 23_966,
-                none,
-                Some(7_999)
+                (2, 8_530),
+                None
             ),
             (
                 "found, and lamports",
@@ -1977,7 +1980,7 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 2,
                 5_938,
                 none,
-                Some(29_632)
+                Some(13_103)
             ),
             (
                 "absent, and lamports",
@@ -2471,7 +2474,7 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
         [
             ("archer", (4, 0), 30, 24, 14_852, 0),
             ("byreal", (16, 8), 382, 48, 15_231, 0),
-            ("deriverse", (4, 0), 6, 0, 13_873, 0),
+            ("deriverse", (4, 0), 6, 0, 3_073, 0),
             ("dlmm-pro", (31, 4), 425, 149, 10_784, 0),
             ("fluxbeam", (36, 24), 336, 2, 22_577, 0),
             ("heaven", (20, 20), 362, 56, 6_344, 0),

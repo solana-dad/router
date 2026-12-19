@@ -400,6 +400,14 @@ impl Graph {
                             keys.push(k);
                         }
                         self.keys = keys;
+                        // What it waits for is wanted in its unit, as a
+                        // pool not opened yet wants it: the read that
+                        // brings an account no venue claims (one its open
+                        // reads beside its list) is kept only in a row
+                        // held, and was dropped, the pool never opened.
+                        if let Some(k) = waits {
+                            self.want(store, id, k, Class::Own, wants);
+                        }
                         let pair = last.pool.pair();
                         // The account refused for rests on its slot in the
                         // store, even where it is of the list: the last

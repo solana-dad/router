@@ -8,6 +8,25 @@ follow [semantic versioning](https://semver.org/).
 
 ### Protocol modules
 
+- `venues/deriverse` opens on a router started from nothing. Its pools
+  open through the program-wide maps, read from the node since they are no
+  longer watched; the pool, standing in for them, did not want them, and
+  their read was dropped as an account no venue claims and no row holds,
+  read again about once a second and dropped again: every quote of it
+  `fetching`. A pool opened again from a state, refused for an account,
+  now wants that account in its unit, as a pool not opened yet did, and
+  the read is kept. The feed is still not asked for the maps. On a router
+  following mainnet with the module alone, started with no state, both
+  ways of SOL/USDC were quoted through it within half a minute, and no
+  write was dropped.
+- A leg of `venues/deriverse` declares its compute from the walk its
+  quote made (`walk_steps`, the price lines and resting orders visited):
+  42,000 units, and 1,700 a step of a sale, 1,200 of a purchase. It
+  declared a flat 80,000, and a purchase of 20,000 USDC that visited 68
+  steps burnt 112,143. On 184 swaps of two recorded states, from 1 to 74
+  steps, each burnt 5 to 12% under its number. A leg built without its
+  quote's steps declares the most a transaction has.
+
 - Four protocol modules are stable, on with no setting: `venues/byreal`,
   `venues/pancakeswap`, `venues/dlmm-pro` and `venues/juplend`. A router
   that did not turn them on in `profile.experimental` follows them after

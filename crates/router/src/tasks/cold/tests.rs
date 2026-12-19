@@ -3291,6 +3291,125 @@ fn a_pool_that_stands_in_for_its_config_is_opened_with_no_request() {
     w.router.stop();
 }
 
+/// An account of [`Configured`]'s program that none of its watches
+/// claims: read by a pool's open beside the config, as a map an order
+/// book's swaps read that a feed is not asked to stream.
+const MAP: Address = address("cold configured map");
+
+/// [`NamedConfigured`], whose open reads [`MAP`] once it holds the
+/// config.
+struct NamedMapped;
+
+static NAMED_MAPPED: NamedMapped = NamedMapped;
+
+impl Venue for NamedMapped {
+    fn info(&self) -> &'static dad_venue::Info {
+        CONFIGURED.info()
+    }
+
+    fn names(&self, role: dad_venue::Role, data: &[u8]) -> Option<dad_venue::Named> {
+        KIT_VAULTS.names(role, data)
+    }
+
+    fn trading(&self, role: dad_venue::Role, data: &[u8]) -> Option<bool> {
+        CONFIGURED.trading(role, data)
+    }
+
+    fn open(
+        &self,
+        at: &dad_venue::Candidate,
+        accounts: &dyn Accounts,
+    ) -> Result<Arc<dyn dad_venue::Pool>, dad_venue::Refusal> {
+        accounts.owned(&CONFIG, &CONFIGURED_PROGRAM)?;
+        accounts.owned(&MAP, &CONFIGURED_PROGRAM)?;
+        CONFIGURED.open(at, accounts)
+    }
+
+    fn row(&self) -> dad_venue::Row {
+        CONFIGURED.row()
+    }
+}
+
+/// **A pool that stands in for an account no venue claims has it read
+/// and kept, and is opened**: a pool of [`NamedMapped`] comes on the feed
+/// with its vaults and mints, the config and the map not held. It stands
+/// in missing the config, which is read; then, opened again from that
+/// state, missing the map, which is wanted in its unit, read and kept, and
+/// the pool is opened and routes from memory. No write is dropped.
+///
+/// Red (the wait of a pool opened again from a state not wanted): the
+/// map's read is dropped, as an account no venue claims and no row
+/// holds, read again and dropped again, the pool missing it for ever.
+#[test]
+fn a_pool_that_waits_for_an_account_no_venue_claims_is_opened() {
+    let mut modules = kit();
+    modules.push(Module::new(&NAMED_MAPPED));
+    let w = world_with(modules, Settings::default(), None, None, dad_index::FORGOT);
+    let spec = VaultsSpec::new(
+        address("cold named mapped pool"),
+        COIN,
+        WRAPPED_SOL_MINT,
+        [1 << 33, 1 << 33],
+    );
+    let mut chain = w.chain.clone();
+    spec.put(&mut chain);
+    let Held::Present(own) = Accounts::get(&chain, &spec.key) else {
+        unreachable!()
+    };
+    chain.put(
+        spec.key,
+        Account {
+            owner: CONFIGURED_PROGRAM,
+            ..own
+        },
+    );
+    {
+        let mut node = w.node.chain.lock().unwrap();
+        *node = chain.clone();
+        node.put(CONFIG, account(CONFIGURED_PROGRAM, b"config".to_vec(), 1));
+        node.put(
+            MAP,
+            account(CONFIGURED_PROGRAM, b"an unclaimed map".to_vec(), 1),
+        );
+    }
+    let s = spec.state;
+    push(
+        &w.router,
+        &chain,
+        &[
+            spec.key,
+            s.base_vault,
+            s.quote_vault,
+            COIN,
+            WRAPPED_SOL_MINT,
+        ],
+        20,
+    );
+    use dad_search::market::Status;
+    assert!(
+        wait_most(&w.router, BEHIND, |r| status_of(r, &spec.key).is_some_and(
+            |s| s != Status::Missing(CONFIG) && s != Status::Missing(MAP)
+        )),
+        "opened: {:?} {:?}",
+        status_of(&w.router, &spec.key),
+        w.node.calls()
+    );
+    assert!(matches!(w.router.store().get(&MAP), Got::Present(..)));
+    assert!(
+        w.router
+            .store()
+            .known_drops()
+            .all(|(_, dropped)| dropped == 0),
+        "dropped: {:?}",
+        w.router.store().known_drops().collect::<Vec<_>>()
+    );
+    assert!(
+        wait_most(&w.router, BEHIND, |r| from_memory(r).is_ok()),
+        "routes from memory"
+    );
+    w.router.stop();
+}
+
 /// **The reader behind the requests reads nothing while the state tier
 /// has no room** for what no request asked for: past 90 % of its bound,
 /// an account the index asks is neither read nor taken, look after look;
