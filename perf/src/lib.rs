@@ -19,6 +19,7 @@
 //! cargo run --release --bin micro -- --rounds 45 --budget-ms 10 --budgets <file>
 //! cargo run --release --bin memory -- --gib 1   # what held accounts cost
 //! cargo run --release --bin versus -- --router ours=<url>  # our quotes against a reference's
+//! cargo run --release --bin oracle -- <snapshot> <asks>      # the search against every route, on a snapshot
 //! DAD_PERF_MEMORY_GB=4 cargo test --release --test router_memory -- \
 //!     --ignored --nocapture resident            # the whole router under a limit
 //! ```
