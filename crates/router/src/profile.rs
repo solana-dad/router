@@ -780,6 +780,10 @@ pub(crate) struct Profile {
     stated: Option<(Vec<Address>, Instant, Unseen)>,
     /// The full profile's allowlists, where it has any.
     allow: Option<Arc<crate::allow::Allow>>,
+    /// Reads made for requests of the pools behind the gate their search
+    /// met, and requests refused for one still behind ([`read_gated`]).
+    gated_reads: AtomicU64,
+    gated_refused: AtomicU64,
 }
 
 fn setting(key: &'static str, why: &str) -> StartError {
@@ -880,6 +884,8 @@ impl Profile {
             light,
             stated,
             allow: crate::allow::Allow::of(p),
+            gated_reads: AtomicU64::new(0),
+            gated_refused: AtomicU64::new(0),
         })
     }
 
@@ -1214,6 +1220,86 @@ pub(crate) async fn reread_pools(
         true => Ok(()),
         false => Err(Unread::Behind),
     }
+}
+
+/// **The reads a request makes at most of the pools behind the gate its
+/// search met** ([`read_gated`]), [`REREAD_POOLS`] pools each.
+pub const GATED_READS: usize = 2;
+
+/// **A request whose search met pools behind the gate**, under either
+/// profile. While a hole in the feed is repaired, or a slot the chain left
+/// is not read again, a pool that holds an account written before it is
+/// behind the gate ([`Status::Gated`]) and nothing is priced on it: the
+/// request would be refused `reread_gate`, or answered on the pools left,
+/// however far below the one left out. Instead the pools behind the
+/// index's gate that its search met are read from the node, each pool's
+/// accounts and its two mints, [`REREAD_POOLS`] pools a read and
+/// [`GATED_READS`] reads at most, on the immediate lane, taken by the
+/// writer within `until`, and the search is run again on what was read:
+/// read at or past the hole's end, a pool is priced as any other. Those
+/// the light profile's view holds back are [`reread`]'s.
+///
+/// **A request is never answered on a search that left such a pool
+/// out**: a read that fails or is late refuses it (`reread_busy`,
+/// `reread_unanswered`), and so does a pool still behind once read (a node
+/// behind the feed) or more pools behind than the reads bring
+/// (`reread_gate`). The answer given back is the last search's. While the
+/// gate is down nothing is done but to look at it.
+#[expect(
+    clippy::result_large_err,
+    reason = "the search's own answer, carried in place with no allocation"
+)]
+pub(crate) async fn read_gated(
+    ctx: &Arc<Ctx>,
+    asked: &Asked,
+    answer: Result<Answer, NoAnswer>,
+    until: Instant,
+) -> Result<Answer, NoAnswer> {
+    if !ctx.index.gate_up() {
+        return answer;
+    }
+    let profile = &ctx.tasks.profile;
+    let mut asked_for: Vec<Address> = Vec::new();
+    for round in 0..=GATED_READS {
+        let mut met = Vec::new();
+        let answer = crate::quote::from_memory_gated(ctx, asked, &mut met);
+        let mut keys: Vec<Address> = Vec::new();
+        let mut behind = 0;
+        {
+            let index = &*ctx.index;
+            let _reading = Reading::new(index);
+            for id in met {
+                let Some(pin) = index.pool(id) else {
+                    continue;
+                };
+                if !matches!(pin.held().status, Status::Gated) {
+                    continue;
+                }
+                behind += 1;
+                if behind <= REREAD_POOLS {
+                    keys.extend(pin.keys().chain(pin.mints()));
+                }
+            }
+        }
+        if behind == 0 {
+            return answer;
+        }
+        keys.sort_unstable();
+        keys.dedup();
+        keys.retain(|key| !asked_for.contains(key));
+        if keys.is_empty() || round == GATED_READS {
+            profile.gated_refused.fetch_add(1, Ordering::Relaxed);
+            return Err(NoAnswer::Gated);
+        }
+        asked_for.extend(&keys);
+        let reads = read_now(ctx, &keys, until).await?;
+        profile.gated_reads.fetch_add(1, Ordering::Relaxed);
+        let timer = ctx.threads.timer();
+        if !crate::tasks::cold::land_by(ctx, &timer, vec![Post::Read(reads)], until).await {
+            return Err(NoAnswer::RereadUnanswered);
+        }
+    }
+    Err(NoAnswer::Gated)
 }
 
 /// The pools a search was not let through, [`REREAD_POOLS`] at most, by
@@ -2766,6 +2852,18 @@ impl Task for Profile {
     }
 
     fn report(&self, ctx: &Ctx, out: &mut dyn Report) {
+        out.counter(
+            "quotes_gated_read_total",
+            "Reads made for a request of the pools behind the gate its search met (a hole in the feed being repaired, a slot the chain left not read again), 32 pools a read, two reads a request at most.",
+            &[],
+            self.gated_reads.load(Ordering::Relaxed),
+        );
+        out.counter(
+            "quotes_gated_refused_total",
+            "Requests refused (reread_gate) because a pool behind the gate their search met was still behind once read (a node behind the feed), or more were behind than two reads bring.",
+            &[],
+            self.gated_refused.load(Ordering::Relaxed),
+        );
         let Some(light) = &self.light else {
             return;
         };

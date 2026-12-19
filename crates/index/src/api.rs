@@ -419,6 +419,13 @@ impl Index {
             .map_or(0, Counter::get)
     }
 
+    /// **Whether the gate is up**, as last published: a hole's repair
+    /// runs, or a slot the chain left is not read again yet. While it is
+    /// down no pool is behind it.
+    pub fn gate_up(&self) -> bool {
+        self.reads.lowered().is_none()
+    }
+
     /// **The pools behind the gate for a write of a slot the chain left**,
     /// as counted when the slots left last changed: their quotes are
     /// refused (`reread_gate`) until what the fork wrote is read again or

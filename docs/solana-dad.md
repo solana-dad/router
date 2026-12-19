@@ -36,8 +36,9 @@ and `getBlockStats` among them: the market lookup and the price of a
 delegated priority fee are used with no setting. The gap notice and the
 exact wait are read in the stream and the answers themselves.
 solana.dad serves `getBlock` as well, which its discovery does not name:
-`rpc.blocks = true` repairs a hole in the feed by its blocks, instead of
-reading the whole store again.
+the router asks for one block at its start and, given one, repairs a hole
+in the feed by its blocks instead of reading the whole store again.
+`rpc.blocks = true` states it and spares that call.
 
 Beside the router, for what a client does with the transaction it signed,
 solana.dad's `sendTransaction` writes it to the slot's leaders as well

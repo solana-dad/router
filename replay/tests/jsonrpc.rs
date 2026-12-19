@@ -1000,6 +1000,15 @@ fn discover() -> Vec<u8> {
     b"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"rpc.discover\"}".to_vec()
 }
 
+/// The block a reader asks for where discovery does not name `getBlock`.
+fn probe() -> Vec<u8> {
+    request(
+        "getBlock",
+        "[0,{\"commitment\":\"confirmed\",\"transactionDetails\":\"none\",\
+         \"rewards\":false,\"maxSupportedTransactionVersion\":1}]",
+    )
+}
+
 #[test]
 fn abilities_are_stated_or_what_discovery_names() {
     let doc = ok("{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"openrpc\":\"1.2.6\",\"info\":{\"title\":\"made-up\",\
@@ -1007,7 +1016,10 @@ fn abilities_are_stated_or_what_discovery_names() {
          {\"name\":\"getProgramAccounts\",\"params\":[]},{\"name\":\"getBlock\",\"params\":[]}]}}"
         .to_string());
     let rec = recording("discovered", vec![(discover(), doc)]);
-    let none = recording("undiscovered", vec![(discover(), error(-32_601))]);
+    let none = recording(
+        "undiscovered",
+        vec![(discover(), error(-32_601)), (probe(), error(-32_601))],
+    );
     runtime().block_on(async {
         let double = RpcDouble::start(&rec, Pace::Fast).await.expect("serving");
         let r = JsonRpc::open(Settings::new(double.endpoint()))
@@ -1028,7 +1040,7 @@ fn abilities_are_stated_or_what_discovery_names() {
             .await
             .expect("open");
         assert_eq!(r.abilities(), Abilities::baseline());
-        assert_eq!((double.asked(), double.misses()), (1, 0));
+        assert_eq!((double.asked(), double.misses()), (2, 0));
 
         // Stated, nothing is asked. With no venue map, no pools can be used.
         let double = RpcDouble::start(&rec, Pace::Fast).await.expect("serving");
@@ -1113,11 +1125,15 @@ fn a_market_lookup_is_discovered_or_stated_and_gives_only_pool_hints() {
             (ask.clone(), error(-32_601)),
         ],
     );
-    let plain = recording("market-plain", vec![(discover(), error(-32_601))]);
+    let plain = recording(
+        "market-plain",
+        vec![(discover(), error(-32_601)), (probe(), error(-32_601))],
+    );
     let legacy = recording(
         "market-stated",
         vec![
             (discover(), error(-32_601)),
+            (probe(), error(-32_601)),
             (ask, market(&rows, true, false)),
         ],
     );
@@ -1163,7 +1179,7 @@ fn a_market_lookup_is_discovered_or_stated_and_gives_only_pool_hints() {
         .unwrap();
         assert_eq!(r.abilities(), Abilities::baseline());
         assert_eq!(r.pools_of(&mint).await, Ok(None));
-        assert_eq!((double.asked(), double.misses()), (1, 0));
+        assert_eq!((double.asked(), double.misses()), (2, 0));
 
         let double = RpcDouble::start(&legacy, Pace::Fast).await.unwrap();
         let r = JsonRpc::open(Settings {
@@ -1175,7 +1191,7 @@ fn a_market_lookup_is_discovered_or_stated_and_gives_only_pool_hints() {
         .unwrap();
         assert!(r.abilities().market_lookup);
         assert_eq!(r.pools_of(&mint).await, Ok(Some(notes)));
-        assert_eq!((double.asked(), double.misses()), (2, 0));
+        assert_eq!((double.asked(), double.misses()), (3, 0));
 
         let double = RpcDouble::start(&rec, Pace::Fast).await.unwrap();
         let r = JsonRpc::open(Settings {
@@ -1191,17 +1207,38 @@ fn a_market_lookup_is_discovered_or_stated_and_gives_only_pool_hints() {
     });
 }
 
+/// **Blocks are stated, or asked for where discovery does not name
+/// them**: solana.dad's discovery names its own methods alone, and serves
+/// `getBlock` too. Not stated, one block is asked: a block, or a node's
+/// word that it has no such block, says it serves them; "no such method"
+/// that it does not. Stated, nothing more is asked.
 #[test]
-fn blocks_are_stated_where_discovery_names_only_the_providers_own_methods() {
-    // solana.dad's discovery: its own methods, not the standard ones it
-    // serves too.
+fn blocks_are_stated_or_asked_for_where_discovery_names_only_the_providers_own_methods() {
     let doc = || {
         ok(r#"{"jsonrpc":"2.0","id":1,"result":{"openrpc":"1.2.6","methods":[{"name":"getMarket"},{"name":"getQuote"}]}}"#.to_string())
     };
-    let rec = recording("blocks-stated", vec![(discover(), doc())]);
+    let block = ok(
+        r#"{"jsonrpc":"2.0","id":1,"result":{"blockhash":"4sGjMW1sUnHzSxGspuhpqLDx6wiyjNtZAMdL4VZHirAn","parentSlot":0}}"#
+            .to_string(),
+    );
+    let gives = recording("blocks-given", vec![(discover(), doc()), (probe(), block)]);
+    let cleaned = recording(
+        "blocks-cleaned",
+        vec![(discover(), doc()), (probe(), error(-32_001))],
+    );
+    let none = recording(
+        "blocks-none",
+        vec![(discover(), doc()), (probe(), error(-32_601))],
+    );
     runtime().block_on(async {
-        for (stated, blocks) in [(None, false), (Some(true), true), (Some(false), false)] {
-            let double = RpcDouble::start(&rec, Pace::Fast).await.unwrap();
+        for (rec, stated, blocks, asked) in [
+            (&gives, None, true, 2),
+            (&cleaned, None, true, 2),
+            (&none, None, false, 2),
+            (&none, Some(true), true, 1),
+            (&gives, Some(false), false, 1),
+        ] {
+            let double = RpcDouble::start(rec, Pace::Fast).await.unwrap();
             let r = JsonRpc::open(Settings {
                 blocks: stated,
                 market_venues: vec![("MadeUpPool", dad_venue::info::VenueId(3))],
@@ -1211,9 +1248,9 @@ fn blocks_are_stated_where_discovery_names_only_the_providers_own_methods() {
             .unwrap();
             assert_eq!(r.abilities().blocks, blocks, "stated {stated:?}");
             assert!(r.abilities().market_lookup && !r.abilities().program_scan);
-            assert_eq!((double.asked(), double.misses()), (1, 0));
+            assert_eq!((double.asked(), double.misses()), (asked, 0));
         }
-        let double = RpcDouble::start(&rec, Pace::Fast).await.unwrap();
+        let double = RpcDouble::start(&gives, Pace::Fast).await.unwrap();
         let r = JsonRpc::open(Settings {
             abilities: Some(Abilities::baseline()),
             blocks: Some(true),

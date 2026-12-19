@@ -15,6 +15,7 @@
 //! | a feed cut while the chain goes on (red `store_behind` within a few slots) | [`stream::a_feed_cut_while_the_chain_goes_on_is_red_within_a_few_slots`] | |
 //! | the socket silent 90 s (session ends at 15 s, red at 60 s) | [`stream::a_feed_silent_90_s_is_red_from_60_s_and_green_once_slots_come`], [`stream::only_a_slot_keeps_a_feed_from_silent`] | a pause in the recording |
 //! | a gap notice | [`stream::a_hole_the_stream_announces_is_repaired_by_its_blocks`] | withheld, said |
+//! | a quote while a cut is repaired (read the pools behind the gate, or refuse) | [`stream::a_quote_during_a_repair_reads_the_pools_behind_the_gate_or_is_refused`] | |
 //! | a whole slot withheld, no notice | [`stream::a_slot_withheld_with_no_notice_is_a_hole_repaired`] | withheld |
 //! | a slot dead after its writes | [`stream::a_slot_dead_after_its_writes_is_read_again`] | a recorded dead slot |
 //! | a drop on a provider that replays | [`stream::a_drop_on_a_provider_that_replays_is_no_hole`] | a recorded replay |
