@@ -113,9 +113,10 @@ bench's wallets, read again until one request, one slot, answers for all;
 what the chain does not have at that slot written down as absent; each
 program by the hash of its executable, kept in `conformance/programs/`
 (`DAD_CONFORMANCE_PROGRAMS`). The addresses after the case's name are read
-at the same slot and kept with it. It is what `cargo run --bin record`
-does, and [the proof's page](../conformance/README.md) says what a case
-holds.
+at the same slot and kept with it. The module is named by its folder in
+`venues/`, its venue's name or its label, as in `prove`. It is what
+`cargo run --bin record` does, and [the proof's page](../conformance/README.md)
+says what a case holds.
 
 ## prove
 
@@ -192,6 +193,7 @@ the hosted one to the atom.
 a quote is the number the module prices on the bench; a build, run by the
 venue's own program, pays its quote; a node's `getTransaction` answer
 reads as the transaction the decoder's file holds, and its swap is read;
-a case recorded from a case is that case; a module is held on its case; a
+a case recorded from a case is that case, and every module is recorded
+by its folder's name; a module is held on its case; a
 row is found in a config and a byte written otherwise is named; the hosted
 quotes kept are worked out again to the atom.

@@ -19,7 +19,7 @@ use dad_token::address::{
 };
 use dad_venue::{
     Account, Accounts, Address, Candidate, Clock, Decline, Held, LegReq, Mode, Pool, Query,
-    Refusal, Registry, Venue, Walk,
+    Refusal, Venue, Walk,
 };
 
 use crate::bench::{wallet, WALLETS};
@@ -209,7 +209,9 @@ fn wanted(
     })
 }
 
-/// **Records the case of `address`'s pool for the venue named `venue`**
+/// **Records the case of `address`'s pool for the module named `venue`**
+/// (by the name of its folder in `venues/`, its venue's name or label, as
+/// [`crate::local::module`] finds it)
 /// into `folder`, its programs' executables into `programs`, with the
 /// accounts `also` names read at the same slot: from a node, or from
 /// any other source that has the programs.
@@ -221,33 +223,8 @@ pub fn record(
     folder: &Path,
     programs: &Path,
 ) -> Result<(), String> {
-    let registry = Registry::new([
-        &dad_venue_meteora_damm_v1::MODULE as &'static dyn Venue,
-        &dad_venue_heaven::MODULE,
-        &dad_venue_juplend::MODULE,
-        &dad_venue_archer::MODULE,
-        &dad_venue_manifest::MODULE,
-        &dad_venue_byreal::MODULE,
-        &dad_venue_deriverse::MODULE,
-        &dad_venue_dlmm_pro::MODULE,
-        &dad_venue_fluxbeam::MODULE,
-        &dad_venue_meteora_damm_v2::MODULE,
-        &dad_venue_meteora_dbc::MODULE,
-        &dad_venue_meteora_dlmm::MODULE,
-        &dad_venue_moonit::MODULE,
-        &dad_venue_orca_whirlpool::MODULE,
-        &dad_venue_pancakeswap::MODULE,
-        &dad_venue_pumpfun::MODULE,
-        &dad_venue_pumpswap::MODULE,
-        &dad_venue_raydium_clmm::MODULE,
-        &dad_venue_raydium_cpmm::MODULE,
-        &dad_venue_raydium_launchlab::MODULE,
-        &dad_venue_raydium_v4::MODULE,
-    ])
-    .map_err(|e| e.to_string())?;
-    let venue = registry
-        .by_name(venue)
-        .ok_or_else(|| format!("no module answers to `{venue}`"))?;
+    // By the name of its folder, its venue's name or label, or an alias.
+    let (_, venue) = crate::local::module(venue)?;
     let address: Address = address
         .parse()
         .map_err(|_| format!("`{address}` is not an address"))?;
