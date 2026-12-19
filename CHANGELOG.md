@@ -222,7 +222,7 @@ follow [semantic versioning](https://semver.org/).
   transaction whose one swap is the trade gives: most of its swaps are hops
   of other programs' routes, and on a router following mainnet the check
   judged 116 of its fills of 2,048 kept with a state before
-  (`selfcheck_blind:MeteoraDlmmPro` on for hours), while 6,274 more had a
+  (its `selfcheck_blind` on for hours), while 6,274 more had a
   state before proven and no fill read (`no_fill`). A swap that names a
   referral's account, or fills in part, is not read.
 
