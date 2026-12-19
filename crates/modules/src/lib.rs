@@ -42,7 +42,9 @@ pub fn public() -> Vec<Module> {
         Module::new(&dad_venue_deriverse::MODULE)
             .swap_calls(DERIVERSE)
             .experimental(),
-        Module::new(&dad_venue_dlmm_pro::MODULE).swap_calls(TICKS),
+        Module::new(&dad_venue_dlmm_pro::MODULE)
+            .decoder(&dad_venue_dlmm_pro::decode::DECODER)
+            .swap_calls(TICKS),
         Module::new(&dad_venue_fluxbeam::MODULE).swap_calls(TAGGED_SWAP),
         Module::new(&dad_venue_heaven::MODULE).decoder(&dad_venue_heaven::decode::DECODER),
         Module::new(&dad_venue_juplend::MODULE).swap_calls(MARKET_POOLS),
@@ -418,7 +420,7 @@ mod tests {
                 Some(m.venue().info().name)
             })
             .collect();
-        assert_eq!(decoded.len(), 15, "{decoded:?}");
+        assert_eq!(decoded.len(), 16, "{decoded:?}");
         assert!(dad_decode::Decoders::new(modules.iter().filter_map(|m| m.decoded())).is_ok());
     }
 }

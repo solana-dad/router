@@ -231,6 +231,16 @@ follow [semantic versioning](https://semver.org/).
   venue seen. The write comes first, and the first trade of a quiet venue
   made it blind for the half second between: one venue's
   `selfcheck_blind` went on and off seven times in four and a half hours.
+- `venues/dlmm-pro` has a decoder: a swap is read from the two transfers
+  under its call, the trader's input into one reserve and the other
+  reserve's output into the trader's account, at the top level or as a hop
+  of a route. Its fills were read from the payer's balances, which only a
+  transaction whose one swap is the trade gives: most of its swaps are hops
+  of other programs' routes, and on a router following mainnet the check
+  judged 116 of its fills of 2,048 kept with a state before
+  (`selfcheck_blind:MeteoraDlmmPro` on for hours), while 6,274 more had a
+  state before proven and no fill read (`no_fill`). A swap that names a
+  referral's account, or fills in part, is not read.
 
 ### For whoever builds on the crates, or proves them
 

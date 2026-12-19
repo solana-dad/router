@@ -13,7 +13,9 @@
 //!
 //! Modules: [`program`] (address, seeds, discriminators), [`accounts`] (pool,
 //! tick array, bitmap extension), [`bitmap`] (the next array that holds
-//! something), [`price`] (the fee and the walk), [`trade`] (the instruction). [`DlmmPro`] is an opened pool that quotes and builds.
+//! something), [`price`] (the fee and the walk), [`trade`] (the instruction),
+//! [`decode`] (its swaps read back from a transaction). [`DlmmPro`] is an
+//! opened pool that quotes and builds.
 //!
 //! # What the program supports
 //!
@@ -72,6 +74,7 @@
 pub mod accounts;
 pub mod bitmap;
 mod compute;
+pub mod decode;
 mod pool;
 pub mod price;
 pub mod program;
