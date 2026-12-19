@@ -15,9 +15,20 @@ use crate::program::PROGRAM;
 use crate::trade::{self, Accounts as SwapAccounts};
 use crate::INFO;
 
-/// One swap burns about this. The recorded SOL/USDC fills sit under it, and
-/// it stays within three times the burn.
-const COMPUTE: u32 = 80_000;
+/// **What a swap burns**: this before it walks, and for each price line
+/// and resting order its walk visits ([`price::Fill::steps`]), a sale's
+/// or a purchase's step, which differ as a purchase visits a line's orders
+/// twice. On two recorded states of the SOL/USDC instrument, a sale of 1
+/// to 34 steps burnt 39,090 to 93,778 units and a purchase of 2 to 74
+/// steps 39,930 to 118,087, each under what this declares by 5 to 15%: a
+/// flat 80,000 declared a purchase of 20,000 USDC 68 steps long, which
+/// burnt 112,143, short.
+const COMPUTE_ONE: u32 = 42_000;
+const COMPUTE_PER_SALE_STEP: u32 = 1_700;
+const COMPUTE_PER_PURCHASE_STEP: u32 = 1_200;
+/// A leg built without its quote's steps: the most a transaction has, as
+/// what it walks is not known.
+const COMPUTE_NOT_KNOWN: u32 = 1_400_000;
 
 struct Books {
     instrument: Arc<[u8]>,
@@ -166,7 +177,7 @@ impl dad_venue::Pool for DeriversePool {
             amount: fill.out,
             fee_amount: fill.fee,
             fee_mint: self.instrument.crncy_mint,
-            walk_steps: Some(1),
+            walk_steps: Some(u16::try_from(fill.steps).unwrap_or(u16::MAX)),
         })
     }
 
@@ -272,7 +283,17 @@ impl dad_venue::Pool for DeriversePool {
             ],
             payer_rent: 0,
             rent_ahead: 0,
-            compute_units: COMPUTE,
+            compute_units: match req.walk_steps {
+                Some(steps) => COMPUTE_ONE.saturating_add(
+                    if base_in {
+                        COMPUTE_PER_SALE_STEP
+                    } else {
+                        COMPUTE_PER_PURCHASE_STEP
+                    }
+                    .saturating_mul(u32::from(steps)),
+                ),
+                None => COMPUTE_NOT_KNOWN,
+            },
         })
     }
 

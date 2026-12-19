@@ -42,7 +42,8 @@ fn a_swap_pays_what_the_module_quoted_to_the_atom() {
             .unwrap_or_else(|why| panic!("{what}: {why}"));
         assert_eq!(quoted.amount, out, "{what}");
         let mut bench = fresh.clone();
-        let req = request(&bench, &*pool, &input, amount, quoted.amount, Mode::ExactIn);
+        let mut req = request(&bench, &*pool, &input, amount, quoted.amount, Mode::ExactIn);
+        req.walk_steps = quoted.walk_steps;
         let ran = swap(&mut bench, &*pool, &req)
             .unwrap_or_else(|decline| panic!("{what}: {decline}"))
             .ran()
@@ -81,7 +82,9 @@ fn a_swap_pays_what_the_module_quoted_to_the_atom() {
             500_000_000_000,
         ] {
             match quote(&fresh, &*pool, &input, amount, Mode::ExactIn, Walk::WIDEST) {
-                Ok(quoted) if quoted.amount > 0 => priced.push((amount, quoted.amount)),
+                Ok(quoted) if quoted.amount > 0 => {
+                    priced.push((amount, quoted.amount, quoted.walk_steps))
+                }
                 Ok(_) => println!("{amount} of {input}: quoted 0"),
                 Err(why) => println!("{amount} of {input}: {why}"),
             }
@@ -94,10 +97,11 @@ fn a_swap_pays_what_the_module_quoted_to_the_atom() {
             ends.push(*last);
         }
         ends.dedup();
-        for (amount, out) in ends {
+        for (amount, out, steps) in ends {
             let what = format!("ladder {amount} of {input}");
             let mut bench = fresh.clone();
-            let req = request(&bench, &*pool, &input, amount, out, Mode::ExactIn);
+            let mut req = request(&bench, &*pool, &input, amount, out, Mode::ExactIn);
+            req.walk_steps = steps;
             let ran = swap(&mut bench, &*pool, &req)
                 .unwrap_or_else(|decline| panic!("{what}: {decline}"))
                 .ran()

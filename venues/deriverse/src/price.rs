@@ -20,6 +20,9 @@ const SIMILAR: u32 = 0x4;
 pub struct Fill {
     pub out: u64,
     pub fee: u64,
+    /// The price lines and the resting orders the walk visited, which is
+    /// what the program's compute grows with.
+    pub steps: u32,
 }
 
 #[derive(Clone, Copy)]
@@ -202,12 +205,13 @@ fn trade_qty(sum: i64, price: i64, df: f64) -> Option<i64> {
     Some(qty as i64)
 }
 
-fn line_sum(orders: &[u8], line: Line, remaining: i64) -> Option<i64> {
+fn line_sum(orders: &[u8], line: Line, remaining: i64, visits: &mut u32) -> Option<i64> {
     let mut index = line.begin;
     let mut sum = 0i64;
     let mut left = steps(orders, ORDER);
     while index != NULL {
         left = left.checked_sub(1)?;
+        *visits = visits.saturating_add(1);
         let (_, order_sum, next) = order_at(orders, index)?;
         sum = sum.checked_add(order_sum)?;
         if sum > remaining {
@@ -228,6 +232,7 @@ fn fill(
     fee: f64,
     rdf: f64,
     ask: bool,
+    visits: &mut u32,
 ) -> Option<(i64, i64, i64)> {
     let mut index = line.begin;
     let total_qty = remaining;
@@ -236,6 +241,7 @@ fn fill(
     let mut left = steps(orders, ORDER);
     while index != NULL && remaining > 0 {
         left = left.checked_sub(1)?;
+        *visits = visits.saturating_add(1);
         let (qty, order_sum, next) = order_at(orders, index)?;
         let (traded_qty, traded_sum) = if qty <= remaining {
             (qty, order_sum)
@@ -260,6 +266,7 @@ fn reversed_fill(
     mut remaining: i64,
     fee: f64,
     df: f64,
+    visits: &mut u32,
 ) -> Option<(i64, i64, i64)> {
     let mut index = line.begin;
     let total_sum = remaining;
@@ -268,6 +275,7 @@ fn reversed_fill(
     let mut left = steps(orders, ORDER);
     while index != NULL && remaining > 0 {
         left = left.checked_sub(1)?;
+        *visits = visits.saturating_add(1);
         let (qty, order_sum, next) = order_at(orders, index)?;
         let (traded_qty, traded_sum) = if order_sum <= remaining {
             (qty, order_sum)
@@ -289,6 +297,8 @@ struct Side<'a> {
     lines: &'a [u8],
     begin: u32,
     left: u32,
+    /// The lines and the orders visited.
+    visits: u32,
 }
 
 impl<'a> Side<'a> {
@@ -302,6 +312,7 @@ impl<'a> Side<'a> {
         }
         let line = line_at(self.lines, index)?;
         self.left -= 1;
+        self.visits = self.visits.saturating_add(1);
         let next = line.next;
         self.begin = if next == NULL || next == index {
             NULL
@@ -343,6 +354,7 @@ fn sell(state: &State, lines: &[u8], orders: &[u8], amount: i64) -> Option<Fill>
         lines,
         begin: state.bid_begin,
         left: state.bid_count.min(u32::try_from(steps(lines, LINE)).ok()?),
+        visits: 0,
     };
     loop {
         let line = side.next_line()?;
@@ -410,7 +422,8 @@ fn sell(state: &State, lines: &[u8], orders: &[u8], amount: i64) -> Option<Fill>
                     amm.b = amm.b.checked_sub(traded)?;
                 }
                 if remaining > 0 {
-                    let (q, s, f) = fill(orders, line, remaining, fee, rdf, false)?;
+                    let (q, s, f) =
+                        fill(orders, line, remaining, fee, rdf, false, &mut side.visits)?;
                     fees = fees.checked_add(f)?;
                     sum = sum.checked_add(s)?;
                     remaining = remaining.checked_sub(q)?;
@@ -423,7 +436,7 @@ fn sell(state: &State, lines: &[u8], orders: &[u8], amount: i64) -> Option<Fill>
         }
         let next_px = amm.px_of(remaining.checked_sub(line.qty)?, true)?;
         if next_px.max(price) <= line.price {
-            let (q, s, f) = fill(orders, line, remaining, fee, rdf, false)?;
+            let (q, s, f) = fill(orders, line, remaining, fee, rdf, false, &mut side.visits)?;
             fees = fees.checked_add(f)?;
             sum = sum.checked_add(s)?;
             remaining = remaining.checked_sub(q)?;
@@ -439,7 +452,7 @@ fn sell(state: &State, lines: &[u8], orders: &[u8], amount: i64) -> Option<Fill>
             fees = fees.checked_add((traded as f64 * fee) as i64)?;
         }
         if amm_px.max(price) <= line.price {
-            let (q, s, f) = fill(orders, line, remaining, fee, rdf, false)?;
+            let (q, s, f) = fill(orders, line, remaining, fee, rdf, false, &mut side.visits)?;
             fees = fees.checked_add(f)?;
             sum = sum.checked_add(s)?;
             remaining = remaining.checked_sub(q)?;
@@ -454,6 +467,7 @@ fn sell(state: &State, lines: &[u8], orders: &[u8], amount: i64) -> Option<Fill>
     Some(Fill {
         out: positive(out)?,
         fee: positive(fees)?,
+        steps: side.visits,
     })
 }
 
@@ -486,6 +500,7 @@ fn buy(state: &State, lines: &[u8], orders: &[u8], amount: i64) -> Option<Fill> 
         lines,
         begin: state.ask_begin,
         left: state.ask_count.min(u32::try_from(steps(lines, LINE)).ok()?),
+        visits: 0,
     };
     loop {
         let line = side.next_line()?;
@@ -515,7 +530,7 @@ fn buy(state: &State, lines: &[u8], orders: &[u8], amount: i64) -> Option<Fill> 
             break;
         }
         let line = line.unwrap();
-        let covered = line_sum(orders, line, remaining)?;
+        let covered = line_sum(orders, line, remaining, &mut side.visits)?;
         if remaining <= covered {
             if amm_px <= line.price {
                 if amm_px > price {
@@ -555,7 +570,8 @@ fn buy(state: &State, lines: &[u8], orders: &[u8], amount: i64) -> Option<Fill> 
                     amm.b = amm.b.checked_add(traded)?;
                 }
                 if remaining > 0 {
-                    let (q, _, f) = reversed_fill(orders, line, remaining, fee, df)?;
+                    let (q, _, f) =
+                        reversed_fill(orders, line, remaining, fee, df, &mut side.visits)?;
                     qty = qty.checked_add(q)?;
                     fees = fees.checked_add(f)?;
                     remaining = 0;
@@ -568,7 +584,7 @@ fn buy(state: &State, lines: &[u8], orders: &[u8], amount: i64) -> Option<Fill> 
         }
         let next_px = amm.rev_px(remaining.checked_sub(covered)?)?;
         if next_px.min(price) >= line.price {
-            let (q, s, f) = reversed_fill(orders, line, remaining, fee, df)?;
+            let (q, s, f) = reversed_fill(orders, line, remaining, fee, df, &mut side.visits)?;
             qty = qty.checked_add(q)?;
             fees = fees.checked_add(f)?;
             remaining = remaining.checked_sub(s)?;
@@ -584,7 +600,7 @@ fn buy(state: &State, lines: &[u8], orders: &[u8], amount: i64) -> Option<Fill> 
             fees = fees.checked_add((traded as f64 * fee) as i64)?;
         }
         if amm_px.min(price) >= line.price {
-            let (q, s, f) = reversed_fill(orders, line, remaining, fee, df)?;
+            let (q, s, f) = reversed_fill(orders, line, remaining, fee, df, &mut side.visits)?;
             qty = qty.checked_add(q)?;
             fees = fees.checked_add(f)?;
             remaining = remaining.checked_sub(s)?;
@@ -621,6 +637,7 @@ fn buy(state: &State, lines: &[u8], orders: &[u8], amount: i64) -> Option<Fill> 
     Some(Fill {
         out: positive(qty)?,
         fee: positive(fees)?,
+        steps: side.visits,
     })
 }
 
