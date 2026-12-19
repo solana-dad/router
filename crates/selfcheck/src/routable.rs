@@ -729,7 +729,7 @@ mod tests {
         let mut seen = Seen::new();
         pool.put(&mut seen.node);
         assert_eq!(outcome(&t, &registry, &seen, false), None);
-        assert_eq!(*seen.traded.borrow(), [named.clone()]);
+        assert_eq!(*seen.traded.borrow(), std::slice::from_ref(&named));
         assert!(seen.reads.borrow().is_empty());
 
         seen.noted = vec![named];

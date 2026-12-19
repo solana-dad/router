@@ -265,7 +265,7 @@ bytes, fixed) and `cold.discovered` above.
 What the chain trades against what the router can route, and the model
 against real fills. Its memory is the parts `selfcheck.queue`,
 `selfcheck.fills` and `selfcheck.ledger` above, and the index's
-`index.before` and `index.before.waits` (fixed, 1 MiB: the publishes
+`index.before` and `index.before.waits` (fixed, 3 MiB: the publishes
 waiting for their transaction's place in the slot, the writes refused
 as older and the transactions told as taking a kept pool writable
 whose publish was not kept yet, 4,096 of each at most, counted at what

@@ -125,18 +125,20 @@ pub const BEFORE: PartSpec = PartSpec {
 
 /// **The part the publishes that wait for their transaction, the refused
 /// writes, the writers told and the writes of shared accounts are**:
-/// fixed, 1 MiB, above what the tables take at their most, 4,096 entries
+/// fixed, 3 MiB, above what the tables take at their most, 4,096 entries
 /// each: the list of the publishes that wait (48 bytes an entry, 192
 /// KiB), that of the refused writes (40 bytes, 160 KiB), that of the
 /// writers told (48 bytes, 192 KiB), that of the writes of shared
 /// accounts (24 bytes, 96 KiB), and the map of the signatures that wait, whose buckets a churn
 /// of signatures grows to four times its entries at most (16,384
-/// buckets of 17 bytes, 272 KiB). Counted at what the tables' room
+/// buckets of 17 bytes, 272 KiB), and the marks of the refused writes and
+/// of the writers let go, 4,096 addresses each (16,384 buckets of 41
+/// bytes at most, 656 KiB each). Counted at what the tables' room
 /// takes, as their capacities say.
 pub const BEFORE_WAITS: PartSpec = PartSpec {
     name: "index.before.waits",
     tier: Tier::Fixed,
-    bound: Bytes::Bytes(1 << 20),
+    bound: Bytes::Bytes(3 << 20),
 };
 
 /// **How many slots a state before is kept**: a fill is looked at a few
@@ -261,16 +263,17 @@ struct Shelf {
     waiting: HashMap<[u8; 8], u64>,
     waiting_order: VecDeque<(u64, [u8; 8], Address)>,
     /// The accounts whose write was refused as older than one held, by
-    /// slot, the oldest first; and the highest slot of those let go.
+    /// slot, the oldest first; and of those let go, the highest slot of
+    /// each account.
     older: VecDeque<(u64, Address)>,
-    older_lost: u64,
+    older_lost: Lost,
     /// The transactions told as taking a kept pool's own account writable
     /// whose publish of it was not kept yet (let go once one is), by slot,
     /// the oldest first:
-    /// the first bytes of the signature, the pool; and the highest slot of
-    /// those let go.
+    /// the first bytes of the signature, the pool; and of those let go,
+    /// the highest slot of each pool.
     writers: VecDeque<(u64, ([u8; 8], Address))>,
-    writers_lost: u64,
+    writers_lost: Lost,
     /// The clock written for each recent slot, as the boundaries found
     /// it, the oldest first; and the highest slot of those let go.
     clocks: VecDeque<(u64, Clock)>,
@@ -286,6 +289,41 @@ struct Shelf {
     /// The entries of the tables and the bytes they take, as last
     /// counted in the ledger.
     waits: (u64, u64),
+}
+
+/// **The highest slot let go of each address a table remembers**: a pool
+/// that trades once in an hour has a state before older than the table
+/// goes back, and only what was let go of it says that state lacks a
+/// write. Past [`WAITING`] addresses, the quarter let go at the lowest
+/// slots goes, and any address may have had a write up to the highest of
+/// them.
+#[derive(Default)]
+struct Lost {
+    of: HashMap<Address, u64>,
+    past: u64,
+}
+
+impl Lost {
+    fn add(&mut self, key: Address, slot: u64) {
+        if let Some(at) = self.of.get_mut(&key) {
+            *at = (*at).max(slot);
+            return;
+        }
+        if self.of.len() >= WAITING {
+            let mut slots: Vec<u64> = self.of.values().copied().collect();
+            let (_, low, _) = slots.select_nth_unstable(WAITING / 4);
+            self.past = self.past.max(*low);
+            let past = self.past;
+            self.of.retain(|_, at| *at > past);
+        }
+        self.of.insert(key, slot);
+    }
+
+    /// Whether an entry of `key` at `slot` or past it was let go, or may
+    /// have been.
+    fn since(&self, key: &Address, slot: u64) -> bool {
+        self.past >= slot || self.of.get(key).is_some_and(|at| *at >= slot)
+    }
 }
 
 /// **How many slots a publish waits for its transaction**: a provider
@@ -427,7 +465,9 @@ impl Befores {
             clocks_lost,
             ..
         } = &mut *held;
-        remember(clocks, clocks_lost, clock.slot, clock);
+        remember(clocks, clock.slot, clock, |at, _| {
+            *clocks_lost = (*clocks_lost).max(at)
+        });
     }
 
     fn push(&self, pool: Address, kept: Kept, head: u64) {
@@ -542,7 +582,7 @@ impl Befores {
         let Shelf {
             older, older_lost, ..
         } = &mut *held;
-        remember(older, older_lost, slot, key);
+        remember(older, slot, key, |at, key| older_lost.add(key, at));
         self.count_waits(&mut held);
     }
 
@@ -559,7 +599,9 @@ impl Befores {
             shared_lost,
             ..
         } = &mut *held;
-        remember(shared, shared_lost, slot, (cause, cell));
+        remember(shared, slot, (cause, cell), |at, _| {
+            *shared_lost = (*shared_lost).max(at)
+        });
         self.count_waits(&mut held);
     }
 
@@ -594,7 +636,9 @@ impl Befores {
             writers_lost,
             ..
         } = &mut *held;
-        remember(writers, writers_lost, slot, (cause, pool));
+        remember(writers, slot, (cause, pool), |at, (_, pool)| {
+            writers_lost.add(pool, at)
+        });
         self.count_waits(&mut held);
     }
 
@@ -634,37 +678,39 @@ impl Befores {
 }
 
 /// **The bytes the tables that wait take**, as their capacities say: each
-/// list its room at its entries' size; the map its buckets (a power of
+/// list its room at its entries' size; each map its buckets (a power of
 /// two, 8/7 of its room or more) at an entry and a control byte each, and
 /// a group of control bytes beside.
 fn waits_bytes(held: &Shelf) -> u64 {
     use std::mem::size_of;
-    let room = held.waiting.capacity();
-    let map = match room {
+    let map = |room: usize, entry: usize| match room {
         0 => 0,
-        _ => (room * 8 / 7).next_power_of_two() * (size_of::<([u8; 8], u64)>() + 1) + 16,
+        _ => (room * 8 / 7).next_power_of_two() * (entry + 1) + 16,
     };
+    let marks = size_of::<(Address, u64)>();
+    let maps = map(held.waiting.capacity(), size_of::<([u8; 8], u64)>())
+        + map(held.older_lost.of.capacity(), marks)
+        + map(held.writers_lost.of.capacity(), marks);
     let lists = held.waiting_order.capacity() * size_of::<(u64, [u8; 8], Address)>()
         + held.clocks.capacity() * size_of::<(u64, Clock)>()
         + held.older.capacity() * size_of::<(u64, Address)>()
         + held.writers.capacity() * size_of::<(u64, ([u8; 8], Address))>()
         + held.shared.capacity() * size_of::<(u64, SharedWrite)>();
-    (lists + map) as u64
+    (lists + maps) as u64
 }
 
 /// **`entry` of `slot` remembered in `table`**: past [`WAITING`] entries
-/// or [`BEFORE_SLOTS`] slots the oldest go, `lost` the highest slot of
-/// those let go.
-fn remember<T>(table: &mut VecDeque<(u64, T)>, lost: &mut u64, slot: u64, entry: T) {
+/// or [`BEFORE_SLOTS`] slots the oldest go, `lost` told each with its slot.
+fn remember<T>(table: &mut VecDeque<(u64, T)>, slot: u64, entry: T, mut lost: impl FnMut(u64, T)) {
     while table.len() >= WAITING
         || table
             .front()
             .is_some_and(|(at, _)| at + BEFORE_SLOTS < slot)
     {
-        let Some((at, _)) = table.pop_front() else {
+        let Some((at, gone)) = table.pop_front() else {
             break;
         };
-        *lost = (*lost).max(at);
+        lost(at, gone);
     }
     table.push_back((slot, entry));
 }
@@ -1241,14 +1287,26 @@ impl Index {
         // of the slot before, come after the fill's own write): what the
         // publishes came in is not the chain's order, and the state before
         // lacks a write the chain made before the fill. The vaults the
-        // balances shown prove aside.
-        let refused = |(at, key): &(u64, Address)| {
-            *at >= published
-                && *at <= slot
-                && (key == pool || state.bound(key).is_some())
+        // balances shown prove aside. An account the pool reads as shared
+        // is read as the copy the fill found, not as the state held it: a
+        // write refused at a slot before the copy's own is one the copy
+        // came after.
+        let from = |key: &Address| {
+            let copy = || kept.lives.iter().find(|(k, ..)| k == key);
+            match state.pool.shared(key) {
+                true => copy().map_or(published, |(_, _, at)| *at),
+                false => published,
+            }
+        };
+        let reads = |key: &Address| {
+            (key == pool || state.bound(key).is_some())
                 && !shown_vaults.iter().any(|(v, _)| v == key)
         };
-        if held.older_lost >= published || held.older.iter().any(refused) {
+        let refused = |(at, key): &(u64, Address)| *at <= slot && reads(key) && *at >= from(key);
+        let mut keys = std::iter::once(pool).chain(state.bound.iter().map(|b| &b.key));
+        if held.older.iter().any(refused)
+            || keys.any(|key| reads(key) && held.older_lost.since(key, from(key)))
+        {
             return Err(NoBefore::OtherWriter);
         }
         // Every transaction told as taking the pool's own account writable
@@ -1264,7 +1322,7 @@ impl Index {
                 && key == pool
                 && !list.iter().any(|k| k.at == (*at, Some(*cause)))
         };
-        if held.writers_lost >= published || held.writers.iter().any(unpublished) {
+        if held.writers_lost.since(pool, published) || held.writers.iter().any(unpublished) {
             return Err(NoBefore::OtherWriter);
         }
         let vault = |k: &Address| shown_vaults.iter().any(|(v, _)| v == k);
@@ -2749,6 +2807,93 @@ mod tests {
         assert!(index.before(&spec.key, 32, [3; 8]).is_err());
     }
 
+    /// **A write of a shared account refused as older counts from the copy
+    /// the trade found**: the state before is of slot 20 and the vaults'
+    /// copies of slot 25. Refused at slot 22, the copy came after it:
+    /// judged. At the copy's own slot, or between it and the fill's:
+    /// `other_writer`. Each remembered, then let go at the table's cap by
+    /// refusals of another account.
+    ///
+    /// Red (counted from the state before's slot): not judged at 22.
+    #[test]
+    fn a_shared_account_refused_before_the_copy_found_leaves_the_fill_judged() {
+        for (at, given) in [(22, true), (25, false), (28, false)] {
+            let (store, index) = parts_kept(1);
+            let mut f = index.follower().unwrap();
+            let mut w = store.writer().unwrap();
+            let spec = shared_pool(64);
+            shared_warmed(&mut w, &mut f, &spec);
+            moving(
+                &mut w,
+                &mut f,
+                &spec,
+                [1_003_000, 1_994_000],
+                32,
+                30,
+                3,
+                Told::Never,
+            );
+            assert!(index.before(&spec.key, 30, [3; 8]).is_ok());
+            index.befores.older(at, spec.state.base_vault);
+            let judged = || index.before(&spec.key, 30, [3; 8]).is_ok();
+            assert_eq!(judged(), given, "refused at {at}");
+            for _ in 0..WAITING {
+                index.befores.older(31, pool_key(99));
+            }
+            assert_eq!(judged(), given, "refused at {at}, let go");
+        }
+    }
+
+    /// **What was let go of another pool leaves a fill judged**, however
+    /// old its state before: a refused write and a writer told, of another
+    /// pool, past the state before's slot and let go at the tables' cap.
+    /// Of its own pool, `other_writer`.
+    ///
+    /// Red (one mark for every pool): not judged.
+    #[test]
+    fn what_was_let_go_of_another_pool_leaves_a_fill_judged() {
+        for own in [false, true] {
+            for writers in [false, true] {
+                let (store, index, spec) = moving_pool(92);
+                let mut f = index.follower().unwrap();
+                let mut w = store.writer().unwrap();
+                warmed(&mut w, &mut f, &spec);
+                let told = Told::Before(5);
+                moving(&mut w, &mut f, &spec, reserves(1), 31, 900, 3, told);
+                let of = if own { spec.key } else { pool_key(93) };
+                let one = |slot: u64, of: Address| match writers {
+                    true => index.befores.wrote(slot, [9; 8], of),
+                    false => index.befores.older(slot, of),
+                };
+                one(700, of);
+                for _ in 0..WAITING {
+                    one(901, pool_key(94));
+                }
+                let judged = index.before(&spec.key, 900, [3; 8]).is_ok();
+                assert_eq!(judged, !own, "own {own}, writers {writers}");
+            }
+        }
+    }
+
+    /// **The marks of what was let go are bounded**: past [`WAITING`]
+    /// addresses the lowest go, and any address may have had one up to the
+    /// highest of them.
+    ///
+    /// Red (those let go forgotten): an address let go has none.
+    #[test]
+    fn the_marks_let_go_count_for_every_address() {
+        let key = |n: usize| pool_key(1_000 + n);
+        let mut lost = Lost::default();
+        for n in 0..=WAITING {
+            lost.add(key(n), 100 + n as u64);
+        }
+        assert!(lost.of.len() <= WAITING);
+        assert!(lost.since(&key(0), 100), "let go");
+        assert!(lost.past >= 100 && !lost.since(&pool_key(1), lost.past + 1));
+        let last = 100 + WAITING as u64;
+        assert!(lost.since(&key(WAITING), last) && !lost.since(&key(WAITING), last + 1));
+    }
+
     /// Another transaction of `slot`, `cause`, writes `spec`'s base mint
     /// (its supply) and nothing else of the pool.
     fn write_mint(
@@ -3602,12 +3747,11 @@ mod tests {
                 one(31);
             }
             let held = lock(&befores.held);
-            let lost = if writers {
-                held.writers_lost
-            } else {
-                held.older_lost
+            let (lost, key) = match writers {
+                true => (&held.writers_lost, &spec.key),
+                false => (&held.older_lost, &spec.state.base_vault),
             };
-            assert_eq!(lost, 30, "{writers}: the slot let go");
+            assert_eq!(lost.of.get(key), Some(&30), "{writers}: the slot let go");
             drop(held);
             assert_eq!(
                 index.before(&spec.key, 30, [4; 8]).err(),
@@ -3812,7 +3956,12 @@ mod tests {
             for _ in 0..WAITING {
                 index.befores.wrote(31, [10; 8], spec.key);
             }
-            assert_eq!(lock(&index.befores.held).writers_lost, slot);
+            let lost = lock(&index.befores.held)
+                .writers_lost
+                .of
+                .get(&spec.key)
+                .copied();
+            assert_eq!(lost, Some(slot));
             assert_eq!(
                 index.before(&spec.key, 30, [3; 8]).err(),
                 Some(NoBefore::OtherWriter),
@@ -4328,7 +4477,7 @@ mod tests {
             befores.push(pool, k, 30);
         }
         let held = lock(&befores.held);
-        assert_eq!((held.writers.len(), held.writers_lost), (0, 0));
+        assert!(held.writers.is_empty() && held.writers_lost.of.is_empty());
     }
 
     /// **On one trade of the slot, balances shown are no proof by

@@ -180,13 +180,18 @@ follow [semantic versioning](https://semver.org/).
   before the trade or after it, gives `live_written`, as does one not held
   at the look, or forgotten and read again since. The writes of shared
   accounts that moved them are remembered for that in
-  `index.before.waits`, 4,096 at most, 24 bytes each. A pool of
-  `venues/meteora-damm-v1` is published by its own swaps alone now, so
-  the state before its trade is
-  often older than the self-check remembers writers and refusals for
-  (`BEFORE_SLOTS`), as a quiet pool's of any venue is: about a quarter of
-  its fills are judged, from three fifths, the others `other_writer` or,
-  until it trades after a start, `unproven`.
+  `index.before.waits`, 4,096 at most, 24 bytes each.
+- A fill on a state before older than 150 slots, a quiet pool's, is judged
+  by what the self-check let go of that pool. One transaction told as
+  writing any pool kept, or one write refused of any account they read, once
+  it was let go at its age, left every such fill `other_writer`. The slot
+  let go last is kept for each pool and each account now, 4,096 of each at
+  most in `index.before.waits` (3 MiB, from 1), and a write of a shared
+  account refused at a slot before that of the copy the fill found no longer
+  counts. On two routers started together on one feed, an hour on,
+  `venues/meteora-damm-v1` had 488 of 857 fills judged with it and 294 of
+  857 without, none past its bar in any venue; most of the others are pools
+  that had not traded since the start, or that traded twice in a slot.
 
 ### For whoever builds on the crates, or proves them
 
