@@ -13,7 +13,7 @@
 //! - This is the only crate outside `venues/` that names the modules. A module
 //!   added under `venues/` must add its line here; this crate's tests fail
 //!   until it does.
-//! - Every module listed today is stable.
+//! - Every module listed is stable but those its line marks `.experimental()`.
 //!
 //! # Limits
 //!
@@ -38,19 +38,14 @@ pub fn public() -> Vec<Module> {
             .experimental(),
         Module::new(&dad_venue_byreal::MODULE)
             .decoder(&dad_venue_byreal::decode::DECODER)
-            .swap_calls(BYREAL)
-            .experimental(),
+            .swap_calls(BYREAL),
         Module::new(&dad_venue_deriverse::MODULE)
             .swap_calls(DERIVERSE)
             .experimental(),
-        Module::new(&dad_venue_dlmm_pro::MODULE)
-            .swap_calls(TICKS)
-            .experimental(),
+        Module::new(&dad_venue_dlmm_pro::MODULE).swap_calls(TICKS),
         Module::new(&dad_venue_fluxbeam::MODULE).swap_calls(TAGGED_SWAP),
         Module::new(&dad_venue_heaven::MODULE).decoder(&dad_venue_heaven::decode::DECODER),
-        Module::new(&dad_venue_juplend::MODULE)
-            .swap_calls(MARKET_POOLS)
-            .experimental(),
+        Module::new(&dad_venue_juplend::MODULE).swap_calls(MARKET_POOLS),
         Module::new(&dad_venue_manifest::MODULE)
             .swap_calls(MANIFEST_SWAP)
             .experimental(),
@@ -72,8 +67,7 @@ pub fn public() -> Vec<Module> {
             .swap_calls(WHIRLPOOLS),
         Module::new(&dad_venue_pancakeswap::MODULE)
             .decoder(&dad_venue_pancakeswap::decode::DECODER)
-            .swap_calls(PANCAKESWAP)
-            .experimental(),
+            .swap_calls(PANCAKESWAP),
         Module::new(&dad_venue_pumpfun::MODULE)
             .decoder(&dad_venue_pumpfun::decode::DECODER)
             .swap_calls(CURVES),
