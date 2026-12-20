@@ -282,6 +282,7 @@ fn trade_through(
         index: n,
         ok: true,
         writable: vec![true; keys.len()],
+        signers: None,
         keys,
         instructions,
         balances: vec![
@@ -1001,6 +1002,7 @@ fn curve_trade_at(router: &Router, states: &[dad_testkit::curve::CurveSpec], n: 
         ok: true,
         keys: vec![payer(), dad_testkit::curve::PROGRAM, curve.key()],
         writable: vec![true, false, true],
+        signers: None,
         instructions: vec![IxSeen {
             program: 1,
             accounts: vec![0, 2],
@@ -1423,7 +1425,7 @@ fn a_module_that_panics_or_reads_outside_the_state_is_not_judged() {
     };
     let acc = &router.ctx.tasks.selfcheck.accuracy;
     let b = before();
-    let judged = super::judged_on(acc, 30, b.pool(), &b, &fill);
+    let judged = super::judged_on(acc, 30, b.pool(), &b, &fill, None);
     assert!(judged.is_ok_and(|j| j.exact()));
     let b = before();
     let panics = Odd {
@@ -1431,7 +1433,7 @@ fn a_module_that_panics_or_reads_outside_the_state_is_not_judged() {
         then: |_| panic!("a module that dies on a state"),
     };
     assert_eq!(
-        super::judged_on(acc, 30, &panics, &b, &fill),
+        super::judged_on(acc, 30, &panics, &b, &fill, None),
         Err(dad_selfcheck::Abstain::Panicked)
     );
     let b = before();
@@ -1442,7 +1444,7 @@ fn a_module_that_panics_or_reads_outside_the_state_is_not_judged() {
         },
     };
     assert_eq!(
-        super::judged_on(acc, 30, &outside, &b, &fill),
+        super::judged_on(acc, 30, &outside, &b, &fill, None),
         Err(dad_selfcheck::Abstain::Outside)
     );
     // The router runs on, and judges the next.
@@ -1539,6 +1541,7 @@ fn a_pool_traded_twice_in_one_transaction_is_not_judged() {
             index: 0,
             ok: true,
             writable: vec![true; keys.len()],
+            signers: None,
             keys: keys.clone(),
             instructions,
             balances: Vec::new(),
@@ -1614,6 +1617,7 @@ fn a_swap_beside_a_deposit_on_its_pool_is_not_judged() {
         index: 0,
         ok: true,
         writable: vec![true; keys.len()],
+        signers: None,
         keys,
         instructions,
         balances: vec![
@@ -1808,8 +1812,8 @@ fn a_leg_of_an_exact_out_build_is_judged_on_the_side_it_was_built() {
         side: Some(Mode::ExactOut),
         unquoted: None,
     };
-    let judged =
-        super::judged_on(&check.accuracy, 30, before.pool(), &before, &pinned).expect("judged");
+    let judged = super::judged_on(&check.accuracy, 30, before.pool(), &before, &pinned, None)
+        .expect("judged");
     let (quoted, truth) = judged.compared();
     let bars = dad_selfcheck::bars::Bars::of(dad_venue::Kind::Vaults);
     assert!(
@@ -2402,4 +2406,54 @@ fn a_fill_short_of_the_amount_its_swap_named_is_not_judged() {
     assert!(wait(&router, |r| counted(r, "exact") == 1));
     assert_eq!(verdict(&router), "green");
     router.stop();
+}
+
+/// **A swap's instructions sysvar is its transaction's, the top-level
+/// instruction that ran it the one running**: a pool a route's second
+/// top-level instruction names, through the venue's call under it, reads
+/// the sysvar with that place; a transaction whose signers the source
+/// did not say, or that names the pool nowhere, gives none.
+///
+/// Red where the place is the call's own, or the first instruction's.
+#[test]
+fn a_swaps_instructions_sysvar_has_the_top_level_instruction_that_ran_it() {
+    let pool = address("caller-priced pool");
+    let keys = vec![
+        address("payer"),
+        pool,
+        address("budget program"),
+        address("route program"),
+        address("venue program"),
+    ];
+    let ix = |program: u8, accounts: Vec<u8>, outer: u16, inner: Option<u16>| IxSeen {
+        program,
+        accounts,
+        data: vec![1],
+        outer,
+        inner,
+        stack_height: None,
+    };
+    let tx = TxSeen {
+        signature: [4; 64],
+        slot: 30,
+        index: 0,
+        ok: true,
+        keys,
+        writable: vec![true, true, false, false, false],
+        signers: Some(1),
+        instructions: vec![
+            ix(2, vec![], 0, None),
+            ix(3, vec![0, 1, 4], 1, None),
+            ix(4, vec![1, 0], 1, Some(0)),
+        ],
+        balances: Vec::new(),
+    };
+    let sysvar = super::called_on(&tx, &pool).expect("a sysvar");
+    assert_eq!(Some(sysvar), dad_selfcheck::instructions_sysvar(&tx, 1));
+    let unsigned = TxSeen {
+        signers: None,
+        ..tx.clone()
+    };
+    assert_eq!(super::called_on(&unsigned, &pool), None);
+    assert_eq!(super::called_on(&tx, &address("another pool")), None);
 }

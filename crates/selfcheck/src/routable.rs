@@ -39,7 +39,12 @@
 //!    known. One a mint of the trade derives is handed over and not noted:
 //!    any request finds it again from its coin, and the index notes no
 //!    such pool either;
-//! 4. nothing opens: **unknown_pool**.
+//! 4. nothing opens: **unknown_pool**, but where an account of the
+//!    instruction is a pool of another venue of the registry, held or read:
+//!    a route the venue's program runs through that venue's pool (a
+//!    multi-hop swap through a launch curve alone) is not looked at. The
+//!    route runs the other venue's program on its pool, and that
+//!    instruction is the other venue's trade, looked at as such.
 //!
 //! **A pool its swaps do not write** (`Venue::unwritten`) is one no feed
 //! brings: each trade on it, in the sample or not, that the router does not
@@ -255,7 +260,7 @@ pub fn look(trade: &Trade, registry: &Registry, sight: &dyn Sight, deep: bool) -
             });
         }
     }
-    let looked = deeper(venue, trade, sight, deep).map(|outcome| Looked {
+    let looked = deeper(venue, registry, trade, sight, deep).map(|outcome| Looked {
         outcome,
         published: false,
     });
@@ -275,7 +280,13 @@ pub fn look(trade: &Trade, registry: &Registry, sight: &dyn Sight, deep: bool) -
 }
 
 /// The look of a trade whose pool the router does not publish.
-fn deeper(venue: &dyn Venue, trade: &Trade, sight: &dyn Sight, deep: bool) -> Option<Outcome> {
+fn deeper(
+    venue: &dyn Venue,
+    registry: &Registry,
+    trade: &Trade,
+    sight: &dyn Sight,
+    deep: bool,
+) -> Option<Outcome> {
     if !deep {
         return None;
     }
@@ -307,7 +318,7 @@ fn deeper(venue: &dyn Venue, trade: &Trade, sight: &dyn Sight, deep: bool) -> Op
         return Some(Outcome::Forgotten);
     }
     if unheld.is_empty() {
-        return Some(Outcome::UnknownPool);
+        return unknown(venue, registry, trade, held);
     }
     unheld.truncate(READ_MOST);
     let reads = sight.read(&unheld)?;
@@ -322,7 +333,7 @@ fn deeper(venue: &dyn Venue, trade: &Trade, sight: &dyn Sight, deep: bool) -> Op
         _ => None,
     });
     let Some((key, account)) = found else {
-        return Some(Outcome::UnknownPool);
+        return unknown(venue, registry, trade, &over);
     };
     let (outcome, pool, derived) = opened(venue, key, &account, trade, &mut over, sight)?;
     let read = Read {
@@ -379,6 +390,26 @@ fn refused(
 
 fn is_pool(venue: &dyn Venue, account: &Account) -> bool {
     venue.info().role(&account.owner, &account.data) == Some(Role::Pool)
+}
+
+/// **No account of the trade opens as its venue's pool**: an unknown pool,
+/// or nothing where an account of it, as `accounts` hold it, is a pool of
+/// another venue of the registry. A program writes no other program's
+/// accounts: a route of the venue's program through that pool runs the
+/// other venue's, whose instruction is that venue's trade.
+fn unknown(
+    venue: &dyn Venue,
+    registry: &Registry,
+    trade: &Trade,
+    accounts: &dyn Accounts,
+) -> Option<Outcome> {
+    let elsewhere = trade.accounts.iter().any(|key| match accounts.get(key) {
+        Held::Present(account) => registry
+            .by_program(&account.owner)
+            .is_some_and(|other| other.info().id != venue.info().id && is_pool(other, &account)),
+        Held::NotHeld | Held::Absent => false,
+    });
+    (!elsewhere).then_some(Outcome::UnknownPool)
 }
 
 /// What [`opened`] found: the outcome, the pool where it opened, and
@@ -818,6 +849,48 @@ mod tests {
             "its account says it trades"
         );
         assert!(Outcome::LABELS.contains(&Outcome::Stopped.label()));
+    }
+
+    /// **A route through another venue's pool is that venue's trade**: an
+    /// instruction of a venue's program that names no pool of its own but
+    /// a pool of another venue (a multi-hop swap through a launch curve,
+    /// which runs the curve's program) is not looked at, the other pool
+    /// held or read; with no such pool, nothing that opens is still an
+    /// unknown pool.
+    #[test]
+    fn a_route_through_another_venues_pool_is_not_an_unknown_pool() {
+        let registry = registry();
+        let coin = address("hop coin");
+        let curve = CurveSpec::new(coin);
+        let id = KIT_VAULTS.info().id;
+        let t = trade(id, vec![address("user"), curve.key()], vec![SOL, coin]);
+
+        let mut seen = Seen::new();
+        curve.put(&mut seen.held);
+        assert_eq!(look(&t, &registry, &seen, true), None, "held");
+
+        let mut seen = Seen::new();
+        curve.put(&mut seen.node);
+        assert_eq!(look(&t, &registry, &seen, true), None, "read");
+
+        let mut seen = Seen::new();
+        curve.put(&mut seen.held);
+        let stranger = trade(id, vec![address("a stranger hop")], vec![coin]);
+        assert_eq!(
+            outcome(&stranger, &registry, &seen, true),
+            Some(Outcome::UnknownPool)
+        );
+        let id = KIT_CURVE.info().id;
+        assert_eq!(
+            outcome(
+                &trade(id, vec![curve.key()], vec![SOL, coin]),
+                &registry,
+                &seen,
+                true
+            ),
+            Some(Outcome::Routable),
+            "the curve's own instruction is its trade"
+        );
     }
 
     /// **A pool let go is forgotten, read for no one; a pool the venue

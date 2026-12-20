@@ -404,6 +404,7 @@ mod tests {
             ok: true,
             keys,
             writable,
+            signers: None,
             instructions: ixs
                 .into_iter()
                 .enumerate()

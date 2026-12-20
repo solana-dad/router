@@ -426,6 +426,7 @@ mod tests {
                 key(7),
             ],
             writable: vec![true; 8],
+            signers: None,
             instructions,
             balances: vec![BalanceWrite {
                 account: key(5),

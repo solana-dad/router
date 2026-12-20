@@ -42,7 +42,10 @@ pub mod routable;
 pub mod sample;
 pub mod verdict;
 
-pub use accuracy::{judge, Abstain, Fill, Judged, Named, Provided, SideByte, Source, SwapCalls};
+pub use accuracy::{
+    instructions_sysvar, judge, judge_called, Abstain, Fill, Judged, Named, Provided, SideByte,
+    Source, SwapCalls,
+};
 pub use alarm::Venues;
 pub use bars::{Axis, Bars, Breach, BARS_SINCE};
 pub use ledger::{Authored, BuildId, Ledger, LedgerStats, LegRecord};

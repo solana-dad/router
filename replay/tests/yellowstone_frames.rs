@@ -190,6 +190,7 @@ fn transaction(t: &SubscribeUpdateTransaction) -> Option<TxSeen> {
         ok: meta.err.is_none(),
         keys,
         writable,
+        signers: u8::try_from(signers).ok(),
         instructions,
         balances,
     })

@@ -116,6 +116,7 @@ fn calling(program: Address, data: &[u8]) -> TxSeen {
         ok: true,
         keys: vec![address("sides payer"), program],
         writable: vec![true, false],
+        signers: None,
         instructions: vec![IxSeen {
             program: 1,
             accounts: vec![],

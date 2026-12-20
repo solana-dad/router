@@ -923,6 +923,7 @@ fn a_vault_write_that_never_came_is_brought_by_its_transaction() {
         ok: true,
         keys: vec![one.key, one.state.base_vault, one.state.quote_vault],
         writable: vec![true; 3],
+        signers: None,
         instructions: Vec::new(),
         balances,
     }));

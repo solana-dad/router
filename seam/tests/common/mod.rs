@@ -268,6 +268,7 @@ fn naming(program: Address, slot: u64, n: u8) -> TxSeen {
         ok: true,
         keys: vec![Address::new_from_array([n; 32]), program],
         writable: vec![true, false],
+        signers: None,
         instructions: Vec::new(),
         balances: Vec::new(),
     }

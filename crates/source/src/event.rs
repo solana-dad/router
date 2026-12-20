@@ -107,6 +107,10 @@ pub struct TxSeen {
     pub keys: Vec<Address>,
     /// Whether each key was writable, in the same order.
     pub writable: Vec<bool>,
+    /// How many of its first keys signed, as its message's header says,
+    /// where the source says: the signers the instructions sysvar flags,
+    /// which a program that prices its caller reads.
+    pub signers: Option<u8>,
     /// Top level and inner, in the order they ran.
     pub instructions: Vec<IxSeen>,
     /// The token balances it left.

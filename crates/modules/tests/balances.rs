@@ -30,6 +30,7 @@ fn seen(folder: &str, name: &str) -> TxSeen {
         ok: tx.ok,
         keys: tx.keys.to_vec(),
         writable: vec![true; tx.keys.len()],
+        signers: None,
         instructions: tx
             .calls
             .iter()

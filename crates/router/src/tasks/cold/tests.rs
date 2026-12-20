@@ -2842,6 +2842,7 @@ fn an_image_a_balance_made_is_read_in_full_behind() {
         ok: true,
         keys: vec![s.base_vault],
         writable: vec![true],
+        signers: None,
         instructions: Vec::new(),
         balances: vec![dad_source::BalanceWrite {
             account: s.base_vault,

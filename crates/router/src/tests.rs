@@ -432,6 +432,7 @@ fn a_task_follows_the_writer() {
         ok: true,
         keys: vec![KIT_VAULTS.info().program],
         writable: vec![false],
+        signers: None,
         instructions: Vec::new(),
         balances: Vec::new(),
     };

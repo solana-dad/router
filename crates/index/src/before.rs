@@ -1568,6 +1568,7 @@ mod tests {
                 ok: true,
                 keys: vec![spec.key],
                 writable: vec![true],
+                signers: None,
                 instructions: Vec::new(),
                 balances: vaults.map(balance).to_vec(),
             };
@@ -2083,6 +2084,7 @@ mod tests {
             index,
             ok: true,
             writable: vec![true; keys.len()],
+            signers: None,
             keys,
             instructions: Vec::new(),
             balances,
@@ -2122,6 +2124,7 @@ mod tests {
             ok: true,
             keys: Vec::new(),
             writable: Vec::new(),
+            signers: None,
             instructions: Vec::new(),
             balances: Vec::new(),
         };
@@ -3571,6 +3574,7 @@ mod tests {
                 ok,
                 keys: vec![spec.key],
                 writable: vec![writable],
+                signers: None,
                 instructions: Vec::new(),
                 balances: Vec::new(),
             };
@@ -3910,6 +3914,7 @@ mod tests {
             ok: true,
             keys: vec![spec.key],
             writable: vec![true],
+            signers: None,
             instructions: Vec::new(),
             balances: Vec::new(),
         };

@@ -178,6 +178,26 @@ follow [semantic versioning](https://semver.org/).
 
 ### Self-check
 
+- A swap of a venue's program that routes through another venue's pool
+  alone (a multi-hop swap through a launch curve) is not counted as an
+  `unknown_pool` trade of its venue. Its route runs the other venue's
+  program on that pool, and that instruction is already looked at as the
+  other venue's trade. On a router following mainnet, every such route
+  was an `unknown_pool` trade, and the short `unroutable` spells of the
+  venue came from them: each rise of the count matched those routes in
+  the slots around it, one for one.
+- A pool whose program prices the transaction that calls it is judged as
+  the fill's transaction called it. Such a program reads the
+  transaction's top-level instructions (the instructions sysvar) and
+  charges some callers more, as rows of a pool's own config that add a
+  spread where a listed program or signer is in the transaction: its
+  module quotes the router's own transaction, and another's fill paid
+  what that transaction was charged: read as it is, such a fill would be
+  judged on a quote its transaction was not given. The check hands the
+  pool the sysvar of the fill's
+  transaction, rebuilt from its top-level instructions, its signers and
+  the place of the one that ran the swap; without it the fill is not
+  judged (`caller`), as a trade a provider decoded.
 - A pool whose account the swaps do not write is found on a router started
   from nothing. No feed brings such a pool: a router learnt of it from one
   trade in `selfcheck.sample` (16), and a coin that also had a pool the
@@ -244,6 +264,18 @@ follow [semantic versioning](https://semver.org/).
 
 ### For whoever builds on the crates, or proves them
 
+- `Pool::prices_caller` and `Pool::quote_called(query, instructions)`: a
+  pool whose program prices its caller says so, and answers for the
+  transaction whose instructions sysvar's data is `instructions`. `false`
+  and `quote` by default: a pool that implements neither is unchanged. A
+  pool that wraps another forwards both.
+- `TxSeen::signers`: how many of its first keys signed, as its message's
+  header says, where the source says (`None` elsewhere); the Yellowstone
+  source says it. A `TxSeen` written field by field needs it. A
+  recording keeps a transaction with its signers as a kind of record of
+  its own (7): one made before reads as it was, with none.
+- `judge_called` and `instructions_sysvar` in `dad-selfcheck`, and
+  `Abstain::Caller` (`caller`): a match on `Abstain` needs the new arm.
 - `Outcome::Stopped` (`stopped`): a trade on a pool its own account says
   does not trade (`Venue::trading`), refused as inactive; `Venues::looked`
   keeps it out of the alarm's window. A match on `Outcome` needs the new

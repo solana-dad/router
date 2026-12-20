@@ -356,6 +356,7 @@ fn a_lost_write_is_read_alone_until_read() {
                 ok: true,
                 keys: vec![key(1), OWNER],
                 writable: vec![true, false],
+                signers: None,
                 instructions: vec![IxSeen {
                     program: 1,
                     accounts: vec![0],
@@ -514,6 +515,7 @@ fn a_lost_write_read_as_held_is_counted_unchanged() {
                     ok: true,
                     keys: vec![key(1), OWNER],
                     writable: vec![true, false],
+                    signers: None,
                     instructions: vec![IxSeen {
                         program: 1,
                         accounts: vec![0],
@@ -783,6 +785,7 @@ fn writes(k: u8, slot: u64) -> Event {
         ok: true,
         keys: vec![key(k), OWNER],
         writable: vec![true, false],
+        signers: None,
         instructions: vec![IxSeen {
             program: 1,
             accounts: vec![0],
@@ -1106,6 +1109,7 @@ fn token_call(
         ok,
         keys: vec![OWNER, program, key(6), key(5), key(7)],
         writable: vec![false, false, true, true, false],
+        signers: None,
         instructions: vec![
             IxSeen {
                 program: 0,

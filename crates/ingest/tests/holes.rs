@@ -50,6 +50,7 @@ fn transaction(slot: u64, keys: &[u8]) -> TxSeen {
         index: 0,
         ok: true,
         writable: (0..=keys.len()).map(|at| at < keys.len()).collect(),
+        signers: None,
         keys: all,
         instructions: vec![IxSeen {
             program: n,
