@@ -215,8 +215,39 @@ follow [semantic versioning](https://semver.org/).
   such trades did so on a router following mainnet within its first hour
   once more fills were judged by their own pool (above).
 
+- `unroutable:<venue>` no longer counts the trades on a pool whose own
+  account says it does not trade, a curve complete, a pool migrated or
+  disabled: they are `stopped` (`dad_router_selfcheck_trades_total`), and
+  kept apart as the forgotten are. A curve a buy completes is looked at in
+  the trades of its last slots once the stop is written, and each was
+  counted against the venue: on a router following mainnet, the
+  `unroutable` of two bonding curves' venues went on and off 16 times in
+  fifty minutes, for 156 and 83 such trades of 199,000 and 13,000,
+  while the fill check, on the state each trade found, refused none as
+  inactive. A pool the chain fills that had stopped before is still the
+  fill check's to say (`refused:inactive`).
+- `selfcheck_blind:<venue>` waits 64 slots of the head (about 25 seconds)
+  for the trade of a write that ends 1,024 slots with no trade of the
+  venue seen. The write comes first, and the first trade of a quiet venue
+  made it blind for the half second between: one venue's
+  `selfcheck_blind` went on and off seven times in four and a half hours.
+- `venues/dlmm-pro` has a decoder: a swap is read from the two transfers
+  under its call, the trader's input into one reserve and the other
+  reserve's output into the trader's account, at the top level or as a hop
+  of a route. Its fills were read from the payer's balances, which only a
+  transaction whose one swap is the trade gives: most of its swaps are hops
+  of other programs' routes, and on a router following mainnet the check
+  judged 116 of its fills of 2,048 kept with a state before
+  (its `selfcheck_blind` on for hours), while 6,274 more had a
+  state before proven and no fill read (`no_fill`). A swap that names a
+  referral's account, or fills in part, is not read.
+
 ### For whoever builds on the crates, or proves them
 
+- `Outcome::Stopped` (`stopped`): a trade on a pool its own account says
+  does not trade (`Venue::trading`), refused as inactive; `Venues::looked`
+  keeps it out of the alarm's window. A match on `Outcome` needs the new
+  arm. `Venues::blind` takes the head's slot.
 - `SwapCalls` has a list `surcharged` (`Named`: a call and where the rate
   it pays on top of the venue's fees is): a call whose rate is more than
   nothing is not the module's to quote (`Abstain::UnquotedCall`). A

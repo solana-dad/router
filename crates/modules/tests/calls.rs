@@ -374,6 +374,42 @@ fn a_logged_swap_is_read_from_the_calls_and_the_balances() {
     }
 }
 
+/// **A swap of the pools of ticks is read by the module's decoder**, from
+/// the two moves under its call, at the top level or as a hop of another
+/// program's route beside other venues' swaps, and judged on its input,
+/// which `swap` pins. Seen red on the module given no decoder: a swap in a
+/// route had no fill, the payer's balances being no one swap's, and the
+/// self-check judged one fill of the venue in twenty.
+#[test]
+fn a_swap_of_the_pools_of_ticks_is_read_from_its_two_moves() {
+    let ticks = dad_venue_dlmm_pro::MODULE.info().name;
+    for (name, want) in [
+        (
+            "f2563490612d1899305237ac976801b2a49d6d27cf0180a01908664a38367cce",
+            (11_232_412, 10_410_925),
+        ),
+        (
+            "b859839fdcc57b8d236492f165477978d80c36dec619c37fcd271e9fb6e5c9f0",
+            (40_000_000, 2_396_765),
+        ),
+        (
+            "7d64ec8820c32ec893c6cda4592af6b3619823eea1aba5cb4191225fb6d1f361",
+            (3_129_289_987, 596_549),
+        ),
+    ] {
+        let (fills, _) = fills("dlmm-pro", name);
+        let got: Vec<_> = fills
+            .iter()
+            .filter(|(v, _)| *v == ticks)
+            .map(|(_, f)| {
+                assert_eq!((f.source, f.unquoted), (Source::Decoder, None), "{name}");
+                (f.side, f.amount_in, f.amount_out)
+            })
+            .collect();
+        assert_eq!(got, [(Some(Mode::ExactIn), want.0, want.1)], "{name}");
+    }
+}
+
 /// The names of the venues of the pools of price bins and of the
 /// concentrated-liquidity pools.
 fn bins() -> &'static str {

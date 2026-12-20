@@ -650,7 +650,8 @@ fn fee_claims_are_not_trades_and_an_unknown_pool_still_raises_the_alarm() {
 }
 
 /// **A venue whose pools a transaction writes and none of whose trades
-/// the check sees is blind**, once 1,024 slots pass; not while the feed
+/// the check sees is blind**, once 1,024 slots pass and 64 more of the
+/// head after the write, which its trade may come in; not while the feed
 /// streams no transaction, which `selfcheck_off` says once for every
 /// venue; never for a write of no transaction (a read: the store's at the
 /// start, a repair's), which moved nothing on chain (a venue quiet for
@@ -716,6 +717,14 @@ fn a_venue_whose_pools_move_with_no_trade_seen_is_blind() {
         .selfcheck
         .streams
         .store(true, std::sync::atomic::Ordering::Relaxed);
+    let view = router.ready();
+    assert!(wait(&router, |r| !Arc::ptr_eq(&r.ready(), &view)));
+    assert!(!blind(&router), "its trade may come yet");
+    slots(
+        &router,
+        1_131,
+        10 + 1_110 + dad_selfcheck::alarm::BLIND_GRACE,
+    );
     assert!(wait(&router, blind));
     assert!(wait(&router, |r| !warned(
         &r.ready(),
@@ -746,7 +755,7 @@ fn a_venue_whose_fills_are_mostly_not_judged_is_blind_on_the_gauge() {
             venues.filled(place, false);
         }
         assert!(venues.abstaining(place).is_some());
-        assert!(!venues.blind(place), "not by the slots' rule");
+        assert!(!venues.blind(place, u64::MAX), "not by the slots' rule");
     }
     let blind = |r: &Router| series(r, "selfcheck_alarm", ("alarm", "blind")) == 1;
     assert!(!blind(&router), "not while no transaction is streamed");

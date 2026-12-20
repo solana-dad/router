@@ -108,6 +108,10 @@ pub fn decoders() -> Vec<Listed> {
             folder: "pancakeswap",
             decoder: &dad_venue_pancakeswap::decode::DECODER,
         },
+        Listed {
+            folder: "dlmm-pro",
+            decoder: &dad_venue_dlmm_pro::decode::DECODER,
+        },
     ]
 }
 

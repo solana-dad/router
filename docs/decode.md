@@ -466,6 +466,20 @@ spelling with no letter or digit, and a decoder of no program.
   side what the trader's accounts moved under the call; the transactions
   kept in the venues' `tests/data/tx` hold them.
 
+- **A face that reads a swap from its two moves alone**
+  (`venues/dlmm-pro/src/decode.rs`): the pools of ticks and limit orders
+  state each swap in an event they log by calling themselves, whose layout
+  no interface of the program states, so a swap (`swap`) is read from the
+  two transfers under its call and nothing else: what the trader's account
+  sent into one reserve, the input, and what the other reserve sent into
+  the trader's account, the output, less what a Token-2022 mint withheld
+  there as the balances say. No fee and no reserves. A swap that names a
+  referral's account, one that fills in part (`swap_partial_fill`), and
+  liquidity are not read: no recorded transaction showed them. Its tests
+  hold each side to the transfers of recorded swaps, at the top level and
+  in another program's route, and the shapes it does not read to bytes
+  changed from them.
+
 - **`crates/decode/tests`**: the tree with and without heights, events, a
   call's lines, every move and its owners, balances, withheld fees, the
   registry's refusals, what a failing call wrote taken back, a decoder not

@@ -21,7 +21,8 @@
 //! # Alarms
 //!
 //! - `unroutable:<venue>`: the router cannot route more than one in a hundred
-//!   of the venue's last thousand sampled trades;
+//!   of the venue's last thousand sampled trades, those of a pool stopped
+//!   apart;
 //! - a venue whose pools move while the check sees none of its trades.
 //!
 //! # Limits

@@ -556,6 +556,7 @@ dependencies = [
 name = "dad-venue-dlmm-pro"
 version = "0.1.0"
 dependencies = [
+ "dad-decode",
  "dad-num",
  "dad-token",
  "dad-venue",

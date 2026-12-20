@@ -8,6 +8,14 @@
 //! asks for what a published pool misses, and a request waits for it. Nothing else is looked at for a trade
 //! out of the sample.
 //!
+//! A pool its own account says does not trade ([`Venue::trading`]: a curve
+//! complete, a pool migrated or disabled) is **stopped**, published or
+//! not: the chain does not trade it either, and a trade of it the check
+//! sees came before it stopped, the one that stopped it or one of its last
+//! slots, looked at once the stop was written. Whether the chain filled a
+//! pool that had stopped before is the fill check's to say: a quote refused
+//! on the state before.
+//!
 //! A trade in the sample whose pool the router does not publish is
 //! looked at as a request would find it:
 //!
@@ -81,6 +89,10 @@ pub enum Outcome {
     /// The router held the pool and let it go: a request reads it again.
     /// No alarm counts it.
     Forgotten,
+    /// The pool's own account says it does not trade, and its quote is
+    /// refused as inactive: nor does the chain trade it now. No alarm
+    /// counts it.
+    Stopped,
     /// The pool opens, and no request for its coin finds it.
     Missing,
     /// The pool, or its quote, is refused, with the refusal's label.
@@ -92,11 +104,12 @@ pub enum Outcome {
 impl Outcome {
     /// Every label there is, in the order of the variants, a refusal's
     /// each.
-    pub const LABELS: [&'static str; 12] = [
+    pub const LABELS: [&'static str; 13] = [
         "routable",
         "not_held",
         "fetching",
         "forgotten",
+        "stopped",
         "missing",
         "refused:absent",
         "refused:not_the_pool",
@@ -128,6 +141,7 @@ impl Outcome {
             Outcome::NotHeld => "not_held",
             Outcome::Fetching => "fetching",
             Outcome::Forgotten => "forgotten",
+            Outcome::Stopped => "stopped",
             Outcome::Missing => "missing",
             Outcome::Refused(label) => label,
             Outcome::UnknownPool => "unknown_pool",
@@ -136,7 +150,8 @@ impl Outcome {
 
     /// Whether the chain traded where the router does not route now: a
     /// pool forgotten or an account being fetched too, which a request
-    /// reads and which the alarm keeps apart ([`Venues::looked`](crate::Venues::looked)).
+    /// reads, and a pool stopped, which nobody trades; the alarm keeps
+    /// them apart ([`Venues::looked`](crate::Venues::looked)).
     pub fn unroutable(&self) -> bool {
         *self != Outcome::Routable
     }
@@ -234,7 +249,7 @@ pub fn look(trade: &Trade, registry: &Registry, sight: &dyn Sight, deep: bool) -
                 outcome: match published {
                     Ok(()) => Outcome::Routable,
                     Err(Refusal::NotHeld(k)) if sight.fetching(&k, trade.slot) => Outcome::Fetching,
-                    Err(refusal) => Outcome::of(&refusal),
+                    Err(refusal) => refused(venue, sight.held(), key, &refusal),
                 },
                 published: true,
             });
@@ -343,6 +358,25 @@ fn deeper(venue: &dyn Venue, trade: &Trade, sight: &dyn Sight, deep: bool) -> Op
     Some(outcome)
 }
 
+/// **The outcome a refusal of the pool at `key` is**: one refused as
+/// inactive whose own account, as `accounts` hold it, says it does not
+/// trade is [`Outcome::Stopped`]; any other, [`Outcome::of`] it.
+fn refused(
+    venue: &dyn Venue,
+    accounts: &dyn Accounts,
+    key: &Address,
+    refusal: &Refusal,
+) -> Outcome {
+    let stopped = |held: Held| match held {
+        Held::Present(own) => venue.trading(Role::Pool, &own.data) == Some(false),
+        Held::Absent | Held::NotHeld => false,
+    };
+    match refusal {
+        Refusal::Inactive(_) if stopped(accounts.get(key)) => Outcome::Stopped,
+        _ => Outcome::of(refusal),
+    }
+}
+
 fn is_pool(venue: &dyn Venue, account: &Account) -> bool {
     venue.info().role(&account.owner, &account.data) == Some(Role::Pool)
 }
@@ -383,7 +417,7 @@ fn opened(
                 } else {
                     match venue.open(&Candidate::account(key), &*over) {
                         Ok(_) => Outcome::Missing,
-                        Err(refusal) => Outcome::of(&refusal),
+                        Err(refusal) => refused(venue, &*over, &key, &refusal),
                     }
                 },
                 None,
@@ -402,7 +436,7 @@ fn opened(
                 read_into(over, sight, &[missing])?;
                 continue;
             }
-            Err(refusal) => return Some((Outcome::of(&refusal), None, derived)),
+            Err(refusal) => return Some((refused(venue, &*over, &key, &refusal), None, derived)),
         };
         // What its quotes read and the router does not hold, at once.
         let pair = pool.pair();
@@ -441,7 +475,7 @@ fn opened(
                 read_into(over, sight, &[missing])?;
                 continue;
             }
-            Err(refusal) => Some((Outcome::of(&refusal), None, derived)),
+            Err(refusal) => Some((refused(venue, &*over, &key, &refusal), None, derived)),
         };
     }
 }
@@ -740,6 +774,50 @@ mod tests {
         pool.put(&mut seen.held);
         assert_eq!(outcome(&t, &registry, &seen, false), None);
         assert!(seen.traded.borrow().is_empty(), "held");
+    }
+
+    /// **A pool its own account says does not trade is stopped**, published
+    /// or found: a curve complete, which the chain does not trade either.
+    /// One refused as inactive for what its account does not say, as a
+    /// time it opens at, is refused.
+    ///
+    /// Red (a stopped pool refused): the curve a buy completes counts each
+    /// trade of its last slots looked at once it completed against the
+    /// venue, and `unroutable:` goes on and off with each curve that ends.
+    #[test]
+    fn a_pool_whose_account_says_it_stopped_is_stopped() {
+        let registry = registry();
+        let id = KIT_CURVE.info().id;
+        let coin = address("completed coin");
+        let mut curve = CurveSpec::new(coin);
+        curve.state.complete = true;
+        let t = trade(id, vec![address("user"), curve.key()], vec![SOL, coin]);
+
+        let mut seen = Seen::new();
+        curve.put(&mut seen.held);
+        seen.published = vec![(curve.key(), Err(Refusal::Inactive("the curve is complete")))];
+        assert_eq!(outcome(&t, &registry, &seen, false), Some(Outcome::Stopped));
+
+        seen.published.clear();
+        assert_eq!(
+            look(&t, &registry, &seen, true),
+            Some(Looked {
+                outcome: Outcome::Stopped,
+                published: false,
+            }),
+            "found as a request would"
+        );
+
+        let open = CurveSpec::new(coin);
+        let mut seen = Seen::new();
+        open.put(&mut seen.held);
+        seen.published = vec![(open.key(), Err(Refusal::Inactive("not open yet")))];
+        assert_eq!(
+            outcome(&t, &registry, &seen, false),
+            Some(Outcome::Refused("refused:inactive")),
+            "its account says it trades"
+        );
+        assert!(Outcome::LABELS.contains(&Outcome::Stopped.label()));
     }
 
     /// **A pool let go is forgotten, read for no one; a pool the venue
