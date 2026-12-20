@@ -347,6 +347,30 @@ pub fn cl_range(
     })
 }
 
+/// **The call that ran a swap, as its program saw it**: what a program
+/// that prices its caller ([`Pool::prices_caller`]) reads past the state
+/// of its accounts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Called<'a> {
+    /// The data of `Sysvar1nstructions…` as the swap read it: the
+    /// transaction's top-level instructions, each account flagged signer
+    /// and writable, and the place of the one running.
+    pub instructions: &'a [u8],
+    /// The swap's own data.
+    pub data: &'a [u8],
+    /// The swap's accounts in its order, each with whether the transaction
+    /// signed it. An address a program signs for in a call it makes is
+    /// not marked: the transaction does not say it, and the pool's module
+    /// knows which program signs for which of its addresses.
+    pub accounts: &'a [(Address, bool)],
+    /// How deep in calls the swap ran, 1 at the top level, where the
+    /// source says.
+    pub height: Option<u8>,
+    /// The program that called the swap: `None` at the top level, or where
+    /// the source does not say how deep it ran.
+    pub caller: Option<Address>,
+}
+
 pub trait Pool: Send + Sync {
     /// The venue the pool is a market of: its module's own [`Info`].
     fn info(&self) -> &'static Info;
@@ -427,12 +451,11 @@ pub trait Pool: Send + Sync {
         false
     }
 
-    /// **What a swap pays in the transaction whose instructions sysvar is
-    /// `instructions`**: the data of `Sysvar1nstructions…` as the swap
-    /// read it, the transaction's top-level instructions and the place of
-    /// the one running. Where [`Pool::prices_caller`], the program's
-    /// answer to that transaction; by default [`Pool::quote`].
-    fn quote_called(&self, q: &Query<'_>, _instructions: &[u8]) -> Result<Quoted, Refusal> {
+    /// **What a swap pays in the call `called`**: the transaction's
+    /// instructions sysvar as the swap read it, and the swap's own call
+    /// ([`Called`]). Where [`Pool::prices_caller`], the program's answer
+    /// to that call; by default [`Pool::quote`].
+    fn quote_called(&self, q: &Query<'_>, _called: &Called<'_>) -> Result<Quoted, Refusal> {
         self.quote(q)
     }
 

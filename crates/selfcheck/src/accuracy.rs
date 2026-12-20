@@ -38,7 +38,7 @@
 
 use dad_decode::{Call, Decoders, Header, Needs, Scratch, TokenBalance, Tx};
 use dad_source::TxSeen;
-use dad_venue::{Accounts, Address, Clock, Mode, Pool, Query, Refusal, Walk};
+use dad_venue::{Accounts, Address, Called, Clock, Mode, Pool, Query, Refusal, Walk};
 
 use crate::bars::signed_bps;
 
@@ -378,17 +378,17 @@ pub fn judge(
     judge_called(pool, accounts, clock, fill, None)
 }
 
-/// [`judge`], the fill's transaction's instructions sysvar `called`
-/// ([`instructions_sysvar`]): a pool whose program prices the
-/// transaction that calls it ([`Pool::prices_caller`]) is quoted as that
-/// transaction ([`Pool::quote_called`]), and without it not judged
+/// [`judge`], the call that ran the fill's swap `called` ([`call_seen`]):
+/// a pool whose program prices the transaction that calls it
+/// ([`Pool::prices_caller`]) is quoted as that call
+/// ([`Pool::quote_called`]), and without it not judged
 /// ([`Abstain::Caller`]). Any other pool, as [`judge`].
 pub fn judge_called(
     pool: &dyn Pool,
     accounts: &dyn Accounts,
     clock: &Clock,
     fill: &Fill,
-    called: Option<&[u8]>,
+    called: Option<&Called<'_>>,
 ) -> Result<Judged, Abstain> {
     let pair = pool.pair();
     if pair.other(&fill.input).map(|s| s.mint) != Some(fill.output) {
@@ -505,6 +505,75 @@ pub fn instructions_sysvar(tx: &TxSeen, outer: u16) -> Option<Vec<u8>> {
     }
     data.extend_from_slice(&outer.to_le_bytes());
     Some(data)
+}
+
+/// **A swap's call as its program saw it**, owned: what [`Called`]
+/// borrows ([`call_seen`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CallSeen {
+    pub instructions: Vec<u8>,
+    pub data: Vec<u8>,
+    pub accounts: Vec<(Address, bool)>,
+    pub height: Option<u8>,
+    pub caller: Option<Address>,
+}
+
+impl CallSeen {
+    /// The call, borrowed.
+    pub fn called(&self) -> Called<'_> {
+        Called {
+            instructions: &self.instructions,
+            data: &self.data,
+            accounts: &self.accounts,
+            height: self.height,
+            caller: self.caller,
+        }
+    }
+}
+
+/// **The call of `program` in `tx` that names `pool`**, as that program
+/// saw it: the instructions sysvar of the top-level instruction it ran
+/// under ([`instructions_sysvar`]), its data, its accounts each with
+/// whether the transaction signed it, how deep it ran, and the program
+/// that called it (the nearest call before it, under the same top-level
+/// instruction, one level up). `None` where the source did not say the
+/// signers, or no call of `program` names `pool`, or more than one does.
+pub fn call_seen(tx: &TxSeen, program: &Address, pool: &Address) -> Option<CallSeen> {
+    let signers = usize::from(tx.signers?);
+    let key = |i: u8| tx.keys.get(usize::from(i));
+    let height_of = |ix: &dad_source::IxSeen| match ix.inner {
+        None => Some(1),
+        Some(_) => ix.stack_height.and_then(|h| u8::try_from(h).ok()),
+    };
+    let mut calls = tx.instructions.iter().enumerate().filter(|(_, ix)| {
+        key(ix.program) == Some(program) && ix.accounts.iter().any(|a| key(*a) == Some(pool))
+    });
+    let (at, ix) = calls.next()?;
+    if calls.next().is_some() {
+        return None;
+    }
+    let accounts = ix
+        .accounts
+        .iter()
+        .map(|&a| Some((*key(a)?, usize::from(a) < signers)))
+        .collect::<Option<Vec<_>>>()?;
+    let height = height_of(ix);
+    let caller = match (ix.inner, height) {
+        (Some(_), Some(h)) => tx.instructions[..at]
+            .iter()
+            .rev()
+            .take_while(|up| up.outer == ix.outer)
+            .find(|up| height_of(up) == h.checked_sub(1))
+            .and_then(|up| key(up.program).copied()),
+        _ => None,
+    };
+    Some(CallSeen {
+        instructions: instructions_sysvar(tx, ix.outer)?,
+        data: ix.data.clone(),
+        accounts,
+        height,
+        caller,
+    })
 }
 
 /// **`tx` as `dad_decode` reads it**: its calls, borrowed, in the order
@@ -1034,6 +1103,98 @@ mod tests {
         assert_eq!(instructions_sysvar(&unsigned, 0), None, "signers not said");
     }
 
+    /// **A swap's call is read as its program saw it**: under a proxy that
+    /// calls a route that calls the venue, the venue's call ran at height 3,
+    /// called by the route, with its own data and its accounts flagged by
+    /// the transaction's signers, on the sysvar of the top-level
+    /// instruction it ran under; at the top level it ran at height 1,
+    /// called by none. Heights the source did not say leave both unsaid;
+    /// two calls on the pool, or none, give no call.
+    ///
+    /// Red where the caller is the proxy (the top level) or the call the
+    /// route made after, or the height is not the call's own.
+    #[test]
+    fn a_swaps_call_is_read_as_its_program_saw_it() {
+        let keys: Vec<Address> = (1..=6u8)
+            .map(|n| Address::new_from_array([n; 32]))
+            .collect();
+        let (payer, pool, _, route, venue, token) =
+            (keys[0], keys[1], keys[2], keys[3], keys[4], keys[5]);
+        let ix = |program: u8, accounts: Vec<u8>, inner: Option<u16>, height: Option<u32>| IxSeen {
+            program,
+            accounts,
+            data: vec![program, 9],
+            outer: 1,
+            inner,
+            stack_height: height,
+        };
+        let tx = TxSeen {
+            signature: [2; 64],
+            slot: 9,
+            index: 0,
+            ok: true,
+            keys,
+            writable: vec![true, true, false, false, false, false],
+            signers: Some(1),
+            instructions: vec![
+                IxSeen {
+                    outer: 0,
+                    ..ix(5, vec![], None, None)
+                },
+                ix(2, vec![0, 3, 1, 4], None, Some(1)),
+                ix(3, vec![0, 1, 4], Some(0), Some(2)),
+                ix(4, vec![1, 0], Some(1), Some(3)),
+                ix(5, vec![1], Some(2), Some(4)),
+                ix(3, vec![], Some(3), Some(3)),
+            ],
+            balances: Vec::new(),
+        };
+        let call = call_seen(&tx, &venue, &pool).expect("a call");
+        assert_eq!(
+            call,
+            CallSeen {
+                instructions: instructions_sysvar(&tx, 1).unwrap(),
+                data: vec![4, 9],
+                accounts: vec![(pool, false), (payer, true)],
+                height: Some(3),
+                caller: Some(route),
+            }
+        );
+        assert_eq!(call.called().caller, Some(route));
+        let top = TxSeen {
+            instructions: vec![IxSeen {
+                outer: 0,
+                ..ix(4, vec![1, 0], None, None)
+            }],
+            ..tx.clone()
+        };
+        let at_top = call_seen(&top, &venue, &pool).expect("a call");
+        assert_eq!((at_top.height, at_top.caller), (Some(1), None));
+        let unsaid = TxSeen {
+            instructions: tx
+                .instructions
+                .iter()
+                .map(|i| IxSeen {
+                    stack_height: None,
+                    ..i.clone()
+                })
+                .collect(),
+            ..tx.clone()
+        };
+        let unsaid = call_seen(&unsaid, &venue, &pool).expect("a call");
+        assert_eq!((unsaid.height, unsaid.caller), (None, None));
+        let twice = TxSeen {
+            instructions: [
+                tx.instructions.clone(),
+                vec![ix(4, vec![1], Some(4), Some(3))],
+            ]
+            .concat(),
+            ..tx.clone()
+        };
+        assert_eq!(call_seen(&twice, &venue, &pool), None);
+        assert_eq!(call_seen(&tx, &token, &payer), None, "no call names it");
+    }
+
     /// A pool of the kit's vaults whose program charges 20 bps more of
     /// what it pays a transaction of more than one top-level instruction.
     struct Priced(Arc<dyn Pool>);
@@ -1072,9 +1233,9 @@ mod tests {
         fn quote_called(
             &self,
             q: &Query<'_>,
-            instructions: &[u8],
+            called: &Called<'_>,
         ) -> Result<dad_venue::Quoted, Refusal> {
-            Ok(Self::surcharged(self.0.quote(q)?, instructions))
+            Ok(Self::surcharged(self.0.quote(q)?, called.instructions))
         }
         fn at_spot(&self, q: &Query<'_>) -> Result<u64, Refusal> {
             self.0.at_spot(q)
@@ -1111,16 +1272,24 @@ mod tests {
             s.extend_from_slice(&[0, 0]);
             s
         };
+        let (two_ix, one_ix) = (sysvar(2), sysvar(1));
+        let call = |instructions| Called {
+            instructions,
+            data: &[],
+            accounts: &[],
+            height: Some(2),
+            caller: None,
+        };
         assert_eq!(judge(&priced, &chain, &CLOCK, &f), Err(Abstain::Caller));
         assert_eq!(
             judge_called(&priced, &chain, &CLOCK, &f, None),
             Err(Abstain::Caller)
         );
-        let two = judge_called(&priced, &chain, &CLOCK, &f, Some(&sysvar(2))).unwrap();
+        let two = judge_called(&priced, &chain, &CLOCK, &f, Some(&call(&two_ix))).unwrap();
         assert!(two.exact(), "{two:?}");
-        let one = judge_called(&priced, &chain, &CLOCK, &f, Some(&sysvar(1))).unwrap();
+        let one = judge_called(&priced, &chain, &CLOCK, &f, Some(&call(&one_ix))).unwrap();
         assert_eq!((one.module, one.program), (full, paid));
-        let plain = judge_called(&*inner, &chain, &CLOCK, &f, Some(&sysvar(2))).unwrap();
+        let plain = judge_called(&*inner, &chain, &CLOCK, &f, Some(&call(&two_ix))).unwrap();
         assert_eq!((plain.module, plain.program), (full, paid));
     }
 

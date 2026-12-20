@@ -30,7 +30,7 @@ use dad_decode::{Decoders, Scratch};
 use dad_index::{Before, Index, NoBefore};
 use dad_metrics::Histogram;
 use dad_search::market::{Edges, Market, Pinned};
-use dad_selfcheck::accuracy::{self, Abstain, Fill, Judged, Provided, SwapCalls};
+use dad_selfcheck::accuracy::{self, Abstain, CallSeen, Fill, Judged, Provided, SwapCalls};
 use dad_selfcheck::bars::{model_breach, Axis, Breach, FLOOR_UNITS};
 use dad_selfcheck::ledger::{Authored, LegRecord};
 use dad_selfcheck::verdict::{Measured, Verdicts, Wire};
@@ -635,34 +635,29 @@ fn before_shown(
 /// kept ([`Marks::kept`]). A module that panics on the state is counted
 /// (`panicked`) and its fill not judged: the router does not stop for a
 /// module, and the venue's verdict is not moved by what no number says.
-/// `called`: the instructions sysvar of the fill's transaction, where the
-/// pool's program prices its caller ([`dad_selfcheck::judge_called`]).
+/// `called`: the call that ran the fill's swap, where the pool's program
+/// prices its caller ([`dad_selfcheck::judge_called`]).
 fn model(
     acc: &Accuracy,
     slot: u64,
     before: &Before,
     fill: &Fill,
-    called: Option<&[u8]>,
+    called: Option<&dad_venue::Called<'_>>,
 ) -> Result<Judged, Abstain> {
     judged_on(acc, slot, before.pool(), before, fill, called)
 }
 
-/// **The instructions sysvar `tx` gave its swap on `pool`**, for a pool
-/// whose program prices its caller ([`dad_venue::Pool::prices_caller`]):
-/// the top-level instruction that names the pool, or ran the call that
-/// does, is the one running. `None` where the source did not say the
-/// signers, or no instruction names the pool.
-fn called_on(tx: &TxSeen, pool: &Address) -> Option<Vec<u8>> {
-    let outer = tx
-        .instructions
-        .iter()
-        .find(|ix| {
-            ix.accounts
-                .iter()
-                .any(|a| tx.keys.get(usize::from(*a)) == Some(pool))
-        })?
-        .outer;
-    dad_selfcheck::instructions_sysvar(tx, outer)
+/// **The call `tx` made of the program of `place`'s venue on `pool`**,
+/// for a pool whose program prices its caller
+/// ([`dad_venue::Pool::prices_caller`]): its instructions sysvar (the
+/// top-level instruction that ran it the one running), its data, its
+/// accounts, how deep it ran and what called it
+/// ([`dad_selfcheck::call_seen`]). `None` where the source did not say
+/// the signers, or no call of the program names the pool, or more than
+/// one does.
+fn called_on(ctx: &Ctx, place: usize, tx: &TxSeen, pool: &Address) -> Option<CallSeen> {
+    let program = ctx.registry.venues().get(place)?.info().program;
+    dad_selfcheck::call_seen(tx, &program, pool)
 }
 
 /// [`model`], `pool` the state before's pool.
@@ -672,7 +667,7 @@ pub(crate) fn judged_on(
     pool: &dyn dad_venue::Pool,
     before: &Before,
     fill: &Fill,
-    called: Option<&[u8]>,
+    called: Option<&dad_venue::Called<'_>>,
 ) -> Result<Judged, Abstain> {
     if let Some(why) = fill.unquoted {
         return Err(why);
@@ -756,9 +751,15 @@ pub(crate) fn look_tx(
                 [fill] => {
                     let called = guarded(&panicked, || before.pool().prices_caller())
                         .unwrap_or(false)
-                        .then(|| called_on(tx, &pool))
+                        .then(|| called_on(ctx, place, tx, &pool))
                         .flatten();
-                    model(acc, tx.slot, &before, fill, called.as_deref())
+                    model(
+                        acc,
+                        tx.slot,
+                        &before,
+                        fill,
+                        called.as_ref().map(CallSeen::called).as_ref(),
+                    )
                 }
                 _ => Err(Abstain::Twice),
             }
