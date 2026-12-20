@@ -178,6 +178,14 @@ follow [semantic versioning](https://semver.org/).
 
 ### Self-check
 
+- A swap of a venue's program that routes through another venue's pool
+  alone (a multi-hop swap through a launch curve) is not counted as an
+  `unknown_pool` trade of its venue. Its route runs the other venue's
+  program on that pool, and that instruction is already looked at as the
+  other venue's trade. On a router following mainnet, every such route
+  was an `unknown_pool` trade, and the short `unroutable` spells of the
+  venue came from them: each rise of the count matched those routes in
+  the slots around it, one for one.
 - A pool whose program prices the transaction that calls it is judged as
   the fill's transaction called it. Such a program reads the
   transaction's top-level instructions (the instructions sysvar) and
