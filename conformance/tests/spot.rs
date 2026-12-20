@@ -267,6 +267,63 @@ fn ceil(n: u128, d: u128) -> u128 {
     n.div_ceil(d)
 }
 
+mod boop_fun {
+    use dad_venue_boop_fun::MODULE;
+
+    use super::*;
+
+    const CASES: &str = "boop-fun-";
+
+    /// **No trade on a recorded curve is quoted more than its amount is
+    /// worth at the spot rate and the bound the curve declares for it**
+    /// (`Pool::small_trade_bound`: the program's floors of the tokens
+    /// and lamports a curve holds, and of its fee), each way, from an atom to the largest the
+    /// curve fills; and the answer is linear, one rate both ways, and
+    /// refused for the curve's state alone. The module's own tests hold
+    /// the bound under its page's; the small trades on the program are
+    /// its own proof on its bench.
+    #[test]
+    fn no_trade_is_quoted_more_than_the_spot_answer_and_its_declared_bound() {
+        let mut all = Ladders::default();
+        let mut beaten = 0;
+        for Opened {
+            name, bench, pool, ..
+        } in opened(CASES, &MODULE)
+        {
+            for input in ways(&*pool) {
+                let held = held(&bench, &*pool, &input)
+                    .unwrap_or_else(|why| panic!("{name}, {input} in: {why}"));
+                all.ways += 1;
+                all.answered += held.answered;
+                all.refused += held.refused;
+                all.quoted += held.quoted;
+                all.pinned += held.pinned;
+                all.within_10_ppm += u32::from(held.nearest_ppm.is_some_and(|ppm| ppm <= 10));
+                all.within_100_ppm += u32::from(held.nearest_ppm.is_some_and(|ppm| ppm <= 100));
+                all.told += u32::from(held.pointed != 0);
+                beaten += held.beaten;
+            }
+        }
+        assert_eq!(
+            (all, beaten),
+            (
+                Ladders {
+                    ways: 10,
+                    answered: 686,
+                    refused: 288,
+                    quoted: 425,
+                    pinned: 0,
+                    within_10_ppm: 7,
+                    within_100_ppm: 7,
+                    told: 7,
+                },
+                54
+            ),
+            "the ladders, and the quotes that beat their answer within the bound"
+        );
+    }
+}
+
 mod byreal {
     use dad_venue_byreal::MODULE;
 
@@ -3149,8 +3206,9 @@ mod guard {
     };
 
     /// The modules of the repository, each with the prefix of its cases.
-    fn modules() -> [(&'static str, &'static dyn Venue); 19] {
+    fn modules() -> [(&'static str, &'static dyn Venue); 20] {
         [
+            ("boop-fun-", &dad_venue_boop_fun::MODULE),
             ("byreal-", &dad_venue_byreal::MODULE),
             ("dlmm-pro-", &dad_venue_dlmm_pro::MODULE),
             ("fluxbeam-", &dad_venue_fluxbeam::MODULE),
@@ -3647,30 +3705,30 @@ mod guard {
         assert_eq!(
             all,
             Measures {
-                trades: 22_781,
-                measured: 22_541,
+                trades: 23_199,
+                measured: 22_959,
                 unmeasured: 240,
                 cut_across_a_mint_that_withholds: 203,
                 cut: 1_557,
                 cut_and_served_as_a_number: 65,
                 most_read_as_a_number: 3_926,
                 least_read_now: 6_238,
-                forward_alone: 197,
-                backward_less: 2_642,
+                forward_alone: 252,
+                backward_less: 2_687,
                 decided_otherwise_backward: 1,
-                by_the_probe: 17_807,
-                not_by_the_probe: 4_734,
-                served: 14_984,
+                by_the_probe: 18_134,
+                not_by_the_probe: 4_825,
+                served: 15_348,
                 over_the_fee: 895,
-                over_the_impact: 6_662,
+                over_the_impact: 6_716,
                 furthest_under: 7_110,
                 furthest_under_of_a_large_probe: 1_148,
                 over_ten_on_the_thin_ways: 35,
                 furthest_under_of_a_large_probe_that_moves_nothing: 6,
-                dust: 3_265,
-                dust_not_by_the_probe: 2_831,
-                beaten: 235,
-                probes_beaten: 680,
+                dust: 3_356,
+                dust_not_by_the_probe: 2_922,
+                beaten: 289,
+                probes_beaten: 851,
                 at_the_answer: 125
             }
         );
@@ -3683,6 +3741,8 @@ mod guard {
         assert_eq!(
             per_way,
             [
+                (("boop-fun-", "buy"), (0, 144, 1)),
+                (("boop-fun-", "sale"), (0, 136, 1)),
                 (("fluxbeam-", "buy"), (0, 56, 4)),
                 (("fluxbeam-", "sale"), (0, 47, 1)),
                 (("gavel-", "buy"), (8, 101, 0)),

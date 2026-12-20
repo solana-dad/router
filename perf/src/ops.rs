@@ -81,6 +81,11 @@ pub fn modules() -> Vec<Module> {
             case: "archer-sol-usdc",
         },
         Module {
+            name: "boop-fun",
+            venue: &dad_venue_boop_fun::MODULE,
+            case: "boop-fun-deep",
+        },
+        Module {
             name: "byreal",
             venue: &dad_venue_byreal::MODULE,
             case: "byreal-sol-usd1",
@@ -228,8 +233,14 @@ pub const MODULE_OPS: [&str; 22] = [
 /// the amount its spot answer is (`small_trade_bound.buy`,
 /// `small_trade_bound.sell`). A module that declares none answers it from
 /// the contract's default, which reads nothing.
-pub const DECLARES_A_BOUND: [&str; 5] =
-    ["fluxbeam", "gavel", "heaven", "meteora-damm-v1", "moonit"];
+pub const DECLARES_A_BOUND: [&str; 6] = [
+    "boop-fun",
+    "fluxbeam",
+    "gavel",
+    "heaven",
+    "meteora-damm-v1",
+    "moonit",
+];
 
 /// **The calls a module's first use is counted on**, in the order they are
 /// made on a pool just opened ([`first_calls`]).

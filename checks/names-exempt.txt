@@ -23,6 +23,7 @@ docs/module-contract.md         # the contract's page: an example of an identifi
 docs/tools.md                   # the tool's page: its examples on real pools, with the module that answers
 perf/src/ops.rs                 # each module, measured on its recorded case
 perf/tests/created.rs           # each module that opens a pool from its creation, counted on its recorded case
+venues/boop-fun/tests/data/tx/58b07676dd92669b048146c7700cfd18e4b75e451cb391c9be1b96f767e83a48.dadtx  # a recorded transaction: it names the programs it calls (a complete curve moving into its pool)
 venues/dlmm-pro/                # its own name holds another module's
 venues/heaven/tests/data/tx/71e0eb772cc2ffc88d3ac84708a395ba0997e82b5525f5379a6db52681d45296.dadtx  # a recorded transaction: it names the programs it calls (the Jupiter buy also calls an order book)
 venues/meteora-damm-v2/tests/data/frames/swaps.jsonl  # the feed's frames of recorded swaps: a transaction's signature spells another module's short name

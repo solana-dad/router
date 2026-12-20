@@ -659,6 +659,26 @@ Also proved: the bytes other builds of the program read as a fee of the pool's o
 |---|---:|---|
 | PancakeSwap | 432,564,695 | `9ce4a4342cc1bf1dbc7f94da433811593ebd8bcb3ae47487c74421726c0d1978` |
 
+### Boop.fun
+
+`tests/boop_fun.rs`, on five curves, both of the program's formulas among them.
+
+Also proved: a buy past the lamports left to the target takes only what fills the curve and pays what `BoopPool::traded` says, under a minimum the leg scales; the rent of the fee vault a coin's first buy makes, charged to the buyer or paid ahead by another payer; the units each leg declares, for every wallet, from the tries of the addresses the program derives; a graduated curve and a paused config, refused by both; trades read back by the decoder (`tests/decode_boop_fun.rs`), with their log lines and without.
+
+Not proved: a formula the program has not written yet (a curve of another `damping_term` is not opened).
+
+| Case | Recorded at slot | What it is for |
+|---|---:|---|
+| `boop-fun-deep` | 483,932,059 | a curve of the second formula, deep |
+| `boop-fun-first-formula` | 483,932,136 | a curve of the first formula |
+| `boop-fun-fee-200` | 483,932,213 | a fee of 200 basis points |
+| `boop-fun-fresh` | 483,932,290 | a curve that holds no lamports |
+| `boop-fun-graduated` | 483,932,361 | a curve that no longer trades |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---:|---|
+| Boop.fun | 362,618,777 | `3eb1d8e8470d1411c531a2c1d257db8a0cab34d9b97632fad5666ca6f19ce403` |
+
 ## A route through the `swap` program
 
 `tests/route.rs` runs what `dad-assembler` builds for a route, unchanged, on

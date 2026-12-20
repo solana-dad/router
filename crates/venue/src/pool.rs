@@ -380,6 +380,16 @@ pub trait Pool: Send + Sync {
 
     fn pair(&self) -> Pair;
 
+    /// **Whether a trade of `input` here takes lamports out of an account
+    /// the System program owns** (a curve's SOL vault, say). The `swap`
+    /// program holds every writable System account of a route never to go
+    /// down (`program/SPEC.md` §6), so such a step is sent alone, as the
+    /// venue's own instruction, and joins no route of several steps.
+    fn debits_a_system_account(&self, input: &Address) -> bool {
+        let _ = input;
+        false
+    }
+
     /// **Whether the module prices a
     /// [`Mode::ExactOut`](crate::Mode::ExactOut) query of `input` on this
     /// pool.** Where it is `false` such a query is

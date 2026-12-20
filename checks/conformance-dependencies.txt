@@ -12,6 +12,7 @@ dad-tx                  # the bench sends the bytes this crate writes, under the
 dad-venue               # the contract the modules are held to
 dad-venue-meteora-damm-v1  # a module under proof
 dad-venue-archer       # a module under proof
+dad-venue-boop-fun     # a module under proof
 dad-venue-byreal       # a module under proof
 dad-venue-deriverse    # a module under proof
 dad-venue-dlmm-pro  # a module under proof

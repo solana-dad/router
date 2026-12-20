@@ -33,6 +33,7 @@ members = [
     "crates/wire",
     "venues/_template",
     "venues/archer",
+    "venues/boop-fun",
     "venues/byreal",
     "venues/deriverse",
     "venues/dlmm-pro",

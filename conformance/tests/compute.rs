@@ -44,6 +44,7 @@ use solana_account::Account as Stored;
 fn modules() -> Vec<(&'static str, &'static dyn Venue)> {
     vec![
         ("archer", &dad_venue_archer::MODULE),
+        ("boop-fun", &dad_venue_boop_fun::MODULE),
         ("byreal", &dad_venue_byreal::MODULE),
         ("deriverse", &dad_venue_deriverse::MODULE),
         ("dlmm-pro", &dad_venue_dlmm_pro::MODULE),
@@ -299,6 +300,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
         cases_held.into_iter().collect::<Vec<_>>(),
         [
             ("archer", 1),
+            ("boop-fun", 5),
             ("byreal", 2),
             ("deriverse", 1),
             ("dlmm-pro", 9),
@@ -326,6 +328,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
         not_swapped.into_iter().collect::<Vec<_>>(),
         [
             ("archer", 2),
+            ("boop-fun", 13),
             ("deriverse", 2),
             ("dlmm-pro", 20),
             ("fluxbeam", 26),
@@ -364,6 +367,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
         least_declared.into_iter().collect::<Vec<_>>(),
         [
             ("archer", 40_000),
+            ("boop-fun", 31_500),
             ("byreal", 81_066),
             ("deriverse", 43_700),
             ("dlmm-pro", 44_000),
@@ -416,6 +420,27 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
                 Before::Lamports,
                 (4, 4, 0, 4),
                 room(28_145, 349),
+                0
+            ),
+            (
+                "boop-fun",
+                Before::There,
+                (14, 14, 0, 0),
+                room(8_080, 186),
+                0
+            ),
+            (
+                "boop-fun",
+                Before::Absent,
+                (14, 6, 8, 0),
+                room(8_080, 186),
+                0
+            ),
+            (
+                "boop-fun",
+                Before::Lamports,
+                (14, 6, 0, 8),
+                room(8_080, 186),
                 0
             ),
             (
@@ -1024,17 +1049,18 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
     // legs declare what their swaps burn and leave little but the margin,
     // are past their limit; every other module's swaps stay within
     // theirs, by what their legs' numbers are over their burn. Said there
-    // and lamports: 88 of Meteora DAMM v2's, 94 of Meteora DBC's, 24 of
-    // Meteora DLMM's, two of Moonit's, five of Orca Whirlpool's, eight of
-    // Pump.fun's forty, whose legs declare what their trades burn too,
-    // twelve of PumpSwap's 76, every one of Raydium CPMM's, 18 of Raydium
-    // LaunchLab's, and two swaps in three of Raydium V4. Said absent and
-    // lamports: none, on any module.
+    // and lamports: six of Boop.fun's eight, 88 of Meteora DAMM v2's, 94 of
+    // Meteora DBC's, 24 of Meteora DLMM's, two of Moonit's, five of Orca
+    // Whirlpool's, eight of Pump.fun's forty, whose legs declare what
+    // their trades burn too, twelve of PumpSwap's 76, every one of Raydium
+    // CPMM's, 18 of Raydium LaunchLab's, and two swaps in three of Raydium
+    // V4. Said absent and lamports: none, on any module.
     let none = (0, 0);
     assert_eq!(
         seen,
         [
             ("found, and absent", "archer", 4, 8_730, none, Some(16_712)),
+            ("found, and absent", "boop-fun", 8, 8_904, none, Some(551)),
             (
                 "found, and absent",
                 "byreal",
@@ -1196,6 +1222,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 11_811,
                 none,
                 Some(13_631)
+            ),
+            (
+                "found, and lamports",
+                "boop-fun",
+                8,
+                11_985,
+                (6, 2_530),
+                Some(347)
             ),
             (
                 "found, and lamports",
@@ -1372,6 +1406,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 2_797,
                 none,
                 Some(24_448)
+            ),
+            (
+                "absent, and lamports",
+                "boop-fun",
+                8,
+                2_971,
+                none,
+                Some(8_287)
             ),
             (
                 "absent, and lamports",
@@ -2481,6 +2523,7 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
         alone,
         [
             ("archer", 12, 0),
+            ("boop-fun", 13, 13),
             ("byreal", 28, 0),
             ("deriverse", 0, 0),
             ("dlmm-pro", 134, 0),
@@ -2534,6 +2577,7 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
         seen,
         [
             ("archer", (4, 0), 30, 24, 14_852, 0),
+            ("boop-fun", (14, 0), 20, 13, 1_133, 0),
             ("byreal", (16, 8), 382, 48, 15_231, 0),
             ("deriverse", (4, 0), 6, 0, 2_808, 0),
             ("dlmm-pro", (31, 4), 425, 149, 10_784, 0),

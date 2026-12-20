@@ -25,12 +25,18 @@ struct Row {
 }
 
 /// Each folder of `venues/`, and its row.
-const ROWS: [Row; 22] = [
+const ROWS: [Row; 23] = [
     Row {
         folder: "archer",
         dex: "Archer",
         aliases: &[],
         words: ["walk", "walk", "numeric", "none", "walk"],
+    },
+    Row {
+        folder: "boop-fun",
+        dex: "Boop.fun",
+        aliases: &["Boop"],
+        words: ["curve", "financials", "numeric", "none", "curve"],
     },
     Row {
         folder: "byreal",
@@ -294,7 +300,7 @@ fn every_public_module_is_listed_in_todays_words() {
 /// go inside a route (`wireSafe`, as its module states a row of the `swap`
 /// program's config). Every one is `buildable` and `servable`, declines
 /// nothing, holds no pool, and has no verdict.
-const BEFORE_READY: [(&str, bool); 22] = [
+const BEFORE_READY: [(&str, bool); 23] = [
     ("PumpFun", true),
     ("PumpSwap", true),
     ("Raydium AMM V4", true),
@@ -317,6 +323,7 @@ const BEFORE_READY: [(&str, bool); 22] = [
     ("Meteora DLMM Pro", true),
     ("JupLend AMM", true),
     ("Gavel", true),
+    ("Boop.fun", true),
 ];
 
 /// **Before the router has started, `/venues` answers as it does while not

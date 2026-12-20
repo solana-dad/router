@@ -36,6 +36,10 @@ pub fn public() -> Vec<Module> {
         Module::new(&dad_venue_archer::MODULE)
             .swap_calls(ARCHER_SWAP)
             .experimental(),
+        Module::new(&dad_venue_boop_fun::MODULE)
+            .decoder(&dad_venue_boop_fun::decode::DECODER)
+            .swap_calls(BOOP)
+            .experimental(),
         Module::new(&dad_venue_byreal::MODULE)
             .decoder(&dad_venue_byreal::decode::DECODER)
             .swap_calls(BYREAL),
@@ -103,6 +107,16 @@ const NONE: SwapCalls = SwapCalls {
     unquoted: &[],
     surcharged: &[],
     unquoted_routes: &[],
+};
+
+/// **A launch curve's `buy_token` and `sell_token`**: each pins its
+/// input. The program has no exact-out shape.
+const BOOP: SwapCalls = SwapCalls {
+    exact_in: &[
+        &dad_venue_boop_fun::program::instruction::BUY,
+        &dad_venue_boop_fun::program::instruction::SELL,
+    ],
+    ..NONE
 };
 
 /// **A hybrid book and pool's `swap`**: it pins its input. The program
@@ -436,7 +450,7 @@ mod tests {
                 Some(m.venue().info().name)
             })
             .collect();
-        assert_eq!(decoded.len(), 16, "{decoded:?}");
+        assert_eq!(decoded.len(), 17, "{decoded:?}");
         assert!(dad_decode::Decoders::new(modules.iter().filter_map(|m| m.decoded())).is_ok());
     }
 }

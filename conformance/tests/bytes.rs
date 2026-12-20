@@ -163,6 +163,22 @@ fn archer() {
     );
 }
 
+/// A curve names its coin and not SOL, and only the graduated one is
+/// stopped.
+#[test]
+fn boop_fun() {
+    assert_eq!(
+        said("boop-fun-", &dad_venue_boop_fun::MODULE),
+        Said {
+            pools: 5,
+            named: 0,
+            vaults: 0,
+            stopped: names(&["boop-fun-graduated"]),
+            held_back: Vec::new(),
+        }
+    );
+}
+
 /// A pool trades by its bytes: the decay fee is off, and nothing in the
 /// account stops a swap before the walk.
 #[test]

@@ -14,6 +14,7 @@ reference](docs/reference/http.md) and [the settings](docs/settings.md).
 | Folder | Venue |
 |---|---|
 | `venues/archer` | Archer: a batch-auction order book of maker books, quoted from the resting levels |
+| `venues/boop-fun` | Boop.fun: one launch curve per coin, paid in native SOL, until it graduates |
 | `venues/byreal` | Byreal: concentrated liquidity, a fixed fee taken from the input |
 | `venues/deriverse` | Deriverse: a hybrid order book and pool, filled from both |
 | `venues/dlmm-pro` | Meteora DLMM Pro: concentrated liquidity and limit orders on ticks, with a fee that grows with volatility |

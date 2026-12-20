@@ -112,12 +112,16 @@ pub fn decoders() -> Vec<Listed> {
             folder: "dlmm-pro",
             decoder: &dad_venue_dlmm_pro::decode::DECODER,
         },
+        Listed {
+            folder: "boop-fun",
+            decoder: &dad_venue_boop_fun::decode::DECODER,
+        },
     ]
 }
 
 /// **A module's recorded transactions**, each its row's name, what it is,
 /// and its file's hash. Cross-venue recordings live in the conformance corpus.
-const RECORDED: [(&str, &str, &str, &str); 51] = [
+const RECORDED: [(&str, &str, &str, &str); 54] = [
     (
         "decode.pumpfun.buy",
         "a buy of the curve's newest instruction family, on SOL",
@@ -423,6 +427,24 @@ const RECORDED: [(&str, &str, &str, &str); 51] = [
         "a pool created with its creator's buy",
         "heaven",
         "aeac1228f97f23770cbb6f3f7f6dcb0a79f4cb1dd7847ef3caa7bd4b4885fdd7",
+    ),
+    (
+        "decode.boop-fun.first_buy",
+        "a coin's first buy, top level",
+        "boop-fun",
+        "7d324df7feec31134b87eba2dfe2bf1e8fdc4e1465a238cb7786bdb3b4a16687",
+    ),
+    (
+        "decode.boop-fun.routed_sale",
+        "a sale in a route",
+        "boop-fun",
+        "e671799033e12fe0a6926bedad4f38503e1f08789595b5501ea8d72f99d71a1c",
+    ),
+    (
+        "decode.boop-fun.create",
+        "a coin created and its curve deployed",
+        "boop-fun",
+        "4d4581db9e81a7906b1f44e8d94255c46d9f8b8c1aa193295b119b7831395a8c",
     ),
 ];
 

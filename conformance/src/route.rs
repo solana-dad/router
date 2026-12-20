@@ -60,9 +60,10 @@ use crate::rpc::UPGRADEABLE_LOADER;
 
 /// **The public modules**, each of a folder of `venues/`: the only rows a
 /// config of the bench is written with.
-pub fn public() -> [&'static dyn Venue; 22] {
+pub fn public() -> [&'static dyn Venue; 23] {
     [
         &dad_venue_archer::MODULE,
+        &dad_venue_boop_fun::MODULE,
         &dad_venue_byreal::MODULE,
         &dad_venue_deriverse::MODULE,
         &dad_venue_dlmm_pro::MODULE,

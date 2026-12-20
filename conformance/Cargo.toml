@@ -36,6 +36,7 @@ dad-token = { path = "../crates/token" }
 dad-tx = { path = "../crates/tx" }
 dad-venue = { path = "../crates/venue" }
 dad-venue-archer = { path = "../venues/archer" }
+dad-venue-boop-fun = { path = "../venues/boop-fun" }
 dad-venue-byreal = { path = "../venues/byreal" }
 dad-venue-deriverse = { path = "../venues/deriverse" }
 dad-venue-dlmm-pro = { path = "../venues/dlmm-pro" }

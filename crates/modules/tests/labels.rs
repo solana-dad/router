@@ -10,8 +10,9 @@
 use std::path::Path;
 
 /// Each folder of `venues/`, its module's identifier and its label.
-const MODULES: [(&str, &str, &str); 22] = [
+const MODULES: [(&str, &str, &str); 23] = [
     ("archer", "Archer", "Archer"),
+    ("boop-fun", "BoopFun", "Boop.fun"),
     ("byreal", "Byreal", "Byreal"),
     ("deriverse", "Deriverse", "Deriverse"),
     ("dlmm-pro", "MeteoraDlmmPro", "Meteora DLMM Pro"),
@@ -111,8 +112,9 @@ fn public_registry_numbers_are_unique_and_pinned() {
 /// `includeDex`, `excludeDex` or a step's `label`. A spelling that named
 /// a venue and names none any more would make `excludeDex` let the venue
 /// through.
-const SPELLINGS: [(&str, &[&str]); 22] = [
+const SPELLINGS: [(&str, &[&str]); 23] = [
     ("Archer", &["Archer"]),
+    ("Boop.fun", &["Boop.fun", "BoopFun", "Boop"]),
     ("Byreal", &["Byreal", "byreal"]),
     ("PancakeSwap", &["PancakeSwap", "pancakeswap"]),
     ("Meteora DLMM Pro", &["Meteora DLMM Pro", "MeteoraDlmmPro"]),

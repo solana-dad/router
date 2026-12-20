@@ -723,3 +723,31 @@ fn a_swap_of_the_whirlpools_and_a_buy_of_the_curves_are_read_by_their_decoders()
     let sale = "7c1809700f2246cd7d1b8ef43ccb3573605d607bdafca947cbaf74ab5e471cd7";
     assert_eq!(fills("moonit", sale).0, []);
 }
+
+/// **A buy and a sale of the curves whose program moves both by transfers
+/// are read by their module's decoder without logs**, top level and in a
+/// route, each judged on its input, which its call pins.
+#[test]
+fn a_buy_and_a_sale_of_the_curves_paid_by_transfers_are_read_by_their_decoder() {
+    held(
+        "boop-fun",
+        dad_venue_boop_fun::MODULE.info().name,
+        &[
+            (
+                "7d324df7feec31134b87eba2dfe2bf1e8fdc4e1465a238cb7786bdb3b4a16687",
+                vec![(Some(Mode::ExactIn), 50_000_000, 1_662_139_390_716_380)],
+                1,
+            ),
+            (
+                "10919ef8b3d9ac95767726efd4616b82a90c90fa3757e8897dba159490c1c82c",
+                vec![(Some(Mode::ExactIn), 1_308_887_262_756_759, 38_849_025)],
+                1,
+            ),
+            (
+                "e671799033e12fe0a6926bedad4f38503e1f08789595b5501ea8d72f99d71a1c",
+                vec![(Some(Mode::ExactIn), 33_255_592_870_289, 979_120)],
+                1,
+            ),
+        ],
+    );
+}

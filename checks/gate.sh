@@ -53,6 +53,7 @@ crates=(
     "dad-venue|-"
     "dad-venue-template|-"
     "dad-venue-archer|-"
+    "dad-venue-boop-fun|-"
     "dad-venue-byreal|-"
     "dad-venue-deriverse|-"
     "dad-venue-dlmm-pro|-"

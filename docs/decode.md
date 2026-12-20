@@ -375,6 +375,15 @@ spelling with no letter or digit, and a decoder of no program.
   of the logs: the curve pays its lamports out of its own account, which
   no transfer says.
 
+- **A curve's face whose trades are both what moved**
+  (`venues/boop-fun/src/decode.rs`): a trade's event line gives its leg and
+  fee; without its lines a buy and a sale alike are the same leg from the
+  moves under the call, as the program pays a sale by transfers out of an
+  account it signs for. A create is one record of two calls: the texts of
+  the one that makes the coin, the curve and the creator of the one that
+  deploys its curve. A curve's move into a pool is not read. Its read-back
+  on the bench holds each trade with its lines and without them.
+
 - **A face that reads its swaps from their transfers**
   (`venues/raydium-v4/src/decode.rs`): the program's line (`Program log:
   ray_log: `, one a call) states a swap's amounts, way and the reserves it

@@ -296,6 +296,7 @@ dependencies = [
  "dad-testkit",
  "dad-venue",
  "dad-venue-archer",
+ "dad-venue-boop-fun",
  "dad-venue-byreal",
  "dad-venue-deriverse",
  "dad-venue-dlmm-pro",
@@ -532,6 +533,17 @@ version = "0.1.0"
 dependencies = [
  "dad-token",
  "dad-venue",
+]
+
+[[package]]
+name = "dad-venue-boop-fun"
+version = "0.1.0"
+dependencies = [
+ "dad-decode",
+ "dad-num",
+ "dad-token",
+ "dad-venue",
+ "dad-wire",
 ]
 
 [[package]]
