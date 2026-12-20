@@ -24,8 +24,8 @@
 //! `memory_unlimited` (no limit is set), `memory_accounted_only` (no figure
 //! of the kernel was fed, and the limit is held on what is counted alone),
 //! `bound_near:<part>` (at least 90 % of a finite bound that is a limit:
-//! the state tier's, or a fixed part's that holds work, [`near_bounds`]),
-//! and `unclaimed:<venue>` (writes dropped under its program).
+//! the state tier's, or a fixed part's that holds work, not one full by
+//! design), and `unclaimed:<venue>` (writes dropped under its program).
 //!
 //! **The kernel's figure** of what the process holds is read every
 //! [`RESIDENT_EVERY`] from its words (`/proc/self/status`, on blocking work)
