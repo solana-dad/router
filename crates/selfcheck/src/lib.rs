@@ -43,8 +43,8 @@ pub mod sample;
 pub mod verdict;
 
 pub use accuracy::{
-    instructions_sysvar, judge, judge_called, Abstain, Fill, Judged, Named, Provided, SideByte,
-    Source, SwapCalls,
+    call_seen, instructions_sysvar, judge, judge_called, Abstain, CallSeen, Fill, Judged, Named,
+    Provided, SideByte, Source, SwapCalls,
 };
 pub use alarm::Venues;
 pub use bars::{Axis, Bars, Breach, BARS_SINCE};

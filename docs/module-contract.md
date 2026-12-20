@@ -174,10 +174,15 @@ its exact bound.
 transaction that calls it (the instructions sysvar) and pays by it, as a
 pool that charges some callers more than others, the answer is for the
 router's own transaction. The pool says so (`Pool::prices_caller`), and
-`Pool::quote_called(query, instructions)` answers for the transaction whose
-sysvar's data is `instructions`: the self-check hands it the sysvar of
-each fill it judges, rebuilt from the fill's transaction. A pool that says
-nothing is answered alike in every transaction.
+`Pool::quote_called(query, called)` answers for the call that ran a swap
+(`Called`): the transaction's sysvar as the swap read it, and the swap's
+own call, its data, its accounts with which the transaction signed, how
+deep it ran and the program that called it. The self-check hands it the
+call of each fill it judges, rebuilt from the fill's transaction. An
+address a program signs for in a call it makes is not marked signed: the
+transaction does not say it, and the module knows which program signs
+for which of its addresses. A pool that says nothing is answered alike in
+every transaction.
 
 **The small-trade bound.** Where the venue's program rounds a fee down, a
 swap keeps what the rounding leaves, which is no share of its amount: a

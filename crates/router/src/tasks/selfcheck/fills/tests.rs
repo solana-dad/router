@@ -2408,13 +2408,15 @@ fn a_fill_short_of_the_amount_its_swap_named_is_not_judged() {
     router.stop();
 }
 
-/// **A swap's instructions sysvar is its transaction's, the top-level
-/// instruction that ran it the one running**: a pool a route's second
+/// **A swap's call is the venue's call that names the pool, under the
+/// top-level instruction that ran it**: a pool a route's second
 /// top-level instruction names, through the venue's call under it, reads
-/// the sysvar with that place; a transaction whose signers the source
-/// did not say, or that names the pool nowhere, gives none.
+/// the sysvar with that place, and the venue's call is the one handed
+/// over, not the route's; a transaction whose signers the source did not
+/// say, or that names the pool nowhere, gives none.
 ///
-/// Red where the place is the call's own, or the first instruction's.
+/// Red where the place is the call's own, or the first instruction's, or
+/// the route's call is taken for the swap.
 #[test]
 fn a_swaps_instructions_sysvar_has_the_top_level_instruction_that_ran_it() {
     let pool = address("caller-priced pool");
@@ -2448,12 +2450,20 @@ fn a_swaps_instructions_sysvar_has_the_top_level_instruction_that_ran_it() {
         ],
         balances: Vec::new(),
     };
-    let sysvar = super::called_on(&tx, &pool).expect("a sysvar");
-    assert_eq!(Some(sysvar), dad_selfcheck::instructions_sysvar(&tx, 1));
+    let venue = address("venue program");
+    let call = dad_selfcheck::call_seen(&tx, &venue, &pool).expect("a call");
+    assert_eq!(
+        Some(call.instructions),
+        dad_selfcheck::instructions_sysvar(&tx, 1)
+    );
+    assert_eq!(call.accounts, vec![(pool, false), (address("payer"), true)]);
     let unsigned = TxSeen {
         signers: None,
         ..tx.clone()
     };
-    assert_eq!(super::called_on(&unsigned, &pool), None);
-    assert_eq!(super::called_on(&tx, &address("another pool")), None);
+    assert_eq!(dad_selfcheck::call_seen(&unsigned, &venue, &pool), None);
+    assert_eq!(
+        dad_selfcheck::call_seen(&tx, &venue, &address("another pool")),
+        None
+    );
 }
