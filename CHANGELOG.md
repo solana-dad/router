@@ -267,6 +267,21 @@ follow [semantic versioning](https://semver.org/).
   state before proven and no fill read (`no_fill`). A swap that names a
   referral's account, or fills in part, is not read.
 
+### What the router says of itself
+
+- `bound_near:<part>` is warned only where the bound is a limit: the state
+  tier's, and a fixed part's that holds work (a queue, the cold path's
+  flights, the log's ring). A memo sits at its share by design, and so do
+  five fixed parts: `store.shards` (made whole as the store starts),
+  `addresses.threads` (charged whole as the router starts),
+  `store.balances` (the latest balances that wait), `cold.clean` (the
+  coins found clean) and `index.before` (the states the self-check keeps).
+  `/ready` warned `bound_near:store.shards` on every router, all the
+  time; on one following mainnet, its state tier at a quarter of its
+  bound, five parts were warned, and `index.before`, which sits near its
+  bound once the self-check has run a while, came and went every few
+  seconds, a verdict told anew in the log each time.
+
 ### For whoever builds on the crates, or proves them
 
 - `Pool::prices_caller` and `Pool::quote_called(query, called)`: a pool

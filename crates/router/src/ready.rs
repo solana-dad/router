@@ -23,8 +23,9 @@
 //! then each task's own, in the order of the tasks. Warnings read here:
 //! `memory_unlimited` (no limit is set), `memory_accounted_only` (no figure
 //! of the kernel was fed, and the limit is held on what is counted alone),
-//! `bound_near:<part>` (at least 90 % of a finite bound), and
-//! `unclaimed:<venue>` (writes dropped under its program).
+//! `bound_near:<part>` (at least 90 % of a finite bound that is a limit:
+//! the state tier's, or a fixed part's that holds work, not one full by
+//! design), and `unclaimed:<venue>` (writes dropped under its program).
 //!
 //! **The kernel's figure** of what the process holds is read every
 //! [`RESIDENT_EVERY`] from its words (`/proc/self/status`, on blocking work)
@@ -219,12 +220,7 @@ pub(crate) fn verdict(ctx: &Ctx) -> ReadyView {
         view.warnings
             .push(said(Warning::MemoryAccountedOnly, None, String::new()));
     }
-    for part in report.parts.iter().filter(|p| p.tier != Tier::State) {
-        view.warnings
-            .extend(near(part.name, part.bytes, part.bound));
-    }
-    view.warnings
-        .extend(near(Tier::State.name(), m.state_bytes, m.state_bound));
+    view.warnings.extend(near_bounds(&report));
     for (owner, dropped) in ctx.store.known_drops() {
         if let Some(venue) = ctx.registry.by_program(&owner) {
             view.warnings.push(said(
@@ -238,6 +234,42 @@ pub(crate) fn verdict(ctx: &Ctx) -> ReadyView {
         task.said(ctx, &mut view);
     }
     view
+}
+
+/// **The fixed parts full by design**, which readiness does not warn
+/// near their bound: the store's shards, made whole as it starts
+/// ([`dad_store::SHARDS`]); the addresses of every thread that answers,
+/// charged whole as the router starts ([`crate::addresses::PART`]); the
+/// latest balances that wait, the oldest let go as more come
+/// ([`dad_store::BALANCES`]); the coins found clean, a place each, one
+/// another coin takes let go ([`crate::tasks::cold::CLEAN_PART`]); and the
+/// states kept for the self-check, the least fresh forgotten
+/// ([`dad_index::BEFORE`]). At their bound they work as they should. A
+/// bound too small for the traffic shows where it costs: a fill the
+/// self-check could not judge for want of its state before (`not_kept`,
+/// and `selfcheck_blind`), a coin looked at again.
+const FULL_BY_DESIGN: [&str; 5] = [
+    dad_store::SHARDS.name,
+    crate::addresses::PART,
+    dad_store::BALANCES.name,
+    crate::tasks::cold::CLEAN_PART.name,
+    dad_index::BEFORE.name,
+];
+
+/// **The parts near a bound that is a limit**, as warnings: each fixed
+/// part that holds work (a queue, the flights of the cold path, the log's
+/// ring), not one full by design ([`FULL_BY_DESIGN`]); then the state
+/// tier, as one. A memo sits at its share by design: forgotten first, it
+/// is computed again.
+fn near_bounds(report: &dad_budget::Report) -> Vec<Said<Warning>> {
+    let m = report.memory;
+    report
+        .parts
+        .iter()
+        .filter(|p| p.tier == Tier::Fixed && !FULL_BY_DESIGN.contains(&p.name))
+        .filter_map(|p| near(p.name, p.bytes, p.bound))
+        .chain(near(Tier::State.name(), m.state_bytes, m.state_bound))
+        .collect()
 }
 
 /// Warn on occupancy, not on a cumulative count: it clears when room is
@@ -433,10 +465,60 @@ impl Router {
 
 #[cfg(test)]
 mod tests {
-    use dad_api::Code;
+    use dad_api::{Code, Warning};
+    use dad_budget::{Memory, PartReport, Report, Tier};
     use dad_store::Coverage;
 
-    use super::{held_at_start_unread, too_small};
+    use super::{held_at_start_unread, near_bounds, too_small, FULL_BY_DESIGN};
+
+    /// **`bound_near` only where the bound is a limit**: a fixed part that
+    /// holds work at 90 % of its bound is warned of, and so is the state
+    /// tier at 90 % of its own; the parts full by design at their whole
+    /// bound are not, nor a memo at its share.
+    #[test]
+    fn only_a_bound_that_is_a_limit_is_warned_near() {
+        let part = |name, tier, bytes, bound| PartReport {
+            name,
+            tier,
+            entries: 1,
+            bytes,
+            bound,
+            evicted: 0,
+            evicted_bytes: 0,
+            refused: 0,
+            oldest_slots: None,
+            reported: true,
+        };
+        let mut parts = vec![
+            part(dad_cold::flight::PART.name, Tier::Fixed, 90, 100),
+            part(dad_index::DERIVED.name, Tier::Memo, 100, 100),
+            part(dad_store::ROWS.name, Tier::State, 900, 1_000),
+        ];
+        parts.extend(FULL_BY_DESIGN.map(|name| part(name, Tier::Fixed, 100, 100)));
+        let report = |state_bytes| Report {
+            memory: Memory {
+                limit: Some(4 << 30),
+                budget: 3 << 30,
+                state_bound: 1_000,
+                state_bytes,
+                resident: None,
+                cut: 0,
+            },
+            parts: parts.clone(),
+        };
+        let named = |state_bytes| {
+            near_bounds(&report(state_bytes))
+                .into_iter()
+                .map(|w| (w.code, w.name))
+                .collect::<Vec<_>>()
+        };
+        let near = |name: &str| (Warning::BoundNear, Some(name.to_string()));
+        assert_eq!(
+            named(900),
+            [near(dad_cold::flight::PART.name), near(Tier::State.name())]
+        );
+        assert_eq!(named(899), [near(dad_cold::flight::PART.name)]);
+    }
 
     /// **What the store held at the start is red until the first repair
     /// is done**, and a hole later in the router's life is not red.
