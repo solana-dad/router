@@ -265,7 +265,7 @@ impl Venue for Concentrated {
 
     /// A fork keeps configs of its own: none are known here.
     fn tiers(&self, a: &Address, b: &Address) -> Vec<Candidate> {
-        if self.program() != program::PROGRAM {
+        if self.program() != PROGRAM {
             return Vec::new();
         }
         program::tiers(a, b).map(Candidate::account).collect()

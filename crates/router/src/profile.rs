@@ -2417,7 +2417,7 @@ async fn hub_pools(ctx: &Arc<Ctx>) -> Option<Vec<PoolNote>> {
             let mut asked = ctx.reader.pools_of(hub);
             match crate::tasks::cold::within(&mut asked, &timer, until).await {
                 Some(Ok(notes)) => found.extend(notes.into_iter().flatten()),
-                Some(Err(dad_source::ReadError::NotOffered)) => {}
+                Some(Err(ReadError::NotOffered)) => {}
                 _ => failed = true,
             }
         }
@@ -2682,8 +2682,7 @@ impl Task for Profile {
                             (reads.len() == lacking.len()).then(|| light.fresh(&ctx, reads, |_| 0));
                         if let Some((reads, _)) = fresh {
                             let n = reads.len() as u64;
-                            if crate::tasks::cold::land(&ctx, &timer, vec![Post::Read(reads)]).await
-                            {
+                            if land(&ctx, &timer, vec![Post::Read(reads)]).await {
                                 light.brought.fetch_add(n, Ordering::Relaxed);
                             }
                         }
@@ -2704,7 +2703,7 @@ impl Task for Profile {
                             let slots: Vec<(Address, u64)> =
                                 reads.iter().map(|r| (r.key, r.slot)).collect();
                             let asks = vec![Post::Read(reads)];
-                            if crate::tasks::cold::land(&ctx, &timer, asks).await {
+                            if land(&ctx, &timer, asks).await {
                                 light.read(&slots, Instant::now());
                             } else {
                                 light.again(&keys, Instant::now());
@@ -2765,8 +2764,7 @@ impl Task for Profile {
                     }
                     if !lost.is_empty() {
                         let keys: Vec<Address> = lost.iter().map(|read| read.key).collect();
-                        let landed =
-                            crate::tasks::cold::land(&ctx, &timer, vec![Post::Read(lost)]).await;
+                        let landed = land(&ctx, &timer, vec![Post::Read(lost)]).await;
                         if landed {
                             light
                                 .repaired

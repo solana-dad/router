@@ -432,7 +432,7 @@ impl Loop {
 
 /// An account read from the node as a write: one not on chain, a write of
 /// no lamports, its absence.
-fn as_write(read: dad_source::Read) -> AccountWrite {
+fn as_write(read: Read) -> AccountWrite {
     let (owner, lamports, data) = match read.account {
         Some(a) => (a.owner, a.lamports, a.data),
         None => (Default::default(), 0, Arc::from(Vec::new())),

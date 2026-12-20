@@ -2673,7 +2673,7 @@ fn a_pinned_plan_on_a_pool_behind_the_gate_is_read_before_it_is_built() {
     assert!(lit.until(|l| memory(l) == Err(NoAnswer::Gated)));
     lit.node.at.store(NODE_SLOT + 34, Ordering::Relaxed);
     let refused = block_on(lit.router.build(&pinned)).err().map(|r| r.code);
-    assert_eq!(refused, Some(dad_api::Code::RereadGate));
+    assert_eq!(refused, Some(Code::RereadGate));
     lit.router.stop();
 }
 

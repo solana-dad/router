@@ -1234,7 +1234,7 @@ mod tests {
         let two = narrow(&mut kit, x, s);
         let market = kit.market();
         let (alone, shared) = (
-            fills(&market, one, s, super::walk(1)),
+            fills(&market, one, s, walk(1)),
             fills(&market, one, s, walk(SPLIT_STEPS)),
         );
         let amount = alone + E12 / 4;

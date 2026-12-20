@@ -166,10 +166,11 @@ impl Default for Inside {
     }
 }
 
-/// The owners a store numbers, in its order: the registry's programs and
-/// what they load, the token and system programs, the loaders, the
-/// sysvars' owner; each once.
-fn owners(registry: &Registry) -> Vec<Address> {
+/// **The owners a router's store numbers**, in its order: the registry's
+/// programs and what they load, the token and system programs, the
+/// loaders, the sysvars' owner; each once. A tool that fills a store the
+/// way a router does numbers it with these.
+pub fn store_owners(registry: &Registry) -> Vec<Address> {
     let mut out: Vec<Address> = Vec::new();
     let loaders = [
         dad_wire::consts::BPF_LOADER_UPGRADEABLE,
@@ -231,7 +232,11 @@ pub(crate) fn make(
         }
     }
     let ledger = Arc::new(ledger);
-    let store = Arc::new(Store::new(ledger.clone(), &owners(registry), RowId::SHARDS));
+    let store = Arc::new(Store::new(
+        ledger.clone(),
+        &store_owners(registry),
+        RowId::SHARDS,
+    ));
     let dir = cold.directory(&ledger)?;
     let index = Index::new(
         registry.clone(),

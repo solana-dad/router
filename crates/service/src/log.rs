@@ -1081,9 +1081,9 @@ pub(crate) mod tests {
 
     /// The settings by default, every request's record kept: what these
     /// tests read.
-    fn quoting() -> dad_router::Settings {
-        let mut settings = dad_router::Settings::default();
-        settings.log.quotes = dad_router::settings::LogQuotes::All;
+    fn quoting() -> Settings {
+        let mut settings = Settings::default();
+        settings.log.quotes = LogQuotes::All;
         settings
     }
 

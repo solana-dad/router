@@ -138,7 +138,7 @@ impl Scratch {
     /// ([`Status::Gated`](crate::market::Status::Gated)) and priced
     /// nothing on, once each, in the order met, at most 64, whether it
     /// answered or not: what a caller reads so that they are priced.
-    pub fn gated(&self) -> &[crate::market::PoolId] {
+    pub fn gated(&self) -> &[PoolId] {
         &self.seen.behind
     }
 

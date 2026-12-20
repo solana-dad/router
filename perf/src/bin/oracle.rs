@@ -53,7 +53,7 @@
 
 #![forbid(unsafe_code)]
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -67,9 +67,7 @@ use dad_search::route::{self, Ask, Buildable, Route, Scratch, Shape, VenueSet};
 use dad_source::{AccountWrite, WriteOrder};
 use dad_store::snapshot::{self, Load, Outcome, Pool as Kept};
 use dad_store::{Origin, Store, BALANCES, PARTS};
-use dad_token::address::{
-    CLOCK_SYSVAR, RENT_SYSVAR, SYSTEM_PROGRAM, TOKEN_2022_PROGRAM, TOKEN_PROGRAM,
-};
+use dad_token::address::{CLOCK_SYSVAR, RENT_SYSVAR};
 use dad_venue::{Accounts, Address, Candidate, Clock, Held, Mode, Query, Registry, Role};
 use serde_json::json;
 
@@ -182,31 +180,6 @@ fn fingerprint(registry: &Registry) -> [u8; 32] {
     dad_wire::pda::sha256v(&parts)
 }
 
-/// The owners a router's store numbers (the router's `start::owners`).
-fn owners(registry: &Registry) -> Vec<Address> {
-    let mut out: Vec<Address> = Vec::new();
-    let loaders = [
-        dad_wire::consts::BPF_LOADER_UPGRADEABLE,
-        dad_wire::consts::BPF_LOADER,
-        dad_wire::consts::BPF_LOADER_DEPRECATED,
-    ]
-    .map(Address::new_from_array);
-    let programs = registry.venues().iter().flat_map(|v| {
-        let info = v.info();
-        std::iter::once(info.program).chain(info.also_loads.iter().map(|(p, _)| *p))
-    });
-    for owner in programs
-        .chain([TOKEN_PROGRAM, TOKEN_2022_PROGRAM, SYSTEM_PROGRAM])
-        .chain(loaders)
-        .chain([SYSVAR_OWNER])
-    {
-        if !out.contains(&owner) {
-            out.push(owner);
-        }
-    }
-    out
-}
-
 /// **The market of a snapshot**: its accounts in a store, every pool among
 /// them opened, the save's clock and the hubs; with the pools opened.
 fn market(o: &Options) -> Result<(MemoryMarket, Vec<PoolId>, Clock), String> {
@@ -225,7 +198,7 @@ fn market(o: &Options) -> Result<(MemoryMarket, Vec<PoolId>, Clock), String> {
             .map_err(|e| format!("the ledger: {e:?}"))?
             .0,
     );
-    let store = Arc::new(Store::new(ledger, &owners(&registry), 64));
+    let store = Arc::new(Store::new(ledger, &dad_router::store_owners(&registry), 64));
     let mut kept = Vec::new();
     let mut w = store.writer().ok_or("the store's writer")?;
     let loaded = snapshot::load(
@@ -418,9 +391,12 @@ impl Pricer<'_> {
         amount: u64,
         steps: usize,
     ) -> Vec<(u64, Hops)> {
-        let mut layer: HashMap<MintId, (u64, Hops)> = HashMap::from([(from, (amount, Vec::new()))]);
+        // By mint, in order: a tie between two ways to a middle is broken
+        // the same way on every run.
+        let mut layer: BTreeMap<MintId, (u64, Hops)> =
+            BTreeMap::from([(from, (amount, Vec::new()))]);
         for k in 1..steps {
-            let mut next: HashMap<MintId, (u64, Hops)> = HashMap::new();
+            let mut next: BTreeMap<MintId, (u64, Hops)> = BTreeMap::new();
             for (&at, (got, path)) in &layer {
                 for &(pool, other) in g.from.get(&at).map_or(&[][..], Vec::as_slice) {
                     if other == from

@@ -974,7 +974,7 @@ mod tests {
         });
         let (inbox, _) = inbox();
         let repairs = inbox.repairs();
-        let mut plan = Plan::new(inbox.desk.clone(), false);
+        let mut plan = Plan::new(inbox.desk, false);
         let mut f = Recorder::new();
         // The jobs given for the writes of `lost`, missed at slot 20.
         let mut given = |lost: std::ops::Range<u32>| {

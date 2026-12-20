@@ -320,6 +320,39 @@ fn reads(job: &Job, slot: u64, tag: u8) -> Vec<Read> {
         .collect()
 }
 
+/// A write the feed loses: the account 1 put at slot 10, a transaction at
+/// slot 20 that passes it writable, and 64 slots on with no write of it.
+fn lose_a_write(feed: &mut dyn Sink) {
+    push(feed, account(1, 10, 1));
+    push(feed, slot(10));
+    let mut signature = [7u8; 64];
+    signature[0] = 20;
+    push(
+        feed,
+        Event::Transaction(TxSeen {
+            signature,
+            slot: 20,
+            index: 0,
+            ok: true,
+            keys: vec![key(1), OWNER],
+            writable: vec![true, false],
+            signers: None,
+            instructions: vec![IxSeen {
+                program: 1,
+                accounts: vec![0],
+                data: Vec::new(),
+                outer: 0,
+                inner: None,
+                stack_height: None,
+            }],
+            balances: Vec::new(),
+        }),
+    );
+    for n in 20..=84 {
+        push(feed, slot(n));
+    }
+}
+
 /// **A lost write is read again until read,
 /// none dropped.** A transaction writes the account 1 and its write never
 /// comes; 64 slots on it is read alone: the job dropped unanswered comes
@@ -343,34 +376,7 @@ fn a_lost_write_is_read_alone_until_read() {
                 run(queue, inbox, store.writer().unwrap(), follower, stop)
             })
         };
-        push(&mut feed, account(1, 10, 1));
-        push(&mut feed, slot(10));
-        let mut signature = [7u8; 64];
-        signature[0] = 20;
-        push(
-            &mut feed,
-            Event::Transaction(TxSeen {
-                signature,
-                slot: 20,
-                index: 0,
-                ok: true,
-                keys: vec![key(1), OWNER],
-                writable: vec![true, false],
-                signers: None,
-                instructions: vec![IxSeen {
-                    program: 1,
-                    accounts: vec![0],
-                    data: Vec::new(),
-                    outer: 0,
-                    inner: None,
-                    stack_height: None,
-                }],
-                balances: Vec::new(),
-            }),
-        );
-        for n in 20..=84 {
-            push(&mut feed, slot(n));
-        }
+        lose_a_write(&mut feed);
         let first = job(&repairs);
         assert_eq!(
             (first.repair(), first.asked()),
@@ -502,34 +508,7 @@ fn a_lost_write_read_as_held_is_counted_unchanged() {
                     run(queue, inbox, store.writer().unwrap(), follower, stop)
                 })
             };
-            push(&mut feed, account(1, 10, 1));
-            push(&mut feed, slot(10));
-            let mut signature = [7u8; 64];
-            signature[0] = 20;
-            push(
-                &mut feed,
-                Event::Transaction(TxSeen {
-                    signature,
-                    slot: 20,
-                    index: 0,
-                    ok: true,
-                    keys: vec![key(1), OWNER],
-                    writable: vec![true, false],
-                    signers: None,
-                    instructions: vec![IxSeen {
-                        program: 1,
-                        accounts: vec![0],
-                        data: Vec::new(),
-                        outer: 0,
-                        inner: None,
-                        stack_height: None,
-                    }],
-                    balances: Vec::new(),
-                }),
-            );
-            for n in 20..=84 {
-                push(&mut feed, slot(n));
-            }
+            lose_a_write(&mut feed);
             let asked = job(&repairs);
             assert_eq!(asked.repair(), Repair::Lost);
             let Got::Present(held, ..) = store.get(&key(1)) else {
