@@ -257,6 +257,22 @@ fn fluxbeam() {
     );
 }
 
+/// A pool with no LP shares is stopped by its bytes; the others trade.
+/// Each names its two vaults, which its quotes do not read.
+#[test]
+fn gavel() {
+    assert_eq!(
+        said("gavel-", &dad_venue_gavel::MODULE),
+        Said {
+            pools: 6,
+            named: 6,
+            vaults: 12,
+            stopped: names(&["gavel-empty"]),
+            held_back: Vec::new(),
+        }
+    );
+}
+
 /// The pool that waits for its time, and the one whose vault is frozen,
 /// trade by their bytes.
 #[test]

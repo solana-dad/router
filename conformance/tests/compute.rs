@@ -48,6 +48,7 @@ fn modules() -> Vec<(&'static str, &'static dyn Venue)> {
         ("deriverse", &dad_venue_deriverse::MODULE),
         ("dlmm-pro", &dad_venue_dlmm_pro::MODULE),
         ("fluxbeam", &dad_venue_fluxbeam::MODULE),
+        ("gavel", &dad_venue_gavel::MODULE),
         ("heaven", &dad_venue_heaven::MODULE),
         ("juplend", &dad_venue_juplend::MODULE),
         ("manifest", &dad_venue_manifest::MODULE),
@@ -302,6 +303,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("deriverse", 1),
             ("dlmm-pro", 9),
             ("fluxbeam", 11),
+            ("gavel", 6),
             ("heaven", 5),
             ("juplend", 4),
             ("manifest", 3),
@@ -327,6 +329,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("deriverse", 2),
             ("dlmm-pro", 20),
             ("fluxbeam", 26),
+            ("gavel", 4),
             ("heaven", 10),
             ("manifest", 6),
             ("meteora-damm-v1", 16),
@@ -365,6 +368,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("deriverse", 43_700),
             ("dlmm-pro", 44_000),
             ("fluxbeam", 100_000),
+            ("gavel", 20_000),
             ("heaven", 43_070),
             ("juplend", 260_000),
             ("manifest", 16_000),
@@ -496,6 +500,21 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
                 Before::Lamports,
                 (36, 36, 0, 36),
                 room(52_788, 323),
+                0
+            ),
+            ("gavel", Before::There, (40, 80, 0, 0), room(8_434, 200), 0),
+            (
+                "gavel",
+                Before::Absent,
+                (40, 40, 40, 0),
+                room(10_172, 192),
+                0
+            ),
+            (
+                "gavel",
+                Before::Lamports,
+                (40, 40, 0, 40),
+                room(10_788, 190),
                 0
             ),
             (
@@ -1048,6 +1067,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 none,
                 Some(32_378)
             ),
+            (
+                "found, and absent",
+                "gavel",
+                40,
+                8_730,
+                (18, 1_470),
+                Some(32)
+            ),
             ("found, and absent", "heaven", 20, 13_332, none, Some(7_365)),
             (
                 "found, and absent",
@@ -1201,6 +1228,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 17_063,
                 none,
                 Some(29_297)
+            ),
+            (
+                "found, and lamports",
+                "gavel",
+                40,
+                11_811,
+                (40, 4_551),
+                None
             ),
             (
                 "found, and lamports",
@@ -1369,6 +1404,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 2_815,
                 none,
                 Some(49_091)
+            ),
+            (
+                "absent, and lamports",
+                "gavel",
+                40,
+                2_797,
+                none,
+                Some(6_266)
             ),
             (
                 "absent, and lamports",
@@ -1710,6 +1753,7 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 none,
                 Some(22_835)
             ),
+            ("found, and absent", "gavel", 16, 17_804, (16, 10_188), None),
             (
                 "found, and absent",
                 "heaven",
@@ -1856,6 +1900,14 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
             ),
             (
                 "found, and lamports",
+                "gavel",
+                16,
+                23_966,
+                (16, 16_350),
+                None
+            ),
+            (
+                "found, and lamports",
                 "heaven",
                 10,
                 28_568,
@@ -1997,6 +2049,14 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 5_938,
                 none,
                 Some(47_284)
+            ),
+            (
+                "absent, and lamports",
+                "gavel",
+                16,
+                5_938,
+                none,
+                Some(5_283)
             ),
             (
                 "absent, and lamports",
@@ -2425,6 +2485,7 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("deriverse", 0, 0),
             ("dlmm-pro", 134, 0),
             ("fluxbeam", 2, 0),
+            ("gavel", 0, 0),
             ("heaven", 43, 0),
             ("juplend", 312, 0),
             ("manifest", 2, 0),
@@ -2477,6 +2538,7 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("deriverse", (4, 0), 6, 0, 3_073, 0),
             ("dlmm-pro", (31, 4), 425, 149, 10_784, 0),
             ("fluxbeam", (36, 24), 336, 2, 22_577, 0),
+            ("gavel", (40, 0), 6, 0, 1_524, 0),
             ("heaven", (20, 20), 362, 56, 6_344, 0),
             ("juplend", (24, 6), 388, 325, 48_068, 0),
             ("manifest", (12, 4), 336, 2, 4_657, 0),

@@ -2236,6 +2236,137 @@ mod raydium_cpmm {
     }
 }
 
+mod gavel {
+    use dad_conformance::proof::{request, swap};
+    use dad_venue_gavel::program::PROGRAM;
+    use dad_venue_gavel::{GavelPool, MODULE};
+
+    use super::*;
+
+    const CASES: &str = "gavel-";
+
+    fn gcd(mut a: u64, mut b: u64) -> u64 {
+        while b != 0 {
+            (a, b) = (b, a % b);
+        }
+        a
+    }
+
+    /// **A Plasma pool's curve pays no swap more than the answer at its
+    /// spot rate and the bound it declares**, each way and pinned, from an
+    /// atom to the largest the pool fills: the rate is the reserves' less
+    /// the fee, and a pool with no shares or no reserve is refused for its
+    /// state alone.
+    #[test]
+    fn no_swap_is_quoted_more_than_the_spot_answer() {
+        assert_eq!(
+            ladders(CASES, &MODULE),
+            Ladders {
+                ways: 12,
+                answered: 977,
+                refused: 192,
+                quoted: 856,
+                pinned: 621,
+                within_10_ppm: 9,
+                within_100_ppm: 10,
+                told: 10,
+            }
+        );
+    }
+
+    /// **A small swap is paid the spot answer by the program, and the
+    /// answer is the rate of the two reserves the pool's account tracks
+    /// and its fee.** A millionth of the reserve the swap pays into, a
+    /// whole number of the fee's denominator so that a buy's fee leaves no
+    /// part of an atom, is quoted the answer less a millionth of it and the atom its
+    /// output is rounded down by; the program pays the quote, and refuses
+    /// the swap asked for an atom more than the answer for its limit (its
+    /// builtin `InvalidArgument`, where other programs have an error of
+    /// their own). The recorded snapshots are of windows long past: a swap
+    /// now finds no order, and the answer is `amount · R_out · (10⁴ − f) /
+    /// (R_in · 10⁴)` rounded up, multiplied out.
+    #[test]
+    fn a_small_swap_is_paid_the_spot_answer_by_the_program() {
+        let (mut swaps, mut shallow, mut empty) = (0, 0, 0);
+        for opened in opened(CASES, &MODULE) {
+            let Opened {
+                name,
+                case,
+                bench,
+                pool,
+            } = &opened;
+            let amm = *GavelPool::at(pool.key(), &bench.chain()).unwrap().amm();
+            if amm.total_lp_shares == 0 {
+                empty += 1;
+                continue;
+            }
+            let kept = 10_000 - u128::from(amm.fee_bps);
+            for input in ways(&**pool) {
+                let buy = input == pool.pair().quote.mint;
+                let (reserve_in, reserve_out) = if buy {
+                    (amm.quote, amm.base)
+                } else {
+                    (amm.base, amm.quote)
+                };
+                let atoms = ceil(reserve_out.into(), reserve_in.into()) + 1;
+                // A whole number of the fee's denominator: a buy's fee is then
+                // whole atoms, and leaves the swap nothing over the answer.
+                let whole = 10_000 / gcd(10_000, u64::from(amm.fee_bps).max(1));
+                let amount = reserve_in / 1_000_000 / whole * whole;
+                if amount < 1_000 {
+                    shallow += 1;
+                    continue;
+                }
+                let what = format!("{name}: {amount} of {input}");
+                let quoted = quote(bench, &**pool, &input, amount, Mode::ExactIn, Walk::WIDEST)
+                    .unwrap_or_else(|refusal| panic!("{what}: {refusal}"));
+                let worth = at_spot(bench, &**pool, &input, amount, Mode::ExactIn)
+                    .unwrap_or_else(|refusal| panic!("{what}: {refusal}"));
+                let bound = u128::from(worth.div_ceil(1_000_000)) + atoms;
+                assert!(
+                    quoted.amount <= worth && u128::from(worth - quoted.amount) <= bound,
+                    "{what}: quoted {} and worth {worth}, past {bound}",
+                    quoted.amount
+                );
+                assert_eq!(
+                    is_the_rounding(
+                        (worth, 10_000),
+                        (amount, kept),
+                        (reserve_out.into(), 1),
+                        (reserve_in.into(), 1),
+                        true
+                    ),
+                    Some(true),
+                    "{what}: worth {worth}"
+                );
+                let mut after = bench.clone();
+                let paid = paid(&mut after, case, &**pool, &input, amount)
+                    .unwrap_or_else(|why| panic!("{what}: {why}"));
+                assert_eq!(paid.quoted, quoted, "{what}");
+                let mut more = bench.clone();
+                let req = request(&more, &**pool, &input, amount, worth + 1, Mode::ExactIn);
+                let why = swap(&mut more, &**pool, &req)
+                    .unwrap_or_else(|decline| panic!("{what}: {decline}"))
+                    .outcome
+                    .expect_err("the program paid an atom over the answer");
+                assert!(
+                    why.starts_with("InstructionError(")
+                        && why.contains(", InvalidArgument) | ")
+                        && why.contains(&format!("Program {PROGRAM} failed")),
+                    "{what}: asked {}: {why}",
+                    worth + 1
+                );
+                swaps += 1;
+            }
+        }
+        assert_eq!(
+            (swaps, shallow, empty),
+            (8, 2, 1),
+            "swaps run, ways too shallow for one, pools with no LP shares"
+        );
+    }
+}
+
 mod heaven {
     use dad_conformance::spot::ladder;
     use dad_venue_heaven::accounts::PoolState;
@@ -3018,11 +3149,12 @@ mod guard {
     };
 
     /// The modules of the repository, each with the prefix of its cases.
-    fn modules() -> [(&'static str, &'static dyn Venue); 18] {
+    fn modules() -> [(&'static str, &'static dyn Venue); 19] {
         [
             ("byreal-", &dad_venue_byreal::MODULE),
             ("dlmm-pro-", &dad_venue_dlmm_pro::MODULE),
             ("fluxbeam-", &dad_venue_fluxbeam::MODULE),
+            ("gavel-", &dad_venue_gavel::MODULE),
             ("heaven-", &dad_venue_heaven::MODULE),
             ("juplend-", &dad_venue_juplend::MODULE),
             ("meteora-damm-v1-", &dad_venue_meteora_damm_v1::MODULE),
@@ -3515,31 +3647,31 @@ mod guard {
         assert_eq!(
             all,
             Measures {
-                trades: 21_935,
-                measured: 21_695,
+                trades: 22_781,
+                measured: 22_541,
                 unmeasured: 240,
                 cut_across_a_mint_that_withholds: 203,
-                cut: 1_446,
+                cut: 1_557,
                 cut_and_served_as_a_number: 65,
                 most_read_as_a_number: 3_926,
                 least_read_now: 6_238,
-                forward_alone: 192,
-                backward_less: 2_558,
+                forward_alone: 197,
+                backward_less: 2_642,
                 decided_otherwise_backward: 1,
-                by_the_probe: 17_036,
-                not_by_the_probe: 4_659,
-                served: 14_477,
+                by_the_probe: 17_807,
+                not_by_the_probe: 4_734,
+                served: 14_984,
                 over_the_fee: 895,
-                over_the_impact: 6_323,
+                over_the_impact: 6_662,
                 furthest_under: 7_110,
                 furthest_under_of_a_large_probe: 1_148,
                 over_ten_on_the_thin_ways: 35,
                 furthest_under_of_a_large_probe_that_moves_nothing: 6,
-                dust: 3_180,
-                dust_not_by_the_probe: 2_756,
-                beaten: 189,
-                probes_beaten: 580,
-                at_the_answer: 92
+                dust: 3_265,
+                dust_not_by_the_probe: 2_831,
+                beaten: 235,
+                probes_beaten: 680,
+                at_the_answer: 125
             }
         );
         let per_way: Vec<_> = per_way
@@ -3553,6 +3685,8 @@ mod guard {
             [
                 (("fluxbeam-", "buy"), (0, 56, 4)),
                 (("fluxbeam-", "sale"), (0, 47, 1)),
+                (("gavel-", "buy"), (8, 101, 0)),
+                (("gavel-", "sale"), (25, 22, u64::MAX)),
                 (("heaven-", "buy"), (0, 194, 1)),
                 (("heaven-", "sale"), (18, 64, 0)),
                 (("meteora-damm-v1-", "buy"), (0, 0, 3)),

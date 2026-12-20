@@ -57,6 +57,7 @@ crates=(
     "dad-venue-deriverse|-"
     "dad-venue-dlmm-pro|-"
     "dad-venue-fluxbeam|-"
+    "dad-venue-gavel|-"
     "dad-venue-meteora-damm-v1|-"
     "dad-venue-heaven|-"
     "dad-venue-juplend|-"

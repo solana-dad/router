@@ -182,6 +182,7 @@ dependencies = [
  "dad-venue-deriverse",
  "dad-venue-dlmm-pro",
  "dad-venue-fluxbeam",
+ "dad-venue-gavel",
  "dad-venue-heaven",
  "dad-venue-juplend",
  "dad-venue-manifest",
@@ -233,6 +234,7 @@ dependencies = [
  "dad-venue-deriverse",
  "dad-venue-dlmm-pro",
  "dad-venue-fluxbeam",
+ "dad-venue-gavel",
  "dad-venue-heaven",
  "dad-venue-juplend",
  "dad-venue-manifest",
@@ -443,6 +445,15 @@ dependencies = [
 
 [[package]]
 name = "dad-venue-fluxbeam"
+version = "0.1.0"
+dependencies = [
+ "dad-num",
+ "dad-token",
+ "dad-venue",
+]
+
+[[package]]
+name = "dad-venue-gavel"
 version = "0.1.0"
 dependencies = [
  "dad-num",

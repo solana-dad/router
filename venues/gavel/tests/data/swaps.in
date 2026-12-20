@@ -1,0 +1,144 @@
+// What the venue's program answered on the recorded pools, in the conformance
+// bench (`conformance/tests/gavel.rs`), at a slippage of zero and at each
+// case's slot: a pool, the direction (`true` gives the base), what is pinned,
+// the amount pinned, and the answer: what the other side moved and the fee the
+// module stated in the quote token, or why the module has no number (the
+// program refused those too).
+deep false ExactOut 1000 6 0
+deep false ExactOut 1000000 5208 15
+deep false ExactOut 10000000 52082 156
+deep false ExactOut 1000000000 5208204 15624
+deep false ExactOut 50000000000 260517758 781553
+deep false ExactOut 500000000000 2615098568 7845295
+deep true ExactOut 1 193 0
+deep true ExactOut 1000 193162 3
+deep true ExactOut 1000000 193163951 3009
+deep true ExactOut 10000000 1931667802 30090
+deep true ExactOut 1000000000 193478582289 3009027
+deep true ExactOut 50000000000 10513899643304 150451354
+deep true ExactOut 500000000000 518954998553734 1504513540
+lp-share false ExactOut 1 1 0
+lp-share false ExactOut 1000 1 0
+lp-share false ExactOut 1000000 1 0
+lp-share false ExactOut 10000000 1 0
+lp-share false ExactOut 1000000000 3 0
+lp-share false ExactOut 50000000000 101 0
+lp-share false ExactOut 500000000000 1003 2
+lp-share true ExactOut 1 500000001 0
+lp-share true ExactOut 1000 501000313752 2
+lp-share true ExactOut 1000000 501567265120430 2506
+lp-share true ExactOut 10000000 5044135859203084 25062
+lp-share true ExactOut 1000000000 1342281876813319223 2506265
+lp-share true ExactOut 50000000000 no_depth
+lp-share true ExactOut 500000000000 no_depth
+no-fee false ExactOut 1 1 0
+no-fee false ExactOut 1000 1 0
+no-fee false ExactOut 1000000 1 0
+no-fee false ExactOut 10000000 8 0
+no-fee false ExactOut 1000000000 765 0
+no-fee false ExactOut 50000000000 38232 0
+no-fee false ExactOut 500000000000 382661 0
+no-fee true ExactOut 1 1307938 0
+no-fee true ExactOut 1000 1307940530 0
+no-fee true ExactOut 1000000 1311333871632 0
+no-fee true ExactOut 10000000 13427173600985 0
+no-fee true ExactOut 1000000000 no_depth
+no-fee true ExactOut 50000000000 no_depth
+no-fee true ExactOut 500000000000 no_depth
+other-quote false ExactOut 1 1 0
+other-quote false ExactOut 1000 14 0
+other-quote false ExactOut 1000000 13056 0
+other-quote false ExactOut 10000000 130557 0
+other-quote false ExactOut 1000000000 13055721 0
+other-quote false ExactOut 50000000000 653034750 0
+other-quote false ExactOut 500000000000 6553276214 0
+other-quote true ExactOut 1 77 0
+other-quote true ExactOut 1000 76596 0
+other-quote true ExactOut 1000000 76595416 0
+other-quote true ExactOut 10000000 765958255 0
+other-quote true ExactOut 1000000000 76640994527 0
+other-quote true ExactOut 50000000000 3947260486022 0
+other-quote true ExactOut 500000000000 54528275290516 0
+thin false ExactOut 1 1 0
+thin false ExactOut 1000 1 0
+thin false ExactOut 1000000 248 0
+thin false ExactOut 10000000 2484 7
+thin false ExactOut 1000000000 248510 745
+thin false ExactOut 50000000000 12694682 38084
+thin false ExactOut 500000000000 158473883 475421
+thin true ExactOut 1 4038 0
+thin true ExactOut 1000 4049955 3
+thin true ExactOut 1000000 4057090324 3009
+thin true ExactOut 10000000 41221937185 30090
+thin true ExactOut 1000000000 no_depth
+thin true ExactOut 50000000000 no_depth
+thin true ExactOut 500000000000 no_depth
+deep false ExactIn 1000 192006 3
+deep false ExactIn 1000000 192006087 3000
+deep false ExactIn 10000000 1920032910 30000
+deep false ExactIn 1000000000 191696227182 3000000
+deep false ExactIn 50000000000 8881770693284 150000000
+deep false ExactIn 500000000000 53069301146669 1500000000
+deep true ExactIn 1 no_depth
+deep true ExactIn 1000 5 0
+deep true ExactIn 1000000 5177 15
+deep true ExactIn 10000000 51770 155
+deep true ExactIn 1000000000 5176914 15577
+deep true ExactIn 50000000000 258738866 778552
+deep true ExactIn 500000000000 2577618103 7756122
+lp-share false ExactIn 1 499999999 0
+lp-share false ExactIn 1000 498999688748 2
+lp-share false ExactIn 1000000 498439254277411 2500
+lp-share false ExactIn 10000000 4956598704948834 25000
+lp-share false ExactIn 1000000000 307218479307025986 2500000
+lp-share false ExactIn 50000000000 775133559980573093 125000000
+lp-share false ExactIn 500000000000 797441790746477465 1250000000
+lp-share true ExactIn 1 no_depth
+lp-share true ExactIn 1000 no_depth
+lp-share true ExactIn 1000000 no_depth
+lp-share true ExactIn 10000000 no_depth
+lp-share true ExactIn 1000000000 1 0
+lp-share true ExactIn 50000000000 99 0
+lp-share true ExactIn 500000000000 997 2
+no-fee false ExactIn 1 1307937 0
+no-fee false ExactIn 1000 1307933754 0
+no-fee false ExactIn 1000000 1304557963969 0
+no-fee false ExactIn 10000000 12749132443934 0
+no-fee false ExactIn 1000000000 364298885659724 0
+no-fee false ExactIn 50000000000 501070459954730 0
+no-fee false ExactIn 500000000000 504549732198518 0
+no-fee true ExactIn 1 no_depth
+no-fee true ExactIn 1000 no_depth
+no-fee true ExactIn 1000000 no_depth
+no-fee true ExactIn 10000000 7 0
+no-fee true ExactIn 1000000000 764 0
+no-fee true ExactIn 50000000000 38224 0
+no-fee true ExactIn 500000000000 381903 0
+other-quote false ExactIn 1 76 0
+other-quote false ExactIn 1000 76595 0
+other-quote false ExactIn 1000000 76595323 0
+other-quote false ExactIn 10000000 765949134 0
+other-quote false ExactIn 1000000000 76549798645 0
+other-quote false ExactIn 50000000000 3719068691236 0
+other-quote false ExactIn 500000000000 29513004060109 0
+other-quote true ExactIn 1 no_depth
+other-quote true ExactIn 1000 13 0
+other-quote true ExactIn 1000000 13055 0
+other-quote true ExactIn 10000000 130556 0
+other-quote true ExactIn 1000000000 13055518 0
+other-quote true ExactIn 50000000000 652527399 0
+other-quote true ExactIn 500000000000 6502540463 0
+thin false ExactIn 1 4037 0
+thin false ExactIn 1000 4025712 3
+thin false ExactIn 1000000 4018722380 3000
+thin false ExactIn 10000000 39568217524 30000
+thin false ExactIn 1000000000 1468569861129 3000000
+thin false ExactIn 50000000000 2285714999281 150000000
+thin false ExactIn 500000000000 2309316217742 1500000000
+thin true ExactIn 1 no_depth
+thin true ExactIn 1000 no_depth
+thin true ExactIn 1000000 247 0
+thin true ExactIn 10000000 2469 7
+thin true ExactIn 1000000000 246808 742
+thin true ExactIn 50000000000 12084385 36362
+thin true ExactIn 500000000000 101505185 305431

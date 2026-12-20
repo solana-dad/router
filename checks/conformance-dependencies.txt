@@ -16,6 +16,7 @@ dad-venue-byreal       # a module under proof
 dad-venue-deriverse    # a module under proof
 dad-venue-dlmm-pro  # a module under proof
 dad-venue-fluxbeam      # a module under proof
+dad-venue-gavel         # a module under proof
 dad-venue-heaven        # a module under proof
 dad-venue-juplend       # a module under proof
 dad-venue-manifest      # a module under proof

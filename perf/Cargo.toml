@@ -76,6 +76,7 @@ dad-venue-byreal = { path = "../venues/byreal" }
 dad-venue-deriverse = { path = "../venues/deriverse" }
 dad-venue-dlmm-pro = { path = "../venues/dlmm-pro" }
 dad-venue-fluxbeam = { path = "../venues/fluxbeam" }
+dad-venue-gavel = { path = "../venues/gavel" }
 dad-venue-heaven = { path = "../venues/heaven" }
 dad-venue-juplend = { path = "../venues/juplend" }
 dad-venue-manifest = { path = "../venues/manifest" }
