@@ -68,6 +68,7 @@ fn stream(from: u64, to: u64) -> Vec<Event> {
             ok: true,
             keys: vec![key(9), key(1), key(PROGRAM)],
             writable: vec![true, true, false],
+            signers: None,
             instructions: vec![],
             balances: vec![],
         }));
@@ -664,6 +665,7 @@ fn tx_writing(slot: u64, k: u8) -> Event {
         ok: true,
         keys: vec![key(k), key(PROGRAM)],
         writable: vec![true, false],
+        signers: None,
         instructions: vec![],
         balances: vec![],
     })

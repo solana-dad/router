@@ -40,6 +40,7 @@ fn tx(slot: u64) -> TxSeen {
         ok: true,
         keys: vec![A, PROGRAM],
         writable: vec![true, false],
+        signers: None,
         instructions: Vec::new(),
         balances: Vec::new(),
     }

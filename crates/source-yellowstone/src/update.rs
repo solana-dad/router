@@ -708,6 +708,7 @@ fn seen(tx: Tx, message: &[u8], meta: &[u8]) -> Result<TxSeen, Unreadable> {
         ok,
         keys,
         writable,
+        signers: u8::try_from(signers).ok(),
         instructions,
         balances,
     })

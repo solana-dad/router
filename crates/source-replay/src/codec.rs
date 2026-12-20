@@ -291,7 +291,15 @@ pub(crate) fn put_event(p: &mut Put, e: &Event) {
             }
         }
         Event::Transaction(tx) => {
-            p.u8(2);
+            // A transaction whose signers the source said is a kind of its
+            // own, so that a recording made before reads as it was.
+            match tx.signers {
+                None => p.u8(2),
+                Some(n) => {
+                    p.u8(7);
+                    p.u8(n);
+                }
+            }
             p.fixed(&tx.signature);
             p.u64(tx.slot);
             p.u32(tx.index);
@@ -388,8 +396,9 @@ pub(crate) fn take_event(t: &mut Take<'_>) -> Result<Event, Bad> {
                 cause,
             })
         }
-        2 => {
+        kind @ (2 | 7) => {
             const T: &str = "a transaction";
+            let signers = if kind == 7 { Some(t.u8(T)?) } else { None };
             let signature = t.array(T)?;
             let slot = t.u64(T)?;
             let index = t.u32(T)?;
@@ -442,6 +451,7 @@ pub(crate) fn take_event(t: &mut Take<'_>) -> Result<Event, Bad> {
                 ok,
                 keys,
                 writable,
+                signers,
                 instructions,
                 balances,
             })

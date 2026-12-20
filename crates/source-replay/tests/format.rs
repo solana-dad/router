@@ -51,6 +51,7 @@ fn every_record() -> Vec<Record> {
             ok: true,
             keys: vec![key(1), key(2)],
             writable: vec![true, false],
+            signers: Some(1),
             instructions: vec![
                 IxSeen {
                     program: 1,
@@ -388,6 +389,7 @@ fn a_count_the_bytes_left_cannot_hold_is_refused_where_it_stands() {
         ok: true,
         keys: vec![key(1), key(2)],
         writable: vec![true, true],
+        signers: None,
         instructions: vec![],
         balances: vec![],
     });

@@ -265,6 +265,7 @@ fn a_transaction_is_its_keys_their_writes_its_instructions_and_balances() {
     let keys: Vec<Address> = (10..16).map(key).collect();
     assert_eq!(tx.keys, keys);
     assert_eq!(tx.writable, [true, false, true, false, true, false]);
+    assert_eq!(tx.signers, Some(2), "the header's signers");
     let ix = |program, accounts: &[u8], data: &[u8], outer, inner, height| IxSeen {
         program,
         accounts: accounts.to_vec(),

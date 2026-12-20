@@ -170,6 +170,15 @@ priced at the rate; what is left of what the pool sends is the answer). A
 module that cannot do that for a fee states the exception on its page, with
 its exact bound.
 
+**A program that prices its caller.** Where the venue's program reads the
+transaction that calls it (the instructions sysvar) and pays by it, as a
+pool that charges some callers more than others, the answer is for the
+router's own transaction. The pool says so (`Pool::prices_caller`), and
+`Pool::quote_called(query, instructions)` answers for the transaction whose
+sysvar's data is `instructions`: the self-check hands it the sysvar of
+each fill it judges, rebuilt from the fill's transaction. A pool that says
+nothing is answered alike in every transaction.
+
 **The small-trade bound.** Where the venue's program rounds a fee down, a
 swap keeps what the rounding leaves, which is no share of its amount: a
 small swap can be paid over the answer. The pool declares by how much,

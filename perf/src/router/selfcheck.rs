@@ -70,6 +70,7 @@ pub fn transaction(program: Address, data: &[u8]) -> TxSeen {
         index: 3,
         ok: true,
         writable: vec![true; keys.len()],
+        signers: None,
         instructions: vec![
             ix(1, &[0, 2], &[1], None, 1),
             ix(2, &[4, 5, 6, 7, 8, 0], data, Some(0), 2),

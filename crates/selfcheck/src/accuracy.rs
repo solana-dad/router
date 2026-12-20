@@ -259,11 +259,16 @@ pub enum Abstain {
     /// ([`Named`]): the program stopped short of the amount, or paid part
     /// of it back to the trader.
     Short,
+    /// The pool's program prices the transaction that calls it
+    /// ([`Pool::prices_caller`]), and that transaction's top-level
+    /// instructions are not known as the program read them: its signers
+    /// not said by the source, or a trade a provider decoded.
+    Caller,
 }
 
 impl Abstain {
     /// Every label but those of the state before, which the router gives.
-    pub const LABELS: [&'static str; 19] = [
+    pub const LABELS: [&'static str; 20] = [
         "no_fill",
         "twice",
         "no_clock",
@@ -283,6 +288,7 @@ impl Abstain {
         "unconfirmed",
         "other_call",
         "short",
+        "caller",
     ];
 
     /// Its label, as a series counts it.
@@ -311,6 +317,7 @@ impl Abstain {
             Abstain::Unconfirmed => "unconfirmed",
             Abstain::OtherCall => "other_call",
             Abstain::Short => "short",
+            Abstain::Caller => "caller",
         }
     }
 }
@@ -359,17 +366,39 @@ impl Judged {
 }
 
 /// **The module's quote on the state before against `fill`**: see the
-/// [module](self). `accounts` and `clock` are the state before's.
+/// [module](self). `accounts` and `clock` are the state before's. A pool
+/// whose program prices its caller is not judged ([`Abstain::Caller`]):
+/// [`judge_called`] says in which transaction.
 pub fn judge(
     pool: &dyn Pool,
     accounts: &dyn Accounts,
     clock: &Clock,
     fill: &Fill,
 ) -> Result<Judged, Abstain> {
+    judge_called(pool, accounts, clock, fill, None)
+}
+
+/// [`judge`], the fill's transaction's instructions sysvar `called`
+/// ([`instructions_sysvar`]): a pool whose program prices the
+/// transaction that calls it ([`Pool::prices_caller`]) is quoted as that
+/// transaction ([`Pool::quote_called`]), and without it not judged
+/// ([`Abstain::Caller`]). Any other pool, as [`judge`].
+pub fn judge_called(
+    pool: &dyn Pool,
+    accounts: &dyn Accounts,
+    clock: &Clock,
+    fill: &Fill,
+    called: Option<&[u8]>,
+) -> Result<Judged, Abstain> {
     let pair = pool.pair();
     if pair.other(&fill.input).map(|s| s.mint) != Some(fill.output) {
         return Err(Abstain::NotThePool);
     }
+    let called = match (pool.prices_caller(), called) {
+        (false, _) => None,
+        (true, None) => return Err(Abstain::Caller),
+        (true, Some(called)) => Some(called),
+    };
     let query = |mode, amount| Query {
         accounts,
         clock,
@@ -378,21 +407,23 @@ pub fn judge(
         mode,
         walk: Walk::WIDEST,
     };
+    let quote = |q: &Query<'_>| match called {
+        Some(called) => pool.quote_called(q, called),
+        None => pool.quote(q),
+    };
     let exact_in = || {
-        pool.quote(&query(Mode::ExactIn, fill.amount_in))
-            .map(|q| Judged {
-                mode: Mode::ExactIn,
-                module: q.amount,
-                program: fill.amount_out,
-            })
+        quote(&query(Mode::ExactIn, fill.amount_in)).map(|q| Judged {
+            mode: Mode::ExactIn,
+            module: q.amount,
+            program: fill.amount_out,
+        })
     };
     let exact_out_of = || {
-        pool.quote(&query(Mode::ExactOut, fill.amount_out))
-            .map(|q| Judged {
-                mode: Mode::ExactOut,
-                module: q.amount,
-                program: fill.amount_in,
-            })
+        quote(&query(Mode::ExactOut, fill.amount_out)).map(|q| Judged {
+            mode: Mode::ExactOut,
+            module: q.amount,
+            program: fill.amount_in,
+        })
     };
     // The side the instruction pinned, where it is known: that side alone.
     match fill.side {
@@ -435,6 +466,45 @@ pub fn judge(
         return Err(Abstain::Mode);
     }
     Ok(best)
+}
+
+/// **The instructions sysvar of `tx` as its top-level instruction
+/// `outer` reads it**: what the runtime writes in `Sysvar1nstructions…`,
+/// each top-level instruction in order, its accounts flagged signer
+/// (bit 0) and writable (bit 1) as the message says, its program and its
+/// data, then the place of the one running. `None` where the source did
+/// not say the signers ([`TxSeen::signers`]), or `outer` is not one of
+/// its top-level instructions.
+pub fn instructions_sysvar(tx: &TxSeen, outer: u16) -> Option<Vec<u8>> {
+    let signers = usize::from(tx.signers?);
+    let top: Vec<_> = tx
+        .instructions
+        .iter()
+        .filter(|ix| ix.inner.is_none())
+        .collect();
+    if usize::from(outer) >= top.len() || top.len() > usize::from(u16::MAX) {
+        return None;
+    }
+    let mut data = Vec::with_capacity(4 + top.len() * 64);
+    data.extend_from_slice(&(top.len() as u16).to_le_bytes());
+    data.resize(2 + 2 * top.len(), 0);
+    for (n, ix) in top.iter().enumerate() {
+        let at = u16::try_from(data.len()).ok()?;
+        data[2 + 2 * n..4 + 2 * n].copy_from_slice(&at.to_le_bytes());
+        data.extend_from_slice(&u16::try_from(ix.accounts.len()).ok()?.to_le_bytes());
+        for &a in &ix.accounts {
+            let i = usize::from(a);
+            let signer = u8::from(i < signers);
+            let writable = u8::from(tx.writable.get(i).copied().unwrap_or(false)) << 1;
+            data.push(signer | writable);
+            data.extend_from_slice(tx.keys.get(i)?.as_ref());
+        }
+        data.extend_from_slice(tx.keys.get(usize::from(ix.program))?.as_ref());
+        data.extend_from_slice(&u16::try_from(ix.data.len()).ok()?.to_le_bytes());
+        data.extend_from_slice(&ix.data);
+    }
+    data.extend_from_slice(&outer.to_le_bytes());
+    Some(data)
 }
 
 /// **`tx` as `dad_decode` reads it**: its calls, borrowed, in the order
@@ -900,6 +970,160 @@ mod tests {
         }
     }
 
+    /// **A transaction's instructions sysvar is the runtime's**: each
+    /// top-level instruction in order, the inner ones left out, its
+    /// accounts flagged signer (bit 0, the first `signers` keys) and
+    /// writable (bit 1), its program and data, then the place of the one
+    /// running. Unknown signers, or a place past the top level, say none.
+    #[test]
+    fn a_transactions_instructions_sysvar_is_the_runtimes() {
+        let keys: Vec<Address> = (1..=5u8)
+            .map(|n| Address::new_from_array([n; 32]))
+            .collect();
+        let ix = |program: u8, accounts: Vec<u8>, data: Vec<u8>, outer: u16, inner: Option<u16>| {
+            IxSeen {
+                program,
+                accounts,
+                data,
+                outer,
+                inner,
+                stack_height: None,
+            }
+        };
+        let tx = TxSeen {
+            signature: [1; 64],
+            slot: 9,
+            index: 0,
+            ok: true,
+            keys: keys.clone(),
+            writable: vec![true, true, false, false, false],
+            signers: Some(1),
+            instructions: vec![
+                ix(3, vec![0, 1], vec![7, 8], 0, None),
+                ix(4, vec![1, 2], vec![9], 0, Some(0)),
+                ix(4, vec![2], vec![], 1, None),
+            ],
+            balances: Vec::new(),
+        };
+        let mut want: Vec<u8> = vec![2, 0, 0, 0, 0, 0];
+        let first = want.len() as u16;
+        want.extend_from_slice(&2u16.to_le_bytes());
+        want.push(0b11);
+        want.extend_from_slice(keys[0].as_ref());
+        want.push(0b10);
+        want.extend_from_slice(keys[1].as_ref());
+        want.extend_from_slice(keys[3].as_ref());
+        want.extend_from_slice(&2u16.to_le_bytes());
+        want.extend_from_slice(&[7, 8]);
+        let second = want.len() as u16;
+        want.extend_from_slice(&1u16.to_le_bytes());
+        want.push(0);
+        want.extend_from_slice(keys[2].as_ref());
+        want.extend_from_slice(keys[4].as_ref());
+        want.extend_from_slice(&0u16.to_le_bytes());
+        want[2..4].copy_from_slice(&first.to_le_bytes());
+        want[4..6].copy_from_slice(&second.to_le_bytes());
+        let running = |n: u16| [want.clone(), n.to_le_bytes().to_vec()].concat();
+        assert_eq!(instructions_sysvar(&tx, 0), Some(running(0)));
+        assert_eq!(instructions_sysvar(&tx, 1), Some(running(1)));
+        assert_eq!(instructions_sysvar(&tx, 2), None, "past the top level");
+        let unsigned = TxSeen {
+            signers: None,
+            ..tx
+        };
+        assert_eq!(instructions_sysvar(&unsigned, 0), None, "signers not said");
+    }
+
+    /// A pool of the kit's vaults whose program charges 20 bps more of
+    /// what it pays a transaction of more than one top-level instruction.
+    struct Priced(Arc<dyn Pool>);
+
+    impl Priced {
+        fn surcharged(quoted: dad_venue::Quoted, instructions: &[u8]) -> dad_venue::Quoted {
+            let count = u16::from_le_bytes([instructions[0], instructions[1]]);
+            let amount = if count > 1 {
+                quoted.amount - quoted.amount * 20 / 10_000
+            } else {
+                quoted.amount
+            };
+            dad_venue::Quoted { amount, ..quoted }
+        }
+    }
+
+    impl Pool for Priced {
+        fn info(&self) -> &'static dad_venue::Info {
+            self.0.info()
+        }
+        fn key(&self) -> Address {
+            self.0.key()
+        }
+        fn pair(&self) -> dad_venue::Pair {
+            self.0.pair()
+        }
+        fn reads(&self, input: &Address, walk: Walk, accounts: &dyn Accounts) -> Vec<Address> {
+            self.0.reads(input, walk, accounts)
+        }
+        fn quote(&self, q: &Query<'_>) -> Result<dad_venue::Quoted, Refusal> {
+            self.0.quote(q)
+        }
+        fn prices_caller(&self) -> bool {
+            true
+        }
+        fn quote_called(
+            &self,
+            q: &Query<'_>,
+            instructions: &[u8],
+        ) -> Result<dad_venue::Quoted, Refusal> {
+            Ok(Self::surcharged(self.0.quote(q)?, instructions))
+        }
+        fn at_spot(&self, q: &Query<'_>) -> Result<u64, Refusal> {
+            self.0.at_spot(q)
+        }
+        fn leg(
+            &self,
+            req: &dad_venue::LegReq,
+            accounts: &dyn Accounts,
+            clock: &Clock,
+        ) -> Result<dad_venue::Leg, dad_venue::Decline> {
+            self.0.leg(req, accounts, clock)
+        }
+    }
+
+    /// **A pool whose program prices its caller is judged as the fill's
+    /// transaction calls it**: the fill a two-instruction transaction paid,
+    /// 20 bps short of the pool's own quote, is exact on that
+    /// transaction's sysvar, past the bar on a one-instruction one, and not
+    /// judged without one (`caller`). A pool that prices no caller is
+    /// judged on its quote whatever the sysvar says.
+    ///
+    /// Red where the sysvar is not handed to the pool: the fill reads 20
+    /// bps under the quote.
+    #[test]
+    fn a_pool_that_prices_its_caller_is_judged_as_the_fills_transaction() {
+        let (inner, chain) = pool(25);
+        let priced = Priced(inner.clone());
+        let full = pays(&*inner, &chain, BASE, 1_000_000, Mode::ExactIn);
+        let paid = full - full * 20 / 10_000;
+        let mut f = fill(BASE, 1_000_000, QUOTE, paid);
+        f.side = Some(Mode::ExactIn);
+        let sysvar = |count: u16| {
+            let mut s = count.to_le_bytes().to_vec();
+            s.extend_from_slice(&[0, 0]);
+            s
+        };
+        assert_eq!(judge(&priced, &chain, &CLOCK, &f), Err(Abstain::Caller));
+        assert_eq!(
+            judge_called(&priced, &chain, &CLOCK, &f, None),
+            Err(Abstain::Caller)
+        );
+        let two = judge_called(&priced, &chain, &CLOCK, &f, Some(&sysvar(2))).unwrap();
+        assert!(two.exact(), "{two:?}");
+        let one = judge_called(&priced, &chain, &CLOCK, &f, Some(&sysvar(1))).unwrap();
+        assert_eq!((one.module, one.program), (full, paid));
+        let plain = judge_called(&*inner, &chain, &CLOCK, &f, Some(&sysvar(2))).unwrap();
+        assert_eq!((plain.module, plain.program), (full, paid));
+    }
+
     /// A fill the module quotes to the atom is exact, either side.
     #[test]
     fn a_fill_quoted_to_the_atom_is_exact_on_either_side() {
@@ -983,6 +1207,7 @@ mod tests {
             ok: true,
             keys: vec![payer, KIT_VAULTS.info().program],
             writable: vec![true, false],
+            signers: None,
             instructions: vec![IxSeen {
                 program: 1,
                 accounts: vec![],
@@ -1478,6 +1703,7 @@ mod tests {
             ok: true,
             keys: vec![address("payer"), top, IDENTITY.programs[0]],
             writable: vec![true, false, false],
+            signers: None,
             instructions: vec![ix(1, vec![0xFF], None), ix(2, data, Some(0))],
             balances: vec![],
         };
@@ -1590,6 +1816,7 @@ mod tests {
             ok: true,
             keys: vec![address("payer"), venue],
             writable: vec![true, false],
+            signers: None,
             instructions: vec![ix(vec![4, 9, mode], None, 1), ix(vec![0xE4], Some(0), 2)],
             balances: vec![],
         };
@@ -1639,6 +1866,7 @@ mod tests {
             ok: true,
             keys: vec![address("payer"), venue],
             writable: vec![true, false],
+            signers: None,
             instructions: vec![IxSeen {
                 program: 1,
                 accounts: vec![],
@@ -1758,6 +1986,7 @@ mod tests {
             ok: true,
             keys: vec![address("payer"), IDENTITY.programs[0], pool, other],
             writable: vec![true, false, true, true],
+            signers: None,
             instructions: vec![ix(0, 2), ix(1, 3), ix(2, 2)],
             balances: vec![],
         };
@@ -1805,6 +2034,7 @@ mod tests {
             ok: true,
             keys: vec![address("payer"), IDENTITY.programs[0], pool, other],
             writable: vec![true, false, true, true],
+            signers: None,
             instructions,
             balances: vec![],
         };

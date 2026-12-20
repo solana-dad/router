@@ -263,6 +263,7 @@ fn instruction(
         index: 0,
         ok: true,
         writable: vec![true; keys.len()],
+        signers: None,
         keys,
         instructions,
         balances,

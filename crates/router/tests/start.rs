@@ -718,6 +718,7 @@ fn the_balances_that_wait_for_their_account_are_counted_in_the_ledger() {
         ok: true,
         keys: vec![Address::new_from_array([6; 32]), program],
         writable: vec![true, false],
+        signers: None,
         instructions: Vec::new(),
         balances: vec![balance],
     };
@@ -819,6 +820,7 @@ fn naming(program: Address, slot: u64, n: u8) -> TxSeen {
         ok: true,
         keys: vec![Address::new_from_array([n; 32]), program],
         writable: vec![true, false],
+        signers: None,
         instructions: Vec::new(),
         balances: Vec::new(),
     }

@@ -49,6 +49,7 @@ fn seen(buf: &TxBuf, balances: bool) -> TxSeen {
         ok: tx.ok,
         keys: tx.keys.to_vec(),
         writable: vec![false; tx.keys.len()],
+        signers: None,
         instructions: tx
             .calls
             .iter()

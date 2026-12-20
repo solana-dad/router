@@ -238,6 +238,7 @@ pub fn transaction(slot: u64, keys: &[Address]) -> Event {
         index: 0,
         ok: true,
         writable: (0..all.len()).map(|at| at < keys.len()).collect(),
+        signers: None,
         keys: all,
         instructions: vec![IxSeen {
             program: n,

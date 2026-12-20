@@ -416,6 +416,26 @@ pub trait Pool: Send + Sync {
     /// What a swap pays. See [`crate::quote`].
     fn quote(&self, q: &Query<'_>) -> Result<Quoted, Refusal>;
 
+    /// **Whether the pool's program prices the transaction that calls
+    /// it**: it reads the transaction's top-level instructions (the
+    /// instructions sysvar) and pays by them, as a venue that charges some
+    /// callers more than others. Its quote then stands for the router's own
+    /// transaction, and a fill in another's is measured by
+    /// [`Pool::quote_called`]. `false`, the default: no transaction moves
+    /// what a swap pays.
+    fn prices_caller(&self) -> bool {
+        false
+    }
+
+    /// **What a swap pays in the transaction whose instructions sysvar is
+    /// `instructions`**: the data of `Sysvar1nstructions…` as the swap
+    /// read it, the transaction's top-level instructions and the place of
+    /// the one running. Where [`Pool::prices_caller`], the program's
+    /// answer to that transaction; by default [`Pool::quote`].
+    fn quote_called(&self, q: &Query<'_>, _instructions: &[u8]) -> Result<Quoted, Refusal> {
+        self.quote(q)
+    }
+
     /// **What an amount is worth at the pool's price before a swap moves
     /// it.** See [`crate::spot`].
     ///

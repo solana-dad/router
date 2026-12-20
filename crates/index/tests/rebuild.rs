@@ -708,6 +708,7 @@ fn transaction(
                     ok: true,
                     keys: Vec::new(),
                     writable: Vec::new(),
+                    signers: None,
                     instructions: Vec::new(),
                     balances: vec![b],
                 };

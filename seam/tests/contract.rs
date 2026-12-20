@@ -125,6 +125,7 @@ fn signed(n: u32) -> TxSeen {
         ok: true,
         keys: vec![thirteen::PROGRAM],
         writable: vec![false],
+        signers: None,
         instructions: Vec::new(),
         balances: Vec::new(),
     }
