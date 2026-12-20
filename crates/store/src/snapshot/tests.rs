@@ -1750,7 +1750,7 @@ fn a_file_read_whole_names_the_slot_a_restart_resumes_from() {
     let mut damaged = good.clone();
     damaged[12 + 5] ^= 0x01;
     let cut = &good[..good.len() - 10];
-    let resume = head - 2 - crate::snapshot::RESUME_MARGIN;
+    let resume = head - 2 - RESUME_MARGIN;
     let resumes = |bytes: &[u8]| {
         let (b, _) = store();
         let mut v = b.writer().unwrap();
@@ -1765,10 +1765,7 @@ fn a_file_read_whole_names_the_slot_a_restart_resumes_from() {
     // A slot the chain left, not read again yet: below it.
     assert!(w.dead(head - 300));
     let (_, left) = saved(&a, &[], None, BLOCK);
-    assert_eq!(
-        resumes(&left),
-        Some(head - 301 - crate::snapshot::RESUME_MARGIN)
-    );
+    assert_eq!(resumes(&left), Some(head - 301 - RESUME_MARGIN));
     w.alive(head - 300);
     // A repair under way: none.
     w.gap(&Gap {

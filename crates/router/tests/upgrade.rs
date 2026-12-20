@@ -277,7 +277,7 @@ fn an_accepted_bigger_build_raises_the_declared_limit() {
     // before, was accepted too.
     let accepted = |w: &World| {
         let builds = w.router.venue_builds(vaults);
-        builds.status == dad_verify::Status::Accepted
+        builds.status == Status::Accepted
             && builds.programs.iter().any(|(_, _, running)| {
                 matches!(running, dad_verify::Running::Build { executable, .. }
                     if executable.sha256 == deploy::sha256(&big))

@@ -83,7 +83,7 @@ pub use quote::{
     Behind, Facts, Journal, Kind, Quoted, Record, JOURNAL_WAIT, SEARCH_KEPT, SHAPE_FEE_WALLET,
 };
 pub use settings::{Settings, SettingsError};
-pub use start::{StartError, MOST_FEEDS, MOST_MODULES};
+pub use start::{store_owners, StartError, MOST_FEEDS, MOST_MODULES};
 pub use tasks::crew::CREW_OF_CORES;
 pub use tasks::stream::{Watch, CYCLE_POOLS_MOST};
 pub use tasks::verify::{Held, VenueBuilds, READ_AGAIN};
