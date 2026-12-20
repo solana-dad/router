@@ -13,8 +13,7 @@ from math import ceil
 from pathlib import Path
 from statistics import mean, median
 
-ORDER = ["dad", "raptor", "raptor_hosted", "jupiter"]
-LOCAL = {"dad", "raptor"}
+from routerconf import local as is_local
 
 
 def pct(v, q):
@@ -55,7 +54,11 @@ def main():
     p.add_argument("--title", default="Paired quotes")
     a = p.parse_args()
     groups = load(a.raw)
-    present = [n for n in ORDER if any(r["router"] == n for g in groups for r in g["rows"])]
+    # Daddy first, then the plan's targets in their order; local means a 127.0.0.1 URL.
+    targets = json.loads(a.raw.with_suffix(".meta.json").read_text())["plan"]["targets"]
+    order = sorted((t["router"] for t in targets), key=lambda n: n != "dad")
+    LOCAL = {t["router"] for t in targets if is_local(t.get("url", ""))}
+    present = [n for n in order if any(r["router"] == n for g in groups for r in g["rows"])]
     a.out.mkdir(parents=True, exist_ok=True)
     lat = {n: [r["latency_us"] / 1000 for g in groups for r in g["rows"] if r["router"] == n and r["result"] == "ok"] for n in present}
     valid = {n: Counter(r["result"] for g in groups for r in g["rows"] if r["router"] == n) for n in present}
@@ -84,19 +87,20 @@ def main():
                      "vs_dad_n": len(d), "vs_dad_mean_bps": mean(d) if d else None, "vs_dad_ci_low": dlo, "vs_dad_ci_high": dhi,
                      "vs_dad_median_bps": median(d) if d else None,
                      "vs_dad_win": sum(x > 0 for x in d), "vs_dad_tie": sum(x == 0 for x in d), "vs_dad_loss": sum(x < 0 for x in d),
-                     "local3_groups": kept_l, "local3_regret_mean_bps": mean(reg_l[n]) if n in reg_l and reg_l[n] else None})
+                     "local_groups": kept_l, "local_regret_mean_bps": mean(reg_l[n]) if n in reg_l and reg_l[n] else None})
     with open(a.out / "quality-speed.csv", "w") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0])); w.writeheader(); w.writerows(rows)
     import matplotlib; matplotlib.use("Agg")
     from matplotlib import pyplot as plt
-    colors = {"dad": "#1f77b4", "raptor": "#2ca02c", "raptor_hosted": "#98df8a", "jupiter": "#ff7f0e"}
+    palette = plt.rcParams["axes.prop_cycle"].by_key()["color"]
+    colors = {n: palette[i % len(palette)] for i, n in enumerate(present)}
     fig, (ax, bx) = plt.subplots(1, 2, figsize=(13, 5.2), gridspec_kw={"width_ratios": [1.6, 1]})
     for r in rows:
         n = r["router"]; x = r["latency_p50_ms"]; y = r["regret_mean_bps"]
         if x is None or y is None: continue
         err = [[y - r["regret_ci_low"]], [r["regret_ci_high"] - y]] if r["regret_ci_low"] is not None else None
         ax.errorbar(x, y, yerr=err, fmt="o" if n in LOCAL else "s", ms=9, capsize=4, color=colors[n],
-                    label=f'{n}{" (locale)" if n in LOCAL else " (hosted, via Internet)"}: {r["valid_pct"]:.0f}% valide')
+                    label=f'{n}{" (local)" if n in LOCAL else " (hosted, via Internet)"}: {r["valid_pct"]:.0f}% valid')
         ax.annotate(n, (x, y), textcoords="offset points", xytext=(7, 6), fontsize=9)
     ax.set_xscale("log"); ax.invert_yaxis()
     ax.set_xlabel("Client-measured p50 latency, ms (log scale). Local = 127.0.0.1, hosted = benchmark host→provider")

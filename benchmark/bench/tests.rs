@@ -11,54 +11,62 @@ fn case() -> Case {
     }
 }
 
+fn target(router: &str, url: &str) -> Target {
+    Target {
+        router: router.into(),
+        url: url.into(),
+        version: "test".into(),
+        filters: BTreeMap::new(),
+        key_env: None,
+        key_header: None,
+        interval_ms: 0,
+        keyless_interval_ms: None,
+    }
+}
+
 #[test]
-fn adapters_and_integer_atoms() {
-    for router in [
-        Router::Dad,
-        Router::Raptor,
-        Router::RaptorHosted,
-        Router::Jupiter,
-    ] {
-        let t = Target {
-            router,
-            version: "test".into(),
-            filters: BTreeMap::new(),
-        };
+fn either_quote_format_is_read_without_naming_the_router() {
+    // The two shapes compatible quote APIs answer in: the same fields under two sets of names.
+    let shapes = [
+        json!({"inputMint":"left","outputMint":"right","inAmount":"9007199254740993","outAmount":"9007199254740995","otherAmountThreshold":"1","routePlan":[{"swapInfo":{"ammKey":"a"}}]}),
+        json!({"inputMint":"left","outputMint":"right","amountIn":"9007199254740993","amountOut":"9007199254740995","minAmountOut":"1","routePlan":[{"pool":"a"}]}),
+    ];
+    for (i, shape) in shapes.into_iter().enumerate() {
+        let t = target(&format!("router{i}"), "http://127.0.0.1:4700/");
         let c = case();
+        let u = url(&t, &c);
+        assert_eq!(u.path(), "/quote");
         assert_eq!(
-            url(&t, &c)
-                .query_pairs()
-                .find(|(k, _)| k == "amount")
-                .unwrap()
-                .1,
+            u.query_pairs().find(|(k, _)| k == "amount").unwrap().1,
             c.atoms
         );
         let mut row = blank(&t, Instant::now());
-        row.response = if matches!(router, Router::Raptor | Router::RaptorHosted) {
-            json!({"inputMint":"left","outputMint":"right","amountIn":c.atoms,"amountOut":"9007199254740995","minAmountOut":"1","routePlan":[{"pool":"a"}]})
-        } else {
-            json!({"inputMint":"left","outputMint":"right","inAmount":c.atoms,"outAmount":"9007199254740995","otherAmountThreshold":"1","routePlan":[{"swapInfo":{"ammKey":"a"}}]})
-        };
-        normalize(router, &c, 200, &mut row, &BTreeSet::from(["a".into()]));
+        row.response = shape;
+        normalize(&c, 200, &mut row, &BTreeSet::from(["a".into()]));
         assert_eq!(row.result, "ok");
         assert_eq!(row.output_atoms.as_deref(), Some("9007199254740995"));
-        normalize(router, &c, 200, &mut row, &BTreeSet::from(["b".into()]));
+        assert_eq!(row.min_output_atoms.as_deref(), Some("1"));
+        normalize(&c, 200, &mut row, &BTreeSet::from(["b".into()]));
         assert_eq!(row.result, "outside_universe");
     }
 }
 
 #[test]
+fn hosted_is_anything_but_loopback() {
+    assert!(!target("a", "http://127.0.0.1:4700").remote());
+    assert!(!target("a", "http://localhost:8080").remote());
+    assert!(!target("a", "http://[::1]:8080").remote());
+    assert!(target("a", "https://quote.example.com/v1").remote());
+}
+
+#[test]
 fn rate_limit_is_not_no_route() {
-    let t = Target {
-        router: Router::Jupiter,
-        version: "test".into(),
-        filters: BTreeMap::new(),
-    };
+    let t = target("hosted", "https://quote.example.com");
     let mut row = blank(&t, Instant::now());
     row.response = json!({"errorCode":"NO_ROUTES_FOUND"});
-    normalize(t.router, &case(), 400, &mut row, &BTreeSet::new());
+    normalize(&case(), 400, &mut row, &BTreeSet::new());
     assert_eq!(row.result, "no_route");
-    normalize(t.router, &case(), 429, &mut row, &BTreeSet::new());
+    normalize(&case(), 429, &mut row, &BTreeSet::new());
     assert_eq!(row.result, "rate_limited");
 }
 
@@ -113,11 +121,7 @@ fn load_test_rejects_hosted_adapters() {
     let mut plan = Plan {
         name: "load".into(),
         mode: Mode::Open,
-        targets: vec![Target {
-            router: Router::Jupiter,
-            version: "test".into(),
-            filters: BTreeMap::new(),
-        }],
+        targets: vec![target("hosted", "https://quote.example.com")],
         count: 1,
         rps: 5,
         concurrency: 1,
@@ -130,6 +134,11 @@ fn load_test_rejects_hosted_adapters() {
         cases: vec![case()],
     };
     assert!(validate(&plan, &dataset).is_err());
-    plan.targets[0].router = Router::Raptor;
+    plan.targets[0] = target("local", "http://127.0.0.1:8080");
     assert!(validate(&plan, &dataset).is_ok());
+    plan.targets[0].key_header = Some("x-api-key".into());
+    assert!(
+        validate(&plan, &dataset).is_err(),
+        "a key header needs its key_env"
+    );
 }

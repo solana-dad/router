@@ -16,7 +16,7 @@ root=/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)
 for file in memory.max cpu.max cpuset.cpus.effective; do
   if [[ -r $root/$file ]]; then printf '%s: ' "$file"; cat "$root/$file"; fi
 done
-ss -lnt | grep -E ':(4700|8080|9104)\b' || true
-for v in RPC_URL RPC_TOKEN YELLOWSTONE_ENDPOINT YELLOWSTONE_TOKEN JUPITER_API_KEY; do
+ss -lnt | grep -F '127.0.0.1:' || true
+for v in RPC_URL RPC_TOKEN YELLOWSTONE_ENDPOINT YELLOWSTONE_TOKEN $(compgen -e | grep -E '_API_KEY$' || true); do
   if [[ -n ${!v-} ]]; then echo "$v=set"; else echo "$v=unset"; fi
 done

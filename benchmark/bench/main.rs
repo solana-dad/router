@@ -15,30 +15,6 @@ use std::{
 };
 use tokio::time::{sleep_until, Instant};
 
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-enum Router {
-    Dad,
-    Raptor,
-    RaptorHosted,
-    Jupiter,
-}
-
-impl Router {
-    fn endpoint(self) -> &'static str {
-        match self {
-            Self::Dad => "http://127.0.0.1:4700/quote",
-            Self::Raptor => "http://127.0.0.1:8080/quote",
-            Self::RaptorHosted => "https://raptor.solanatracker.io/quote",
-            Self::Jupiter => "https://api.jup.ag/swap/v1/quote",
-        }
-    }
-
-    fn remote(self) -> bool {
-        matches!(self, Self::RaptorHosted | Self::Jupiter)
-    }
-}
-
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 enum Mode {
@@ -50,10 +26,44 @@ enum Mode {
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Target {
-    router: Router,
+    /// The name the user gives this router; rows and reports carry it.
+    router: String,
+    /// The router's base URL: quotes are read from `<url>/quote`.
+    url: String,
     version: String,
     #[serde(default)]
     filters: BTreeMap<String, String>,
+    /// The environment variable holding this target's API key, if it takes one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    key_env: Option<String>,
+    /// The header the key is sent in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    key_header: Option<String>,
+    /// Least time between paired rounds this target allows, with its key and without one.
+    #[serde(default)]
+    interval_ms: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    keyless_interval_ms: Option<u64>,
+}
+
+impl Target {
+    fn quote_url(&self) -> Result<Url> {
+        Ok(Url::parse(&format!(
+            "{}/quote",
+            self.url.trim_end_matches('/')
+        ))?)
+    }
+
+    /// Anything but loopback is hosted: no load ramps against it.
+    fn remote(&self) -> bool {
+        let url = self.quote_url().ok();
+        let host = url.as_ref().and_then(|u| u.host_str()).unwrap_or("");
+        !(host == "localhost"
+            || host == "[::1]"
+            || host
+                .parse::<std::net::Ipv4Addr>()
+                .is_ok_and(|ip| ip.is_loopback()))
+    }
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -92,7 +102,7 @@ struct Dataset {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct Row {
-    router: Router,
+    router: String,
     version: String,
     sent_unix_ns: Option<u64>,
     received_unix_ns: Option<u64>,
@@ -144,7 +154,7 @@ fn uint(v: &Value) -> Option<u64> {
     v.as_u64().or_else(|| v.as_str()?.parse().ok())
 }
 
-fn normalize(router: Router, case: &Case, status: u16, row: &mut Row, allowed: &BTreeSet<String>) {
+fn normalize(case: &Case, status: u16, row: &mut Row, allowed: &BTreeSet<String>) {
     let v = &row.response;
     if !(200..300).contains(&status) {
         let msg = [
@@ -187,10 +197,15 @@ fn normalize(router: Router, case: &Case, status: u16, row: &mut Row, allowed: &
         .into();
         return;
     }
-    let (inp, out, min) = match router {
-        Router::Raptor | Router::RaptorHosted => ("amountIn", "amountOut", "minAmountOut"),
-        _ => ("inAmount", "outAmount", "otherAmountThreshold"),
-    };
+    // Compatible quote APIs differ only in names: `inAmount`/`outAmount`/`otherAmountThreshold`
+    // or `amountIn`/`amountOut`/`minAmountOut`, and a step's pool as `swapInfo.ammKey` or `pool`.
+    // Whichever is present is read.
+    let field = |a: &str, b: &str| if v.get(a).is_some() { a } else { b }.to_owned();
+    let (inp, out, min) = (
+        field("inAmount", "amountIn"),
+        field("outAmount", "amountOut"),
+        field("otherAmountThreshold", "minAmountOut"),
+    );
     row.slot = uint(&v["contextSlot"]);
     let steps = v["routePlan"].as_array();
     if let Some(steps) = steps {
@@ -200,7 +215,7 @@ fn normalize(router: Router, case: &Case, status: u16, row: &mut Row, allowed: &
             .map(str::to_owned)
             .collect();
     }
-    let (input, output) = (uint(&v[inp]), uint(&v[out]));
+    let (input, output) = (uint(&v[&inp]), uint(&v[&out]));
     let asked = case.atoms.parse().ok();
     if v["inputMint"].as_str() != Some(&case.input)
         || v["outputMint"].as_str() != Some(&case.output)
@@ -219,7 +234,7 @@ fn normalize(router: Router, case: &Case, status: u16, row: &mut Row, allowed: &
     } else {
         row.result = "ok".into();
         row.output_atoms = output.map(|x| x.to_string());
-        row.min_output_atoms = uint(&v[min]).map(|x| x.to_string());
+        row.min_output_atoms = uint(&v[&min]).map(|x| x.to_string());
     }
 }
 
@@ -262,7 +277,7 @@ fn scrub(v: &mut Value, secrets: &[String]) {
 fn blank(target: &Target, clock: Instant) -> Row {
     let delay = clock.elapsed().as_micros() as u64;
     Row {
-        router: target.router,
+        router: target.router.clone(),
         version: target.version.clone(),
         sent_unix_ns: None,
         received_unix_ns: None,
@@ -281,7 +296,7 @@ fn blank(target: &Target, clock: Instant) -> Row {
 }
 
 fn url(target: &Target, case: &Case) -> Url {
-    let mut url = Url::parse(target.router.endpoint()).unwrap();
+    let mut url = target.quote_url().expect("validated");
     url.query_pairs_mut()
         .extend_pairs([
             ("inputMint", case.input.as_str()),
@@ -298,17 +313,16 @@ struct Runner {
     plan: Plan,
     dataset: Dataset,
     order: Vec<usize>,
-    jup_key: Option<String>,
+    /// Each target's key, by target name, when its `key_env` is set.
+    keys: BTreeMap<String, String>,
     secrets: Vec<String>,
 }
 
 impl Runner {
     async fn request(&self, target: &Target, case: &Case, clock: Instant) -> Row {
         let mut req = self.client.get(url(target, case));
-        if target.router == Router::Jupiter {
-            if let Some(key) = &self.jup_key {
-                req = req.header("x-api-key", key);
-            }
+        if let Some(key) = self.keys.get(&target.router) {
+            req = req.header(target.key_header.as_deref().unwrap_or("x-api-key"), key);
         }
         let mut row = blank(target, clock);
         let start = Instant::now();
@@ -364,7 +378,6 @@ impl Runner {
             row.response = serde_json::from_slice(&body)
                 .unwrap_or_else(|_| json!({"non_json": String::from_utf8_lossy(&body)}));
             normalize(
-                target.router,
                 case,
                 row.status.unwrap(),
                 &mut row,
@@ -405,7 +418,7 @@ fn validate(plan: &Plan, ds: &Dataset) -> Result<()> {
             && plan
                 .targets
                 .iter()
-                .map(|t| t.router)
+                .map(|t| &t.router)
                 .collect::<BTreeSet<_>>()
                 .len()
                 == plan.targets.len(),
@@ -414,7 +427,7 @@ fn validate(plan: &Plan, ds: &Dataset) -> Result<()> {
     if plan.mode != Mode::Paired {
         ensure!(
             plan.targets.len() == 1
-                && !plan.targets[0].router.remote()
+                && !plan.targets[0].remote()
                 && (1..=4096).contains(&plan.concurrency),
             "load test: one localhost target, concurrency 1..4096"
         );
@@ -423,6 +436,20 @@ fn validate(plan: &Plan, ds: &Dataset) -> Result<()> {
         ensure!(
             (1..=5000).contains(&plan.rps),
             "open-loop rps must be 1..5000"
+        );
+    }
+    for t in &plan.targets {
+        ensure!(
+            !t.router.is_empty()
+                && t.quote_url()
+                    .is_ok_and(|u| matches!(u.scheme(), "http" | "https")),
+            "target {:?}: a name and an http(s) base URL",
+            t.router
+        );
+        ensure!(
+            t.key_header.is_none() || t.key_env.is_some(),
+            "target {:?}: key_header without key_env",
+            t.router
         );
     }
     ensure!(
@@ -493,19 +520,33 @@ async fn run(r: &Runner, out: &mut BufWriter<File>, completed: &BTreeSet<usize>)
     }
     let base = Instant::now();
     if r.plan.mode == Mode::Paired {
-        let interval = if r.plan.targets.iter().any(|t| t.router == Router::Jupiter) {
-            if r.jup_key.is_some() {
+        // Each target's own spacing (its keyless one when its key is missing); hosted targets
+        // that set none get 1.1 s, local ones the plan's rate.
+        let spacing = |t: &Target| {
+            let keyless = t.key_env.is_some() && !r.keys.contains_key(&t.router);
+            let ms = if keyless {
+                t.keyless_interval_ms.unwrap_or(t.interval_ms)
+            } else {
+                t.interval_ms
+            };
+            if ms == 0 && t.remote() {
                 1100
             } else {
-                2100
+                ms
             }
-        } else if r.plan.targets.iter().any(|t| t.router.remote()) {
-            1100
-        } else if r.plan.rps > 0 {
-            1000_u64.div_ceil(r.plan.rps)
-        } else {
-            0
         };
+        let interval =
+            r.plan
+                .targets
+                .iter()
+                .map(spacing)
+                .max()
+                .unwrap_or(0)
+                .max(if r.plan.rps > 0 {
+                    1000_u64.div_ceil(r.plan.rps)
+                } else {
+                    0
+                });
         let mut next = base;
         for i in todo {
             sleep_until(next).await;
@@ -584,9 +625,17 @@ async fn main() -> Result<()> {
         .pool_max_idle_per_host(plan.concurrency.max(8))
         .timeout(Duration::from_millis(plan.timeout_ms))
         .build()?;
-    let jup_key = env::var("JUPITER_API_KEY").ok().filter(|s| !s.is_empty());
-    let secrets = [
-        "JUPITER_API_KEY",
+    let keys: BTreeMap<String, String> = plan
+        .targets
+        .iter()
+        .filter_map(|t| {
+            let key = env::var(t.key_env.as_ref()?)
+                .ok()
+                .filter(|s| !s.is_empty())?;
+            Some((t.router.clone(), key))
+        })
+        .collect();
+    let mut secrets: Vec<String> = [
         "RPC_TOKEN",
         "YELLOWSTONE_TOKEN",
         "RPC_URL",
@@ -596,12 +645,15 @@ async fn main() -> Result<()> {
     .filter_map(|s| env::var(s).ok())
     .filter(|s| !s.is_empty())
     .collect();
+    secrets.extend(keys.values().cloned());
     let output = &args[2];
     if let Some(parent) = output.parent().filter(|p| !p.as_os_str().is_empty()) {
         fs::create_dir_all(parent)?;
     }
     let meta = output.with_extension("meta.json");
-    let manifest = json!({"plan":plan_json,"dataset":data_json,"jupiter_authenticated":jup_key.is_some(),"schema":1});
+    let authenticated: Vec<&String> = keys.keys().collect();
+    let manifest =
+        json!({"plan":plan_json,"dataset":data_json,"authenticated":authenticated,"schema":2});
     if meta.exists() {
         ensure!(
             serde_json::from_slice::<Value>(&fs::read(&meta)?)? == manifest,
@@ -620,7 +672,7 @@ async fn main() -> Result<()> {
         plan,
         dataset,
         order,
-        jup_key,
+        keys,
         secrets,
     };
     let instant = Instant::now();

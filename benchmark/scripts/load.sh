@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # One live localhost router at a time; replicate with reversed router order.
 set -euo pipefail
-[[ $# == 6 ]] || { echo 'usage: load.sh BENCH DATASET RESULTS dad|raptor common|unrestricted REPLICA'; exit 2; }
+[[ $# == 6 ]] || { echo 'usage: load.sh BENCH DATASET RESULTS ROUTER common|unrestricted REPLICA   (ROUTER: a local router from the routers file)'; exit 2; }
 bench=$(realpath "$1"); dataset=$(realpath "$2"); out=$3; router=$4; scenario=$5; replica=$6
 here=$(cd "$(dirname "$0")" && pwd)
-case "$router" in dad) port=4700;; raptor) port=8080;; *) exit 2;; esac
+base=$(cd "$here" && python3 -c 'import sys; from routerconf import router, local; u = router(sys.argv[1])["url"].rstrip("/"); sys.exit(f"{sys.argv[1]} is hosted: no load ramps against it") if not local(u) else print(u)' "$router")
 case "$scenario" in common) filters=(--common);; unrestricted) filters=();; *) exit 2;; esac
 mkdir -p "$out/raw" "$out/configs" "$out/samples"
 run_bench() {
@@ -18,7 +18,7 @@ run_bench() {
   return "$code"
 }
 for rate in 1 10 50 100 250 500 1000 2000; do
-  curl -fsS --max-time 2 "http://127.0.0.1:$port/ready" >/dev/null
+  curl -fsS --max-time 2 "$base/ready" >/dev/null
   name="$scenario-$router-open-$rate-r$replica"
   conf="$out/configs/$name.json"
   duration=${LOAD_STEP_SECONDS:-20}

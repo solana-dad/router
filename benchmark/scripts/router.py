@@ -11,23 +11,23 @@ import sys
 import time
 from urllib.parse import quote, urlsplit
 
-ROOT = Path(__file__).resolve().parents[1]
+from routerconf import ROOT, common_values, fill, router
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("router", choices=["dad", "raptor"])
+    p.add_argument("router", help="dad, or a name from the routers file with a launch section")
     p.add_argument("binary", type=Path)
     p.add_argument("work", type=Path)
     p.add_argument("scenario", choices=["light", "common", "unrestricted"])
     p.add_argument("--budget-gib", type=int)
-    p.add_argument("--raptor-dexes", help="explicit compatible venue list when the provider rejects the full subscription")
     p.add_argument("--workers", type=int, default=min(4, len(os.sched_getaffinity(0))))
     p.add_argument("--rpc-rps", type=int, help="override RPC_RPS for this router (e.g. when it runs alone on the key)")
+    p.add_argument("--routers-file", type=Path, help="default: $BENCH_ROUTERS or configs/routers.json")
     a = p.parse_args()
     if os.getuid() == 0:
         p.error("run as an unprivileged user")
-    if a.scenario == "light" and a.router == "raptor":
-        p.error("Raptor low-memory is not Daddy light; use common or unrestricted")
+    if a.scenario == "light" and a.router != "dad":
+        p.error("light is Daddy's mode for a feed without transactions; use common or unrestricted")
     env = {"PATH": "/usr/bin:/bin", "RUST_LOG": "info", "LANG": "C.UTF-8"}
     rpc = os.environ.get("RPC_URL", "https://rpc.solana.dad").rstrip("/")
     endpoint = os.environ.get("YELLOWSTONE_ENDPOINT", "https://grpc.solana.dad")
@@ -59,15 +59,24 @@ def main():
         if "DAD_ROUTER_FEED_TRANSACTIONS" in os.environ:
             env["DAD_ROUTER_FEED_TRANSACTIONS"] = os.environ["DAD_ROUTER_FEED_TRANSACTIONS"]
     else:
-        sig = binary.with_name("raptor.sig")
-        if not sig.is_file() or sig.stat().st_size != 64:
-            p.error("keep the release raptor.sig alongside the binary")
-        if rpc_token:
-            rpc += "/" + quote(rpc_token, safe="")
-        env.update(RPC_URL=rpc, YELLOWSTONE_ENDPOINT=endpoint, YELLOWSTONE_TOKEN=token,
-                   BIND_ADDR="127.0.0.1:8080", RAPTOR_SERVER_TIMING="1",
-                   HOME="/work", RAPTOR_POOL_DATA_DIR="/work/cache")
-        # No home, git or SSH files; give it only release files, runtime libraries,
+        launch = router(a.router, a.routers_file).get("launch")
+        if launch is None:
+            p.error(f"{a.router} has no launch section in the routers file")
+        values = common_values() | {
+            "rpc_base": rpc, "rpc_token": rpc_token,
+            "rpc_url": rpc + "/" + quote(rpc_token, safe="") if rpc_token else rpc,
+            "feed_url": endpoint, "feed_token": token, "rps": rps, "workers": a.workers,
+            "budget_mib": (a.budget_gib or 0) * 1024}
+        env.update(fill(launch.get("env", {}), values))
+        args = fill(launch.get("args", []), values)
+        if a.scenario == "common":
+            args += fill(launch.get("common_args", []), values)
+        if a.budget_gib:
+            if not launch.get("budget_args"):
+                p.error(f"{a.router} has no budget_args: give it its own memory setting, or use the cgroup alone")
+            args += fill(launch["budget_args"], values)
+        # No home, git or SSH files; give it only its release directory (read-only, so a
+        # signature or companion file next to the binary comes along), runtime libraries,
         # TLS roots, DNS, a scratch volume and the test machine's network namespace.
         scratch = work / "tmp"
         scratch.mkdir(mode=0o700, exist_ok=True)
@@ -76,27 +85,18 @@ def main():
                "--symlink", "usr/lib64", "/lib64", "--proc", "/proc", "--dev", "/dev",
                "--bind", scratch, "/tmp", "--ro-bind", "/etc/ssl/certs", "/etc/ssl/certs",
                "--ro-bind", "/etc/resolv.conf", "/etc/resolv.conf", "--ro-bind", "/etc/hosts", "/etc/hosts",
-               "--ro-bind", binary, "/release/raptor", "--ro-bind", sig, "/release/raptor.sig",
+               "--ro-bind", binary.parent, "/release",
                "--ro-bind", ROOT / "configs", "/configs", "--bind", work, "/work", "--chdir", "/release",
-               "--", "/release/raptor", "--rpc-rate-limit", rps, "--workers", str(a.workers)]
-        if a.scenario == "common":
-            cmd += ["--include-dexes", "whirlpool", "--include-mints-file", "/configs/common-mints.txt",
-                    "--include-pools-file", "/configs/common-pools.txt"]
-        if a.raptor_dexes:
-            if a.scenario != "unrestricted":
-                p.error("an explicit Raptor universe applies only to the baseline (unrestricted) configuration")
-            cmd += ["--include-dexes", a.raptor_dexes]
-        if a.budget_gib:
-            cmd += ["--low-memory", "--memory-limit", str(a.budget_gib * 1024)]
+               "--", "/release/" + binary.name, *args]
     if a.budget_gib is not None and not 1 <= a.budget_gib <= 32:
         p.error("budget must be 1..32 GiB")
-    # Raptor's application budget is not a hard limit. Use a cgroup on the benchmark host.
+    # A router's own memory setting is not a hard limit. Use a cgroup on the benchmark host.
     secrets = [s for s in {token, rpc_token, rpc, endpoint} if s and s not in (
         "https://rpc.solana.dad", "https://grpc.solana.dad", "https://rpc.solana.dad/" )]
     nofile, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
     if nofile < 16384:
         resource.setrlimit(resource.RLIMIT_NOFILE, (min(16384, hard), hard))
-    # Close descriptors and block privilege elevation before any proprietary code.
+    # Close descriptors and block privilege elevation before any third-party code.
     if ctypes.CDLL(None, use_errno=True).prctl(38, 1, 0, 0, 0) != 0:
         raise OSError(ctypes.get_errno(), "PR_SET_NO_NEW_PRIVS")
     child = subprocess.Popen(cmd, cwd=work, env=env, stdin=subprocess.DEVNULL,

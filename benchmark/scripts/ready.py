@@ -8,7 +8,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-PORT = {"dad":4700,"raptor":8080}
+from routerconf import common_values, fill, router
 
 
 def get(url):
@@ -29,28 +29,29 @@ def get(url):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("router",choices=PORT)
+    p.add_argument("router",help="a local router from the routers file")
     p.add_argument("startup_log",type=Path)
     p.add_argument("out",type=Path)
     p.add_argument("--seconds",type=int,default=300)
-    p.add_argument("--common",action="store_true")
+    p.add_argument("--routers-file",type=Path,help="default: $BENCH_ROUTERS or configs/routers.json")
     a = p.parse_args()
+    conf = router(a.router,a.routers_file)
     root = Path(__file__).resolve().parents[1]
     dataset = json.loads((root/"datasets/common.json").read_text())
     case = next(c for c in dataset["cases"] if c["id"] == "SOL/USDC/10")
     query = dict(inputMint=case["input"],outputMint=case["output"],amount=case["atoms"],slippageBps=50)
-    if a.router == "raptor":
-        # Calibration is a known direct pool to prove feed/index readiness,
-        # not a promise that an unrestricted search meets its quote deadline.
-        query.update(pools=",".join(dataset["pool_programs"]),jitRouting="false",onlyDirectRoutes="true",maxHops=1)
-    base = f"http://127.0.0.1:{PORT[a.router]}"
+    # ready_filters: a known direct pool to prove feed/index readiness, not a promise
+    # that an unrestricted search meets its quote deadline.
+    query.update(fill(conf.get("ready_filters",{}),common_values()))
+    marker = conf.get("ready_log")
+    base = conf["url"].rstrip("/")
     deadline = time.monotonic() + a.seconds
     streak = 0
     slots = set()
     with a.out.open("a",buffering=1) as f:
         while time.monotonic() < deadline:
             ready = get(base+"/ready")
-            sync = "Sync complete:" in a.startup_log.read_text(errors="replace") if a.router == "raptor" and a.startup_log.exists() else a.router == "dad"
+            sync = marker is None or (a.startup_log.exists() and marker in a.startup_log.read_text(errors="replace"))
             q = get(base+"/quote?"+urllib.parse.urlencode(query))
             b = q["body"]
             small = {k:b[k] for k in ("contextSlot","amountOut","outAmount","reason","code","error") if k in b}

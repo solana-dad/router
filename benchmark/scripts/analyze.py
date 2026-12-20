@@ -13,6 +13,8 @@ import random
 import re
 from statistics import median
 
+from routerconf import local as is_local
+
 
 def pct(values, q):
     s = sorted(values)
@@ -134,6 +136,7 @@ def slot_gaps(rows, tips):
 
 
 def run_rows(plan, groups, boot, baseline="dad", sample_dir=None, tips=None):
+    local = {t["router"] for t in plan["targets"] if is_local(t.get("url", ""))}
     for label, sample in slices(groups) if plan["mode"] == "paired" else [("all", groups)]:
         all_rows = defaultdict(list)
         comparisons = defaultdict(Counter)
@@ -180,7 +183,7 @@ def run_rows(plan, groups, boot, baseline="dad", sample_dir=None, tips=None):
             chain_gaps = slot_gaps(success, tips)
             server_ms = [s for q in success if (s:=timing_total(q["server_timing"])) is not None]
             status_counts = Counter(str(q["status"]) for q in rows)
-            r = {"experiment":plan["name"],"mode":plan["mode"],"slice":label,"router":name,
+            r = {"experiment":plan["name"],"mode":plan["mode"],"slice":label,"router":name,"local":name in local,
                  "count":len(rows),"ok":len(success),"status_counts":json.dumps(tally, sort_keys=True),
                  "http_counts":json.dumps(status_counts, sort_keys=True),
                  "no_route":tally["no_route"],"errors":len(rows)-len(success)-tally["no_route"]-tally["declined"],
@@ -227,7 +230,7 @@ def chart(rows, out):
     for exp in sorted({r["experiment"] for r in paired}):
         rs = [r for r in paired if r["experiment"] == exp]
         baseline = rs[0]["pair_baseline"]
-        local = [r for r in rs if r["router"] in ("dad", "raptor")]
+        local = [r for r in rs if r["local"]]
         hosted = [r for r in rs if r not in local]
         panels = [("Local HTTP",local), ("Hosted HTTP (includes WAN)",hosted)] if hosted and local else [("Matched quote sample",rs)]
         fig, axes = plt.subplots(1,len(panels),figsize=(5.4*len(panels),4.6),sharey=True,squeeze=False)
