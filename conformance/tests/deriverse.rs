@@ -1,5 +1,5 @@
 //! **The Deriverse module against Deriverse's program**, on the SOL/USDC
-//! instrument recorded at slot 478,820,783.
+//! instrument recorded at slot 484,311,960.
 //!
 //! A sell of 1 SOL and a buy of 10 USDC pay what the module quoted, to the
 //! atom, and the same swap asked for one atom more is refused by the program.
@@ -34,8 +34,8 @@ fn a_swap_pays_what_the_module_quoted_to_the_atom() {
     let pool = open(&fresh);
     let pair = pool.pair();
     for (input, amount, out) in [
-        (pair.base.mint, 1_000_000_000u64, 59_289_755u64),
-        (pair.quote.mint, 10_000_000, 168_593_812),
+        (pair.base.mint, 1_000_000_000u64, 57_251_419u64),
+        (pair.quote.mint, 10_000_000, 174_613_475),
     ] {
         let what = format!("{amount} of {input}");
         let quoted = quote(&fresh, &*pool, &input, amount, Mode::ExactIn, Walk::WIDEST)

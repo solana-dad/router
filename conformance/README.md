@@ -592,11 +592,11 @@ Not proved: an exact-out leg, which the module does not quote; the spot page, be
 
 | Case | Recorded at slot | What it is for |
 |---|---:|---|
-| `deriverse-sol-usdc` | 478,820,783 | SOL against USDC, the pool and the resting book |
+| `deriverse-sol-usdc` | 484,311,960 | SOL against USDC, the pool and the resting book |
 
 | Program | Deployed at slot | SHA-256 of the executable |
 |---|---:|---|
-| Deriverse | 475,835,000 | `3caf34bb0f320703b087a104537df75e16dba6489cc987f72186b7a69c78a8d2` |
+| Deriverse | 484,280,923 | `75379eb0373f9653f39888b4c0411db22b03e0ff8256586fa366d4837d86991f` |
 
 ### JupLend
 
