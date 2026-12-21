@@ -1,0 +1,17 @@
+[package]
+name = "dad-venue-dexlab"
+description = "The DexLab module: constant-product pools on its deploy of the token-swap program FluxBeam runs, Token-2022 mints included."
+version = "0.1.0"
+edition.workspace = true
+rust-version = "1.98"
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+dad-decode = { path = "../../crates/decode" }
+dad-venue = { path = "../../crates/venue" }
+dad-venue-fluxbeam = { path = "../fluxbeam" }
+
+[dev-dependencies]
+dad-token = { path = "../../crates/token" }

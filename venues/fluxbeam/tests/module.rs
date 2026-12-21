@@ -115,7 +115,7 @@ fn token_account(mint: &Address, owner: &Address, amount: u64) -> Vec<u8> {
 /// million B.
 fn chain_of(curve: u8) -> Chain {
     let (authority, bump) = dad_token::pda::find(&[POOL.as_ref()], &PROGRAM).unwrap();
-    assert_eq!(program::authority(&POOL, bump), Some(authority));
+    assert_eq!(program::authority(&POOL, bump, &PROGRAM), Some(authority));
     Chain::default()
         .with(POOL, PROGRAM, pool_bytes(bump, curve))
         .with(MINT_A, TOKEN_PROGRAM, mint())

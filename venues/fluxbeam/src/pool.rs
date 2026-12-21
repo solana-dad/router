@@ -17,24 +17,9 @@ use dad_venue::{
 
 use crate::accounts::{Curve, PoolState};
 use crate::price::{self, Swapped};
-use crate::program::{self, PROGRAM};
+use crate::program;
 use crate::trade;
-use crate::INFO;
-
-/// **What a swap is declared at**, by the owner's fee: a model of what
-/// its instruction burns, measured on the venue's program on every
-/// recorded case, both ways, from an atom to the most a vault takes.
-///
-/// Most of a swap is the pool tokens the owner's fee is worth, which the
-/// program works out with a square root at every swap that charges one:
-/// the larger the fee against the reserve, the more it burns. A swap of a
-/// pool whose owner takes under a tenth burnt 48,015 to 77,145 units (all
-/// of the token program, then Token-2022 sides and a transfer fee), and
-/// is declared at 100,000: a fifth over the most, and room for the
-/// creation of a token account beside it. One whose owner takes 99% burnt
-/// 64,133 to 107,400, and is declared at 140,000.
-const SWAP_COMPUTE_UNITS: u32 = 100_000;
-const LARGE_OWNER_FEE_COMPUTE_UNITS: u32 = 140_000;
+use crate::{Deploy, MODULE};
 
 const NOT_PRICED: &str = "a curve of the pool this module does not price";
 const NO_FEES_LEFT: Refusal = Refusal::Degenerate(
@@ -93,6 +78,7 @@ pub struct Priced {
 /// bump and the same mints, and derives nothing.
 #[derive(Debug, Clone)]
 pub struct FluxBeamPool {
+    deploy: Deploy,
     key: Address,
     state: PoolState,
     authority: Address,
@@ -105,20 +91,30 @@ pub struct FluxBeamPool {
 }
 
 impl FluxBeamPool {
-    /// **The pool at `key`, from what `accounts` hold of it**: its own
-    /// account and its two mints. What [`dad_venue::Venue::open`] opens,
-    /// as its own type.
+    /// **FluxBeam's pool at `key`, from what `accounts` hold of it**.
     pub fn at(key: Address, accounts: &dyn Accounts) -> Result<FluxBeamPool, Refusal> {
-        FluxBeamPool::open(key, accounts, None)
+        FluxBeamPool::of(MODULE, key, accounts)
+    }
+
+    /// **The pool of `deploy` at `key`, from what `accounts` hold of it**:
+    /// its own account and its two mints. What [`dad_venue::Venue::open`]
+    /// opens, as its own type.
+    pub fn of(
+        deploy: Deploy,
+        key: Address,
+        accounts: &dyn Accounts,
+    ) -> Result<FluxBeamPool, Refusal> {
+        FluxBeamPool::open(deploy, key, accounts, None)
     }
 
     fn open(
+        deploy: Deploy,
         key: Address,
         accounts: &dyn Accounts,
         kept: Option<&FluxBeamPool>,
     ) -> Result<FluxBeamPool, Refusal> {
         // Only an account the venue's program owns is opened.
-        let account = accounts.owned(&key, &PROGRAM)?;
+        let account = accounts.owned(&key, &deploy.info.program)?;
         let state = PoolState::decode(&account.data)
             .ok_or(Refusal::Degenerate("the account is not a pool"))?;
         if state.mint_a == state.mint_b {
@@ -136,9 +132,9 @@ impl FluxBeamPool {
         });
         let authority = match kept {
             Some(kept) => kept.authority,
-            None => program::authority(&key, state.bump).ok_or(Refusal::Degenerate(
-                "the pool's bump gives its vaults no authority",
-            ))?,
+            None => program::authority(&key, state.bump, &deploy.info.program).ok_or(
+                Refusal::Degenerate("the pool's bump gives its vaults no authority"),
+            )?,
         };
         let mut watched = [false; 2];
         let mut sides = [state.mint_a, state.mint_b].map(|mint| Side {
@@ -159,6 +155,7 @@ impl FluxBeamPool {
         }
         let [a, b] = sides;
         Ok(FluxBeamPool {
+            deploy,
             key,
             state,
             authority,
@@ -325,16 +322,16 @@ impl FluxBeamPool {
         // `n / d ≥ 1 / 10`, multiplied out; a fraction over nothing
         // charges nothing.
         if owner.denominator != 0 && (owner.numerator as u128) * 10 >= owner.denominator as u128 {
-            LARGE_OWNER_FEE_COMPUTE_UNITS
+            self.deploy.large_owner_fee_compute_units
         } else {
-            SWAP_COMPUTE_UNITS
+            self.deploy.compute_units
         }
     }
 }
 
 impl Pool for FluxBeamPool {
     fn info(&self) -> &'static Info {
-        &INFO
+        self.deploy.info
     }
 
     fn key(&self) -> Address {
@@ -447,7 +444,7 @@ impl Pool for FluxBeamPool {
 
     fn reopen(&self, accounts: &dyn Accounts) -> Option<Result<Arc<dyn Pool>, Refusal>> {
         Some(
-            FluxBeamPool::open(self.key, accounts, Some(self))
+            FluxBeamPool::open(self.deploy, self.key, accounts, Some(self))
                 .map(|pool| Arc::new(pool) as Arc<dyn Pool>),
         )
     }
@@ -480,6 +477,7 @@ impl Pool for FluxBeamPool {
         let destination =
             pda::ata(&req.recipient, &receives.token_program, &receives.mint).ok_or(no_address)?;
         let swap = trade::swap(
+            self.deploy.info.program,
             &trade::Accounts {
                 pool: self.key,
                 authority: self.authority,
