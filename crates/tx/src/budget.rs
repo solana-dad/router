@@ -944,6 +944,7 @@ mod tests {
         let leg = |compute_units: u32| Leg {
             swap: ix::transfer(&key(1), &key(2), 1),
             amount_in_at: None,
+            amount_in_mask: None,
             source: key(4),
             destination: key(5),
             input_token_program: TOKEN_PROGRAM,

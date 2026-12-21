@@ -427,6 +427,7 @@ impl Pool for JupLendPool {
         Ok(Leg {
             swap,
             amount_in_at: exact_in.then_some(trade::AMOUNT_AT),
+            amount_in_mask: None,
             source,
             destination,
             input_token_program: input.token_program,

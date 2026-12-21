@@ -1977,6 +1977,7 @@ impl Pool for Curve {
                 Mode::ExactIn => Some(trade::FIRST_AMOUNT_AT),
                 Mode::ExactOut => None,
             },
+            amount_in_mask: None,
             source: if trader_side.native {
                 req.trader
             } else {

@@ -76,6 +76,7 @@ fn a_callers_legs_encode_to_the_bytes_its_own_encoder_wrote() {
                     accounts,
                     data: unbase64(leg["data"].as_str().unwrap()).unwrap().into(),
                     amount_in_at: leg["amount_in_at"].as_u64().map(|at| at as u16),
+                    amount_in_mask: None,
                     source: key(&leg["source"]),
                     destination: key(&leg["destination"]),
                     amount_in: number(&leg["amount_in"]),

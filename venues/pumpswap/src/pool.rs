@@ -1913,6 +1913,7 @@ impl Pool for PumpSwapPool {
                 Mode::ExactIn => Some(trade::FIRST_AMOUNT_AT),
                 Mode::ExactOut => None,
             },
+            amount_in_mask: None,
             source: wallets.source,
             destination: wallets.destination,
             input_token_program: gives.token_program,

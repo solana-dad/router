@@ -502,6 +502,7 @@ impl Pool for Opened {
                 data,
             },
             amount_in_at: Some(AMOUNT_AT),
+            amount_in_mask: None,
             source,
             destination,
             input_token_program: TOKEN_PROGRAM,

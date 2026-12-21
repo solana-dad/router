@@ -432,6 +432,7 @@ fn by_hand(bench: &mut Bench, own: &LaunchLabPool, buy: bool, amounts: Amounts) 
     Leg {
         swap,
         amount_in_at: None,
+        amount_in_mask: None,
         source: ata(&gives),
         destination: ata(&receives),
         input_token_program: gives.token_program,

@@ -23,7 +23,7 @@ use dad_venue::{Accounts, Address, Instruction, Leg, LegReq, Mode, Pool, Query, 
 use dad_wire::admin::Params;
 use dad_wire::config::{ConfigMut, CANONICAL_T22_DENIED, CONFIG_LEN};
 use dad_wire::consts::{CFG_FEE_PINNED, CFG_PAUSED, PROGRAM_ID};
-use dad_wire::wire::parse;
+use dad_wire::wire::{parse, PatchSource};
 
 const TRADER: Address = address("trader");
 const ANOTHER: Address = address("another wallet");
@@ -342,6 +342,82 @@ fn legs_encoded_by_their_caller_are_the_builds_own_instruction() {
         ),
         Ok(ours)
     );
+}
+
+/// **A leg whose venue reads its amount masked is written masked**: the
+/// second leg's data carries `amount ^ mask` where it says its input is
+/// (`Leg::amount_in_mask`), and its step patches the running input with
+/// that mask (`RUNNING_IN` with XOR), expecting the amount unmasked as the
+/// program reads it back. Its floor is the row's, as unmasked; the first
+/// leg's step and the rest of the instruction are as before, and the
+/// instruction is the patch's mask longer, 8 bytes.
+#[test]
+fn a_masked_amount_is_patched_through_its_mask() {
+    const MASK: u64 = 0xc3ea_bae3_ff2e_ff3b;
+    let m = market();
+    let deploy = deploy();
+    let config = SwapConfig::read(&deploy).unwrap();
+    let first = step(&*m.sol_x, &m.chain, WRAPPED_SOL_MINT, 2_000_000_000);
+    let second = step(&*m.x_y, &m.chain, X, first.amount_out);
+    let steps = [first, second];
+    let pools: [&dyn Pool; 2] = [&*m.sol_x, &*m.x_y];
+    let facts = Facts(Vec::new());
+    let req = request(&deploy, &facts);
+    let built = built(&pools, &m.chain, &steps, &req);
+    let intermediates = [Intermediate::ata(&TRADER, &X, &TOKEN_PROGRAM, false).unwrap()];
+    let swap_route = route(&built, &intermediates);
+
+    let plain = legs(&pools, &m.chain, &steps, &req);
+    let mut masked = plain.clone();
+    let at = usize::from(masked[1].amount_in_at.unwrap());
+    let place = &mut masked[1].swap.data[at..at + 8];
+    let amount = u64::from_le_bytes(place.try_into().unwrap());
+    assert_eq!(amount, steps[1].amount_in);
+    place.copy_from_slice(&(amount ^ MASK).to_le_bytes());
+    masked[1].amount_in_mask = Some(MASK);
+
+    let unmasked =
+        encode_swap(&config, &swap_route, &mut wire_legs(&pools, &plain, &steps)).unwrap();
+    assert_eq!(unmasked, *swap_of(&built));
+    let ours = encode_swap(
+        &config,
+        &swap_route,
+        &mut wire_legs(&pools, &masked, &steps),
+    )
+    .unwrap();
+    assert_eq!(ours.data.len(), unmasked.data.len() + 8);
+
+    // Each step's patches: what it writes, its mask, where, and what it expects.
+    type Patches = Vec<(PatchSource, Option<u64>, u16, u64)>;
+    let patches = |ix: &Instruction| -> Vec<Patches> {
+        let view = parse(&ix.data, ix.accounts.len()).unwrap();
+        view.steps()
+            .map(|s| {
+                s.patches()
+                    .map(|p| (p.source, p.xor_mask, p.off, p.expect))
+                    .collect()
+            })
+            .collect()
+    };
+    let (before, after) = (patches(&unmasked), patches(&ours));
+    assert_eq!(after[0], before[0]);
+    let at = at as u16;
+    let running = after[1]
+        .iter()
+        .find(|p| p.0 == PatchSource::RunningIn)
+        .copied();
+    assert_eq!(
+        running,
+        Some((PatchSource::RunningIn, Some(MASK), at, steps[1].amount_in))
+    );
+    let floors = |p: &Patches| -> Patches {
+        p.iter()
+            .filter(|p| p.0 != PatchSource::RunningIn)
+            .copied()
+            .collect()
+    };
+    assert_eq!(floors(&after[1]), floors(&before[1]));
+    assert!(!floors(&after[1]).is_empty());
 }
 
 /// **What the program is held to**, read back: the seed and the source's

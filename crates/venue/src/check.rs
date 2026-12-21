@@ -52,7 +52,7 @@ use crate::venue::{Named, Venue};
 /// answer what the descriptor says:
 ///
 /// 1. as an exact-out leg: built, with its data verbatim
-///    (`amount_in_at: None`), where [`Info::pins`]; declined as
+///    (`amount_in_at` and `amount_in_mask` `None`), where [`Info::pins`]; declined as
 ///    `exact_out_shape` elsewhere;
 /// 2. as an exact-out query for `req.amount_out`: anything but
 ///    `unsupported` (a number, or a refusal about the pool's state) where
@@ -99,6 +99,11 @@ pub fn descriptor(
         .leg(req, accounts, clock)
         .map_err(|d| format!("{name}: the request itself is declined: {d}"))?;
     rent_ahead_fits(name, &own)?;
+    if own.amount_in_mask.is_some() && own.amount_in_at.is_none() {
+        return Err(format!(
+            "{name}: a leg names a mask for its input amount and no place for it"
+        ));
+    }
     let vaults = named.iter().flat_map(|named| named.vaults.iter().flatten());
     for vault in vaults {
         if !own.swap.accounts.iter().any(|meta| meta.pubkey == *vault) {
@@ -131,10 +136,11 @@ pub fn descriptor(
         ..*req
     };
     match (pool.leg(&exact_out, accounts, clock), pins) {
-        (Ok(leg), true) if leg.amount_in_at.is_none() => {}
+        (Ok(leg), true) if leg.amount_in_at.is_none() && leg.amount_in_mask.is_none() => {}
         (Ok(_), true) => {
             return Err(format!(
-                "{name}: an exact-out leg says where its input amount is: it is sent verbatim"
+                "{name}: an exact-out leg says where or how its input amount is written: it is \
+                 sent verbatim"
             ))
         }
         (Ok(_), false) => {
