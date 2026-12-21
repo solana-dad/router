@@ -55,7 +55,7 @@ static INFO: Info = Info {
     label: "Deriverse",
     aliases: &[],
     program: PROGRAM,
-    image: Image::Upgradeable(2_000_045),
+    image: Image::Upgradeable(1_607_877),
     also_loads: &[],
     kind: Kind::Walk,
     inverse: Inverse::Numeric,
@@ -96,10 +96,13 @@ static INFO: Info = Info {
             len: None,
         },
     ],
+    // The build mainnet runs since slot 484 280 923, proved equivalent to
+    // the one before (3caf34bb, deployed at 475 835 000), which runs
+    // nowhere any more.
     proved: &[ProgramBuild::new(
         PROGRAM,
-        "3caf34bb0f320703b087a104537df75e16dba6489cc987f72186b7a69c78a8d2",
-        475_835_000,
+        "75379eb0373f9653f39888b4c0411db22b03e0ff8256586fa366d4837d86991f",
+        484_280_923,
     )],
     words: dad_venue::Words::OF_ITS_KIND,
 };

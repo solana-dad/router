@@ -1429,7 +1429,7 @@ fn a_swap_another_wallet_pays_for_costs_the_trader_its_amounts_only() {
     }
     assert_eq!(
         (ran_all, created, not_held),
-        (396, 522, 378),
+        (396, 396, 363),
         "swaps another wallet paid for, fee vaults created, legs declined for an account not held"
     );
 }
@@ -1661,7 +1661,7 @@ fn a_swap_sent_alone_is_run_with_the_flags_its_leg_gives() {
     println!("{why_refused:?}");
     assert_eq!(
         (ran_all, refused, unwritten, no_price),
-        (66, 206, 25, 3),
+        (66, 192, 39, 3),
         "swaps sent alone, refused with an account read-only, run with a fee vault paid nothing \
          read-only, ways with no price"
     );
@@ -2095,7 +2095,7 @@ fn a_leg_declares_what_its_swap_burns_and_little_more() {
     );
     assert_eq!(
         (swaps, most, least_over, most_over, most_times),
-        (1176, 84_900, 3_896, 21_682, 137),
+        (1176, 58_705, 8_834, 28_192, 155),
         "swaps held to their legs' compute, the most one burnt, how far over their burn their \
          legs declared, and in hundredths of the burn at the most"
     );
@@ -2331,7 +2331,7 @@ fn a_fee_vault_funded_before_it_exists_is_created_at_what_it_lacks() {
     );
     assert_eq!(
         (checked.addresses, checked.created),
-        (1764, 1044),
+        (1512, 792),
         "addresses of lamports alone held by the contract's check, of which the leg creates an \
          account at"
     );

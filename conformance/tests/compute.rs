@@ -383,7 +383,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("pumpswap", 66_856),
             ("raydium-clmm", 58_059),
             ("raydium-cpmm", 25_500),
-            ("raydium-launchlab", 62_465),
+            ("raydium-launchlab", 51_065),
             ("raydium-v4", 20_000)
         ],
         "the least a leg of each module declared in the proof"
@@ -443,21 +443,21 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
                 "deriverse",
                 Before::There,
                 (4, 8, 0, 0),
-                room(19_823, 196),
+                room(18_878, 194),
                 0
             ),
             (
                 "deriverse",
                 Before::Absent,
                 (4, 4, 4, 0),
-                room(21_561, 192),
+                room(20_616, 191),
                 0
             ),
             (
                 "deriverse",
                 Before::Lamports,
                 (4, 4, 0, 4),
-                room(22_177, 191),
+                room(21_232, 190),
                 0
             ),
             (
@@ -815,21 +815,21 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
                 "raydium-launchlab",
                 Before::There,
                 (60, 120, 0, 0),
-                room(20_788, 204),
+                room(23_444, 266),
                 0
             ),
             (
                 "raydium-launchlab",
                 Before::Absent,
                 (60, 60, 60, 0),
-                room(22_526, 200),
+                room(25_182, 254),
                 0
             ),
             (
                 "raydium-launchlab",
                 Before::Lamports,
                 (60, 60, 0, 60),
-                room(23_142, 198),
+                room(25_798, 251),
                 0
             ),
             (
@@ -1049,7 +1049,7 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 4,
                 8_730,
                 none,
-                Some(7_064)
+                Some(7_090)
             ),
             (
                 "found, and absent",
@@ -1179,7 +1179,7 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 60,
                 16_229,
                 none,
-                Some(10_307)
+                Some(12_972)
             ),
             (
                 "found, and absent",
@@ -1211,7 +1211,7 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 4,
                 11_811,
                 none,
-                Some(3_983)
+                Some(4_009)
             ),
             (
                 "found, and lamports",
@@ -1355,7 +1355,7 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 60,
                 19_310,
                 none,
-                Some(7_226)
+                Some(9_891)
             ),
             (
                 "found, and lamports",
@@ -1387,7 +1387,7 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 4,
                 2_797,
                 none,
-                Some(14_800)
+                Some(14_826)
             ),
             (
                 "absent, and lamports",
@@ -1531,7 +1531,7 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 60,
                 2_815,
                 none,
-                Some(18_043)
+                Some(20_708)
             ),
             (
                 "absent, and lamports",
@@ -1741,8 +1741,8 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 "deriverse",
                 2,
                 17_804,
-                (1, 2_368),
-                Some(1_201)
+                (1, 2_412),
+                Some(256)
             ),
             ("found, and absent", "dlmm-pro", 14, 22_427, none, Some(748)),
             (
@@ -1848,7 +1848,7 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 20,
                 23_056,
                 none,
-                Some(764)
+                Some(3_429)
             ),
             (
                 "found, and absent",
@@ -1879,7 +1879,7 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 "deriverse",
                 2,
                 23_966,
-                (2, 8_530),
+                (2, 8_574),
                 None
             ),
             (
@@ -1999,8 +1999,8 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 "raydium-launchlab",
                 20,
                 29_218,
-                (8, 5_398),
-                Some(161)
+                (6, 2_733),
+                Some(512)
             ),
             (
                 "found, and lamports",
@@ -2032,7 +2032,7 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 2,
                 5_938,
                 none,
-                Some(13_103)
+                Some(13_059)
             ),
             (
                 "absent, and lamports",
@@ -2152,7 +2152,7 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 20,
                 5_938,
                 none,
-                Some(16_235)
+                Some(18_900)
             ),
             (
                 "absent, and lamports",
@@ -2535,7 +2535,7 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
         [
             ("archer", (4, 0), 30, 24, 14_852, 0),
             ("byreal", (16, 8), 382, 48, 15_231, 0),
-            ("deriverse", (4, 0), 6, 0, 3_073, 0),
+            ("deriverse", (4, 0), 6, 0, 2_808, 0),
             ("dlmm-pro", (31, 4), 425, 149, 10_784, 0),
             ("fluxbeam", (36, 24), 336, 2, 22_577, 0),
             ("gavel", (40, 0), 6, 0, 1_524, 0),
@@ -2553,7 +2553,7 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("pumpswap", (76, 62), 961, 32, 722, 0),
             ("raydium-clmm", (32, 14), 389, 55, 2_732, 0),
             ("raydium-cpmm", (204, 48), 637, 34, 155, 0),
-            ("raydium-launchlab", (60, 32), 637, 34, 3_883, 0),
+            ("raydium-launchlab", (60, 32), 637, 34, 8_819, 0),
             ("raydium-v4", (48, 0), 36, 30, 3_631, 0)
         ],
         "by module: the swaps, those of a mint under Token-2022; what the accounts at their \
