@@ -59,6 +59,9 @@ pub(crate) struct Times {
     /// stream transactions, for this long with none: `transactions_unseen`
     /// ([`crate::profile::UNSEEN_FOR`]).
     pub unseen: Duration,
+    /// The census of the quiet venues' pools waits this long past the
+    /// start ([`cold::census::CENSUS_AFTER`]).
+    pub census_after: Duration,
 }
 
 impl Default for Times {
@@ -77,6 +80,7 @@ impl Default for Times {
             save_wait: snapshot::SAVE_WAIT,
             deploy_every: verify::REREAD_EVERY,
             unseen: crate::profile::UNSEEN_FOR,
+            census_after: cold::census::CENSUS_AFTER,
         }
     }
 }

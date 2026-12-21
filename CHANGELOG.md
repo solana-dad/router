@@ -154,6 +154,17 @@ follow [semantic versioning](https://semver.org/).
 
 ### Feed, forks, repairs and restarts
 
+- A venue whose module asks for it (`Venue::census`, `venues/gavel` the
+  first) has every pool listed once, a minute past the start: one scan of
+  its program by its watch of pools, on the background lane, its turns
+  taken with the discoveries' scans, no account the store holds read
+  again. A pool that trades a few times a day is quoted from the start,
+  not from its next trade. Only where the provider scans: `rpc.program_scan`
+  states it for an endpoint that serves `getProgramAccounts` without
+  naming it, as solana.dad's does with a token. Counted in
+  `cold_census_scans_total`, `cold_census_cut_total` and
+  `cold_census_pools_total`.
+
 - A Yellowstone Ping labelled `dad-tx-gap:processed:<first>:<resume>`, a
   provider's notice that the transactions of those slots may be missing
   from a stream that asks for them, is a hole the router repairs, as

@@ -106,6 +106,7 @@ pub const SHORT: Times = Times {
     // it on a shorter period.
     deploy_every: Duration::from_secs(60),
     unseen: Duration::from_millis(600),
+    census_after: Duration::from_millis(600),
 };
 
 /// The time a test waits for what must come at last, however slowly the

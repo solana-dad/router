@@ -148,6 +148,39 @@ pub fn filters(registry: &Registry, mint: &Address) -> Vec<(VenueId, ScanFilter)
     out
 }
 
+/// **The scans that list every pool of a venue that asks for a census**
+/// ([`dad_venue::Venue::census`]): one for each of its
+/// [`Watch`](dad_venue::Watch)es of [`Role::Pool`], by its owner, its first
+/// bytes and its length, in the order of the registry, with the venue it
+/// is of. A watch with neither first bytes nor a length would name every
+/// account of its program: it gives none.
+pub fn census(registry: &Registry) -> Vec<(VenueId, ScanFilter)> {
+    let mut out = Vec::new();
+    for venue in registry.venues() {
+        if !venue.census() {
+            continue;
+        }
+        for watch in venue.info().watch {
+            if watch.role != Role::Pool || (watch.prefix.is_empty() && watch.len.is_none()) {
+                continue;
+            }
+            let filter = ScanFilter {
+                program: watch.owner,
+                data_len: watch.len.and_then(|len| u32::try_from(len).ok()),
+                at: if watch.prefix.is_empty() {
+                    Vec::new()
+                } else {
+                    vec![(0, watch.prefix.to_vec())]
+                },
+            };
+            if !out.iter().any(|(_, f)| *f == filter) {
+                out.push((venue.info().id, filter));
+            }
+        }
+    }
+    out
+}
+
 /// What this build can try for `mint` with what the provider offers:
 /// `lookup` and `scan_offered` are its abilities, `sources` the build's.
 pub fn means(
@@ -185,6 +218,21 @@ pub fn scanned(
     mint: &Address,
     reads: &[Read],
 ) -> Vec<PoolNote> {
+    let mut out = censused(registry, venue, filter, reads);
+    out.retain(|note| note.mints.contains(mint));
+    out
+}
+
+/// **The notes of the pools a scan found**, from the accounts it named,
+/// read: each account the scan's own filter takes, whose venue says it is
+/// a pool and names its pair. What the provider answered beyond that (an
+/// account of another owner or of other bytes) is no pool of the venue.
+pub fn censused(
+    registry: &Registry,
+    venue: VenueId,
+    filter: &ScanFilter,
+    reads: &[Read],
+) -> Vec<PoolNote> {
     let Some(v) = registry.by_id(venue) else {
         return Vec::new();
     };
@@ -201,9 +249,6 @@ pub fn scanned(
         let Some(named) = v.names(Role::Pool, &account.data) else {
             continue;
         };
-        if !named.mints.contains(mint) {
-            continue;
-        }
         out.push(PoolNote::new(
             read.key,
             venue,

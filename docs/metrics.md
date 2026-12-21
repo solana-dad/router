@@ -246,6 +246,9 @@ bytes, fixed) and `cold.discovered` above.
 | `dad_router_cold_unseen_absent_total` | counter | Mints of a quote with no route not discovered: known not on chain. |
 | `dad_router_cold_scans_full_total` | counter | Discoveries that would scan with 256 already waiting for their scans: ended as failed, nothing remembered. |
 | `dad_router_cold_answers_cut_total` | counter | Pools a lookup or a source of the build named past the 1,024 one answer is kept for. |
+| `dad_router_cold_census_scans_total{answered}` | counter | Scans of a venue's pools a minute past the start, for the venues whose modules ask for a census, by whether each answered in time and read whole (`yes`, `no`). |
+| `dad_router_cold_census_cut_total` | counter | Accounts a census scan named past the 8,192 one is read for. |
+| `dad_router_cold_census_pools_total` | counter | Pools a census found, noted and handed to the writer. |
 | `dad_router_cold_nothing_to_try_total` | counter | Mints never seen for which this build and its provider have nothing to ask (no lookup, no source of the build, no scan). |
 
 ## The calls

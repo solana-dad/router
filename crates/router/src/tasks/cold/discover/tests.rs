@@ -35,7 +35,7 @@ use super::super::tests::{
     at_last, block_on, clock, keys_of, kit, own, pools, push, wait, Builds, NODE_SLOT, USD,
 };
 use crate::start::{begin, Inside};
-use crate::{Extras, Router, Settings};
+use crate::{Extras, Module, Router, Settings};
 
 /// A scan that never answers.
 struct Hang;
@@ -173,19 +173,30 @@ fn pool_of(coin: Address) -> VaultsSpec {
 /// and a mint found empty remembered for `remembered`; the hubs' pool and
 /// the clock written at slot 10.
 fn router(prov: Arc<Prov>, extras: Extras, remembered: Duration) -> Router {
+    router_of(kit(), prov, extras, remembered, Inside::default())
+}
+
+/// [`router`] of `modules`, with `inside`'s times.
+fn router_of(
+    modules: Vec<Module>,
+    prov: Arc<Prov>,
+    extras: Extras,
+    remembered: Duration,
+    inside: Inside,
+) -> Router {
     let mut settings = Settings::default();
     settings.request.cold_ms = 10_000;
     // The kit's modules name no build of their programs: unverified
     // for good, they are quoted as an operator's `warn` has them.
     settings.verify.on_unverified = crate::settings::OnUnverified::Warn;
     let router = begin(
-        kit(),
+        modules,
         settings,
         Vec::new(),
         prov.clone(),
         None,
         extras,
-        Inside::default(),
+        inside,
     )
     .expect("starts");
     let _ = router.ctx.tasks.cold.builds.set(Box::new(Builds));
@@ -614,4 +625,142 @@ fn a_mint_numbered_with_no_pool_is_discovered() {
     assert!(discovering(&answer), "{answer:?}");
     assert!(at_last(|| prov.scans() == 4));
     router.stop();
+}
+
+/// The kit's vaults venue, asking for a census.
+struct Censused;
+
+static CENSUSED: Censused = Censused;
+
+impl Venue for Censused {
+    fn info(&self) -> &'static dad_venue::Info {
+        KIT_VAULTS.info()
+    }
+    fn derive(&self, mint: &Address) -> Vec<dad_venue::Candidate> {
+        KIT_VAULTS.derive(mint)
+    }
+    fn successors(&self, coin: &Address) -> Vec<dad_venue::Candidate> {
+        KIT_VAULTS.successors(coin)
+    }
+    fn successors_in(&self, coin: &Address, quote: &Address) -> Vec<dad_venue::Candidate> {
+        KIT_VAULTS.successors_in(coin, quote)
+    }
+    fn tiers(&self, a: &Address, b: &Address) -> Vec<dad_venue::Candidate> {
+        KIT_VAULTS.tiers(a, b)
+    }
+    fn pool_of(&self, role: dad_venue::Role, data: &[u8]) -> Option<Address> {
+        KIT_VAULTS.pool_of(role, data)
+    }
+    fn names(&self, role: dad_venue::Role, data: &[u8]) -> Option<dad_venue::Named> {
+        KIT_VAULTS.names(role, data)
+    }
+    fn trading(&self, role: dad_venue::Role, data: &[u8]) -> Option<bool> {
+        KIT_VAULTS.trading(role, data)
+    }
+    fn scan(&self, mint: &Address) -> Vec<dad_venue::Scan> {
+        KIT_VAULTS.scan(mint)
+    }
+    fn census(&self) -> bool {
+        true
+    }
+    fn swaps(&self) -> &'static [&'static [u8]] {
+        KIT_VAULTS.swaps()
+    }
+    fn unwritten(&self) -> Option<[usize; 3]> {
+        KIT_VAULTS.unwritten()
+    }
+    fn open(
+        &self,
+        at: &dad_venue::Candidate,
+        accounts: &dyn Accounts,
+    ) -> Result<Arc<dyn dad_venue::Pool>, dad_venue::Refusal> {
+        KIT_VAULTS.open(at, accounts)
+    }
+    fn row(&self) -> dad_venue::Row {
+        KIT_VAULTS.row()
+    }
+}
+
+/// A router of the kit whose vaults venue asks for a census when
+/// `census`, on `prov`, its census run 300 ms past the start.
+fn censused(prov: Arc<Prov>, census: bool) -> Router {
+    let vaults: &'static dyn Venue = if census { &CENSUSED } else { &KIT_VAULTS };
+    let modules = vec![
+        Module::new(&dad_testkit::curve::KIT_CURVE),
+        Module::new(vaults),
+        Module::new(&dad_testkit::walk::KIT_WALK),
+    ];
+    let mut inside = Inside::default();
+    inside.times.census_after = Duration::from_millis(300);
+    router_of(
+        modules,
+        prov,
+        Extras::default(),
+        Duration::from_secs(600),
+        inside,
+    )
+}
+
+fn listed(router: &Router, coin: &Address) -> bool {
+    router
+        .index()
+        .mint(coin)
+        .is_some_and(|m| router.index().degree(m) > 0)
+}
+
+/// **A quiet venue's pools are listed at the start, before their next
+/// trade.** A pool no venue derives, which no feed has written: with its
+/// venue asking for a census, on a provider that scans, the census scans
+/// the venue's program by its watch of pools, once, notes the pool and
+/// hands it to the writer; the index lists it between its mints, and a
+/// request is priced through it with no discovery.
+///
+/// Red (no census): the pool is not listed, and the request has to
+/// discover the coin.
+#[test]
+fn a_census_lists_a_quiet_venues_pools_before_their_next_trade() {
+    let coin = address("quiet coin");
+    let pool = pool_of(coin);
+    let prov = Arc::new(Prov::new(
+        chain(&[pool]),
+        Abilities {
+            program_scan: true,
+            ..Abilities::baseline()
+        },
+    ));
+    let router = censused(prov.clone(), true);
+    assert!(wait(&router, |r| listed(r, &coin)), "listed by the census");
+    assert_eq!(noted(&router, &coin), [pool.key]);
+    let scans = prov.scans.lock().unwrap().clone();
+    assert_eq!(scans.len(), 1, "one scan, by the watch of pools: {scans:?}");
+    assert_eq!(scans[0].program, dad_testkit::vaults::PROGRAM);
+    assert!(scans[0].data_len.is_some() && !scans[0].at.is_empty());
+    let answer = block_on(router.quote_cold(&ask(coin))).expect("priced");
+    assert_eq!(pools(&answer), [pool.key]);
+    let s = stats(&router);
+    assert_eq!(s.found + s.failed + s.ended_empty, 0, "no discovery: {s:?}");
+    router.stop();
+}
+
+/// **No census where the provider does not scan, nor of a venue that
+/// does not ask for one**: nothing is scanned at the start, and the quiet
+/// pool waits for a request or its next trade.
+#[test]
+fn no_census_without_a_scan_or_a_venue_that_asks() {
+    let coin = address("quiet coin");
+    let pool = pool_of(coin);
+    for (scans, census) in [(false, true), (true, false)] {
+        let prov = Arc::new(Prov::new(
+            chain(&[pool]),
+            Abilities {
+                program_scan: scans,
+                ..Abilities::baseline()
+            },
+        ));
+        let router = censused(prov.clone(), census);
+        std::thread::sleep(Duration::from_millis(900));
+        assert_eq!(prov.scans(), 0, "{scans} {census}");
+        assert!(!listed(&router, &coin), "{scans} {census}");
+        router.stop();
+    }
 }

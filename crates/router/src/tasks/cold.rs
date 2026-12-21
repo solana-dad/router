@@ -236,6 +236,8 @@ use crate::threads::{Threads, Timer};
 // What nobody's request reads: the index's asks and the images of a
 // balance, read behind the requests.
 pub(crate) mod asked;
+// Every pool of a quiet venue, learned once at the start.
+pub(crate) mod census;
 // A coin never seen: what a quote with no route tries for a mint the
 // index has no pool of.
 pub(crate) mod discover;
@@ -358,6 +360,8 @@ pub(crate) struct Cold {
     behind_held: AtomicUsize,
     counts: Counts,
     discovery: discover::Discovery,
+    /// The pools of the venues that ask for a census, learned at the start.
+    census: census::Census,
     /// The reader behind the requests.
     asked: asked::Asked,
     /// The coins found clean, by their mints' epochs.
@@ -391,6 +395,7 @@ impl Cold {
             behind_held: AtomicUsize::new(0),
             counts: Counts::default(),
             discovery: discover::Discovery::new(),
+            census: census::Census::default(),
             asked: asked::Asked::default(),
             clean: Clean::new(),
             #[cfg(test)]
@@ -489,11 +494,13 @@ impl Task for Cold {
         parts
     }
 
-    /// The reader behind the requests ([`asked`]); and the directory on
+    /// The reader behind the requests ([`asked`]); the census of the
+    /// venues that ask for one ([`census`]); and the directory on
     /// disk's compaction (its closed logs made runs, its runs merged where
     /// due), on blocking work, whenever it is due.
     fn spawn(&self, ctx: &Arc<Ctx>, threads: &Threads) -> Result<(), StartError> {
         threads.task(asked::run(ctx.clone()));
+        threads.task(census::run(ctx.clone()));
         let Some(disk) = self.disk().cloned() else {
             return Ok(());
         };
@@ -685,6 +692,7 @@ impl Task for Cold {
             c.relisted.load(Ordering::Relaxed),
         );
         self.discovery.report(out);
+        self.census.report(out);
         self.asked.report(ctx, out);
         let forgot = ctx.index.forgot();
         out.gauge(

@@ -134,6 +134,7 @@ pub fn reader_settings(settings: &Settings) -> Result<dad_source_jsonrpc::Settin
     out.market_lookup = rpc.market_lookup;
     out.blocks = rpc.blocks;
     out.block_stats = rpc.block_stats;
+    out.program_scan = rpc.program_scan;
     Ok(out)
 }
 
