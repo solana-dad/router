@@ -46,6 +46,7 @@ dad-venue-gavel = { path = "../venues/gavel" }
 dad-venue-guacswap = { path = "../venues/guacswap" }
 dad-venue-heaven = { path = "../venues/heaven" }
 dad-venue-juplend = { path = "../venues/juplend" }
+dad-venue-omnipair = { path = "../venues/omnipair" }
 dad-venue-pumpfun = { path = "../venues/pumpfun" }
 dad-venue-manifest = { path = "../venues/manifest" }
 dad-venue-meteora-damm-v1 = { path = "../venues/meteora-damm-v1" }

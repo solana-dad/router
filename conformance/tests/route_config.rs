@@ -59,6 +59,12 @@ fn a_classic_amm_row_rehearsed_on_its_own_deploy_carries_a_route() {
     }
 }
 
+/// The recorded swap program accepts the lending pair's row as written.
+#[test]
+fn an_omnipair_row_rehearsed_on_its_own_deploy_carries_a_route() {
+    rehearse_row(&dad_venue_omnipair::MODULE, "omnipair-sol-usdc", true);
+}
+
 fn rehearse_row(venue: &dyn Venue, case: &str, from_sol: bool) {
     let mut market = Market::of(&[case]);
     let reference = market.deploy(&[]);

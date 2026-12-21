@@ -54,6 +54,7 @@ crates=(
     "dad-venue-bonkswap|-"
     "dad-venue-dexlab|-"
     "dad-venue-guacswap|-"
+    "dad-venue-omnipair|-"
     "dad-venue-stepn|-"
     "dad-venue-template|-"
     "dad-venue-archer|-"

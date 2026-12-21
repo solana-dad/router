@@ -15,6 +15,7 @@ meteora-damm-v2 7
 meteora-dbc 9
 meteora-dlmm 8
 moonit 12
+omnipair 178
 orca-v1 160
 orca-v2 161
 orca-whirlpool 10

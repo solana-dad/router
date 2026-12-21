@@ -49,6 +49,10 @@ pub struct Listed {
 pub fn decoders() -> Vec<Listed> {
     vec![
         Listed {
+            folder: "omnipair",
+            decoder: &dad_venue_omnipair::DECODER,
+        },
+        Listed {
             folder: "bonkswap",
             decoder: &dad_venue_bonkswap::DECODER,
         },

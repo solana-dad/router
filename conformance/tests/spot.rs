@@ -3149,7 +3149,7 @@ mod guard {
     };
 
     /// The modules of the repository, each with the prefix of its cases.
-    fn modules() -> [(&'static str, &'static dyn Venue); 28] {
+    fn modules() -> [(&'static str, &'static dyn Venue); 29] {
         [
             ("bonkswap-", &dad_venue_bonkswap::MODULE),
             ("byreal-", &dad_venue_byreal::MODULE),
@@ -3165,6 +3165,7 @@ mod guard {
             ("meteora-dbc-", &dad_venue_meteora_dbc::MODULE),
             ("meteora-dlmm-", &dad_venue_meteora_dlmm::MODULE),
             ("moonit-", &dad_venue_moonit::MODULE),
+            ("omnipair-", &dad_venue_omnipair::MODULE),
             ("orca-v1-", &dad_venue_orca_v1::MODULE),
             ("orca-v2-", &dad_venue_orca_v2::MODULE),
             ("orca-whirlpool-", &dad_venue_orca_whirlpool::MODULE),
@@ -3799,6 +3800,7 @@ mod guard {
                 "meteora-dlmm-holes",
                 "meteora-dlmm-limit-orders",
                 "meteora-dlmm-sol-usdc",
+                "omnipair-sol-usdc",
                 "orca-v1-sol-usdc",
                 "orca-v1-thin",
                 "orca-v2-sol-usdc",

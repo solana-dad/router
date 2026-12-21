@@ -50,6 +50,7 @@ members = [
     "venues/meteora-dlmm",
     "venues/moonit",
     "venues/orca-whirlpool",
+    "venues/omnipair",
     "venues/orca-v1",
     "venues/orca-v2",
     "venues/stepn",

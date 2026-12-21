@@ -10,7 +10,7 @@
 use std::path::Path;
 
 /// Each folder of `venues/`, its module's identifier and its label.
-const MODULES: [(&str, &str, &str); 31] = [
+const MODULES: [(&str, &str, &str); 32] = [
     ("archer", "Archer", "Archer"),
     ("bonkswap", "Bonkswap", "Bonkswap"),
     ("byreal", "Byreal", "Byreal"),
@@ -28,6 +28,7 @@ const MODULES: [(&str, &str, &str); 31] = [
     ("meteora-dbc", "MeteoraDbc", "Meteora DBC"),
     ("meteora-dlmm", "MeteoraDlmm", "Meteora DLMM"),
     ("moonit", "Moonit", "Moonit"),
+    ("omnipair", "Omnipair", "Omnipair"),
     ("orca-v1", "OrcaV1", "Orca V1"),
     ("orca-v2", "OrcaV2", "Orca V2"),
     ("orca-whirlpool", "OrcaWhirlpool", "Orca Whirlpool"),

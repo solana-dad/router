@@ -627,6 +627,7 @@ pub fn decoders() -> Decoders {
         &dad_venue_stepn::DECODER,
         &dad_venue_bonkswap::DECODER,
         &dad_venue_guacswap::DECODER,
+        &dad_venue_omnipair::DECODER,
         &dad_venue_saros::DECODER,
         &dad_venue_token_swap::DECODER,
         &dad_venue_pumpfun::decode::DECODER,
