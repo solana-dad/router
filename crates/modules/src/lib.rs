@@ -91,6 +91,9 @@ pub fn public() -> Vec<Module> {
         Module::new(&dad_venue_raydium_v4::MODULE)
             .decoder(&dad_venue_raydium_v4::decode::DECODER)
             .swap_calls(ONE_BYTE_SWAPS),
+        Module::new(&dad_venue_saber::MODULE)
+            .swap_calls(STABLE_SWAP)
+            .experimental(),
     ]
 }
 
@@ -129,6 +132,13 @@ const SIDE_AND_TYPE: SwapCalls = SwapCalls {
         exact_in: dad_venue_gavel::trade::EXACT_IN,
         exact_out: dad_venue_gavel::trade::EXACT_OUT,
     }],
+    ..NONE
+};
+
+/// **Saber's stable-swap pools**: `Swap`, told by its one-byte tag, pins
+/// its input.
+const STABLE_SWAP: SwapCalls = SwapCalls {
+    exact_in: &[&dad_venue_saber::program::instruction::SWAP],
     ..NONE
 };
 

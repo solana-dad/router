@@ -33,6 +33,7 @@ const MODULES: [(&str, &str, &str); 22] = [
     ("raydium-cpmm", "RaydiumCpmm", "Raydium CPMM"),
     ("raydium-launchlab", "RaydiumLaunchLab", "RaydiumLaunchpad"),
     ("raydium-v4", "RaydiumV4", "Raydium AMM V4"),
+    ("saber", "Saber", "Saber"),
 ];
 
 /// The folders of `venues/` that hold a crate, in the order of their
@@ -199,6 +200,7 @@ const SPELLINGS: [(&str, &[&str]); 22] = [
             "Raydium",
         ],
     ),
+    ("Saber", &["Saber"]),
 ];
 
 #[test]

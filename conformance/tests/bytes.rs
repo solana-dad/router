@@ -447,3 +447,18 @@ fn meteora_damm_v1() {
         }
     );
 }
+
+/// The paused pool says so in its bytes; the others trade.
+#[test]
+fn saber() {
+    assert_eq!(
+        said("saber-", &dad_venue_saber::MODULE),
+        Said {
+            pools: 7,
+            named: 7,
+            vaults: 14,
+            stopped: names(&["saber-paused"]),
+            held_back: Vec::new(),
+        }
+    );
+}

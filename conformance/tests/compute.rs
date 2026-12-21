@@ -65,6 +65,7 @@ fn modules() -> Vec<(&'static str, &'static dyn Venue)> {
         ("raydium-cpmm", &dad_venue_raydium_cpmm::MODULE),
         ("raydium-launchlab", &dad_venue_raydium_launchlab::MODULE),
         ("raydium-v4", &dad_venue_raydium_v4::MODULE),
+        ("saber", &dad_venue_saber::MODULE),
     ]
 }
 
@@ -319,7 +320,8 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("raydium-clmm", 5),
             ("raydium-cpmm", 26),
             ("raydium-launchlab", 11),
-            ("raydium-v4", 9)
+            ("raydium-v4", 9),
+            ("saber", 7),
         ]
     );
     assert_eq!(
@@ -342,7 +344,8 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("raydium-clmm", 3),
             ("raydium-cpmm", 2),
             ("raydium-launchlab", 14),
-            ("raydium-v4", 12)
+            ("raydium-v4", 12),
+            ("saber", 18),
         ],
         "the ways and modes with no swap"
     );
@@ -384,7 +387,8 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("raydium-clmm", 58_059),
             ("raydium-cpmm", 25_500),
             ("raydium-launchlab", 51_065),
-            ("raydium-v4", 20_000)
+            ("raydium-v4", 20_000),
+            ("saber", 43_600),
         ],
         "the least a leg of each module declared in the proof"
     );
@@ -853,6 +857,21 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
                 room(15_293, 221),
                 0
             ),
+            ("saber", Before::There, (20, 40, 0, 0), room(21_146, 334), 0),
+            (
+                "saber",
+                Before::Absent,
+                (20, 20, 20, 0),
+                room(22_926, 309),
+                0
+            ),
+            (
+                "saber",
+                Before::Lamports,
+                (20, 20, 0, 20),
+                room(23_500, 302),
+                0
+            ),
         ],
         "by module and state: swaps, creations that found, made and made at an address with \
          lamports, the least room, the furthest a leg burnt over its number"
@@ -1189,6 +1208,7 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 none,
                 Some(1_124)
             ),
+            ("found, and absent", "saber", 20, 8_730, none, Some(12_067)),
             (
                 "found, and lamports",
                 "archer",
@@ -1366,6 +1386,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 Some(482)
             ),
             (
+                "found, and lamports",
+                "saber",
+                20,
+                11_811,
+                (0, 0),
+                Some(8_986)
+            ),
+            (
                 "absent, and lamports",
                 "archer",
                 4,
@@ -1540,6 +1568,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 2_797,
                 none,
                 Some(8_860)
+            ),
+            (
+                "absent, and lamports",
+                "saber",
+                20,
+                2_797,
+                none,
+                Some(19_803)
             ),
         ],
         "by what the copy said and what the chain had, and by module: the swaps whose \
@@ -1859,6 +1895,14 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 None
             ),
             (
+                "found, and absent",
+                "saber",
+                2,
+                17_804,
+                (0, 0),
+                Some(75_969)
+            ),
+            (
                 "found, and lamports",
                 "archer",
                 2,
@@ -2011,6 +2055,14 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 None
             ),
             (
+                "found, and lamports",
+                "saber",
+                2,
+                23_966,
+                (0, 0),
+                Some(69_807)
+            ),
+            (
                 "absent, and lamports",
                 "archer",
                 2,
@@ -2161,6 +2213,14 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 5_938,
                 none,
                 Some(7_690)
+            ),
+            (
+                "absent, and lamports",
+                "saber",
+                2,
+                5_938,
+                none,
+                Some(91_440)
             ),
         ],
         "by what the copy said and what the chain had, and by module: the swaps whose two \
@@ -2501,7 +2561,8 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("raydium-clmm", 32, 0),
             ("raydium-cpmm", 17, 0),
             ("raydium-launchlab", 17, 0),
-            ("raydium-v4", 15, 0)
+            ("raydium-v4", 15, 0),
+            ("saber", 0, 0),
         ],
         "by module: what the venue's program burnt more beside the calls with one account \
          alone at its costliest, the other as made, at the most; and with both on a leg of one \
@@ -2554,7 +2615,8 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("raydium-clmm", (32, 14), 389, 55, 2_732, 0),
             ("raydium-cpmm", (204, 48), 637, 34, 155, 0),
             ("raydium-launchlab", (60, 32), 637, 34, 8_819, 0),
-            ("raydium-v4", (48, 0), 36, 30, 3_631, 0)
+            ("raydium-v4", (48, 0), 36, 30, 3_631, 0),
+            ("saber", (20, 0), 6, 0, 10_715, 0),
         ],
         "by module: the swaps, those of a mint under Token-2022; what the accounts at their \
          costliest cost a leg at the most, and of it the venue's program beside the calls; \

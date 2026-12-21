@@ -226,6 +226,18 @@ const ROWS: [Row; 22] = [
             "independent",
         ],
     },
+    Row {
+        folder: "saber",
+        dex: "Saber",
+        aliases: &[],
+        words: [
+            "vault_cp",
+            "vault_balances",
+            "numeric",
+            "none",
+            "independent",
+        ],
+    },
 ];
 
 /// What the router knows of a venue, which no word of the table reads.
@@ -317,6 +329,7 @@ const BEFORE_READY: [(&str, bool); 22] = [
     ("Meteora DLMM Pro", true),
     ("JupLend AMM", true),
     ("Gavel", true),
+    ("Saber", true),
 ];
 
 /// **Before the router has started, `/venues` answers as it does while not

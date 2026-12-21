@@ -659,6 +659,28 @@ Also proved: the bytes other builds of the program read as a fee of the pool's o
 |---|---:|---|
 | PancakeSwap | 432,564,695 | `9ce4a4342cc1bf1dbc7f94da433811593ebd8bcb3ae47487c74421726c0d1978` |
 
+### Saber
+
+`tests/saber.rs`, on seven pools: USDC against USDT, its amplification ramped down and the ramp over; one all on one side, 992 million of a coin against 0.67 USDC; one of a coin against less than a thousandth of a SOL; a paused one; two coins of nine decimals; an amplification of one with a fee of 6%, half of it the admin's; and two coins of eight decimals.
+
+Also proved: a frozen vault, either one; an admin-fee account closed, which stops the swaps that pay out of its side though the admin's share is nothing; another wallet paid, another payer; the invariant and the new reserve turn for turn as the program's Newton's method settles them, which the compute declared counts.
+
+Not proved: a swap on the clock while an amplification ramps (no pool ramped when the cases were recorded; the crate's tests hold the formula); a swap whose invariant takes so many turns that no transaction holds what the leg would declare: the module refuses it (`unsupported`) where the program alone would run it, thirteen sizes of the ladder on the pool all on one side. No exact output (no instruction). No trade decoder.
+
+| Case | Slot | What it holds |
+|---|---:|---|
+| `saber-usdc-usdt` | 483,925,711 | USDC against USDT, 198,013 and 828,488, the ramp from 8,000 to 5,000 over |
+| `saber-imbalanced` | 483,925,830 | 992,300,016 of a coin against 0.67 USDC, all 256 turns for the invariant from the coin's side |
+| `saber-sol` | 483,925,887 | 946,440,980 of a coin against 0.000338 wrapped SOL |
+| `saber-paused` | 483,925,940 | a paused pool of a coin against USDC |
+| `saber-nine-decimals` | 483,925,995 | 151,352 against 132,127, nine decimals each, an amplification of 1,000 |
+| `saber-amp-one-high-fee` | 483,926,049 | a billion a side, an amplification of one, a fee of 6% and half of it the admin's |
+| `saber-eight-decimals` | 483,926,110 | 100,531 against 72,770, eight decimals each, an amplification of 750 |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---:|---|
+| Saber | 119,721,738 | `eeacf0770556dabc19c0c5e11e3f3d743367e200781bdc3d9d1c5b49c2ca6992` |
+
 ## A route through the `swap` program
 
 `tests/route.rs` runs what `dad-assembler` builds for a route, unchanged, on
