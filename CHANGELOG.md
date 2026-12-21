@@ -8,6 +8,11 @@ follow [semantic versioning](https://semver.org/).
 
 ### Protocol modules
 
+- A protocol module, experimental: `venues/gavel`, a constant
+  product with a virtual order each leader window that takes a trade back
+  to the window's first price. A quote takes the window of its clock: the
+  order first, then the curve. Exact in and exact out, both ways, each
+  pinned to the atom the program pays.
 - `venues/deriverse` opens on a router started from nothing. Its pools
   open through the program-wide maps, read from the node since they are no
   longer watched; the pool, standing in for them, did not want them, and

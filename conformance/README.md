@@ -523,6 +523,27 @@ Not proved: curves other than constant product (not priced); exact output (no in
 |---|---:|---|
 | FluxBeam | 207,458,738 | `8065afdd131ae8a09e2493c6a03fcd1c5ae7a6fb799dc48bd3ab19de05bf134f` |
 
+### Gavel
+
+`tests/gavel.rs`, on six pools of Ellipsis Labs' Plasma program: the deepest, SOL against a coin at 30 basis points all of them the protocol's; a thin one at the same fee; one of no fee; one at 25 basis points whose LPs keep nine tenths of it; one quoted in another token than SOL; and one with no LP shares, its vaults closed. Every swap pays the module's quote to the atom, each way, from an atom up and with the output pinned either way; one atom short, the program refuses it for its limit (its builtin `InvalidArgument`); where the module has no number for the depth, the program refuses the swap too.
+
+Also proved: the virtual order of a window. A swap of a hundredth of a reserve moves each pool; in the same window, 71 swaps the other way, at four sizes and pinned either way, are paid what the module quotes on the pool as the first swap left it, which fills the order at the snapshot's price before the curve; a few seconds on, in the next window, 35 more find no order and are paid the curve, as quoted. The program pays only the token accounts of the wallet that signs: a leg for another wallet is declined, and a swap written to pay another's account is refused (`IllegalOwner`). A pool whose fee recipients hold no share, written so, is refused by both; written back, it trades. The spot answer and the small-trade bound hold on every pool and on every pool with its order.
+
+Not proved: a vault frozen by its mint's issuer (a quote reads no vault; the program would refuse the swap); the LP reward factor past 2⁷⁹ (not checked). No trade decoder.
+
+| Case | Slot | What it holds |
+|---|---:|---|
+| `gavel-deep` | 483,932,572 | the deepest pool, SOL against a coin, 30 basis points all of them the protocol's |
+| `gavel-thin` | 483,932,630 | a thin SOL pair at the same fee |
+| `gavel-no-fee` | 483,932,689 | a pool of no fee, its snapshot of a past window apart from its reserves |
+| `gavel-lp-share` | 483,932,748 | 25 basis points, the protocol's part 10%: the LPs' fees and reward factor move |
+| `gavel-other-quote` | 483,932,807 | a pool quoted in another token than SOL |
+| `gavel-empty` | 483,932,872 | no LP shares and closed vaults: opened, stopped by its bytes, not priced |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---:|---|
+| Plasma | 363,331,997 | `aaed24eabdb2292129a86bcbc77fe31c1474bcb887260a535d1aeb844fd019fa` |
+
 ### Archer
 
 `tests/archer.rs`, on the SOL/USDC market. A sell of 1 SOL and a buy of

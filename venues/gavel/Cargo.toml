@@ -1,0 +1,20 @@
+# dad-venue-gavel: Gavel, Ellipsis Labs' Plasma AMM: constant-product pools
+# that keep their reserves in their own account, with a virtual limit order
+# at the price of the last leader window.
+[package]
+name = "dad-venue-gavel"
+description = "Gavel (Ellipsis Labs' Plasma AMM) as a protocol module: constant-product pools priced on what their account tracks, with the virtual limit order at the snapshot of each four-slot window, both sides pinned either way."
+version = "0.1.0"
+edition.workspace = true
+rust-version = "1.98"
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+# One division in 256 bits: an amount at the rate of two reserves and a fee.
+dad-num = { path = "../../crates/num" }
+# Token accounts and the addresses derived from them.
+dad-token = { path = "../../crates/token" }
+# The contract.
+dad-venue = { path = "../../crates/venue" }

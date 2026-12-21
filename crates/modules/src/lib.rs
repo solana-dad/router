@@ -46,6 +46,9 @@ pub fn public() -> Vec<Module> {
             .decoder(&dad_venue_dlmm_pro::decode::DECODER)
             .swap_calls(TICKS),
         Module::new(&dad_venue_fluxbeam::MODULE).swap_calls(TAGGED_SWAP),
+        Module::new(&dad_venue_gavel::MODULE)
+            .swap_calls(SIDE_AND_TYPE)
+            .experimental(),
         Module::new(&dad_venue_heaven::MODULE).decoder(&dad_venue_heaven::decode::DECODER),
         Module::new(&dad_venue_juplend::MODULE).swap_calls(MARKET_POOLS),
         Module::new(&dad_venue_manifest::MODULE)
@@ -113,6 +116,19 @@ const DERIVERSE: SwapCalls = SwapCalls {
 /// tag, pins its input.
 const TAGGED_SWAP: SwapCalls = SwapCalls {
     exact_in: &[&dad_venue_fluxbeam::program::instruction::SWAP],
+    ..NONE
+};
+
+/// **A constant product's `Swap` that says its side and its type in two
+/// bytes**, told by its one-byte tag: the type, past the side, is 0 where
+/// it pins the input and 1 where it pins the output.
+const SIDE_AND_TYPE: SwapCalls = SwapCalls {
+    by_byte: &[SideByte {
+        call: &dad_venue_gavel::program::instruction::SWAP,
+        at: dad_venue_gavel::trade::MODE_AT as usize,
+        exact_in: dad_venue_gavel::trade::EXACT_IN,
+        exact_out: dad_venue_gavel::trade::EXACT_OUT,
+    }],
     ..NONE
 };
 
