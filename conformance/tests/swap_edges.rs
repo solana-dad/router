@@ -1000,13 +1000,14 @@ fn a_groups_reads_are_checked_where_spec_4_6_1_says() {
 }
 
 /// The public modules this bench builds.
-fn public_modules() -> [&'static dyn dad_venue::Venue; 21] {
+fn public_modules() -> [&'static dyn dad_venue::Venue; 22] {
     [
         &dad_venue_archer::MODULE,
         &dad_venue_byreal::MODULE,
         &dad_venue_deriverse::MODULE,
         &dad_venue_dlmm_pro::MODULE,
         &dad_venue_fluxbeam::MODULE,
+        &dad_venue_gavel::MODULE,
         &dad_venue_heaven::MODULE,
         &dad_venue_juplend::MODULE,
         &dad_venue_manifest::MODULE,

@@ -109,6 +109,77 @@ fn a_modules_row_rehearsed_on_its_own_deploy_carries_a_route() {
     land(&market, &built, &built.instructions).unwrap();
 }
 
+/// Register Gavel on the recorded executable and route USDC through SOL
+/// into the recorded Gavel market. Check the row and the output on chain
+/// state held entirely by the bench.
+#[test]
+fn a_gavel_row_added_to_the_config_carries_a_two_hop_route() {
+    let mut market = Market::of(&["gavel-deep", "raydium-cpmm-sol-usdc"]);
+    let cpmm = &dad_venue_raydium_cpmm::MODULE;
+    let gavel = &dad_venue_gavel::MODULE;
+    let reference = market.deploy(&[]);
+    let (deploy, admin) = own_deploy(&mut market, &reference);
+    let params = Params {
+        fee_authority: [0; 32],
+        max_fee_bps: 0,
+        max_slack_bps: 100,
+        flags: 0,
+        t22_denied_ext: CANONICAL_T22_DENIED,
+    };
+    market
+        .bench
+        .send(&[deploy.init_config(admin, &params).unwrap()])
+        .unwrap();
+    market
+        .bench
+        .send(&[deploy.set_venue(admin, 0, &row(cpmm).unwrap())])
+        .unwrap();
+    let data = market.bench.account(&deploy.config).unwrap().data;
+    let slot = next_slot(&data).unwrap();
+    assert_eq!(slot, 1);
+    let ours = row(gavel).unwrap();
+    market
+        .bench
+        .send(&[deploy.set_venue(admin, slot, &ours)])
+        .unwrap();
+    let written = market.bench.account(&deploy.config).unwrap().data;
+    assert_eq!(held_row(&written, usize::from(slot)).unwrap(), ours);
+    assert_eq!(next_slot(&written), Ok(2));
+    let on_it = dad_assembler::Deploy {
+        program: deploy.program,
+        config: deploy.config,
+        config_data: written,
+        program_bytes: reference.program_bytes,
+    };
+    let first = market.pool(cpmm);
+    let second = market.pool(gavel);
+    let input = first.pair().other(&WRAPPED_SOL_MINT).unwrap();
+    let amount = 100_000_000;
+    let trader = market.bench.trader;
+    market
+        .bench
+        .fund(&trader, &input.mint, &input.token_program, amount)
+        .unwrap();
+    let steps = chain(&market.bench, &[&*first, &*second], input.mint, amount);
+    let route = [(&*first, steps[0]), (&*second, steps[1])];
+    let built = market
+        .build(
+            &on_it,
+            &[(&route, 10_000)],
+            &Ask::EXACT_IN,
+            &market.bench.chain(),
+        )
+        .unwrap();
+    assert_eq!(built.form, Form::Route);
+    let landed = land(&market, &built, &built.instructions).unwrap();
+    let out = second.pair().other(&WRAPPED_SOL_MINT).unwrap();
+    let account = dad_token::pda::ata(&market.bench.trader, &out.token_program, &out.mint).unwrap();
+    assert_eq!(
+        landed.outcome.token_delta(&account),
+        i128::from(steps[1].amount_out)
+    );
+}
+
 /// **The same executable at a second address**, the bench's payer its
 /// upgrade authority and so the admin its `INIT_CONFIG` makes.
 fn own_deploy(market: &mut Market, reference: &dad_assembler::Deploy) -> (Deploy, Address) {
