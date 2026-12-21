@@ -8,6 +8,10 @@ follow [semantic versioning](https://semver.org/).
 
 ### Protocol modules
 
+- A pool says where its venue's program holds no minimum
+  (`Pool::requires_swap_program`): it is then built only inside the `swap`
+  program, which holds the floor, never as a direct swap, and not at all
+  while the config has no row of its venue.
 - A protocol module, experimental: `venues/gavel`, a constant
   product with a virtual order each leader window that takes a trade back
   to the window's first price. A quote takes the window of its clock: the

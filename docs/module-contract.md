@@ -289,6 +289,12 @@ Creating token accounts, wrapping SOL, the compute budget and the `swap`
 program's instruction around a route are not a module's: they are written
 once, by the code that assembles the transaction.
 
+What the pool itself says of its legs:
+
+| Method | What it says |
+|---|---|
+| `Pool::requires_swap_program()` | `true` where the venue's program holds no minimum: it fills what it can and succeeds. Its legs are then built only inside the `swap` program, which holds the route's floor; a direct swap is declined, and so is every route while no row of the config names the venue. `false` by default. |
+
 ## Two facts a route depends on
 
 A search ranks routes with them, an assembler chooses a route's form with
