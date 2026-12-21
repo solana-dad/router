@@ -185,6 +185,9 @@ fn one(
     if let [alone] = steps {
         let info = alone.pool.info();
         if req.min_profit.is_none() && swap_ix::row_of(&config, &info.program, info.id).is_none() {
+            if alone.pool.requires_swap_program() {
+                return Err(Declined::VenueNotAllowed(info.id));
+            }
             return direct::assemble(alone, req, legs, addresses, shaping);
         }
     }
