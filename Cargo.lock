@@ -325,6 +325,7 @@ dependencies = [
  "dad-venue-raydium-launchlab",
  "dad-venue-raydium-v4",
  "dad-venue-saros",
+ "dad-venue-stabble-clmm",
  "dad-venue-stepn",
  "dad-venue-token-swap",
 ]
@@ -866,6 +867,16 @@ dependencies = [
  "dad-token",
  "dad-venue",
  "dad-venue-token-swap",
+]
+
+[[package]]
+name = "dad-venue-stabble-clmm"
+version = "0.1.0"
+dependencies = [
+ "dad-decode",
+ "dad-token",
+ "dad-venue",
+ "dad-venue-raydium-clmm",
 ]
 
 [[package]]

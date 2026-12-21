@@ -58,6 +58,7 @@ dad-venue-orca-whirlpool = { path = "../venues/orca-whirlpool" }
 dad-venue-orca-v1 = { path = "../venues/orca-v1" }
 dad-venue-orca-v2 = { path = "../venues/orca-v2" }
 dad-venue-pancakeswap = { path = "../venues/pancakeswap" }
+dad-venue-stabble-clmm = { path = "../venues/stabble-clmm" }
 dad-venue-penguin = { path = "../venues/penguin" }
 dad-venue-pumpswap = { path = "../venues/pumpswap" }
 dad-venue-raydium-clmm = { path = "../venues/raydium-clmm" }

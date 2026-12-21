@@ -34,6 +34,7 @@ dad-venue-orca-v2       # a module under proof
 dad-venue-stepn         # a module under proof
 dad-venue-token-swap   # a module under proof
 dad-venue-pancakeswap   # a module under proof
+dad-venue-stabble-clmm  # a module under proof
 dad-venue-penguin       # a module under proof
 dad-venue-pumpfun       # a module under proof
 dad-venue-pumpswap      # a module under proof

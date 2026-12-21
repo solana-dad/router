@@ -1,0 +1,24 @@
+# dad-venue-stabble-clmm: Stabble's concentrated-liquidity pools as a
+# module. Everything the rest of the code knows of the protocol is in this
+# folder; the program is built from the source of Raydium's concentrated
+# pools, whose module it is parameterized from.
+[package]
+name = "dad-venue-stabble-clmm"
+description = "Stabble CLMM as a protocol module: its program, its declaration, and what its build reads differently from the program it is built from."
+version = "0.1.0"
+edition.workspace = true
+rust-version = "1.98"
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+
+[dependencies]
+dad-decode = { version = "0.1.0", path = "../../crates/decode" }
+dad-venue = { version = "0.1.1", path = "../../crates/venue" }
+# The walk, the quote, the leg and the decoder of the program it is built
+# from, parameterized by what its build reads differently.
+dad-venue-raydium-clmm = { version = "0.2.0", path = "../raydium-clmm" }
+
+[dev-dependencies]
+# The token programs and wrapped SOL, which the recorded pool trades.
+dad-token = { path = "../../crates/token" }

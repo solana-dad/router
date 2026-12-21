@@ -73,6 +73,7 @@ fn modules() -> Vec<(&'static str, &'static dyn Venue)> {
         ("raydium-launchlab", &dad_venue_raydium_launchlab::MODULE),
         ("raydium-v4", &dad_venue_raydium_v4::MODULE),
         ("saros", &dad_venue_saros::MODULE),
+        ("stabble-clmm", &dad_venue_stabble_clmm::MODULE),
         ("stepn", &dad_venue_stepn::MODULE),
         ("token-swap", &dad_venue_token_swap::MODULE),
     ]
@@ -338,6 +339,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("raydium-launchlab", 11),
             ("raydium-v4", 9),
             ("saros", 5),
+            ("stabble-clmm", 5),
             ("stepn", 4),
             ("token-swap", 6),
         ]
@@ -371,6 +373,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("raydium-launchlab", 14),
             ("raydium-v4", 12),
             ("saros", 12),
+            ("stabble-clmm", 4),
             ("stepn", 8),
             ("token-swap", 16),
         ],
@@ -423,6 +426,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("raydium-launchlab", 51_065),
             ("raydium-v4", 20_000),
             ("saros", 48_000),
+            ("stabble-clmm", 113_559),
             ("stepn", 60_000),
             ("token-swap", 66_000),
         ],
@@ -789,13 +793,6 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
                 0
             ),
             (
-                "orca-v1",
-                Before::There,
-                (12, 24, 0, 0),
-                room(11_143, 257),
-                0
-            ),
-            (
                 "omnipair",
                 Before::There,
                 (28, 56, 0, 0),
@@ -814,6 +811,13 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
                 Before::Lamports,
                 (28, 28, 0, 28),
                 room(37_194, 255),
+                0
+            ),
+            (
+                "orca-v1",
+                Before::There,
+                (12, 24, 0, 0),
+                room(11_143, 257),
                 0
             ),
             (
@@ -1053,6 +1057,27 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
                 Before::Lamports,
                 (16, 16, 0, 16),
                 room(23_774, 263),
+                0
+            ),
+            (
+                "stabble-clmm",
+                Before::There,
+                (24, 48, 0, 0),
+                room(43_625, 296),
+                0
+            ),
+            (
+                "stabble-clmm",
+                Before::Absent,
+                (24, 24, 24, 0),
+                room(45_362, 287),
+                0
+            ),
+            (
+                "stabble-clmm",
+                Before::Lamports,
+                (24, 24, 0, 24),
+                room(45_979, 284),
                 0
             ),
             ("stepn", Before::There, (16, 32, 0, 0), room(24_928, 288), 0),
@@ -1477,6 +1502,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 Some(1_124)
             ),
             ("found, and absent", "saros", 16, 8730, (0, 0), Some(10830)),
+            (
+                "found, and absent",
+                "stabble-clmm",
+                24,
+                8729,
+                (0, 0),
+                Some(34_546)
+            ),
             ("found, and absent", "stepn", 16, 8730, (0, 0), Some(15568)),
             (
                 "found, and absent",
@@ -1624,6 +1657,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             ),
             (
                 "found, and lamports",
+                "omnipair",
+                28,
+                11_811,
+                (0, 0),
+                Some(22_680)
+            ),
+            (
+                "found, and lamports",
                 "orca-v1",
                 12,
                 11_811,
@@ -1653,14 +1694,6 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 17_066,
                 none,
                 Some(32_697)
-            ),
-            (
-                "found, and lamports",
-                "omnipair",
-                28,
-                11_811,
-                (0, 0),
-                Some(22_680)
             ),
             (
                 "found, and lamports",
@@ -1725,6 +1758,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 11811,
                 (0, 0),
                 Some(7749)
+            ),
+            (
+                "found, and lamports",
+                "stabble-clmm",
+                24,
+                11_810,
+                (0, 0),
+                Some(31_465)
             ),
             (
                 "found, and lamports",
@@ -1880,6 +1921,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             ),
             (
                 "absent, and lamports",
+                "omnipair",
+                28,
+                2797,
+                (0, 0),
+                Some(33_497)
+            ),
+            (
+                "absent, and lamports",
                 "orca-v1",
                 12,
                 2_797,
@@ -1917,14 +1966,6 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 2797,
                 (0, 0),
                 Some(26006)
-            ),
-            (
-                "absent, and lamports",
-                "omnipair",
-                28,
-                2797,
-                (0, 0),
-                Some(33_497)
             ),
             (
                 "absent, and lamports",
@@ -1981,6 +2022,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 2797,
                 (0, 0),
                 Some(18566)
+            ),
+            (
+                "absent, and lamports",
+                "stabble-clmm",
+                24,
+                2796,
+                (0, 0),
+                Some(42_281)
             ),
             (
                 "absent, and lamports",
@@ -2461,6 +2510,14 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
             ),
             (
                 "found, and lamports",
+                "omnipair",
+                4,
+                23_966,
+                (0, 0),
+                Some(12_310)
+            ),
+            (
+                "found, and lamports",
                 "orca-v1",
                 4,
                 23_966,
@@ -2506,14 +2563,6 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 28_589,
                 (22, 10_466),
                 None
-            ),
-            (
-                "found, and lamports",
-                "omnipair",
-                4,
-                23_966,
-                (0, 0),
-                Some(12_310)
             ),
             (
                 "found, and lamports",
@@ -2686,6 +2735,14 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
             ),
             (
                 "absent, and lamports",
+                "omnipair",
+                4,
+                5938,
+                (0, 0),
+                Some(33_943)
+            ),
+            (
+                "absent, and lamports",
                 "orca-v1",
                 4,
                 5_938,
@@ -2731,14 +2788,6 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 5_938,
                 none,
                 Some(15_870)
-            ),
-            (
-                "absent, and lamports",
-                "omnipair",
-                4,
-                5938,
-                (0, 0),
-                Some(33_943)
             ),
             (
                 "absent, and lamports",
@@ -3152,6 +3201,7 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("raydium-launchlab", 17, 0),
             ("raydium-v4", 15, 0),
             ("saros", 0, 0),
+            ("stabble-clmm", 26, 0),
             ("stepn", 0, 0),
             ("token-swap", 0, 0),
         ],
@@ -3215,6 +3265,7 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("raydium-launchlab", (60, 32), 637, 34, 3_883, 0),
             ("raydium-v4", (48, 0), 36, 30, 3_631, 0),
             ("saros", (16, 0), 6, 0, 8_598, 0),
+            ("stabble-clmm", (24, 0), 53, 46, 19_155, 0),
             ("stepn", (16, 0), 6, 0, 10_617, 0),
             ("token-swap", (16, 0), 6, 0, 11_543, 0),
         ],

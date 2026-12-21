@@ -123,6 +123,10 @@ pub fn public() -> Vec<Module> {
             .decoder(&dad_venue_saros::DECODER)
             .swap_calls(TAGGED_SWAP)
             .experimental(),
+        Module::new(&dad_venue_stabble_clmm::MODULE)
+            .decoder(&dad_venue_stabble_clmm::decode::DECODER)
+            .swap_calls(CONCENTRATED)
+            .experimental(),
         Module::new(&dad_venue_stepn::MODULE)
             .decoder(&dad_venue_stepn::DECODER)
             .swap_calls(TAGGED_SWAP)
@@ -476,7 +480,7 @@ mod tests {
                 Some(m.venue().info().name)
             })
             .collect();
-        assert_eq!(decoded.len(), 24, "{decoded:?}");
+        assert_eq!(decoded.len(), 27, "{decoded:?}");
         assert!(dad_decode::Decoders::new(modules.iter().filter_map(|m| m.decoded())).is_ok());
     }
 }

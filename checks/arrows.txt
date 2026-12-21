@@ -40,6 +40,7 @@ venues/*        -> dad-decode
 # the build reads differently.
 venues/byreal   -> dad-venue-raydium-clmm
 venues/pancakeswap -> dad-venue-raydium-clmm
+venues/stabble-clmm -> dad-venue-raydium-clmm
 venues/token-swap -> dad-venue-fluxbeam
 venues/guacswap -> dad-venue-bonkswap
 venues/stepn    -> dad-venue-token-swap
