@@ -190,6 +190,20 @@ pub trait Venue: Send + Sync + 'static {
         Vec::new()
     }
 
+    /// **Whether a router lists every pool of the venue once, at its
+    /// start**: `true` for a venue of thousands of pools at most, many of
+    /// which trade seldom, so that a pool is quoted before its next trade
+    /// writes it. The router scans the venue's program by each
+    /// [`Watch`](crate::Watch) of [`Role::Pool`] in its
+    /// [`Info`] (owner, first bytes, length), reads what the
+    /// scan names, and keeps each account [`Venue::names`] reads as a pool.
+    /// `false`, the default: a venue of many pools (a launchpad's curves),
+    /// whose pools are found by [`Venue::derive`], [`Venue::scan`] and
+    /// the feed's writes.
+    fn census(&self) -> bool {
+        false
+    }
+
     /// **The instructions of the venue's program that are swaps**, each
     /// by the first bytes of its data (an Anchor discriminator, a tag): what
     /// a caller that reads the chain's transactions counts as a trade of

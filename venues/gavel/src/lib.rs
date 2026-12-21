@@ -189,6 +189,12 @@ impl Venue for Gavel {
             .to_vec()
     }
 
+    /// Fifty-odd pools, most trading a few times a day: listed at the
+    /// router's start, not at their next trade.
+    fn census(&self) -> bool {
+        true
+    }
+
     fn open(&self, at: &Candidate, accounts: &dyn Accounts) -> Result<Arc<dyn Pool>, Refusal> {
         GavelPool::at(at.pool, accounts).map(|pool| Arc::new(pool) as Arc<dyn Pool>)
     }

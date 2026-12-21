@@ -164,6 +164,13 @@ impl Venue for Template {
             .to_vec()
     }
 
+    /// A venue of thousands of pools at most, many of which trade seldom,
+    /// asks the router to list them all at its start; a venue of many
+    /// (a launchpad's curves) keeps the default, `false`.
+    fn census(&self) -> bool {
+        true
+    }
+
     fn open(&self, at: &Candidate, accounts: &dyn Accounts) -> Result<Arc<dyn Pool>, Refusal> {
         TemplatePool::at(at.pool, accounts).map(|pool| Arc::new(pool) as Arc<dyn Pool>)
     }

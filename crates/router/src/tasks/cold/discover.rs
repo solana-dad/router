@@ -77,7 +77,7 @@ pub const TIER_POOLS: usize = 4;
 const TIER_DUST: u64 = 100;
 
 /// The most accounts one read of a scan's answer asks, or of [`tiers`].
-const READ_CHUNK: usize = 100;
+pub(super) const READ_CHUNK: usize = 100;
 
 /// What the discoveries did, counted.
 #[derive(Default)]
@@ -107,7 +107,8 @@ struct Counts {
 /// **The cold path's discoveries**: one a mint, the scans' turns.
 pub(crate) struct Discovery {
     made: OnceLock<Arc<Discoveries>>,
-    permits: Arc<Permits>,
+    /// The scans' turns, the census's with the discoveries'.
+    pub(super) permits: Arc<Permits>,
     /// Discoveries waiting for their scans.
     scanning: Arc<AtomicUsize>,
     counts: Counts,
@@ -146,7 +147,7 @@ impl Discovery {
         REMEMBERED
     }
 
-    fn scan_wait(&self) -> Duration {
+    pub(super) fn scan_wait(&self) -> Duration {
         #[cfg(test)]
         if let Some((_, wait)) = self.times.get() {
             return *wait;
@@ -587,7 +588,7 @@ fn of_mint(ctx: &Ctx, coin: &Address, notes: Vec<PoolNote>) -> Vec<PoolNote> {
 }
 
 /// Notes `notes` in the directory, on the blocking threads.
-async fn note(ctx: &Arc<Ctx>, notes: Vec<PoolNote>) {
+pub(super) async fn note(ctx: &Arc<Ctx>, notes: Vec<PoolNote>) {
     add(&ctx.tasks.cold.discovery.counts.noted, notes.len() as u64);
     let dir = ctx.dir.clone();
     let _ = ctx

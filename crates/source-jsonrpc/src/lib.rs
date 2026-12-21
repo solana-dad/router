@@ -162,6 +162,10 @@ pub struct Settings {
     pub blocks: Option<bool>,
     /// Override only `getBlockStats`, without skipping standard discovery.
     pub block_stats: Option<bool>,
+    /// Override only `getProgramAccounts`, without skipping standard
+    /// discovery: an endpoint whose discovery lists its own methods alone,
+    /// as solana.dad's does, can serve scans it does not name.
+    pub program_scan: Option<bool>,
     /// The installed modules' spellings and IDs for pool hints: a row's
     /// `venue` must be one of them, as written.
     pub market_venues: Vec<(&'static str, VenueId)>,
@@ -183,6 +187,7 @@ impl Settings {
             market_lookup: None,
             blocks: None,
             block_stats: None,
+            program_scan: None,
             market_venues: Vec::new(),
         }
     }
@@ -202,6 +207,7 @@ impl fmt::Debug for Settings {
             .field("market_lookup", &self.market_lookup)
             .field("blocks", &self.blocks)
             .field("block_stats", &self.block_stats)
+            .field("program_scan", &self.program_scan)
             .finish_non_exhaustive()
     }
 }
@@ -416,6 +422,9 @@ impl JsonRpc {
         if let Some(stated) = settings.block_stats {
             abilities.block_stats = stated;
         }
+        if let Some(stated) = settings.program_scan {
+            abilities.program_scan = stated;
+        }
         abilities.market_lookup &= !settings.market_venues.is_empty();
         Ok(JsonRpc {
             endpoint,
@@ -450,6 +459,7 @@ impl JsonRpc {
         let market_lookup = settings.market_lookup;
         let blocks = settings.blocks;
         let block_stats = settings.block_stats;
+        let program_scan = settings.program_scan;
         let mut reader = JsonRpc::new(settings)?;
         if !stated {
             reader.abilities = reader.discover().await.map_err(OpenError::Read)?;
@@ -463,6 +473,9 @@ impl JsonRpc {
             }
             if let Some(stated) = block_stats {
                 reader.abilities.block_stats = stated;
+            }
+            if let Some(stated) = program_scan {
+                reader.abilities.program_scan = stated;
             }
             reader.abilities.market_lookup &= !reader.market_venues.is_empty();
         }

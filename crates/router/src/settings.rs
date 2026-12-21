@@ -80,7 +80,7 @@ const fn key(section: &'static str, key: &'static str, default: &'static str) ->
 
 /// **Every key there is**, in the order of `docs/settings.md` and of what
 /// the start prints.
-pub const KEYS: [Key; 66] = [
+pub const KEYS: [Key; 67] = [
     key("feed", "kind", "yellowstone"),
     key("feed", "url", DEFAULT_FEED),
     key("feed", "token", "none"),
@@ -97,6 +97,7 @@ pub const KEYS: [Key; 66] = [
     key("rpc", "market_lookup", "none"),
     key("rpc", "blocks", "none"),
     key("rpc", "block_stats", "none"),
+    key("rpc", "program_scan", "none"),
     key("profile", "kind", "full"),
     key("profile", "venues", "all"),
     key("profile", "exclude_venues", "none"),
@@ -305,6 +306,9 @@ pub struct Rpc {
     /// State support for `getBlockStats`, or ask `rpc.discover` when
     /// unset.
     pub block_stats: Option<bool>,
+    /// State support for `getProgramAccounts`, or ask `rpc.discover` when
+    /// unset.
+    pub program_scan: Option<bool>,
 }
 
 /// `[profile]`: what the router follows.
@@ -557,6 +561,7 @@ impl Default for Settings {
                 market_lookup: None,
                 blocks: None,
                 block_stats: None,
+                program_scan: None,
             },
             profile: Profile {
                 kind: ProfileKind::Full,
@@ -1071,6 +1076,13 @@ impl Settings {
                     Some(switch(value)?)
                 }
             }
+            ("rpc", "program_scan") => {
+                self.rpc.program_scan = if unset(value) {
+                    None
+                } else {
+                    Some(switch(value)?)
+                }
+            }
             ("profile", "kind") => {
                 self.profile.kind = match value {
                     "full" => ProfileKind::Full,
@@ -1324,6 +1336,10 @@ impl Settings {
             ("rpc", "block_stats") => self
                 .rpc
                 .block_stats
+                .map_or_else(|| "none".to_string(), |b| b.to_string()),
+            ("rpc", "program_scan") => self
+                .rpc
+                .program_scan
                 .map_or_else(|| "none".to_string(), |b| b.to_string()),
             ("profile", "kind") => match self.profile.kind {
                 ProfileKind::Full => "full",

@@ -90,7 +90,9 @@ that serves `getMarket` but not `rpc.discover`, `rpc.blocks = true`
 the repair by blocks with no block asked at the start, and
 `rpc.block_stats = true` the chain's price
 from each block's prices on one that serves `getBlockStats` without
-naming it.
+naming it, and `rpc.program_scan = true` the scans (a coin never seen,
+the census of a quiet venue's pools at the start) on one that serves
+`getProgramAccounts` without naming it.
 `false` disables the lookup even if advertised, and `none` (the default)
 uses discovery. No setting is needed for ordinary account, blockhash and
 priority fee reads.
