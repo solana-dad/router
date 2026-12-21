@@ -98,7 +98,7 @@ static INFO: Info = Info {
     id: VenueId(10),
     name: "OrcaWhirlpool",
     label: "Orca Whirlpool",
-    aliases: &["Orca", "whirlpool", "Orca V2", "OrcaV2"],
+    aliases: &["Orca", "whirlpool"],
     program: PROGRAM,
     image: Image::Upgradeable(10_485_760),
     also_loads: &[(MEMO_PROGRAM, Image::Account(74_800))],
@@ -146,7 +146,7 @@ static INFO: Info = Info {
         split: None,
         exact_out: None,
         // The spellings it has always listed.
-        aliases: Some(&["Orca", "OrcaWhirlpool", "whirlpool", "Orca V2", "OrcaV2"]),
+        aliases: Some(&["Orca", "OrcaWhirlpool", "whirlpool"]),
     },
 };
 
