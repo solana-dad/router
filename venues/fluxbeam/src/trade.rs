@@ -12,7 +12,7 @@
 
 use dad_venue::{AccountMeta, Address, Instruction};
 
-use crate::program::{instruction, PROGRAM};
+use crate::program::instruction;
 
 /// The length of the instruction's data: the tag and two amounts.
 pub const DATA_LEN: usize = 17;
@@ -50,8 +50,9 @@ pub struct Accounts {
     pub pool_token_program: Address,
 }
 
-/// The swap: give exactly `amount_in`, receive at least `min_out`.
-pub fn swap(a: &Accounts, amount_in: u64, min_out: u64) -> Instruction {
+/// The swap of `program`'s deploy: give exactly `amount_in`, receive at
+/// least `min_out`.
+pub fn swap(program: Address, a: &Accounts, amount_in: u64, min_out: u64) -> Instruction {
     let readonly = |key: &Address| AccountMeta::new_readonly(*key, false);
     let writable = |key: &Address| AccountMeta::new(*key, false);
     let mut data = Vec::with_capacity(DATA_LEN);
@@ -59,7 +60,7 @@ pub fn swap(a: &Accounts, amount_in: u64, min_out: u64) -> Instruction {
     data.extend_from_slice(&amount_in.to_le_bytes());
     data.extend_from_slice(&min_out.to_le_bytes());
     Instruction {
-        program_id: PROGRAM,
+        program_id: program,
         accounts: vec![
             readonly(&a.pool),
             readonly(&a.authority),
@@ -104,7 +105,12 @@ mod tests {
             token_program_out: key(13),
             pool_token_program: key(14),
         };
-        let ix = swap(&accounts, 0x0102_0304_0506_0708, 0x1112_1314_1516_1718);
+        let ix = swap(
+            key(15),
+            &accounts,
+            0x0102_0304_0506_0708,
+            0x1112_1314_1516_1718,
+        );
         assert_eq!(ix.accounts.len(), 14);
         // The pool is named where the module says, and not written.
         assert_eq!(ix.accounts[POOL_AT].pubkey, accounts.pool);

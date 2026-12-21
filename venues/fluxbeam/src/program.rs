@@ -12,12 +12,13 @@ use dad_venue::Address;
 pub const PROGRAM: Address =
     Address::from_str_const("FLUXubRmkEi2q6K3Y9kBPg9248ggaZVsoSFhtJHSrm1X");
 
-/// **The authority of the pool at `pool`, made with `bump`**: the address
-/// the program signs for the pool's vaults and its pool mint as. Its only
-/// seed is the pool's address, with the bump the pool's account states.
+/// **The authority of the pool at `pool`, made with `bump`** under
+/// `program`: the address the program signs for the pool's vaults and its
+/// pool mint as. Its only seed is the pool's address, with the bump the
+/// pool's account states.
 /// `None` where the bump gives no address.
-pub fn authority(pool: &Address, bump: u8) -> Option<Address> {
-    pda::create(&[pool.as_ref(), &[bump]], &PROGRAM)
+pub fn authority(pool: &Address, bump: u8, program: &Address) -> Option<Address> {
+    pda::create(&[pool.as_ref(), &[bump]], program)
 }
 
 /// The first byte of an instruction's data: the program's tag for it.
@@ -38,7 +39,7 @@ mod tests {
     fn the_authority_is_derived_from_the_pool_and_its_bump() {
         let pool = Address::new_from_array([7; 32]);
         let (found, bump) = pda::find(&[pool.as_ref()], &PROGRAM).unwrap();
-        assert_eq!(authority(&pool, bump), Some(found));
+        assert_eq!(authority(&pool, bump, &PROGRAM), Some(found));
     }
 
     /// The address is the program's, as the chain names it.

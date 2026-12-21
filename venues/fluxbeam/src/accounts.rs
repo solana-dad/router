@@ -84,6 +84,9 @@ pub struct PoolState {
     pub fees: Fees,
     /// The byte of the curve's type, as written: [`Curve::of`] reads it.
     pub curve: u8,
+    /// The first word of the curve's parameters: a stable curve's
+    /// amplification, nothing on a constant product.
+    pub curve_word: u64,
 }
 
 impl PoolState {
@@ -129,6 +132,7 @@ impl PoolState {
                 host: fraction(Self::FEES_AT + 48)?,
             },
             curve: *data.get(Self::CURVE_AT)?,
+            curve_word: u64_at(data, Self::CURVE_AT + 1)?,
         })
     }
 }
