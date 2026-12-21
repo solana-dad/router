@@ -370,21 +370,21 @@ Not proved: a curve migrating into AMM v4 (none found); a curve complete but not
 
 | Case | Recorded at slot | What it is for |
 |---|---|---|
-| `raydium-launchlab-sol` | 481,830,113 | quoted in wrapped SOL, the platform's fee 0.75% and the creator's 0.05%, the fee vaults at addresses of a low bump at their bare seeds, the creator's not on chain yet |
-| `raydium-launchlab-sol-token-2022` | 481,830,416 | a coin under Token-2022, the platform's fee 5% and no creator's |
-| `raydium-launchlab-transfer-fee` | 481,830,527 | a coin that withholds on every transfer, no fee of the platform's or the creator's |
-| `raydium-launchlab-transfer-fee-creator` | 481,830,583 | the same kind of coin, the platform's fee 3% and the creator's 0.5% |
-| `raydium-launchlab-creator-fee` | 481,830,258 | quoted in wrapped SOL, the platform's fee 1% and the creator's 0.5% |
-| `raydium-launchlab-usd1` | 481,830,636 | quoted in USD1, partway to its target |
-| `raydium-launchlab-bonk` | 481,830,202 | quoted in a coin of the token program of five decimals |
-| `raydium-launchlab-xstock` | 481,830,694 | quoted in a stock token of Token-2022 that can be paused, a coin under Token-2022 |
-| `raydium-launchlab-taxed-quote` | 481,830,471 | quoted in a stock token of Token-2022 that withholds on every transfer, a coin that withholds too |
-| `raydium-launchlab-migrated` | 481,830,317 | migrated into CPMM, quoted in wrapped SOL; with its vaults, the pool it migrated into and that pool's config |
-| `raydium-launchlab-migrated-xstock` | 481,830,366 | migrated into CPMM, quoted in a stock token of Token-2022; with the same |
+| `raydium-launchlab-sol` | 484,285,484 | quoted in wrapped SOL, the platform's fee 0.75% and the creator's 0.05%, the fee vaults at addresses of a low bump at their bare seeds, the creator's not on chain yet |
+| `raydium-launchlab-sol-token-2022` | 484,285,541 | a coin under Token-2022, the platform's fee 5% and no creator's |
+| `raydium-launchlab-transfer-fee` | 484,285,658 | a coin that withholds on every transfer, no fee of the platform's or the creator's |
+| `raydium-launchlab-transfer-fee-creator` | 484,285,717 | the same kind of coin, the platform's fee 3% and the creator's 0.5% |
+| `raydium-launchlab-creator-fee` | 484,285,330 | quoted in wrapped SOL, the platform's fee 1% and the creator's 0.5% |
+| `raydium-launchlab-usd1` | 484,285,774 | quoted in USD1, partway to its target |
+| `raydium-launchlab-bonk` | 484,285,269 | quoted in a coin of the token program of five decimals |
+| `raydium-launchlab-xstock` | 484,285,828 | quoted in a stock token of Token-2022 that can be paused, a coin under Token-2022 |
+| `raydium-launchlab-taxed-quote` | 484,285,599 | quoted in a stock token of Token-2022 that withholds on every transfer, a coin that withholds too |
+| `raydium-launchlab-migrated` | 484,285,385 | migrated into CPMM, quoted in wrapped SOL; with its vaults, the pool it migrated into and that pool's config |
+| `raydium-launchlab-migrated-xstock` | 484,285,430 | migrated into CPMM, quoted in a stock token of Token-2022; with the same |
 
 | Program | Deployed at slot | SHA-256 of the executable |
 |---|---|---|
-| Raydium LaunchLab | 478,594,274 | `52826c5b1a4a0a4cde83c080db37d82f02728eaa593a550a0c63f00d2abf79d9` |
+| Raydium LaunchLab | 484,231,613 | `2411580d371c1e4945d030907dc78ac512682d855be99456267767b2b4ca40d4` |
 
 ### Meteora DLMM
 

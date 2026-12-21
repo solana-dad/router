@@ -117,7 +117,7 @@ static INFO: Info = Info {
     label: "RaydiumLaunchpad",
     aliases: &["LaunchLab", "Launchpad"],
     program: PROGRAM,
-    image: Image::Upgradeable(2_560_045),
+    image: Image::Upgradeable(999_285),
     also_loads: &[],
     kind: Kind::Curve,
     inverse: Inverse::Closed,
@@ -146,12 +146,16 @@ static INFO: Info = Info {
             len: Some(PlatformConfig::LEN),
         },
     ],
-    // The build mainnet runs since slot 478 594 274; the one before
-    // (30985f5e, deployed at 446 221 802) runs nowhere any more.
+    // The build mainnet runs since slot 484 231 613; the ones before
+    // (52826c5b, deployed at 478 594 274, and 30985f5e, at 446 221 802)
+    // run nowhere any more. The new build trades as the one before on
+    // every recorded case, and burns less: on the cases recorded at the
+    // build before, its legs burn at most 77,848 units where that one
+    // burnt 84,900.
     proved: &[ProgramBuild::new(
         PROGRAM,
-        "52826c5b1a4a0a4cde83c080db37d82f02728eaa593a550a0c63f00d2abf79d9",
-        478_594_274,
+        "2411580d371c1e4945d030907dc78ac512682d855be99456267767b2b4ca40d4",
+        484_231_613,
     )],
     // What a list of venues writes of it: the spellings it has always
     // listed.
