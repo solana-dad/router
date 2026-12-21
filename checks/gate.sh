@@ -77,6 +77,7 @@ crates=(
     "dad-venue-raydium-launchlab|-"
     "dad-venue-raydium-v4|-"
     "dad-venue-sendfun-amm|-"
+    "dad-venue-sendfun-launchpad|-"
     "dad-venue-trends|-"
     "dad-venue-virtuals|-"
     "dad-verify|-"

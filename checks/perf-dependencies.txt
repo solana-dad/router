@@ -50,6 +50,7 @@ dad-venue-raydium-cpmm  # a module that is measured
 dad-venue-raydium-launchlab  # a module that is measured
 dad-venue-raydium-v4    # a module that is measured
 dad-venue-sendfun-amm  # a module that is measured
+dad-venue-sendfun-launchpad  # a module that is measured
 dad-venue-trends       # a module that is measured
 dad-venue-virtuals     # a module that is measured
 dad-wire                # the `swap` program's config a measured build is built against

@@ -702,9 +702,9 @@ Not proved: a curve past the lamports where its drain stops or its second fees s
 
 `tests/sendfun_amm.rs`, on the two pools that hold wrapped SOL on mainnet, both of a creator's fee of ten basis points: each way over a ladder of amounts from an atom to more than a pool holds, 30 trades paid the quote to the atom, an atom more refused by the program for its minimum, and 6 refused by both where the module has no number.
 
-Also proved: the fee of a trade that names no partner, the program's five basis points and the creator's rounded up together; another wallet paying for the trader, beside the creation of the token accounts and alone; another input written where the leg says; the units each leg declares, for every wallet; a paused pool refused by both; trades read back by the decoder (`tests/decode_sendfun_amm.rs`).
+Also proved: the rates of a trade that names no partner, read from its platform's partner config: at six pairs of the program's rate and the LPs' written there, 72 trades paid the quote to the atom, and a config that leaves nothing of a trade, that is not one, or that is absent refused by both; another wallet paying for the trader, beside the creation of the token accounts and alone; another input written where the leg says; the units each leg declares, for every wallet; a paused pool refused by both; trades read back by the decoder (`tests/decode_sendfun_amm.rs`).
 
-Not proved: a partner's trade, which pays no program's fee and which a leg never names; pools quoted in another token, whose transfers call a program (the module does not price them); a creator's fee in another mode (none on mainnet).
+Not proved: a trade under another partner's config, which a leg never names; pools quoted in another token, whose transfers call a program (the module does not price them); a creator's fee in another mode (none on mainnet).
 
 | Case | Recorded at slot | What it is for |
 |---|---:|---|
@@ -714,6 +714,24 @@ Not proved: a partner's trade, which pays no program's fee and which a leg never
 | Program | Deployed at slot | SHA-256 of the executable |
 |---|---:|---|
 | send.fun AMM | 477,172,806 | `103d3f405c19e5f4150af8ebcc9621a77a3e44b37fafc2266ea7655e29be48e3` |
+
+### send.fun Launchpad
+
+`tests/sendfun_launchpad.rs`, on the two curves that raised the most wrapped SOL on mainnet and one that raised nothing yet: each way over a ladder of amounts from an atom to more than a curve holds, 23 trades paid the quote to the atom, an atom more refused by the program for its minimum, and 20 refused by both where the module has no number (a sale on a curve that raised nothing, a sale paid nothing).
+
+Also proved: the program's rate, read from its platform's partner config: at five rates written there, 75 trades paid and took what the module says to the atom, and a config that leaves nothing of a trade, that is not one, or that is absent refused by both; a buy past the coins left, which the program takes in part (what the last coins cost) and which completes the curve, after which both refuse every trade; another wallet paying for the trader, beside the creation of the token accounts and alone; another input written where the leg says; the units each leg declares, for every wallet; a curve marked closed refused by both; trades read back by the decoder (`tests/decode_sendfun_launchpad.rs`).
+
+Not proved: a trade under another partner's config, which a leg never names; curves quoted in another token (the module does not price them); a creator's fee in another mode or rate (none on mainnet).
+
+| Case | Recorded at slot | What it is for |
+|---|---:|---|
+| `sendfun-launchpad-deep` | 484,321,909 | the curve that raised the most SOL |
+| `sendfun-launchpad-fresh` | 484,322,082 | a curve that raised nothing yet |
+| `sendfun-launchpad-second` | 484,323,579 | the curve that raised the second most |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---:|---|
+| send.fun Launchpad | 477,172,806 | `beb2931ab1636b5c37b165b7efa49c8e729d80338c45fd93e4be2a16571be134` |
 
 ### Trends
 

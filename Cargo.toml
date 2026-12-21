@@ -57,6 +57,7 @@ members = [
     "venues/raydium-launchlab",
     "venues/raydium-v4",
     "venues/sendfun-amm",
+    "venues/sendfun-launchpad",
     "venues/trends",
     "venues/virtuals",
 ]

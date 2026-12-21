@@ -209,6 +209,21 @@ fn sendfun_amm() {
     );
 }
 
+/// A curve names both mints and both vaults, and trades.
+#[test]
+fn sendfun_launchpad() {
+    assert_eq!(
+        said("sendfun-launchpad-", &dad_venue_sendfun_launchpad::MODULE),
+        Said {
+            pools: 3,
+            named: 3,
+            vaults: 6,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
 /// A curve names its coin and not SOL; one that moved to its pool is stopped.
 #[test]
 fn trends() {

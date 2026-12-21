@@ -434,6 +434,60 @@ mod sendfun_amm {
     }
 }
 
+mod sendfun_launchpad {
+    use dad_venue_sendfun_launchpad::MODULE;
+
+    use super::*;
+
+    const CASES: &str = "sendfun-launchpad-";
+
+    /// **No trade on a recorded curve is quoted more than its amount is
+    /// worth at the spot rate**, each way, from an atom to the largest it
+    /// pays: its fees round up and its product down, so it declares no
+    /// bound; and the answer is linear, one rate both ways, and refused
+    /// for the curve's state alone.
+    #[test]
+    fn no_trade_is_quoted_more_than_the_spot_answer_and_its_declared_bound() {
+        let mut all = Ladders::default();
+        let mut beaten = 0;
+        for Opened {
+            name, bench, pool, ..
+        } in opened(CASES, &MODULE)
+        {
+            for input in ways(&*pool) {
+                let held = held(&bench, &*pool, &input)
+                    .unwrap_or_else(|why| panic!("{name}, {input} in: {why}"));
+                all.ways += 1;
+                all.answered += held.answered;
+                all.refused += held.refused;
+                all.quoted += held.quoted;
+                all.pinned += held.pinned;
+                all.within_10_ppm += u32::from(held.nearest_ppm.is_some_and(|ppm| ppm <= 10));
+                all.within_100_ppm += u32::from(held.nearest_ppm.is_some_and(|ppm| ppm <= 100));
+                all.told += u32::from(held.pointed != 0);
+                beaten += held.beaten;
+            }
+        }
+        assert_eq!(
+            (all, beaten),
+            (
+                Ladders {
+                    ways: 6,
+                    answered: 490,
+                    refused: 96,
+                    quoted: 269,
+                    pinned: 0,
+                    within_10_ppm: 5,
+                    within_100_ppm: 5,
+                    told: 5,
+                },
+                0
+            ),
+            "the ladders, and the quotes that beat their answer within the bound"
+        );
+    }
+}
+
 mod trends {
     use dad_venue_trends::MODULE;
 
@@ -3428,7 +3482,7 @@ mod guard {
     };
 
     /// The modules of the repository, each with the prefix of its cases.
-    fn modules() -> [(&'static str, &'static dyn Venue); 24] {
+    fn modules() -> [(&'static str, &'static dyn Venue); 25] {
         [
             ("boop-fun-", &dad_venue_boop_fun::MODULE),
             ("memefun-", &dad_venue_memefun::MODULE),
@@ -3452,6 +3506,7 @@ mod guard {
             ("raydium-launchlab-", &dad_venue_raydium_launchlab::MODULE),
             ("raydium-v4-", &dad_venue_raydium_v4::MODULE),
             ("sendfun-amm-", &dad_venue_sendfun_amm::MODULE),
+            ("sendfun-launchpad-", &dad_venue_sendfun_launchpad::MODULE),
             ("trends-", &dad_venue_trends::MODULE),
             ("virtuals-", &dad_venue_virtuals::MODULE),
         ]
@@ -3956,8 +4011,8 @@ mod guard {
         assert_eq!(
             all,
             Measures {
-                trades: 24_545,
-                measured: 24_264,
+                trades: 24_809,
+                measured: 24_528,
                 unmeasured: 281,
                 cut_across_a_mint_that_withholds: 203,
                 cut: 1_622,
@@ -3965,19 +4020,19 @@ mod guard {
                 most_read_as_a_number: 3_926,
                 least_read_now: 6_238,
                 forward_alone: 334,
-                backward_less: 2_816,
+                backward_less: 2_854,
                 decided_otherwise_backward: 1,
-                by_the_probe: 19_163,
-                not_by_the_probe: 5_101,
-                served: 16_371,
+                by_the_probe: 19_349,
+                not_by_the_probe: 5_179,
+                served: 16_631,
                 over_the_fee: 895,
-                over_the_impact: 6_998,
+                over_the_impact: 7_002,
                 furthest_under: 7_110,
                 furthest_under_of_a_large_probe: 1_148,
                 over_ten_on_the_thin_ways: 65,
                 furthest_under_of_a_large_probe_that_moves_nothing: 6,
-                dust: 3_531,
-                dust_not_by_the_probe: 3_097,
+                dust: 3_557,
+                dust_not_by_the_probe: 3_123,
                 beaten: 386,
                 probes_beaten: 1_031,
                 at_the_answer: 168,

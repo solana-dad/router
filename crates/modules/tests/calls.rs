@@ -857,3 +857,25 @@ fn a_sendfun_amm_buy_and_routed_sale_are_read_by_its_decoder() {
         ],
     );
 }
+
+/// A buy on a launch curve and a sale, both in a route, are read by the
+/// curves' decoder from the event the program logs by calling itself.
+#[test]
+fn a_sendfun_launchpad_routed_buy_and_sale_are_read_by_its_decoder() {
+    held(
+        "sendfun-launchpad",
+        dad_venue_sendfun_launchpad::MODULE.info().name,
+        &[
+            (
+                "99153234607e827061b33882baffb46cfb4847f9811d2db9e68426f318598b83",
+                vec![(Some(Mode::ExactIn), 509_026_711, 1_956_042_227_972)],
+                1,
+            ),
+            (
+                "6546313465c50406a1cecf64318020aed2797f0a68ef8613f0a28298bc0659b1",
+                vec![(Some(Mode::ExactIn), 3_881_739_611_252, 1_012_260_967)],
+                1,
+            ),
+        ],
+    );
+}

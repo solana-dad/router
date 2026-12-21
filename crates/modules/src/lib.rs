@@ -103,6 +103,10 @@ pub fn public() -> Vec<Module> {
             .decoder(&dad_venue_sendfun_amm::decode::DECODER)
             .swap_calls(SENDFUN_AMM)
             .experimental(),
+        Module::new(&dad_venue_sendfun_launchpad::MODULE)
+            .decoder(&dad_venue_sendfun_launchpad::decode::DECODER)
+            .swap_calls(SENDFUN_LAUNCHPAD)
+            .experimental(),
         Module::new(&dad_venue_trends::MODULE)
             .decoder(&dad_venue_trends::decode::DECODER)
             .swap_calls(TRENDS)
@@ -446,6 +450,16 @@ const SENDFUN_AMM: SwapCalls = SwapCalls {
     ..NONE
 };
 
+/// **A launch curve's `buy_exact_in` and `sell_exact_in`**: their input
+/// is pinned. The module builds no exact-out trade.
+const SENDFUN_LAUNCHPAD: SwapCalls = SwapCalls {
+    exact_in: &[
+        &dad_venue_sendfun_launchpad::program::instruction::BUY_EXACT_IN,
+        &dad_venue_sendfun_launchpad::program::instruction::SELL_EXACT_IN,
+    ],
+    ..NONE
+};
+
 /// **A launch curve's `swap`**, either way: its input is pinned. The
 /// program has no exact-out shape.
 const TRENDS: SwapCalls = SwapCalls {
@@ -502,7 +516,7 @@ mod tests {
                 Some(m.venue().info().name)
             })
             .collect();
-        assert_eq!(decoded.len(), 21, "{decoded:?}");
+        assert_eq!(decoded.len(), 22, "{decoded:?}");
         assert!(dad_decode::Decoders::new(modules.iter().filter_map(|m| m.decoded())).is_ok());
     }
 }

@@ -201,6 +201,11 @@ pub fn modules() -> Vec<Module> {
             case: "sendfun-amm-deep",
         },
         Module {
+            name: "sendfun-launchpad",
+            venue: &dad_venue_sendfun_launchpad::MODULE,
+            case: "sendfun-launchpad-deep",
+        },
+        Module {
             name: "trends",
             venue: &dad_venue_trends::MODULE,
             case: "trends-deep",

@@ -17,7 +17,7 @@ use dad_perf::ops::Counts;
 
 /// The operation, its allocations and their bytes; it reads no account
 /// and derives no address.
-const HELD: [(&str, u64, u64); 71] = [
+const HELD: [(&str, u64, u64); 73] = [
     ("decode.route", 0, 0),
     ("decode.route.without_heights", 0, 0),
     ("decode.transfers", 0, 0),
@@ -88,6 +88,8 @@ const HELD: [(&str, u64, u64); 71] = [
     ("decode.virtuals.routed_sale", 0, 0),
     ("decode.sendfun-amm.buy", 0, 0),
     ("decode.sendfun-amm.routed_sale", 0, 0),
+    ("decode.sendfun-launchpad.routed_buy", 0, 0),
+    ("decode.sendfun-launchpad.routed_sale", 0, 0),
     // Each list of the scratch grows from nothing to the route's size,
     // some more than once: its calls and their places, lines, payloads
     // and their bytes, balances' places, transfers, lamports and tokens
@@ -232,6 +234,8 @@ fn the_recorded_transactions_are_read_whole() {
             ("decode.virtuals.routed_sale", 2, 1),
             ("decode.sendfun-amm.buy", 1, 0),
             ("decode.sendfun-amm.routed_sale", 1, 0),
+            ("decode.sendfun-launchpad.routed_buy", 1, 0),
+            ("decode.sendfun-launchpad.routed_sale", 1, 0),
         ]
     );
 }

@@ -404,6 +404,11 @@ spelling with no letter or digit, and a decoder of no program.
   what it was paid, the fees off. Its reserves after the trade are the
   event's.
 
+- **A launch curve's face that reads its four trades from one event**
+  (`venues/sendfun-launchpad/src/decode.rs`): the same four trades and
+  event shape as the pools' face, its two fees the creator's and the
+  program's; its reserves after the trade are the curve's virtual ones.
+
 - **A curve's face whose sale pays its fee after it**
   (`venues/virtuals/src/decode.rs`): the program's event states two amounts
   and no fee, so a trade is its three transfers. A sale's VIRTUAL goes whole

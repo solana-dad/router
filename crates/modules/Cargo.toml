@@ -39,6 +39,7 @@ dad-venue-raydium-cpmm = { version = "0.1.0", path = "../../venues/raydium-cpmm"
 dad-venue-raydium-launchlab = { version = "0.1.1", path = "../../venues/raydium-launchlab" }
 dad-venue-raydium-v4 = { version = "0.1.0", path = "../../venues/raydium-v4" }
 dad-venue-sendfun-amm = { version = "0.1.0", path = "../../venues/sendfun-amm" }
+dad-venue-sendfun-launchpad = { version = "0.1.0", path = "../../venues/sendfun-launchpad" }
 dad-venue-trends = { version = "0.1.0", path = "../../venues/trends" }
 dad-venue-virtuals = { version = "0.1.0", path = "../../venues/virtuals" }
 

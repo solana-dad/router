@@ -132,12 +132,16 @@ pub fn decoders() -> Vec<Listed> {
             folder: "sendfun-amm",
             decoder: &dad_venue_sendfun_amm::decode::DECODER,
         },
+        Listed {
+            folder: "sendfun-launchpad",
+            decoder: &dad_venue_sendfun_launchpad::decode::DECODER,
+        },
     ]
 }
 
 /// **A module's recorded transactions**, each its row's name, what it is,
 /// and its file's hash. Cross-venue recordings live in the conformance corpus.
-const RECORDED: [(&str, &str, &str, &str); 64] = [
+const RECORDED: [(&str, &str, &str, &str); 66] = [
     (
         "decode.pumpfun.buy",
         "a buy of the curve's newest instruction family, on SOL",
@@ -521,6 +525,18 @@ const RECORDED: [(&str, &str, &str, &str); 64] = [
         "a sale in a route",
         "sendfun-amm",
         "2eb5523271da87171e9f0f169242107a1d443ec239a81022cf526f88017fd8bc",
+    ),
+    (
+        "decode.sendfun-launchpad.routed_buy",
+        "a buy in a route",
+        "sendfun-launchpad",
+        "99153234607e827061b33882baffb46cfb4847f9811d2db9e68426f318598b83",
+    ),
+    (
+        "decode.sendfun-launchpad.routed_sale",
+        "a sale in a route",
+        "sendfun-launchpad",
+        "6546313465c50406a1cecf64318020aed2797f0a68ef8613f0a28298bc0659b1",
     ),
 ];
 

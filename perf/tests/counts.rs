@@ -29,11 +29,11 @@ use dad_venue_raydium_clmm::accounts::TickArray;
 
 /// The operation, its allocations, their bytes, the accounts it reads,
 /// the addresses it derives.
-static HELD: [(&str, u64, u64, u64, u64); 760] = [
+static HELD: [(&str, u64, u64, u64, u64); 784] = [
     ("pda.find", 0, 0, 0, 1),
     ("pda.create", 0, 0, 0, 1),
     ("account.read", 0, 0, 1, 0),
-    ("registry.derive", 13, 2665, 0, 25),
+    ("registry.derive", 14, 2730, 0, 26),
     ("registry.successors", 2, 1300, 0, 20),
     ("archer.open", 1, 32424, 4, 1),
     ("archer.reopen", 1, 32424, 4, 1),
@@ -804,6 +804,30 @@ static HELD: [(&str, u64, u64, u64, u64); 760] = [
     ("sendfun-amm.build.new-wallet", 24, 7040, 32, 2),
     ("sendfun-amm.shape.sell", 24, 6547, 32, 0),
     ("sendfun-amm.build.sell", 20, 6925, 32, 0),
+    ("sendfun-launchpad.open", 1, 560, 2, 2),
+    ("sendfun-launchpad.reopen", 1, 560, 1, 0),
+    ("sendfun-launchpad.reads", 1, 32, 0, 0),
+    ("sendfun-launchpad.quote.buy", 0, 0, 1, 0),
+    ("sendfun-launchpad.quote.buy.opened", 0, 0, 1, 0),
+    ("sendfun-launchpad.leg.buy.warm", 3, 858, 1, 0),
+    ("sendfun-launchpad.leg.buy", 3, 858, 1, 2),
+    ("sendfun-launchpad.quote.sell", 0, 0, 1, 0),
+    ("sendfun-launchpad.quote.sell.opened", 0, 0, 1, 0),
+    ("sendfun-launchpad.leg.sell.warm", 3, 858, 0, 0),
+    ("sendfun-launchpad.leg.sell", 3, 858, 0, 2),
+    ("sendfun-launchpad.row", 0, 0, 0, 0),
+    ("sendfun-launchpad.at_spot.buy", 0, 0, 1, 0),
+    ("sendfun-launchpad.at_spot.sell", 0, 0, 1, 0),
+    ("sendfun-launchpad.work_out", 0, 0, 1, 0),
+    ("sendfun-launchpad.quote.buy.worked", 0, 0, 0, 0),
+    ("sendfun-launchpad.at_spot.buy.worked", 0, 0, 0, 0),
+    ("sendfun-launchpad.quote.sell.worked", 0, 0, 0, 0),
+    ("sendfun-launchpad.at_spot.sell.worked", 0, 0, 0, 0),
+    ("sendfun-launchpad.shape.buy", 29, 7302, 33, 0),
+    ("sendfun-launchpad.build.buy", 24, 7040, 33, 0),
+    ("sendfun-launchpad.build.new-wallet", 24, 7040, 33, 2),
+    ("sendfun-launchpad.shape.sell", 24, 6547, 32, 0),
+    ("sendfun-launchpad.build.sell", 20, 6925, 32, 0),
 ];
 
 fn held(counts: &Counts) -> (u64, u64, u64, u64) {
@@ -978,7 +1002,7 @@ fn a_spot_answer_costs_no_more_than_its_quote() {
             looked_at += 1;
         }
     }
-    assert_eq!(looked_at, 54);
+    assert_eq!(looked_at, 56);
     // And on the kinds of pool a module's own case is not.
     for kind in ["product", "withheld"] {
         let (spot, read) = op(&mut ops, &format!("meteora-damm-v2.at_spot.{kind}")).counted();
@@ -1145,7 +1169,7 @@ fn a_pool_worked_out_reads_nothing() {
             assert_eq!(held(&counts), (0, 0, 0, 0), "{}", op.name);
         }
     }
-    assert_eq!(looked_at, 27 * 4 + 18 + 2);
+    assert_eq!(looked_at, 28 * 4 + 18 + 2);
     let mut read = 0;
     for module in ops::modules() {
         for side in ["buy", "sell"] {
@@ -1183,7 +1207,7 @@ fn a_route_on_a_pool_that_is_followed_derives_nothing() {
         }
     }
     // Each module's two sides, and two more kinds of curve.
-    assert_eq!((shapes, builds), (56, 56));
+    assert_eq!((shapes, builds), (58, 58));
 }
 
 /// **Opening a pool again never derives more than opening it**: a module
