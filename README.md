@@ -35,6 +35,7 @@ reference](docs/reference/http.md) and [the settings](docs/settings.md).
 | `venues/orca-v2` | Orca V2: constant-product pools on Orca's second SPL Token Swap deploy |
 | `venues/orca-whirlpool` | Orca Whirlpool: concentrated liquidity under a fixed or adaptive fee |
 | `venues/pancakeswap` | PancakeSwap: concentrated liquidity, a fixed fee taken from the input |
+| `venues/saros-dlmm` | Saros DLMM: liquidity in single-price bins, a volatile fee, and an optional rewarder hook |
 | `venues/stabble-clmm` | Stabble CLMM: concentrated liquidity on a build of Raydium's program, a fixed fee taken from the input |
 | `venues/penguin` | Penguin: constant-product pools on a deploy of SPL Token Swap |
 | `venues/pumpfun` | Pump.fun: the bonding curve |

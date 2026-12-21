@@ -231,6 +231,11 @@ pub fn modules() -> Vec<Module> {
             case: "saros-sol-usdc",
         },
         Module {
+            name: "saros-dlmm",
+            venue: &dad_venue_saros_dlmm::MODULE,
+            case: "saros-dlmm-usdc-usdt",
+        },
+        Module {
             name: "stepn",
             venue: &dad_venue_stepn::MODULE,
             case: "stepn-sol-usdc",

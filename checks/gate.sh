@@ -85,6 +85,7 @@ crates=(
     "dad-venue-raydium-launchlab|-"
     "dad-venue-raydium-v4|-"
     "dad-venue-saros|-"
+    "dad-venue-saros-dlmm|-"
     "dad-verify|-"
     "dad-wire|-|alloc|std"
 )

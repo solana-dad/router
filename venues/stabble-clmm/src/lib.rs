@@ -64,7 +64,7 @@ pub static MODULE: Concentrated = Concentrated {
     // burns 83,157 to 94,351, more than Raydium's on a sale of token 0 and
     // less on a sale of token 1, whose declaration counts a bitmap scan.
     // `swap` holds the dearest with the fifth a proof keeps; the turn and
-    // the array are those of the same older source (PancakeSwap's), as no
+    // the array are those of another build of the same older source, as no
     // recorded pool holds the depth for a walk of more turns.
     more: MoreUnits {
         swap: 47_000,
@@ -77,7 +77,7 @@ static INFO: Info = Info {
     id: VenueId(175),
     name: "StabbleClmm",
     label: "Stabble CLMM",
-    aliases: &["stabble-clmm"],
+    aliases: &[],
     program: PROGRAM,
     image: Image::Upgradeable(1_105_157),
     also_loads: &[(MEMO_PROGRAM, Image::Account(74_800))],

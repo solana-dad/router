@@ -28,6 +28,7 @@ raydium-cpmm 3
 raydium-launchlab 5
 raydium-v4 2
 saros 172
+saros-dlmm 173
 stabble-clmm 175
 stepn 168
 token-swap 162

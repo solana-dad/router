@@ -73,6 +73,7 @@ fn modules() -> Vec<(&'static str, &'static dyn Venue)> {
         ("raydium-launchlab", &dad_venue_raydium_launchlab::MODULE),
         ("raydium-v4", &dad_venue_raydium_v4::MODULE),
         ("saros", &dad_venue_saros::MODULE),
+        ("saros-dlmm", &dad_venue_saros_dlmm::MODULE),
         ("stabble-clmm", &dad_venue_stabble_clmm::MODULE),
         ("stepn", &dad_venue_stepn::MODULE),
         ("token-swap", &dad_venue_token_swap::MODULE),
@@ -339,6 +340,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("raydium-launchlab", 11),
             ("raydium-v4", 9),
             ("saros", 5),
+            ("saros-dlmm", 7),
             ("stabble-clmm", 5),
             ("stepn", 4),
             ("token-swap", 6),
@@ -373,6 +375,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("raydium-launchlab", 14),
             ("raydium-v4", 12),
             ("saros", 12),
+            ("saros-dlmm", 8),
             ("stabble-clmm", 4),
             ("stepn", 8),
             ("token-swap", 16),
@@ -426,6 +429,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("raydium-launchlab", 51_065),
             ("raydium-v4", 20_000),
             ("saros", 48_000),
+            ("saros-dlmm", 47_000),
             ("stabble-clmm", 113_559),
             ("stepn", 60_000),
             ("token-swap", 66_000),
@@ -1060,6 +1064,27 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
                 0
             ),
             (
+                "saros-dlmm",
+                Before::There,
+                (38, 76, 0, 0),
+                room(20_443, 274),
+                0
+            ),
+            (
+                "saros-dlmm",
+                Before::Absent,
+                (38, 38, 38, 0),
+                room(22_186, 260),
+                0
+            ),
+            (
+                "saros-dlmm",
+                Before::Lamports,
+                (38, 38, 0, 38),
+                room(22_802, 256),
+                0
+            ),
+            (
                 "stabble-clmm",
                 Before::There,
                 (24, 48, 0, 0),
@@ -1504,6 +1529,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             ("found, and absent", "saros", 16, 8730, (0, 0), Some(10830)),
             (
                 "found, and absent",
+                "saros-dlmm",
+                38,
+                13988,
+                (0, 0),
+                Some(8111)
+            ),
+            (
+                "found, and absent",
                 "stabble-clmm",
                 24,
                 8729,
@@ -1758,6 +1791,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 11811,
                 (0, 0),
                 Some(7749)
+            ),
+            (
+                "found, and lamports",
+                "saros-dlmm",
+                38,
+                17069,
+                (0, 0),
+                Some(5030)
             ),
             (
                 "found, and lamports",
@@ -2022,6 +2063,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 2797,
                 (0, 0),
                 Some(18566)
+            ),
+            (
+                "absent, and lamports",
+                "saros-dlmm",
+                38,
+                2815,
+                (0, 0),
+                Some(19105)
             ),
             (
                 "absent, and lamports",
@@ -2964,13 +3013,14 @@ struct Own {
 /// the memo it wants, or hand the two accounts to a market that reads them
 /// again, and burn more there than [`OWN_READ_UNITS`] counts. Bonkswap
 /// and Guacswap also receive the trader's accounts as the referrer's.
-const READS_OWN_AGAIN: [&str; 6] = [
+const READS_OWN_AGAIN: [&str; 7] = [
     "bonkswap",
     "dlmm-pro",
     "guacswap",
     "juplend",
     "meteora-dlmm",
     "orca-whirlpool",
+    "saros-dlmm",
 ];
 
 /// **What the trader's own token accounts cost a swap at their
@@ -3201,6 +3251,7 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("raydium-launchlab", 17, 0),
             ("raydium-v4", 15, 0),
             ("saros", 0, 0),
+            ("saros-dlmm", 188, 0),
             ("stabble-clmm", 26, 0),
             ("stepn", 0, 0),
             ("token-swap", 0, 0),
@@ -3265,6 +3316,7 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("raydium-launchlab", (60, 32), 637, 34, 3_883, 0),
             ("raydium-v4", (48, 0), 36, 30, 3_631, 0),
             ("saros", (16, 0), 6, 0, 8_598, 0),
+            ("saros-dlmm", (38, 10), 477, 201, 8_106, 0),
             ("stabble-clmm", (24, 0), 53, 46, 19_155, 0),
             ("stepn", (16, 0), 6, 0, 10_617, 0),
             ("token-swap", (16, 0), 6, 0, 11_543, 0),

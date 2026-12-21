@@ -101,6 +101,7 @@ dad-venue-raydium-cpmm = { path = "../venues/raydium-cpmm" }
 dad-venue-raydium-launchlab = { path = "../venues/raydium-launchlab" }
 dad-venue-raydium-v4 = { path = "../venues/raydium-v4" }
 dad-venue-saros = { path = "../venues/saros" }
+dad-venue-saros-dlmm = { path = "../venues/saros-dlmm" }
 dad-venue-stepn = { path = "../venues/stepn" }
 dad-venue-token-swap = { path = "../venues/token-swap" }
 

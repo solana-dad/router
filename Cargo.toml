@@ -65,6 +65,7 @@ members = [
     "venues/raydium-launchlab",
     "venues/raydium-v4",
     "venues/saros",
+    "venues/saros-dlmm",
 ]
 # The fuzz targets need a nightly toolchain and are a workspace of their own.
 exclude = ["crates/wire/fuzz"]

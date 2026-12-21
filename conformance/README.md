@@ -677,6 +677,27 @@ Also proved: the bytes other builds of the program read as a fee of the pool's o
 |---|---:|---|
 | Stabble CLMM | 377,879,224 | `263abe7bbb595b779e7be3be7a230758f7469740dfab31ddd985d49dccf41e82` |
 
+### Saros DLMM
+
+`tests/saros_dlmm.rs`, on seven pairs. A swap pays the module's quote to the atom each way, exact input and exact output, and the program refuses the same swap asked for one atom more (its errors 6004 and 6005): 77 exact inputs and 95 exact outputs run, and 164 amounts past a pair's depth or its bins refused by both.
+
+Also proved: the volatile fee carried from swap to swap, the clock moved between them, 57 in sequence each to the atom; another wallet named to pay and to be paid; a leg run with another input. The program sets no limit on the bins a swap crosses, but it logs each bin with an event of its own and its heap runs out between 29 and 36 bins (29 at the fewest, on a hook pair walking up): with every bin filled, 14 swaps of more bins than the module allows each run the program out of heap, and the module stops at 24.
+
+| Case | Recorded at slot | What it is for |
+|---|---:|---|
+| `saros-dlmm-debut-saros` | 484,317,894 | a young pair against SAROS |
+| `saros-dlmm-fee-usdc` | 484,314,153 | a coin whose Token-2022 mint withholds a transfer fee |
+| `saros-dlmm-saros-usdc` | 484,313,810 | liquidity far from the active bin: refusals only |
+| `saros-dlmm-sol-usdc` | 484,313,264 | SOL against USDC |
+| `saros-dlmm-t22-saros` | 484,318,063 | a Token-2022 mint on a pair with the rewarder hook |
+| `saros-dlmm-usdc-usdt` | 484,313,446 | two stablecoins, the rewarder hook |
+| `saros-dlmm-usds-usdc` | 484,313,618 | two stablecoins |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---:|---|
+| Saros DLMM | 376,317,878 | `2af807547c9a91c75a926ad13e6d03541cf3a0155a3a710f0ca799fd629e6aa1` |
+| Saros rewarder hook | 376,317,984 | `06b0f1ec586ac1641af77565ae71d698d4bae9a595f72be992d74563c694f794` |
+
 ## A route through the `swap` program
 
 `tests/route.rs` runs what `dad-assembler` builds for a route, unchanged, on

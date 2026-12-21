@@ -81,6 +81,10 @@ pub fn decoders() -> Vec<Listed> {
             decoder: &dad_venue_saros::DECODER,
         },
         Listed {
+            folder: "saros-dlmm",
+            decoder: &dad_venue_saros_dlmm::decode::DECODER,
+        },
+        Listed {
             folder: "stepn",
             decoder: &dad_venue_stepn::DECODER,
         },

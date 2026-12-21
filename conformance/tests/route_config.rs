@@ -75,6 +75,12 @@ fn a_stabble_clmm_row_rehearsed_on_its_own_deploy_carries_a_route() {
     );
 }
 
+/// The recorded swap program accepts Saros DLMM's row as written.
+#[test]
+fn a_saros_dlmm_row_rehearsed_on_its_own_deploy_carries_a_route() {
+    rehearse_row(&dad_venue_saros_dlmm::MODULE, "saros-dlmm-usdc-usdt", false);
+}
+
 fn rehearse_row(venue: &dyn Venue, case: &str, from_sol: bool) {
     let mut market = Market::of(&[case]);
     let reference = market.deploy(&[]);
