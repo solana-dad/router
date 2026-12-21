@@ -82,6 +82,7 @@ dad-venue-heaven = { path = "../venues/heaven" }
 dad-venue-juplend = { path = "../venues/juplend" }
 dad-venue-manifest = { path = "../venues/manifest" }
 dad-venue-memefun = { path = "../venues/memefun" }
+dad-venue-metadao = { path = "../venues/metadao" }
 dad-venue-meteora-damm-v2 = { path = "../venues/meteora-damm-v2" }
 dad-venue-meteora-dbc = { path = "../venues/meteora-dbc" }
 dad-venue-meteora-dlmm = { path = "../venues/meteora-dlmm" }

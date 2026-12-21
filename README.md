@@ -22,6 +22,7 @@ reference](docs/reference/http.md) and [the settings](docs/settings.md).
 | `venues/gavel` | Gavel: the constant-product pools of Ellipsis Labs' Plasma, with the virtual limit order at each leader window's snapshot, either side pinned either way |
 | `venues/manifest` | Manifest: an order book, quoted by walking the resting orders |
 | `venues/memefun` | MemeFun: one launch curve per coin that never graduates, paid in wrapped SOL |
+| `venues/metadao` | MetaDAO: the pool each futarchy DAO trades its token in, a proposal's arbitrage included |
 | `venues/heaven` | Heaven: launchpad pools that trade from their first slot, with fees set by market cap |
 | `venues/juplend` | JupLend: pools whose reserves are positions in a lending market, inside a range around a center price |
 | `venues/meteora-damm-v1` | Meteora DAMM v1: pools of shares of Meteora vaults, constant product or stable curve |

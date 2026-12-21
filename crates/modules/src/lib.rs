@@ -62,6 +62,10 @@ pub fn public() -> Vec<Module> {
             .decoder(&dad_venue_memefun::decode::DECODER)
             .swap_calls(MEMEFUN)
             .experimental(),
+        Module::new(&dad_venue_metadao::MODULE)
+            .decoder(&dad_venue_metadao::decode::DECODER)
+            .swap_calls(METADAO)
+            .experimental(),
         Module::new(&dad_venue_meteora_damm_v1::MODULE)
             .decoder(&dad_venue_meteora_damm_v1::decode::DECODER)
             .swap_calls(ONE_SWAP),
@@ -475,6 +479,14 @@ const VIRTUALS: SwapCalls = SwapCalls {
     ..NONE
 };
 
+/// **A DAO's `spot_swap`**: it pins its input. The program has no
+/// exact-out shape; a swap on a proposal's own market is none of the
+/// pool's.
+const METADAO: SwapCalls = SwapCalls {
+    exact_in: &[&dad_venue_metadao::program::instruction::SPOT_SWAP],
+    ..NONE
+};
+
 #[cfg(test)]
 mod tests {
     use super::public;
@@ -516,7 +528,7 @@ mod tests {
                 Some(m.venue().info().name)
             })
             .collect();
-        assert_eq!(decoded.len(), 22, "{decoded:?}");
+        assert_eq!(decoded.len(), 23, "{decoded:?}");
         assert!(dad_decode::Decoders::new(modules.iter().filter_map(|m| m.decoded())).is_ok());
     }
 }

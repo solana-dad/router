@@ -25,6 +25,7 @@ dad-venue-heaven = { version = "0.1.0", path = "../../venues/heaven" }
 dad-venue-juplend = { version = "0.1.0", path = "../../venues/juplend" }
 dad-venue-manifest = { version = "0.1.0", path = "../../venues/manifest" }
 dad-venue-memefun = { version = "0.1.0", path = "../../venues/memefun" }
+dad-venue-metadao = { version = "0.1.0", path = "../../venues/metadao" }
 dad-venue-meteora-damm-v1 = { version = "0.1.0", path = "../../venues/meteora-damm-v1" }
 dad-venue-meteora-damm-v2 = { version = "0.1.1", path = "../../venues/meteora-damm-v2" }
 dad-venue-meteora-dbc = { version = "0.1.0", path = "../../venues/meteora-dbc" }

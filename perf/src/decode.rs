@@ -121,6 +121,10 @@ pub fn decoders() -> Vec<Listed> {
             decoder: &dad_venue_memefun::decode::DECODER,
         },
         Listed {
+            folder: "metadao",
+            decoder: &dad_venue_metadao::decode::DECODER,
+        },
+        Listed {
             folder: "trends",
             decoder: &dad_venue_trends::decode::DECODER,
         },
@@ -141,7 +145,7 @@ pub fn decoders() -> Vec<Listed> {
 
 /// **A module's recorded transactions**, each its row's name, what it is,
 /// and its file's hash. Cross-venue recordings live in the conformance corpus.
-const RECORDED: [(&str, &str, &str, &str); 66] = [
+const RECORDED: [(&str, &str, &str, &str); 67] = [
     (
         "decode.pumpfun.buy",
         "a buy of the curve's newest instruction family, on SOL",
@@ -483,6 +487,12 @@ const RECORDED: [(&str, &str, &str, &str); 66] = [
         "a coin created and its creator's buy",
         "memefun",
         "97557cd0248a98cc340d9e6d1df521cf3c3ead2f91e3e193699af7713e275c7c",
+    ),
+    (
+        "decode.metadao.routed_swap",
+        "a swap in a route, a proposal's markets traded in it",
+        "metadao",
+        "773ec4544577d72a502e3fb8545bd7dc2b1899acfca3dcac9371a00d6bfea823",
     ),
     (
         "decode.trends.sale",

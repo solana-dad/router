@@ -879,3 +879,19 @@ fn a_sendfun_launchpad_routed_buy_and_sale_are_read_by_its_decoder() {
         ],
     );
 }
+
+/// A swap on a DAO's pool in a route, while a proposal is decided, is read
+/// by the pools' decoder: the trader's side, the markets' trades apart.
+#[test]
+fn a_routed_metadao_swap_is_read_by_its_decoder() {
+    let name = "773ec4544577d72a502e3fb8545bd7dc2b1899acfca3dcac9371a00d6bfea823";
+    let (fills, _) = fills("metadao", name);
+    let venue = dad_venue_metadao::MODULE.info().name;
+    let legs: Vec<_> = fills.iter().filter(|(v, _)| *v == venue).collect();
+    let [(_, swap)] = legs.as_slice() else {
+        panic!("expected one swap on the pool, got {legs:?}");
+    };
+    assert_eq!((swap.source, swap.unquoted), (Source::Decoder, None));
+    assert_eq!(swap.side, Some(Mode::ExactIn));
+    assert_eq!((swap.amount_in, swap.amount_out), (53_402_551, 35_614_631));
+}

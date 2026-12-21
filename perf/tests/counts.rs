@@ -29,7 +29,7 @@ use dad_venue_raydium_clmm::accounts::TickArray;
 
 /// The operation, its allocations, their bytes, the accounts it reads,
 /// the addresses it derives.
-static HELD: [(&str, u64, u64, u64, u64); 784] = [
+static HELD: [(&str, u64, u64, u64, u64); 808] = [
     ("pda.find", 0, 0, 0, 1),
     ("pda.create", 0, 0, 0, 1),
     ("account.read", 0, 0, 1, 0),
@@ -115,6 +115,30 @@ static HELD: [(&str, u64, u64, u64, u64); 784] = [
     ("memefun.build.new-wallet", 24, 6776, 23, 2),
     ("memefun.shape.sell", 24, 6283, 23, 0),
     ("memefun.build.sell", 20, 6661, 23, 0),
+    ("metadao.open", 1, 240, 1, 2),
+    ("metadao.reopen", 1, 240, 1, 0),
+    ("metadao.reads", 0, 0, 0, 0),
+    ("metadao.quote.buy", 0, 0, 0, 0),
+    ("metadao.quote.buy.opened", 0, 0, 0, 0),
+    ("metadao.leg.buy.warm", 3, 587, 0, 0),
+    ("metadao.leg.buy", 3, 587, 0, 2),
+    ("metadao.quote.sell", 0, 0, 0, 0),
+    ("metadao.quote.sell.opened", 0, 0, 0, 0),
+    ("metadao.leg.sell.warm", 3, 587, 0, 0),
+    ("metadao.leg.sell", 3, 587, 0, 2),
+    ("metadao.row", 0, 0, 0, 0),
+    ("metadao.at_spot.buy", 0, 0, 0, 0),
+    ("metadao.at_spot.sell", 0, 0, 0, 0),
+    ("metadao.work_out", 0, 0, 0, 0),
+    ("metadao.quote.buy.worked", 0, 0, 0, 0),
+    ("metadao.at_spot.buy.worked", 0, 0, 0, 0),
+    ("metadao.quote.sell.worked", 0, 0, 0, 0),
+    ("metadao.at_spot.sell.worked", 0, 0, 0, 0),
+    ("metadao.shape.buy", 21, 5822, 22, 0),
+    ("metadao.build.buy", 17, 6200, 22, 0),
+    ("metadao.build.new-wallet", 17, 6200, 22, 2),
+    ("metadao.shape.sell", 21, 5822, 22, 0),
+    ("metadao.build.sell", 17, 6200, 22, 0),
     ("byreal.open", 2, 4824, 3, 1),
     ("byreal.reopen", 8, 2760, 7, 0),
     ("byreal.reads", 3, 704, 3, 0),
@@ -1002,7 +1026,7 @@ fn a_spot_answer_costs_no_more_than_its_quote() {
             looked_at += 1;
         }
     }
-    assert_eq!(looked_at, 56);
+    assert_eq!(looked_at, 58);
     // And on the kinds of pool a module's own case is not.
     for kind in ["product", "withheld"] {
         let (spot, read) = op(&mut ops, &format!("meteora-damm-v2.at_spot.{kind}")).counted();
@@ -1169,7 +1193,7 @@ fn a_pool_worked_out_reads_nothing() {
             assert_eq!(held(&counts), (0, 0, 0, 0), "{}", op.name);
         }
     }
-    assert_eq!(looked_at, 28 * 4 + 18 + 2);
+    assert_eq!(looked_at, 29 * 4 + 18 + 2);
     let mut read = 0;
     for module in ops::modules() {
         for side in ["buy", "sell"] {
@@ -1207,7 +1231,7 @@ fn a_route_on_a_pool_that_is_followed_derives_nothing() {
         }
     }
     // Each module's two sides, and two more kinds of curve.
-    assert_eq!((shapes, builds), (58, 58));
+    assert_eq!((shapes, builds), (60, 60));
 }
 
 /// **Opening a pool again never derives more than opening it**: a module

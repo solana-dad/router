@@ -64,6 +64,7 @@ crates=(
     "dad-venue-juplend|-"
     "dad-venue-manifest|-"
     "dad-venue-memefun|-"
+    "dad-venue-metadao|-"
     "dad-venue-meteora-damm-v2|-"
     "dad-venue-meteora-dbc|-"
     "dad-venue-meteora-dlmm|-"

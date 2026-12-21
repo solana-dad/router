@@ -54,6 +54,7 @@ fn modules() -> Vec<(&'static str, &'static dyn Venue)> {
         ("juplend", &dad_venue_juplend::MODULE),
         ("manifest", &dad_venue_manifest::MODULE),
         ("memefun", &dad_venue_memefun::MODULE),
+        ("metadao", &dad_venue_metadao::MODULE),
         ("meteora-damm-v1", &dad_venue_meteora_damm_v1::MODULE),
         ("meteora-damm-v2", &dad_venue_meteora_damm_v2::MODULE),
         ("meteora-dbc", &dad_venue_meteora_dbc::MODULE),
@@ -315,6 +316,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("juplend", 4),
             ("manifest", 3),
             ("memefun", 4),
+            ("metadao", 5),
             ("meteora-damm-v1", 7),
             ("meteora-damm-v2", 16),
             ("meteora-dbc", 18),
@@ -346,6 +348,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("heaven", 10),
             ("manifest", 6),
             ("memefun", 9),
+            ("metadao", 12),
             ("meteora-damm-v1", 16),
             ("meteora-dbc", 22),
             ("meteora-dlmm", 6),
@@ -392,6 +395,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("juplend", 260_000),
             ("manifest", 16_000),
             ("memefun", 29_500),
+            ("metadao", 42_200),
             ("meteora-damm-v1", 86_000),
             ("meteora-damm-v2", 16_425),
             ("meteora-dbc", 32_055),
@@ -644,6 +648,27 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
                 Before::Lamports,
                 (14, 14, 0, 14),
                 room(12_681, 181),
+                0
+            ),
+            (
+                "metadao",
+                Before::There,
+                (16, 32, 0, 0),
+                room(12_471, 176),
+                0
+            ),
+            (
+                "metadao",
+                Before::Absent,
+                (16, 16, 16, 0),
+                room(14_209, 174),
+                0
+            ),
+            (
+                "metadao",
+                Before::Lamports,
+                (16, 16, 0, 16),
+                room(14_825, 174),
                 0
             ),
             (
@@ -919,12 +944,48 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
                 room(15_293, 221),
                 0
             ),
-            ("sendfun-amm", Before::There, (8, 16, 0, 0), room(6_198, 177), 0),
-            ("sendfun-amm", Before::Absent, (8, 8, 8, 0), room(7_939, 173), 0),
-            ("sendfun-amm", Before::Lamports, (8, 8, 0, 8), room(8_258, 173), 0),
-            ("sendfun-launchpad", Before::There, (10, 20, 0, 0), room(6_713, 179), 0),
-            ("sendfun-launchpad", Before::Absent, (10, 10, 10, 0), room(7_864, 175), 0),
-            ("sendfun-launchpad", Before::Lamports, (10, 10, 0, 10), room(9_082, 174), 0),
+            (
+                "sendfun-amm",
+                Before::There,
+                (8, 16, 0, 0),
+                room(6_198, 177),
+                0
+            ),
+            (
+                "sendfun-amm",
+                Before::Absent,
+                (8, 8, 8, 0),
+                room(7_939, 173),
+                0
+            ),
+            (
+                "sendfun-amm",
+                Before::Lamports,
+                (8, 8, 0, 8),
+                room(8_258, 173),
+                0
+            ),
+            (
+                "sendfun-launchpad",
+                Before::There,
+                (10, 20, 0, 0),
+                room(6_713, 179),
+                0
+            ),
+            (
+                "sendfun-launchpad",
+                Before::Absent,
+                (10, 10, 10, 0),
+                room(7_864, 175),
+                0
+            ),
+            (
+                "sendfun-launchpad",
+                Before::Lamports,
+                (10, 10, 0, 10),
+                room(9_082, 174),
+                0
+            ),
             (
                 "trends",
                 Before::There,
@@ -1215,6 +1276,7 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 (7, 3_228),
                 Some(150)
             ),
+            ("found, and absent", "metadao", 16, 8_729, none, Some(2_385)),
             (
                 "found, and absent",
                 "meteora-damm-v1",
@@ -1312,8 +1374,22 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 none,
                 Some(1_124)
             ),
-            ("found, and absent", "sendfun-amm", 8, 13_677, (8, 8_108), None),
-            ("found, and absent", "sendfun-launchpad", 10, 13_677, (10, 8_196), None),
+            (
+                "found, and absent",
+                "sendfun-amm",
+                8,
+                13_677,
+                (8, 8_108),
+                None
+            ),
+            (
+                "found, and absent",
+                "sendfun-launchpad",
+                10,
+                13_677,
+                (10, 8_196),
+                None
+            ),
             ("found, and absent", "trends", 10, 13_353, none, Some(3_818)),
             (
                 "found, and absent",
@@ -1410,6 +1486,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 16_108,
                 (10, 6_309),
                 Some(1_630)
+            ),
+            (
+                "found, and lamports",
+                "metadao",
+                16,
+                11_810,
+                (4, 696),
+                Some(311)
             ),
             (
                 "found, and lamports",
@@ -1515,8 +1599,22 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 (32, 1_957),
                 Some(482)
             ),
-            ("found, and lamports", "sendfun-amm", 8, 16_758, (8, 11_189), None),
-            ("found, and lamports", "sendfun-launchpad", 10, 16_758, (10, 11_277), None),
+            (
+                "found, and lamports",
+                "sendfun-amm",
+                8,
+                16_758,
+                (8, 11_189),
+                None
+            ),
+            (
+                "found, and lamports",
+                "sendfun-launchpad",
+                10,
+                16_758,
+                (10, 11_277),
+                None
+            ),
             ("found, and lamports", "trends", 10, 16_434, none, Some(737)),
             (
                 "found, and lamports",
@@ -1613,6 +1711,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 2_811,
                 none,
                 Some(8_984)
+            ),
+            (
+                "absent, and lamports",
+                "metadao",
+                16,
+                2_796,
+                none,
+                Some(10_121)
             ),
             (
                 "absent, and lamports",
@@ -1718,8 +1824,22 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 none,
                 Some(8_860)
             ),
-            ("absent, and lamports", "sendfun-amm", 8, 2_811, none, Some(4_559)),
-            ("absent, and lamports", "sendfun-launchpad", 10, 2_811, none, Some(4_783)),
+            (
+                "absent, and lamports",
+                "sendfun-amm",
+                8,
+                2_811,
+                none,
+                Some(4_559)
+            ),
+            (
+                "absent, and lamports",
+                "sendfun-launchpad",
+                10,
+                2_811,
+                none,
+                Some(4_783)
+            ),
             (
                 "absent, and lamports",
                 "trends",
@@ -2054,8 +2174,22 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 (16, 7_781),
                 None
             ),
-            ("found, and absent", "sendfun-amm", 4, 22_751, (4, 17_651), None),
-            ("found, and absent", "sendfun-launchpad", 6, 22_751, (6, 17_739), None),
+            (
+                "found, and absent",
+                "sendfun-amm",
+                4,
+                22_751,
+                (4, 17_651),
+                None
+            ),
+            (
+                "found, and absent",
+                "sendfun-launchpad",
+                6,
+                22_751,
+                (6, 17_739),
+                None
+            ),
             ("found, and absent", "trends", 6, 22_427, (6, 5_176), None),
             (
                 "found, and lamports",
@@ -2217,8 +2351,22 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 (16, 13_943),
                 None
             ),
-            ("found, and lamports", "sendfun-amm", 4, 28_913, (4, 23_813), None),
-            ("found, and lamports", "sendfun-launchpad", 6, 28_913, (6, 23_901), None),
+            (
+                "found, and lamports",
+                "sendfun-amm",
+                4,
+                28_913,
+                (4, 23_813),
+                None
+            ),
+            (
+                "found, and lamports",
+                "sendfun-launchpad",
+                6,
+                28_913,
+                (6, 23_901),
+                None
+            ),
             (
                 "found, and lamports",
                 "trends",
@@ -2387,8 +2535,22 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 none,
                 Some(7_690)
             ),
-            ("absent, and lamports", "sendfun-amm", 4, 3_404, none, Some(6_798)),
-            ("absent, and lamports", "sendfun-launchpad", 6, 3_404, none, Some(6_710)),
+            (
+                "absent, and lamports",
+                "sendfun-amm",
+                4,
+                3_404,
+                none,
+                Some(6_798)
+            ),
+            (
+                "absent, and lamports",
+                "sendfun-launchpad",
+                6,
+                3_404,
+                none,
+                Some(6_710)
+            ),
             (
                 "absent, and lamports",
                 "trends",
@@ -2513,9 +2675,16 @@ struct Own {
 }
 
 /// The modules whose programs look through the account they pay into for
-/// the memo it wants, or hand the two accounts to a market that reads them
-/// again, and burn more there than [`OWN_READ_UNITS`] counts.
-const LOOK_FOR_THE_MEMO: [&str; 4] = ["dlmm-pro", "juplend", "meteora-dlmm", "orca-whirlpool"];
+/// the memo it wants, hand the two accounts to a market that reads them
+/// again, or read them again after the swap, and burn more there than
+/// [`OWN_READ_UNITS`] counts.
+const LOOK_FOR_THE_MEMO: [&str; 5] = [
+    "dlmm-pro",
+    "juplend",
+    "metadao",
+    "meteora-dlmm",
+    "orca-whirlpool",
+];
 
 /// The modules whose programs take their fee of a sale out of the account
 /// the sale was paid into, so that one call of the token program takes
@@ -2731,6 +2900,7 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("juplend", 312, 0),
             ("manifest", 2, 0),
             ("memefun", 2, 0),
+            ("metadao", 49, 0),
             ("meteora-damm-v1", 32, 0),
             ("meteora-damm-v2", 2, 0),
             ("meteora-dbc", 17, 0),
@@ -2790,6 +2960,7 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("juplend", (24, 6), 388, 325, 48_068, 0),
             ("manifest", (12, 4), 336, 2, 4_657, 0),
             ("memefun", (14, 14), 336, 2, 901, 0),
+            ("metadao", (16, 0), 104, 98, 722, 0),
             ("meteora-damm-v1", (24, 0), 63, 58, 3_496, 0),
             ("meteora-damm-v2", (128, 32), 336, 2, 1_771, 0),
             ("meteora-dbc", (100, 24), 366, 32, 36, 0),

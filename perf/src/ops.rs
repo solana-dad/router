@@ -121,6 +121,11 @@ pub fn modules() -> Vec<Module> {
             case: "memefun-tapered",
         },
         Module {
+            name: "metadao",
+            venue: &dad_venue_metadao::MODULE,
+            case: "metadao-deep",
+        },
+        Module {
             name: "meteora-damm-v1",
             venue: &dad_venue_meteora_damm_v1::MODULE,
             case: "meteora-damm-v1-sol-usdc",

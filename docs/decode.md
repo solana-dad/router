@@ -397,6 +397,12 @@ spelling with no letter or digit, and a decoder of no program.
   event's amount and its three fees together; the third is a share paid to
   an account the call may name.
 
+- **A pool's face read from its transfers alone**
+  (`venues/metadao/src/decode.rs`): a DAO's `spot_swap`, its two transfers
+  under the call, the token balances naming the mints a plain transfer does
+  not. The output has what a proposal's markets gained in it; the fee, half a
+  percent of the input, stays in the vault and is worked out.
+
 - **A pool's face that reads its four trades from one event**
   (`venues/sendfun-amm/src/decode.rs`): `buy_exact_in`, `sell_exact_in`
   and their exact-out twins, and the event the program logs by calling

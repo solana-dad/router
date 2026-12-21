@@ -194,6 +194,21 @@ fn memefun() {
     );
 }
 
+/// A DAO's account names both mints and both vaults of its pool.
+#[test]
+fn metadao() {
+    assert_eq!(
+        said("metadao-", &dad_venue_metadao::MODULE),
+        Said {
+            pools: 5,
+            named: 5,
+            vaults: 10,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
 /// A pool names both mints and both vaults, and trades.
 #[test]
 fn sendfun_amm() {

@@ -239,6 +239,26 @@ Not proved: ten of the program's twenty-five configs have no recorded pool (thei
 |---|---|---|
 | Raydium CPMM | 463,522,946 | `2d9e1c76fd3f760542b19067f3eafaef5febb66bcbfe86bb09f5c7c7b16591de` |
 
+### MetaDAO
+
+`tests/metadao.rs`, on five DAOs' pools (a deep one, one whose vaults the program searches longest for, one deciding a proposal, a thin one and an empty one): each way over a ladder of amounts from an atom to more than a pool can count, 60 swaps paid the quote to the atom, an atom more refused by the program for its minimum, and 12 refused by both where the module has no number.
+
+Also proved: what a proposal's markets add to a swap, with their reserves written over and under the spot market's price, together and apart, so that the program tries from once to a hundred times: 110 swaps, 72 of them with a gain, the module's the program's to the atom; another wallet paying for the trader, beside the creation of the token accounts and alone; another input written where the leg says; the units each leg declares, its tries counted, for every wallet; an empty pool that swaps nothing; trades read back by the decoder (`tests/decode_metadao.rs`).
+
+Not proved: a swap on a proposal's own markets, which trade that proposal's tokens and which the module does not route.
+
+| Case | Recorded at slot | What it is for |
+|---|---:|---|
+| `metadao-deep` | 484,284,967 | the pool that holds the most |
+| `metadao-searched` | 484,285,508 | the pool whose vaults the program searches longest for |
+| `metadao-proposal` | 484,286,159 | a DAO deciding a proposal: its markets trade beside the swap |
+| `metadao-thin` | 484,297,350 | a thin pool |
+| `metadao-empty` | 484,297,439 | a pool that holds nothing |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---:|---|
+| MetaDAO | 459,399,315 | `3784a4566a3b53f37cef18857d98820ee373c0f237b8888c1caf27cd25d06a1d` |
+
 ### Meteora DAMM v2
 
 `tests/meteora_damm_v2.rs`, on sixteen pools.

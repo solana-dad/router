@@ -17,7 +17,7 @@ use dad_perf::ops::Counts;
 
 /// The operation, its allocations and their bytes; it reads no account
 /// and derives no address.
-const HELD: [(&str, u64, u64); 73] = [
+const HELD: [(&str, u64, u64); 74] = [
     ("decode.route", 0, 0),
     ("decode.route.without_heights", 0, 0),
     ("decode.transfers", 0, 0),
@@ -81,6 +81,7 @@ const HELD: [(&str, u64, u64); 73] = [
     ("decode.memefun.buy", 0, 0),
     ("decode.memefun.routed_sale", 0, 0),
     ("decode.memefun.create", 0, 0),
+    ("decode.metadao.routed_swap", 0, 0),
     ("decode.trends.sale", 0, 0),
     ("decode.trends.routed_buy", 0, 0),
     ("decode.trends.create", 0, 0),
@@ -227,6 +228,7 @@ fn the_recorded_transactions_are_read_whole() {
             ("decode.memefun.buy", 1, 1),
             ("decode.memefun.routed_sale", 1, 1),
             ("decode.memefun.create", 1, 2),
+            ("decode.metadao.routed_swap", 2, 0),
             ("decode.trends.sale", 1, 1),
             ("decode.trends.routed_buy", 1, 1),
             ("decode.trends.create", 1, 2),

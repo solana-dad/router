@@ -27,6 +27,7 @@ venues/boop-fun/tests/data/tx/58b07676dd92669b048146c7700cfd18e4b75e451cb391c9be
 venues/dlmm-pro/                # its own name holds another module's
 venues/sendfun-launchpad/       # its own name holds another module's alias
 venues/heaven/tests/data/tx/71e0eb772cc2ffc88d3ac84708a395ba0997e82b5525f5379a6db52681d45296.dadtx  # a recorded transaction: it names the programs it calls (the Jupiter buy also calls an order book)
+venues/metadao/tests/data/tx/773ec4544577d72a502e3fb8545bd7dc2b1899acfca3dcac9371a00d6bfea823.dadtx  # a recorded transaction: it names the programs it calls (the route also swaps on another pool)
 venues/meteora-damm-v2/tests/data/frames/swaps.jsonl  # the feed's frames of recorded swaps: a transaction's signature spells another module's short name
 venues/meteora-dbc/src/lib.rs   # the page: where a complete curve moves
 venues/meteora-dbc/src/program.rs  # the programs its complete curves move to
