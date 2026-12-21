@@ -25,6 +25,9 @@ dad-testkit             # the made-up venues a search is measured on
 dad-token               # the addresses, and with its feature `count` how many a call derives
 dad-tx                  # the transaction around a leg: its instructions, message, budgets and bytes
 dad-venue               # the contract the measured calls are made through
+dad-venue-bonkswap      # a module that is measured
+dad-venue-dexlab        # a module that is measured
+dad-venue-guacswap      # a module that is measured
 dad-venue-meteora-damm-v1  # a module that is measured
 dad-venue-archer       # a module that is measured
 dad-venue-byreal       # a module that is measured
@@ -32,6 +35,9 @@ dad-venue-deriverse    # a module that is measured
 dad-venue-dlmm-pro  # a module that is measured
 dad-venue-fluxbeam      # a module that is measured
 dad-venue-gavel         # a module that is measured
+dad-venue-orca-v1       # a module that is measured
+dad-venue-stepn         # a module that is measured
+dad-venue-token-swap    # a module that is measured
 dad-venue-heaven        # a module that is measured
 dad-venue-juplend       # a module that is measured
 dad-venue-manifest      # a module that is measured
@@ -39,13 +45,16 @@ dad-venue-meteora-damm-v2  # a module that is measured
 dad-venue-meteora-dbc   # a module that is measured
 dad-venue-meteora-dlmm  # a module that is measured
 dad-venue-moonit        # a module that is measured
+dad-venue-orca-v2       # a module that is measured
 dad-venue-orca-whirlpool  # a module that is measured
 dad-venue-pancakeswap   # a module that is measured
+dad-venue-penguin       # a module that is measured
 dad-venue-pumpfun       # a module that is measured
 dad-venue-pumpswap      # a module that is measured
 dad-venue-raydium-clmm  # a module that is measured
 dad-venue-raydium-cpmm  # a module that is measured
 dad-venue-raydium-launchlab  # a module that is measured
 dad-venue-raydium-v4    # a module that is measured
+dad-venue-saros         # a module that is measured
 dad-wire                # the `swap` program's config a measured build is built against
 serde_json              # a quote's answer written to its bytes, as the service writes it

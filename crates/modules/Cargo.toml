@@ -15,11 +15,14 @@ readme.workspace = true
 dad-router = { version = "0.2.0", path = "../router" }
 # The modules, one a folder of `venues/`.
 dad-venue-archer = { version = "0.1.0", path = "../../venues/archer" }
+dad-venue-bonkswap = { version = "0.1.0", path = "../../venues/bonkswap" }
 dad-venue-byreal = { version = "0.2.0", path = "../../venues/byreal" }
 dad-venue-deriverse = { version = "0.1.1", path = "../../venues/deriverse" }
+dad-venue-dexlab = { version = "0.1.0", path = "../../venues/dexlab" }
 dad-venue-dlmm-pro = { version = "0.1.0", path = "../../venues/dlmm-pro" }
 dad-venue-fluxbeam = { version = "0.1.0", path = "../../venues/fluxbeam" }
 dad-venue-gavel = { version = "0.1.0", path = "../../venues/gavel" }
+dad-venue-guacswap = { version = "0.1.0", path = "../../venues/guacswap" }
 dad-venue-heaven = { version = "0.1.0", path = "../../venues/heaven" }
 dad-venue-juplend = { version = "0.1.0", path = "../../venues/juplend" }
 dad-venue-manifest = { version = "0.1.0", path = "../../venues/manifest" }
@@ -29,13 +32,19 @@ dad-venue-meteora-dbc = { version = "0.1.0", path = "../../venues/meteora-dbc" }
 dad-venue-meteora-dlmm = { version = "0.1.1", path = "../../venues/meteora-dlmm" }
 dad-venue-moonit = { version = "0.1.0", path = "../../venues/moonit" }
 dad-venue-orca-whirlpool = { version = "0.1.1", path = "../../venues/orca-whirlpool" }
+dad-venue-orca-v1 = { version = "0.1.0", path = "../../venues/orca-v1" }
+dad-venue-orca-v2 = { version = "0.1.0", path = "../../venues/orca-v2" }
 dad-venue-pancakeswap = { version = "0.1.0", path = "../../venues/pancakeswap" }
+dad-venue-penguin = { version = "0.1.0", path = "../../venues/penguin" }
 dad-venue-pumpfun = { version = "0.1.0", path = "../../venues/pumpfun" }
 dad-venue-pumpswap = { version = "0.1.0", path = "../../venues/pumpswap" }
 dad-venue-raydium-clmm = { version = "0.2.0", path = "../../venues/raydium-clmm" }
 dad-venue-raydium-cpmm = { version = "0.1.0", path = "../../venues/raydium-cpmm" }
 dad-venue-raydium-launchlab = { version = "0.1.1", path = "../../venues/raydium-launchlab" }
 dad-venue-raydium-v4 = { version = "0.1.0", path = "../../venues/raydium-v4" }
+dad-venue-saros = { version = "0.1.0", path = "../../venues/saros" }
+dad-venue-stepn = { version = "0.1.0", path = "../../venues/stepn" }
+dad-venue-token-swap = { version = "0.1.0", path = "../../venues/token-swap" }
 
 
 [dev-dependencies]

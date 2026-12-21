@@ -32,7 +32,35 @@ use dad_wire::SwapError;
 /// on that deploy. The reference deploy's config is left as it was.
 #[test]
 fn a_modules_row_rehearsed_on_its_own_deploy_carries_a_route() {
-    let mut market = Market::of(&["raydium-cpmm-sol-usdc"]);
+    rehearse_row(
+        &dad_venue_raydium_cpmm::MODULE,
+        "raydium-cpmm-sol-usdc",
+        true,
+    );
+}
+
+/// The classic pools' rows are accepted by the real swap program and a
+/// route through each newly written row lands on that same deploy.
+#[test]
+fn a_classic_amm_row_rehearsed_on_its_own_deploy_carries_a_route() {
+    let venues: [(&dyn Venue, &str); 9] = [
+        (&dad_venue_orca_v1::MODULE, "orca-v1-sol-usdc"),
+        (&dad_venue_orca_v2::MODULE, "orca-v2-sol-usdc"),
+        (&dad_venue_token_swap::MODULE, "token-swap-sol-usdt"),
+        (&dad_venue_penguin::MODULE, "penguin-sol-usdc"),
+        (&dad_venue_saros::MODULE, "saros-sol-usdc"),
+        (&dad_venue_dexlab::MODULE, "dexlab-sol-usdc"),
+        (&dad_venue_stepn::MODULE, "stepn-sol-usdc"),
+        (&dad_venue_bonkswap::MODULE, "bonkswap-bonk-sol"),
+        (&dad_venue_guacswap::MODULE, "guacswap-sol-usdc"),
+    ];
+    for (venue, case) in venues {
+        rehearse_row(venue, case, false);
+    }
+}
+
+fn rehearse_row(venue: &dyn Venue, case: &str, from_sol: bool) {
+    let mut market = Market::of(&[case]);
     let reference = market.deploy(&[]);
     let (deploy, admin) = own_deploy(&mut market, &reference);
     let bench = &mut market.bench;
@@ -54,7 +82,6 @@ fn a_modules_row_rehearsed_on_its_own_deploy_carries_a_route() {
         .send(&[deploy.set_venue(admin, 0, &row(first).unwrap())])
         .unwrap();
 
-    let venue = &dad_venue_raydium_cpmm::MODULE;
     let ours = row(venue).unwrap();
     let slot = next_slot(&config(bench)).unwrap();
     assert_eq!(slot, 1);
@@ -89,7 +116,18 @@ fn a_modules_row_rehearsed_on_its_own_deploy_carries_a_route() {
         program_bytes: reference.program_bytes,
     };
     let pool = market.pool(venue);
-    let steps = chain(&market.bench, &[&*pool], WRAPPED_SOL_MINT, 100_000_000);
+    let (input, amount) = if from_sol {
+        (WRAPPED_SOL_MINT, 100_000_000)
+    } else {
+        let side = pool.pair().quote;
+        let trader = market.bench.trader;
+        market
+            .bench
+            .fund(&trader, &side.mint, &side.token_program, 1_000_000)
+            .unwrap();
+        (side.mint, 1_000_000)
+    };
+    let steps = chain(&market.bench, &[&*pool], input, amount);
     let route: Vec<(&dyn Pool, Step)> = vec![(&*pool, steps[0])];
     let built = market
         .build(
@@ -99,14 +137,14 @@ fn a_modules_row_rehearsed_on_its_own_deploy_carries_a_route() {
             &market.bench.chain(),
         )
         .unwrap();
-    assert_eq!(built.form, Form::Route);
+    assert_eq!(built.form, Form::Route, "{case}");
     let swap = &built.instructions[usize::from(built.swaps[0])];
     assert_eq!(swap.program_id, deploy.program);
     assert!(swap
         .accounts
         .iter()
         .any(|meta| meta.pubkey == deploy.config));
-    land(&market, &built, &built.instructions).unwrap();
+    land(&market, &built, &built.instructions).unwrap_or_else(|why| panic!("{case}: {why}"));
 }
 
 /// **The same executable at a second address**, the bench's payer its

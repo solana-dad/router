@@ -14,11 +14,14 @@ reference](docs/reference/http.md) and [the settings](docs/settings.md).
 | Folder | Venue |
 |---|---|
 | `venues/archer` | Archer: a batch-auction order book of maker books, quoted from the resting levels |
+| `venues/bonkswap` | Bonkswap: constant-product pools on reserves the pool's own account keeps |
 | `venues/byreal` | Byreal: concentrated liquidity, a fixed fee taken from the input |
 | `venues/deriverse` | Deriverse: a hybrid order book and pool, filled from both |
+| `venues/dexlab` | DexLab: constant-product pools on its deploy of the program FluxBeam runs, Token-2022 mints included |
 | `venues/dlmm-pro` | Meteora DLMM Pro: concentrated liquidity and limit orders on ticks, with a fee that grows with volatility |
 | `venues/fluxbeam` | FluxBeam: constant-product pools on its token-swap deploy, with an owner fee and Token-2022 transfer fees |
 | `venues/gavel` | Gavel: the constant-product pools of Ellipsis Labs' Plasma, with the virtual limit order at each leader window's snapshot, either side pinned either way |
+| `venues/guacswap` | Guacswap: constant-product pools on a deploy of Bonkswap's source |
 | `venues/manifest` | Manifest: an order book, quoted by walking the resting orders |
 | `venues/heaven` | Heaven: launchpad pools that trade from their first slot, with fees set by market cap |
 | `venues/juplend` | JupLend: pools whose reserves are positions in a lending market, inside a range around a center price |
@@ -27,14 +30,20 @@ reference](docs/reference/http.md) and [the settings](docs/settings.md).
 | `venues/meteora-dbc` | Meteora DBC: launch curves of up to twenty segments that migrate into a pool when complete |
 | `venues/meteora-dlmm` | Meteora DLMM: liquidity in single-price bins, with a fee that grows with the bins crossed |
 | `venues/moonit` | Moonit: one launch curve per coin, paid in native SOL |
+| `venues/orca-v1` | Orca V1: legacy constant-product pools on the original SPL Token Swap deploy |
+| `venues/orca-v2` | Orca V2: constant-product pools on Orca's second SPL Token Swap deploy |
 | `venues/orca-whirlpool` | Orca Whirlpool: concentrated liquidity under a fixed or adaptive fee |
 | `venues/pancakeswap` | PancakeSwap: concentrated liquidity, a fixed fee taken from the input |
+| `venues/penguin` | Penguin: constant-product pools on a deploy of SPL Token Swap |
 | `venues/pumpfun` | Pump.fun: the bonding curve |
 | `venues/pumpswap` | PumpSwap: the constant-product pools Pump.fun curves migrate into |
 | `venues/raydium-clmm` | Raydium CLMM: concentrated liquidity, with Token-2022 transfer fees |
 | `venues/raydium-cpmm` | Raydium CPMM: constant-product pools, with a creator fee and Token-2022 transfer fees |
 | `venues/raydium-launchlab` | Raydium LaunchLab: launch curves that migrate into a CPMM pool |
 | `venues/raydium-v4` | Raydium AMM v4: constant-product pools priced on their vaults |
+| `venues/saros` | Saros: constant-product pools on a deploy of SPL Token Swap, most charging only the owner's fee |
+| `venues/stepn` | StepN: constant-product pools on a deploy of SPL Token Swap |
+| `venues/token-swap` | Token Swap: SPL Token Swap's own deploy, and the base of the deploys built from its source |
 
 `venues/_template` is the starting point for a new module; see [adding a
 protocol](docs/add-a-protocol.md).

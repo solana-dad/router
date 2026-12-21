@@ -240,20 +240,23 @@ fn the_token_programs_builds_are_the_ones_every_case_runs() {
             "{name}"
         );
     }
-    assert_eq!((held, all.len()), (197, 198), "the cases that run them");
+    assert_eq!((held, all.len()), (243, 244), "the cases that run them");
     assert!(TOKEN_BUILDS.iter().all(|b| b.program != ata));
 }
 
 /// The modules, by the name of their folder, which their cases' names
 /// start with.
-fn modules() -> [(&'static str, &'static dyn Venue); 22] {
+fn modules() -> [(&'static str, &'static dyn Venue); 31] {
     [
         ("archer", &dad_venue_archer::MODULE),
+        ("bonkswap", &dad_venue_bonkswap::MODULE),
         ("byreal", &dad_venue_byreal::MODULE),
         ("deriverse", &dad_venue_deriverse::MODULE),
+        ("dexlab", &dad_venue_dexlab::MODULE),
         ("dlmm-pro", &dad_venue_dlmm_pro::MODULE),
         ("fluxbeam", &dad_venue_fluxbeam::MODULE),
         ("gavel", &dad_venue_gavel::MODULE),
+        ("guacswap", &dad_venue_guacswap::MODULE),
         ("heaven", &dad_venue_heaven::MODULE),
         ("juplend", &dad_venue_juplend::MODULE),
         ("manifest", &dad_venue_manifest::MODULE),
@@ -262,13 +265,19 @@ fn modules() -> [(&'static str, &'static dyn Venue); 22] {
         ("meteora-dbc", &dad_venue_meteora_dbc::MODULE),
         ("meteora-dlmm", &dad_venue_meteora_dlmm::MODULE),
         ("moonit", &dad_venue_moonit::MODULE),
+        ("orca-v1", &dad_venue_orca_v1::MODULE),
+        ("orca-v2", &dad_venue_orca_v2::MODULE),
         ("orca-whirlpool", &dad_venue_orca_whirlpool::MODULE),
         ("pancakeswap", &dad_venue_pancakeswap::MODULE),
+        ("penguin", &dad_venue_penguin::MODULE),
         ("pumpfun", &dad_venue_pumpfun::MODULE),
         ("pumpswap", &dad_venue_pumpswap::MODULE),
         ("raydium-clmm", &dad_venue_raydium_clmm::MODULE),
         ("raydium-cpmm", &dad_venue_raydium_cpmm::MODULE),
         ("raydium-launchlab", &dad_venue_raydium_launchlab::MODULE),
+        ("saros", &dad_venue_saros::MODULE),
+        ("stepn", &dad_venue_stepn::MODULE),
+        ("token-swap", &dad_venue_token_swap::MODULE),
         ("raydium-v4", &MODULE),
     ]
 }
@@ -309,5 +318,5 @@ fn an_upgraded_token_program_holds_out_the_pools_that_move_its_tokens() {
         }
     }
     println!("{pools} pools: SPL Token holds out {spl}, Token-2022 {t22}");
-    assert_eq!((pools, spl, t22), (197, 186, 72));
+    assert_eq!((pools, spl, t22), (243, 231, 77));
 }

@@ -8,6 +8,13 @@ follow [semantic versioning](https://semver.org/).
 
 ### Protocol modules
 
+- Experimental modules for SPL Token Swap, Orca V1, Orca V2, Bonkswap,
+  DexLab, StepN, Penguin, Guacswap and Saros. These modules quote exact
+  inputs and build swaps for the states covered in the conformance bench.
+- `Orca V2` and `OrcaV2` now name Orca's Token Swap V2 deployment. Use
+  `Whirlpool` (or `Orca Whirlpool`) to select or exclude the concentrated
+  pools. Whirlpool's `swap_v2` is still handled by `venues/orca-whirlpool`.
+
 - A protocol module, experimental: `venues/gavel`, a constant
   product with a virtual order each leader window that takes a trade back
   to the window's first price. A quote takes the window of its clock: the
