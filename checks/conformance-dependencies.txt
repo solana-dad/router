@@ -43,6 +43,7 @@ dad-venue-raydium-cpmm  # a module under proof
 dad-venue-raydium-launchlab  # a module under proof
 dad-venue-raydium-v4    # a module under proof
 dad-venue-saros         # a module under proof
+dad-venue-saros-dlmm    # a module under proof
 dad-verify              # the guard on upgrades: a program's build read where the chain keeps it, held to the executables the bench runs
 dad-wire                # SHA-256 with no dependency: an executable is named by its hash
 litesvm                 # the bench: an SVM in the process, running the venues' own programs

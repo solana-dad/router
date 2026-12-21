@@ -29,7 +29,7 @@ use dad_venue_raydium_clmm::accounts::TickArray;
 
 /// The operation, its allocations, their bytes, the accounts it reads,
 /// the addresses it derives.
-static HELD: [(&str, u64, u64, u64, u64); 916] = [
+static HELD: [(&str, u64, u64, u64, u64); 940] = [
     ("pda.find", 0, 0, 0, 1),
     ("pda.create", 0, 0, 0, 1),
     ("account.read", 0, 0, 1, 0),
@@ -590,6 +590,30 @@ static HELD: [(&str, u64, u64, u64, u64); 916] = [
     ("pancakeswap.build.new-wallet", 26, 16517, 90, 2),
     ("pancakeswap.shape.sell", 33, 10818, 60, 0),
     ("pancakeswap.build.sell", 29, 12604, 60, 0),
+    ("saros-dlmm.open", 3, 1696, 3, 0),
+    ("saros-dlmm.reopen", 1, 1328, 1, 0),
+    ("saros-dlmm.reads", 1, 160, 2, 0),
+    ("saros-dlmm.quote.buy", 0, 0, 2, 0),
+    ("saros-dlmm.quote.buy.opened", 0, 0, 2, 2),
+    ("saros-dlmm.leg.buy.warm", 3, 928, 2, 0),
+    ("saros-dlmm.leg.buy", 3, 928, 2, 4),
+    ("saros-dlmm.quote.sell", 0, 0, 2, 0),
+    ("saros-dlmm.quote.sell.opened", 0, 0, 2, 2),
+    ("saros-dlmm.leg.sell.warm", 3, 928, 2, 0),
+    ("saros-dlmm.leg.sell", 3, 928, 2, 4),
+    ("saros-dlmm.row", 0, 0, 0, 0),
+    ("saros-dlmm.at_spot.buy", 0, 0, 2, 0),
+    ("saros-dlmm.at_spot.sell", 0, 0, 2, 0),
+    ("saros-dlmm.work_out", 0, 0, 2, 0),
+    ("saros-dlmm.quote.buy.worked", 0, 0, 0, 0),
+    ("saros-dlmm.at_spot.buy.worked", 0, 0, 0, 0),
+    ("saros-dlmm.quote.sell.worked", 0, 0, 0, 0),
+    ("saros-dlmm.at_spot.sell.worked", 0, 0, 0, 0),
+    ("saros-dlmm.shape.buy", 21, 6188, 39, 0),
+    ("saros-dlmm.build.buy", 17, 6566, 39, 0),
+    ("saros-dlmm.build.new-wallet", 17, 6566, 39, 2),
+    ("saros-dlmm.shape.sell", 21, 6188, 39, 0),
+    ("saros-dlmm.build.sell", 17, 6566, 39, 0),
     ("stabble-clmm.open", 2, 4824, 3, 1),
     ("stabble-clmm.reopen", 6, 1904, 6, 0),
     ("stabble-clmm.reads", 3, 704, 2, 0),
@@ -1134,7 +1158,7 @@ fn a_spot_answer_costs_no_more_than_its_quote() {
             looked_at += 1;
         }
     }
-    assert_eq!(looked_at, 66);
+    assert_eq!(looked_at, 68);
     // And on the kinds of pool a module's own case is not.
     for kind in ["product", "withheld"] {
         let (spot, read) = op(&mut ops, &format!("meteora-damm-v2.at_spot.{kind}")).counted();
@@ -1301,7 +1325,7 @@ fn a_pool_worked_out_reads_nothing() {
             assert_eq!(held(&counts), (0, 0, 0, 0), "{}", op.name);
         }
     }
-    assert_eq!(looked_at, 33 * 4 + 24 + 2);
+    assert_eq!(looked_at, 34 * 4 + 24 + 2);
     let mut read = 0;
     for module in ops::modules() {
         for side in ["buy", "sell"] {
@@ -1339,7 +1363,7 @@ fn a_route_on_a_pool_that_is_followed_derives_nothing() {
         }
     }
     // Each module's two sides, and two more kinds of curve.
-    assert_eq!((shapes, builds), (68, 68));
+    assert_eq!((shapes, builds), (70, 70));
 }
 
 /// **Opening a pool again never derives more than opening it**: a module

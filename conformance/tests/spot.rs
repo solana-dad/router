@@ -391,6 +391,42 @@ mod pancakeswap {
     }
 }
 
+mod saros_dlmm {
+    use dad_venue_saros_dlmm::MODULE;
+
+    use super::*;
+
+    const CASES: &str = "saros-dlmm-";
+
+    /// The ways whose active bin holds a few atoms of what goes out and
+    /// the bins past it the rest.
+    const A_FEW_ATOMS_AT_THE_PRICE: [(&str, &str); 1] = [(
+        "saros-dlmm-usdc-usdt",
+        "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    )];
+
+    /// **No swap on a recorded pair is quoted more than its amount is
+    /// worth at the spot rate**, each way, from an atom to the largest
+    /// it fills. The swaps on the program are held to the answer by the
+    /// module's own proofs on its bench.
+    #[test]
+    fn no_swap_is_quoted_more_than_the_spot_answer() {
+        assert_eq!(
+            ladders_but(CASES, &MODULE, &A_FEW_ATOMS_AT_THE_PRICE),
+            Ladders {
+                ways: 13,
+                answered: 1_076,
+                refused: 192,
+                quoted: 370,
+                pinned: 425,
+                within_10_ppm: 7,
+                within_100_ppm: 7,
+                told: 4
+            }
+        );
+    }
+}
+
 mod stabble_clmm {
     use dad_venue_stabble_clmm::MODULE;
 
@@ -3179,7 +3215,7 @@ mod guard {
     };
 
     /// The modules of the repository, each with the prefix of its cases.
-    fn modules() -> [(&'static str, &'static dyn Venue); 30] {
+    fn modules() -> [(&'static str, &'static dyn Venue); 31] {
         [
             ("bonkswap-", &dad_venue_bonkswap::MODULE),
             ("byreal-", &dad_venue_byreal::MODULE),
@@ -3208,6 +3244,7 @@ mod guard {
             ("raydium-launchlab-", &dad_venue_raydium_launchlab::MODULE),
             ("raydium-v4-", &dad_venue_raydium_v4::MODULE),
             ("saros-", &dad_venue_saros::MODULE),
+            ("saros-dlmm-", &dad_venue_saros_dlmm::MODULE),
             ("stabble-clmm-", &dad_venue_stabble_clmm::MODULE),
             ("stepn-", &dad_venue_stepn::MODULE),
             ("token-swap-", &dad_venue_token_swap::MODULE),
@@ -3723,28 +3760,28 @@ mod guard {
         assert_eq!(
             all,
             Measures {
-                trades: 29_613,
-                measured: 29_299,
+                trades: 30_026,
+                measured: 29_712,
                 unmeasured: 314,
                 cut_across_a_mint_that_withholds: 277,
                 cut: 1_900,
                 cut_and_served_as_a_number: 128,
                 most_read_as_a_number: 4_890,
                 least_read_now: 6_238,
-                forward_alone: 242,
-                backward_less: 3_416,
+                forward_alone: 245,
+                backward_less: 3_460,
                 decided_otherwise_backward: 2,
-                by_the_probe: 23_129,
-                not_by_the_probe: 6_170,
-                served: 18_918,
+                by_the_probe: 23_379,
+                not_by_the_probe: 6_333,
+                served: 19_326,
                 over_the_fee: 895,
-                over_the_impact: 9_486,
+                over_the_impact: 9_491,
                 furthest_under: 7_110,
                 furthest_under_of_a_large_probe: 1_148,
                 over_ten_on_the_thin_ways: 128,
                 furthest_under_of_a_large_probe_that_moves_nothing: 6,
-                dust: 4_290,
-                dust_not_by_the_probe: 3_820,
+                dust: 4_401,
+                dust_not_by_the_probe: 3_931,
                 beaten: 277,
                 probes_beaten: 871,
                 at_the_answer: 125
@@ -3849,6 +3886,7 @@ mod guard {
                 "raydium-cpmm-trade-7000",
                 "raydium-v4-sol-usdc",
                 "saros-sol-usdc",
+                "saros-dlmm-sol-usdc",
                 "stabble-clmm-sol-usdc",
                 "stepn-sol-usdc",
                 "token-swap-constant-price",
@@ -3970,7 +4008,7 @@ mod guard {
                 backward_less,
                 decided_otherwise
             ),
-            (44_685, 39_430, 9_999, 0, 734, 4_197, 0),
+            (45_807, 40_277, 9_999, 0, 762, 4_438, 0),
             "routes measured; those whose forward reading is its steps' to two bps; the largest \
              impact among them; routes with an answer cut at a u64, read backward; routes the \
              backward way does not measure; routes it reads less; and of those, the ones its \

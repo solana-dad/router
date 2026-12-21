@@ -123,6 +123,10 @@ pub fn public() -> Vec<Module> {
             .decoder(&dad_venue_saros::DECODER)
             .swap_calls(TAGGED_SWAP)
             .experimental(),
+        Module::new(&dad_venue_saros_dlmm::MODULE)
+            .decoder(&dad_venue_saros_dlmm::decode::DECODER)
+            .swap_calls(BOOK_SIDE)
+            .experimental(),
         Module::new(&dad_venue_stabble_clmm::MODULE)
             .decoder(&dad_venue_stabble_clmm::decode::DECODER)
             .swap_calls(CONCENTRATED)
@@ -174,6 +178,22 @@ const SIDE_AND_TYPE: SwapCalls = SwapCalls {
         exact_out: dad_venue_gavel::trade::EXACT_OUT,
     }],
     ..NONE
+};
+
+/// **A liquidity book's `swap` that says the side it pins in a byte**: the
+/// type, past the direction, is 0 where it pins the input and 1 where it
+/// pins the output.
+const BOOK_SIDE: SwapCalls = {
+    use dad_venue_saros_dlmm::{program::instruction, trade};
+    SwapCalls {
+        by_byte: &[SideByte {
+            call: &instruction::SWAP,
+            at: trade::MODE_AT as usize,
+            exact_in: trade::MODE_EXACT_IN,
+            exact_out: trade::MODE_EXACT_OUT,
+        }],
+        ..NONE
+    }
 };
 
 /// **An order book's `Swap` that names lots**, told by its one-byte tag:
@@ -480,7 +500,7 @@ mod tests {
                 Some(m.venue().info().name)
             })
             .collect();
-        assert_eq!(decoded.len(), 27, "{decoded:?}");
+        assert_eq!(decoded.len(), 28, "{decoded:?}");
         assert!(dad_decode::Decoders::new(modules.iter().filter_map(|m| m.decoded())).is_ok());
     }
 }

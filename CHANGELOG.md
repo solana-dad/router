@@ -8,6 +8,14 @@ follow [semantic versioning](https://semver.org/).
 
 ### Protocol modules
 
+- Experimental support for Saros DLMM (`venues/saros-dlmm`): bins of one
+  price each, the volatile fee of the pair's references at the quote's
+  clock, pairs with and without the rewarder hook, and mints under
+  Token-2022 with or without a transfer fee. Exact in and exact out, both
+  ways, priced to the atom the program pays. A swap crosses at most 24
+  bins: the program logs an event for each bin and runs out of heap past
+  29.
+
 - Experimental support for Stabble CLMM (`venues/stabble-clmm`), a build
   of Raydium's concentrated-liquidity program. Exact in and exact out, both
   ways, priced to the atom the program pays on the recorded pools.

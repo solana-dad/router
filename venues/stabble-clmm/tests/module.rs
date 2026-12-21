@@ -177,7 +177,7 @@ fn the_declared_row_names_its_program_and_its_swap() {
 fn the_module_registers_and_is_found_by_what_it_declares() {
     let registry = Registry::new([&MODULE as &'static dyn Venue]).unwrap();
     assert_eq!(MODULE.info().id, VenueId(175));
-    for spelling in ["StabbleClmm", "Stabble CLMM", "stabble-clmm"] {
+    for spelling in ["StabbleClmm", "Stabble CLMM"] {
         assert!(registry.by_name(spelling).is_some(), "{spelling}");
     }
     assert!(registry.by_program(&PROGRAM).is_some());
@@ -212,7 +212,7 @@ fn the_descriptor_says_what_the_venue_is() {
         (info.id, info.name, info.label),
         (VenueId(175), "StabbleClmm", "Stabble CLMM")
     );
-    assert_eq!(info.aliases, ["stabble-clmm"]);
+    assert!(info.aliases.is_empty());
     assert_eq!(
         info.program.to_string(),
         "6dMXqGZ3ga2dikrYS9ovDXgHGh5RUsb2RTUj6hrQXhk6"

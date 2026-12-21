@@ -285,6 +285,20 @@ fn pancakeswap() {
 }
 
 #[test]
+fn saros_dlmm() {
+    assert_eq!(
+        said("saros-dlmm-", &dad_venue_saros_dlmm::MODULE),
+        Said {
+            pools: 7,
+            named: 7,
+            vaults: 0,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
+#[test]
 fn stabble_clmm() {
     assert_eq!(
         said("stabble-clmm-", &dad_venue_stabble_clmm::MODULE),

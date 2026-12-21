@@ -52,4 +52,5 @@ venues/raydium-launchlab/src/program.rs  # the programs its complete curves move
 venues/raydium-launchlab/tests/data/     # recorded curves, one that moved, with the pool it moved into
 venues/saros/Cargo.toml           # the module states the implementation it is built on
 venues/saros/src/lib.rs           # the shared implementation and an example deploy
+venues/saros-dlmm/              # its own name holds another module's
 venues/stepn/Cargo.toml           # the module states the implementation it is built on
