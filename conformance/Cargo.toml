@@ -59,6 +59,7 @@ dad-venue-raydium-clmm = { path = "../venues/raydium-clmm" }
 dad-venue-raydium-cpmm = { path = "../venues/raydium-cpmm" }
 dad-venue-raydium-launchlab = { path = "../venues/raydium-launchlab" }
 dad-venue-raydium-v4 = { path = "../venues/raydium-v4" }
+dad-venue-sendfun-amm = { path = "../venues/sendfun-amm" }
 dad-venue-trends = { path = "../venues/trends" }
 dad-venue-virtuals = { path = "../venues/virtuals" }
 # The guard on upgrades: a program's build read where the chain keeps it,

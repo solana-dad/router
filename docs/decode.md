@@ -397,6 +397,13 @@ spelling with no letter or digit, and a decoder of no program.
   event's amount and its three fees together; the third is a share paid to
   an account the call may name.
 
+- **A pool's face that reads its four trades from one event**
+  (`venues/sendfun-amm/src/decode.rs`): `buy_exact_in`, `sell_exact_in`
+  and their exact-out twins, and the event the program logs by calling
+  itself. A buy's leg is what the trader gave, the fees in it; a sale's is
+  what it was paid, the fees off. Its reserves after the trade are the
+  event's.
+
 - **A curve's face whose sale pays its fee after it**
   (`venues/virtuals/src/decode.rs`): the program's event states two amounts
   and no fee, so a trade is its three transfers. A sale's VIRTUAL goes whole

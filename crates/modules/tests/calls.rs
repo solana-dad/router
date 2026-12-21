@@ -835,3 +835,25 @@ fn a_routed_virtuals_sale_is_judged_on_its_own_leg() {
         (40_925_960_332_425, 264_313_518_494)
     );
 }
+
+/// A buy on a pool called at the top level, and a sale in a route, are
+/// read by the pools' decoder from the event the program logs by calling itself.
+#[test]
+fn a_sendfun_amm_buy_and_routed_sale_are_read_by_its_decoder() {
+    held(
+        "sendfun-amm",
+        dad_venue_sendfun_amm::MODULE.info().name,
+        &[
+            (
+                "c49468c250f179e313047255767315f0f0a23f172f5aa91effde400543fc347e",
+                vec![(Some(Mode::ExactIn), 4_000_000_000, 3_680_740_062_652)],
+                1,
+            ),
+            (
+                "2eb5523271da87171e9f0f169242107a1d443ec239a81022cf526f88017fd8bc",
+                vec![(Some(Mode::ExactIn), 70_605_397_716, 86_214_630)],
+                1,
+            ),
+        ],
+    );
+}

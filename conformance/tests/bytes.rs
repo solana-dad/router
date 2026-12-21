@@ -194,6 +194,21 @@ fn memefun() {
     );
 }
 
+/// A pool names both mints and both vaults, and trades.
+#[test]
+fn sendfun_amm() {
+    assert_eq!(
+        said("sendfun-amm-", &dad_venue_sendfun_amm::MODULE),
+        Said {
+            pools: 2,
+            named: 2,
+            vaults: 4,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
 /// A curve names its coin and not SOL; one that moved to its pool is stopped.
 #[test]
 fn trends() {

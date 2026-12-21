@@ -67,6 +67,7 @@ fn modules() -> Vec<(&'static str, &'static dyn Venue)> {
         ("raydium-cpmm", &dad_venue_raydium_cpmm::MODULE),
         ("raydium-launchlab", &dad_venue_raydium_launchlab::MODULE),
         ("raydium-v4", &dad_venue_raydium_v4::MODULE),
+        ("sendfun-amm", &dad_venue_sendfun_amm::MODULE),
         ("trends", &dad_venue_trends::MODULE),
         ("virtuals", &dad_venue_virtuals::MODULE),
     ]
@@ -326,6 +327,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("raydium-cpmm", 26),
             ("raydium-launchlab", 11),
             ("raydium-v4", 9),
+            ("sendfun-amm", 2),
             ("trends", 4),
             ("virtuals", 5)
         ]
@@ -353,6 +355,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("raydium-cpmm", 2),
             ("raydium-launchlab", 14),
             ("raydium-v4", 12),
+            ("sendfun-amm", 4),
             ("trends", 11),
             ("virtuals", 17)
         ],
@@ -399,6 +402,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("raydium-cpmm", 25_500),
             ("raydium-launchlab", 51_065),
             ("raydium-v4", 20_000),
+            ("sendfun-amm", 12_500),
             ("trends", 41_000),
             ("virtuals", 26_400)
         ],
@@ -911,6 +915,9 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
                 room(15_293, 221),
                 0
             ),
+            ("sendfun-amm", Before::There, (8, 16, 0, 0), room(6_198, 177), 0),
+            ("sendfun-amm", Before::Absent, (8, 8, 8, 0), room(7_939, 173), 0),
+            ("sendfun-amm", Before::Lamports, (8, 8, 0, 8), room(8_258, 173), 0),
             (
                 "trends",
                 Before::There,
@@ -1298,6 +1305,7 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 none,
                 Some(1_124)
             ),
+            ("found, and absent", "sendfun-amm", 8, 13_677, (8, 8_108), None),
             ("found, and absent", "trends", 10, 13_353, none, Some(3_818)),
             (
                 "found, and absent",
@@ -1499,6 +1507,7 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 (32, 1_957),
                 Some(482)
             ),
+            ("found, and lamports", "sendfun-amm", 8, 16_758, (8, 11_189), None),
             ("found, and lamports", "trends", 10, 16_434, none, Some(737)),
             (
                 "found, and lamports",
@@ -1700,6 +1709,7 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 none,
                 Some(8_860)
             ),
+            ("absent, and lamports", "sendfun-amm", 8, 2_811, none, Some(4_559)),
             (
                 "absent, and lamports",
                 "trends",
@@ -2034,6 +2044,7 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 (16, 7_781),
                 None
             ),
+            ("found, and absent", "sendfun-amm", 4, 22_751, (4, 17_651), None),
             ("found, and absent", "trends", 6, 22_427, (6, 5_176), None),
             (
                 "found, and lamports",
@@ -2195,6 +2206,7 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 (16, 13_943),
                 None
             ),
+            ("found, and lamports", "sendfun-amm", 4, 28_913, (4, 23_813), None),
             (
                 "found, and lamports",
                 "trends",
@@ -2363,6 +2375,7 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 none,
                 Some(7_690)
             ),
+            ("absent, and lamports", "sendfun-amm", 4, 3_404, none, Some(6_798)),
             (
                 "absent, and lamports",
                 "trends",
@@ -2718,6 +2731,7 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("raydium-cpmm", 17, 0),
             ("raydium-launchlab", 17, 0),
             ("raydium-v4", 15, 0),
+            ("sendfun-amm", 2, 0),
             ("trends", 15, 0),
             ("virtuals", 13, 0)
         ],
@@ -2775,6 +2789,7 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("raydium-cpmm", (204, 48), 637, 34, 155, 0),
             ("raydium-launchlab", (60, 32), 637, 34, 8_819, 0),
             ("raydium-v4", (48, 0), 36, 30, 3_631, 0),
+            ("sendfun-amm", (8, 8), 336, 2, 175, 0),
             ("trends", (10, 10), 362, 28, 1_445, 0),
             ("virtuals", (6, 0), 37, 26, 244, 0)
         ],

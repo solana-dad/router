@@ -698,6 +698,23 @@ Not proved: a curve past the lamports where its drain stops or its second fees s
 |---|---:|---|
 | MemeFun | 453,295,836 | `ea09ced8c82b30646ad6205d50341b8276d334b4e9403d9ec26021b27d0c2bd6` |
 
+### send.fun AMM
+
+`tests/sendfun_amm.rs`, on the two pools that hold wrapped SOL on mainnet, both of a creator's fee of ten basis points: each way over a ladder of amounts from an atom to more than a pool holds, 30 trades paid the quote to the atom, an atom more refused by the program for its minimum, and 6 refused by both where the module has no number.
+
+Also proved: the fee of a trade that names no partner, the program's five basis points and the creator's rounded up together; another wallet paying for the trader, beside the creation of the token accounts and alone; another input written where the leg says; the units each leg declares, for every wallet; a paused pool refused by both; trades read back by the decoder (`tests/decode_sendfun_amm.rs`).
+
+Not proved: a partner's trade, which pays no program's fee and which a leg never names; pools quoted in another token, whose transfers call a program (the module does not price them); a creator's fee in another mode (none on mainnet).
+
+| Case | Recorded at slot | What it is for |
+|---|---:|---|
+| `sendfun-amm-deep` | 484,294,161 | the pool that holds the most SOL |
+| `sendfun-amm-second` | 484,294,322 | the other pool of SOL |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---:|---|
+| send.fun AMM | 477,172,806 | `103d3f405c19e5f4150af8ebcc9621a77a3e44b37fafc2266ea7655e29be48e3` |
+
 ### Trends
 
 `tests/trends.rs`, on four curves, of the two openings the program has had.

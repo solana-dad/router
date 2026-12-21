@@ -37,6 +37,7 @@ reference](docs/reference/http.md) and [the settings](docs/settings.md).
 | `venues/raydium-cpmm` | Raydium CPMM: constant-product pools, with a creator fee and Token-2022 transfer fees |
 | `venues/raydium-launchlab` | Raydium LaunchLab: launch curves that migrate into a CPMM pool |
 | `venues/raydium-v4` | Raydium AMM v4: constant-product pools priced on their vaults |
+| `venues/sendfun-amm` | send.fun AMM: constant-product pools of a send.fun coin against wrapped SOL |
 | `venues/trends` | Trends: one launch curve per coin, paid in wrapped SOL until it moves to Raydium CPMM |
 | `venues/virtuals` | Virtuals: one launch curve per coin, paid in VIRTUAL until it moves to Meteora DAMM v1 |
 

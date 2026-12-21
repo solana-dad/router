@@ -201,6 +201,7 @@ dependencies = [
  "dad-venue-raydium-cpmm",
  "dad-venue-raydium-launchlab",
  "dad-venue-raydium-v4",
+ "dad-venue-sendfun-amm",
  "dad-venue-trends",
  "dad-venue-virtuals",
 ]
@@ -621,6 +622,16 @@ dependencies = [
  "dad-token",
  "dad-venue",
  "serde",
+]
+
+[[package]]
+name = "dad-venue-sendfun-amm"
+version = "0.1.0"
+dependencies = [
+ "dad-decode",
+ "dad-num",
+ "dad-token",
+ "dad-venue",
 ]
 
 [[package]]
