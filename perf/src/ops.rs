@@ -186,6 +186,11 @@ pub fn modules() -> Vec<Module> {
             case: "pancakeswap-sol-usdc",
         },
         Module {
+            name: "stabble-clmm",
+            venue: &dad_venue_stabble_clmm::MODULE,
+            case: "stabble-clmm-usdc-usdt",
+        },
+        Module {
             name: "penguin",
             venue: &dad_venue_penguin::MODULE,
             case: "penguin-sol-usdc",

@@ -36,6 +36,7 @@ dad-venue-orca-whirlpool = { version = "0.1.1", path = "../../venues/orca-whirlp
 dad-venue-orca-v1 = { version = "0.1.0", path = "../../venues/orca-v1" }
 dad-venue-orca-v2 = { version = "0.1.0", path = "../../venues/orca-v2" }
 dad-venue-pancakeswap = { version = "0.1.0", path = "../../venues/pancakeswap" }
+dad-venue-stabble-clmm = { version = "0.1.0", path = "../../venues/stabble-clmm" }
 dad-venue-penguin = { version = "0.1.0", path = "../../venues/penguin" }
 dad-venue-pumpfun = { version = "0.1.0", path = "../../venues/pumpfun" }
 dad-venue-pumpswap = { version = "0.1.0", path = "../../venues/pumpswap" }

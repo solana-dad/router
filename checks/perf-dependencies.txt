@@ -48,6 +48,7 @@ dad-venue-moonit        # a module that is measured
 dad-venue-orca-v2       # a module that is measured
 dad-venue-orca-whirlpool  # a module that is measured
 dad-venue-pancakeswap   # a module that is measured
+dad-venue-stabble-clmm  # a module that is measured
 dad-venue-penguin       # a module that is measured
 dad-venue-pumpfun       # a module that is measured
 dad-venue-pumpswap      # a module that is measured

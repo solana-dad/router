@@ -284,6 +284,20 @@ fn pancakeswap() {
     );
 }
 
+#[test]
+fn stabble_clmm() {
+    assert_eq!(
+        said("stabble-clmm-", &dad_venue_stabble_clmm::MODULE),
+        Said {
+            pools: 5,
+            named: 5,
+            vaults: 10,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
 /// The instrument names both mints. The vaults live on the two token
 /// accounts the pool reads when it opens, not in the instrument.
 #[test]

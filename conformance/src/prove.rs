@@ -64,7 +64,7 @@ pub const TRANSCRIPT: &str = "DAD_CONFORMANCE_TRANSCRIPT";
 
 /// The modules, each under the name of its folder in `venues/`, which is
 /// what its cases' names start with and its proofs are named by.
-pub fn modules() -> [(&'static str, &'static dyn Venue); 32] {
+pub fn modules() -> [(&'static str, &'static dyn Venue); 33] {
     [
         ("archer", &dad_venue_archer::MODULE),
         ("bonkswap", &dad_venue_bonkswap::MODULE),
@@ -88,6 +88,7 @@ pub fn modules() -> [(&'static str, &'static dyn Venue); 32] {
         ("orca-v2", &dad_venue_orca_v2::MODULE),
         ("orca-whirlpool", &dad_venue_orca_whirlpool::MODULE),
         ("pancakeswap", &dad_venue_pancakeswap::MODULE),
+        ("stabble-clmm", &dad_venue_stabble_clmm::MODULE),
         ("penguin", &dad_venue_penguin::MODULE),
         ("pumpfun", &dad_venue_pumpfun::MODULE),
         ("pumpswap", &dad_venue_pumpswap::MODULE),

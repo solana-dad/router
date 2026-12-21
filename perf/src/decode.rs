@@ -149,6 +149,10 @@ pub fn decoders() -> Vec<Listed> {
             decoder: &dad_venue_pancakeswap::decode::DECODER,
         },
         Listed {
+            folder: "stabble-clmm",
+            decoder: &dad_venue_stabble_clmm::decode::DECODER,
+        },
+        Listed {
             folder: "dlmm-pro",
             decoder: &dad_venue_dlmm_pro::decode::DECODER,
         },

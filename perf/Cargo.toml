@@ -92,6 +92,7 @@ dad-venue-orca-v1 = { path = "../venues/orca-v1" }
 dad-venue-orca-v2 = { path = "../venues/orca-v2" }
 dad-venue-orca-whirlpool = { path = "../venues/orca-whirlpool", features = ["count"] }
 dad-venue-pancakeswap = { path = "../venues/pancakeswap" }
+dad-venue-stabble-clmm = { path = "../venues/stabble-clmm" }
 dad-venue-penguin = { path = "../venues/penguin" }
 dad-venue-pumpfun = { path = "../venues/pumpfun" }
 dad-venue-pumpswap = { path = "../venues/pumpswap" }

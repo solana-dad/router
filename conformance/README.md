@@ -659,6 +659,24 @@ Also proved: the bytes other builds of the program read as a fee of the pool's o
 |---|---:|---|
 | PancakeSwap | 432,564,695 | `9ce4a4342cc1bf1dbc7f94da433811593ebd8bcb3ae47487c74421726c0d1978` |
 
+### Stabble CLMM
+
+`tests/stabble_clmm.rs`, on five pools, the few of the program's that hold liquidity. A swap pays the module's quote to the atom each way, exact input and exact output, and the program refuses the same swap asked for one atom more: 32 exact inputs and 7 exact outputs to the atom, and 88 amounts past a pool's depth refused by both.
+
+Also proved: the bytes other builds of the program read as a fee of the pool's own are padding to this one; another wallet named to pay and to be paid; a pool whose swaps are off, refused by both. Each recorded swap crosses no tick: the units a leg declares a turn and an array are those of PancakeSwap's build of the same older source, and the swap's own (83,157 to 94,351 burnt) are measured here.
+
+| Case | Recorded at slot | What it is for |
+|---|---:|---|
+| `stabble-clmm-sol-usdc` | 484,283,183 | SOL against USDC, thin |
+| `stabble-clmm-sol-usdt` | 484,283,339 | SOL against USDT, thin |
+| `stabble-clmm-stb-usdc` | 484,283,030 | the venue's deepest pool, liquidity on one side |
+| `stabble-clmm-stb-usdc-wide` | 484,283,659 | the same pair under another fee config |
+| `stabble-clmm-usdc-usdt` | 484,283,497 | two stablecoins |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---:|---|
+| Stabble CLMM | 377,879,224 | `263abe7bbb595b779e7be3be7a230758f7469740dfab31ddd985d49dccf41e82` |
+
 ## A route through the `swap` program
 
 `tests/route.rs` runs what `dad-assembler` builds for a route, unchanged, on

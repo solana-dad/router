@@ -8,6 +8,10 @@ follow [semantic versioning](https://semver.org/).
 
 ### Protocol modules
 
+- Experimental support for Stabble CLMM (`venues/stabble-clmm`), a build
+  of Raydium's concentrated-liquidity program. Exact in and exact out, both
+  ways, priced to the atom the program pays on the recorded pools.
+
 - Experimental support for Omnipair. Quotes accrue the lending pairs'
   interest at the quote slot and cap the payout at the reserve's cash.
 

@@ -10,7 +10,7 @@
 use std::path::Path;
 
 /// Each folder of `venues/`, its module's identifier and its label.
-const MODULES: [(&str, &str, &str); 32] = [
+const MODULES: [(&str, &str, &str); 33] = [
     ("archer", "Archer", "Archer"),
     ("bonkswap", "Bonkswap", "Bonkswap"),
     ("byreal", "Byreal", "Byreal"),
@@ -41,6 +41,7 @@ const MODULES: [(&str, &str, &str); 32] = [
     ("raydium-launchlab", "RaydiumLaunchLab", "RaydiumLaunchpad"),
     ("raydium-v4", "RaydiumV4", "Raydium AMM V4"),
     ("saros", "Saros", "Saros"),
+    ("stabble-clmm", "StabbleClmm", "Stabble CLMM"),
     ("stepn", "StepN", "StepN"),
     ("token-swap", "TokenSwap", "Token Swap"),
 ];
@@ -121,10 +122,14 @@ fn public_registry_numbers_are_unique_and_pinned() {
 /// `includeDex`, `excludeDex` or a step's `label`. A spelling that named
 /// a venue and names none any more would make `excludeDex` let the venue
 /// through.
-const SPELLINGS: [(&str, &[&str]); 27] = [
+const SPELLINGS: [(&str, &[&str]); 28] = [
     ("Archer", &["Archer"]),
     ("Byreal", &["Byreal", "byreal"]),
     ("PancakeSwap", &["PancakeSwap", "pancakeswap"]),
+    (
+        "Stabble CLMM",
+        &["Stabble CLMM", "StabbleClmm", "stabble-clmm"],
+    ),
     ("Meteora DLMM Pro", &["Meteora DLMM Pro", "MeteoraDlmmPro"]),
     ("Deriverse", &["Deriverse"]),
     ("FluxBeam", &["FluxBeam"]),

@@ -65,6 +65,16 @@ fn an_omnipair_row_rehearsed_on_its_own_deploy_carries_a_route() {
     rehearse_row(&dad_venue_omnipair::MODULE, "omnipair-sol-usdc", true);
 }
 
+/// The recorded swap program accepts Stabble CLMM's row as written.
+#[test]
+fn a_stabble_clmm_row_rehearsed_on_its_own_deploy_carries_a_route() {
+    rehearse_row(
+        &dad_venue_stabble_clmm::MODULE,
+        "stabble-clmm-sol-usdc",
+        false,
+    );
+}
+
 fn rehearse_row(venue: &dyn Venue, case: &str, from_sol: bool) {
     let mut market = Market::of(&[case]);
     let reference = market.deploy(&[]);
