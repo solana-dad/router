@@ -902,3 +902,15 @@ Orca V2 covers its deployed stable curve as well as constant product.
 Other SPL Token Swap curves, including constant price and offset, are
 not quoted.
 Each case's `case.txt` names its pool, slot and executable build.
+
+## Omnipair
+
+Seven mainnet pairs exercise empty debt, one and two borrowed reserves,
+fixed and growing rates, two stablecoins, and a shallow reserve. The
+recorded build pays 70 exact-input swaps to the atom and refuses 28.
+A minimum one atom above a quote is rejected. The clock test measures
+180 exact fills and 16 matched refusals, from one slot ahead to two
+years. The separate rate-model grid measures 616 exact fills and 344
+matched refusals, including interest that would overflow an amount.
+The recorded swaps burn 81,008–86,865 CU, and the time and interest grid
+burns up to 91,977 CU; a leg declares 100,000.

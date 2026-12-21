@@ -161,6 +161,11 @@ pub fn modules() -> Vec<Module> {
             case: "moonit-product",
         },
         Module {
+            name: "omnipair",
+            venue: &dad_venue_omnipair::MODULE,
+            case: "omnipair-meta-usdc",
+        },
+        Module {
             name: "orca-v1",
             venue: &dad_venue_orca_v1::MODULE,
             case: "orca-v1-sol-usdc",

@@ -87,6 +87,7 @@ dad-venue-meteora-damm-v2 = { path = "../venues/meteora-damm-v2" }
 dad-venue-meteora-dbc = { path = "../venues/meteora-dbc" }
 dad-venue-meteora-dlmm = { path = "../venues/meteora-dlmm" }
 dad-venue-moonit = { path = "../venues/moonit" }
+dad-venue-omnipair = { path = "../venues/omnipair" }
 dad-venue-orca-v1 = { path = "../venues/orca-v1" }
 dad-venue-orca-v2 = { path = "../venues/orca-v2" }
 dad-venue-orca-whirlpool = { path = "../venues/orca-whirlpool", features = ["count"] }

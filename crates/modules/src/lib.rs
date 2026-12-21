@@ -79,6 +79,10 @@ pub fn public() -> Vec<Module> {
             .decoder(&dad_venue_meteora_dlmm::decode::DECODER)
             .swap_calls(BINS),
         Module::new(&dad_venue_moonit::MODULE).decoder(&dad_venue_moonit::decode::DECODER),
+        Module::new(&dad_venue_omnipair::MODULE)
+            .decoder(&dad_venue_omnipair::DECODER)
+            .swap_calls(ONE_SWAP)
+            .experimental(),
         Module::new(&dad_venue_orca_v1::MODULE)
             .decoder(&dad_venue_orca_v1::DECODER)
             .swap_calls(TAGGED_SWAP)
@@ -472,7 +476,7 @@ mod tests {
                 Some(m.venue().info().name)
             })
             .collect();
-        assert_eq!(decoded.len(), 25, "{decoded:?}");
+        assert_eq!(decoded.len(), 24, "{decoded:?}");
         assert!(dad_decode::Decoders::new(modules.iter().filter_map(|m| m.decoded())).is_ok());
     }
 }

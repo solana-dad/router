@@ -161,6 +161,22 @@ fn heaven() {
     );
 }
 
+/// A pair names both mints. Its vaults are addresses its program derives
+/// from the pair's own, which its bytes do not hold.
+#[test]
+fn omnipair() {
+    assert_eq!(
+        said("omnipair-", &dad_venue_omnipair::MODULE),
+        Said {
+            pools: 7,
+            named: 7,
+            vaults: 0,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
 /// A curve does not name its mint, and only the complete one is stopped.
 #[test]
 fn pumpfun() {

@@ -194,6 +194,7 @@ dependencies = [
  "dad-venue-meteora-dbc",
  "dad-venue-meteora-dlmm",
  "dad-venue-moonit",
+ "dad-venue-omnipair",
  "dad-venue-orca-v1",
  "dad-venue-orca-v2",
  "dad-venue-orca-whirlpool",
@@ -255,6 +256,7 @@ dependencies = [
  "dad-venue-meteora-dbc",
  "dad-venue-meteora-dlmm",
  "dad-venue-moonit",
+ "dad-venue-omnipair",
  "dad-venue-orca-v1",
  "dad-venue-orca-v2",
  "dad-venue-orca-whirlpool",
@@ -590,6 +592,16 @@ dependencies = [
  "dad-venue",
  "rust_decimal",
  "serde",
+]
+
+[[package]]
+name = "dad-venue-omnipair"
+version = "0.1.0"
+dependencies = [
+ "dad-decode",
+ "dad-num",
+ "dad-token",
+ "dad-venue",
 ]
 
 [[package]]

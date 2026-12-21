@@ -60,6 +60,7 @@ fn modules() -> Vec<(&'static str, &'static dyn Venue)> {
         ("meteora-dbc", &dad_venue_meteora_dbc::MODULE),
         ("meteora-dlmm", &dad_venue_meteora_dlmm::MODULE),
         ("moonit", &dad_venue_moonit::MODULE),
+        ("omnipair", &dad_venue_omnipair::MODULE),
         ("orca-v1", &dad_venue_orca_v1::MODULE),
         ("orca-v2", &dad_venue_orca_v2::MODULE),
         ("orca-whirlpool", &dad_venue_orca_whirlpool::MODULE),
@@ -324,6 +325,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("meteora-dbc", 18),
             ("meteora-dlmm", 15),
             ("moonit", 9),
+            ("omnipair", 7),
             ("orca-v1", 4),
             ("orca-v2", 7),
             ("orca-whirlpool", 10),
@@ -357,6 +359,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("meteora-dbc", 22),
             ("meteora-dlmm", 6),
             ("moonit", 12),
+            ("omnipair", 14),
             ("orca-v1", 10),
             ("orca-v2", 16),
             ("pancakeswap", 1),
@@ -407,6 +410,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("meteora-dbc", 32_055),
             ("meteora-dlmm", 35_040),
             ("moonit", 33_000),
+            ("omnipair", 100_000),
             ("orca-v1", 21_000),
             ("orca-v2", 59_000),
             ("orca-whirlpool", 27_145),
@@ -789,6 +793,27 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
                 Before::There,
                 (12, 24, 0, 0),
                 room(11_143, 257),
+                0
+            ),
+            (
+                "omnipair",
+                Before::There,
+                (28, 56, 0, 0),
+                room(34_840, 266),
+                0
+            ),
+            (
+                "omnipair",
+                Before::Absent,
+                (28, 28, 28, 0),
+                room(36_578, 258),
+                0
+            ),
+            (
+                "omnipair",
+                Before::Lamports,
+                (28, 28, 0, 28),
+                room(37_194, 255),
                 0
             ),
             (
@@ -1362,6 +1387,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 Some(6)
             ),
             ("found, and absent", "moonit", 24, 8_904, none, Some(2_971)),
+            (
+                "found, and absent",
+                "omnipair",
+                28,
+                8730,
+                (0, 0),
+                Some(25_761)
+            ),
             ("found, and absent", "orca-v1", 12, 8_730, none, Some(860)),
             (
                 "found, and absent",
@@ -1623,6 +1656,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             ),
             (
                 "found, and lamports",
+                "omnipair",
+                28,
+                11_811,
+                (0, 0),
+                Some(22_680)
+            ),
+            (
+                "found, and lamports",
                 "penguin",
                 12,
                 11811,
@@ -1876,6 +1917,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 2797,
                 (0, 0),
                 Some(26006)
+            ),
+            (
+                "absent, and lamports",
+                "omnipair",
+                28,
+                2797,
+                (0, 0),
+                Some(33_497)
             ),
             (
                 "absent, and lamports",
@@ -2227,6 +2276,14 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 (19, 9_537),
                 Some(1_507)
             ),
+            (
+                "found, and absent",
+                "omnipair",
+                4,
+                17_804,
+                (0, 0),
+                Some(18_472)
+            ),
             ("found, and absent", "orca-v1", 4, 17_804, (4, 7_493), None),
             ("found, and absent", "orca-v2", 8, 17804, (0, 0), Some(6366)),
             (
@@ -2452,6 +2509,14 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
             ),
             (
                 "found, and lamports",
+                "omnipair",
+                4,
+                23_966,
+                (0, 0),
+                Some(12_310)
+            ),
+            (
+                "found, and lamports",
                 "raydium-clmm",
                 6,
                 23_966,
@@ -2666,6 +2731,14 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 5_938,
                 none,
                 Some(15_870)
+            ),
+            (
+                "absent, and lamports",
+                "omnipair",
+                4,
+                5938,
+                (0, 0),
+                Some(33_943)
             ),
             (
                 "absent, and lamports",
@@ -3066,6 +3139,7 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("meteora-dbc", 17, 0),
             ("meteora-dlmm", 150, 0),
             ("moonit", 12, 12),
+            ("omnipair", 13, 0),
             ("orca-v1", 0, 0),
             ("orca-v2", 0, 0),
             ("orca-whirlpool", 214, 0),
@@ -3128,6 +3202,7 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("meteora-dbc", (100, 24), 366, 32, 36, 0),
             ("meteora-dlmm", (107, 40), 441, 165, 1_359, 0),
             ("moonit", (48, 0), 19, 12, 2_097, 0),
+            ("omnipair", (28, 0), 33, 26, 13_102, 0),
             ("orca-v1", (12, 0), 6, 0, 4_019, 0),
             ("orca-v2", (24, 0), 6, 0, 9_980, 0),
             ("orca-whirlpool", (79, 23), 503, 227, 2_216, 0),

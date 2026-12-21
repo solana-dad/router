@@ -30,6 +30,7 @@ reference](docs/reference/http.md) and [the settings](docs/settings.md).
 | `venues/meteora-dbc` | Meteora DBC: launch curves of up to twenty segments that migrate into a pool when complete |
 | `venues/meteora-dlmm` | Meteora DLMM: liquidity in single-price bins, with a fee that grows with the bins crossed |
 | `venues/moonit` | Moonit: one launch curve per coin, paid in native SOL |
+| `venues/omnipair` | Omnipair: constant-product pairs that lend their reserves, priced with the interest owed at the clock's slot |
 | `venues/orca-v1` | Orca V1: legacy constant-product pools on the original SPL Token Swap deploy |
 | `venues/orca-v2` | Orca V2: constant-product pools on Orca's second SPL Token Swap deploy |
 | `venues/orca-whirlpool` | Orca Whirlpool: concentrated liquidity under a fixed or adaptive fee |

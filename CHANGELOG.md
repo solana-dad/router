@@ -8,6 +8,9 @@ follow [semantic versioning](https://semver.org/).
 
 ### Protocol modules
 
+- Experimental support for Omnipair. Quotes accrue the lending pairs'
+  interest at the quote slot and cap the payout at the reserve's cash.
+
 - Experimental modules for SPL Token Swap, Orca V1, Orca V2, Bonkswap,
   DexLab, StepN, Penguin, Guacswap and Saros. These modules quote exact
   inputs and build swaps for the states covered in the conformance bench.
