@@ -211,15 +211,21 @@ fn the_recorded_transactions_are_read_whole() {
 }
 
 /// **Every module's decoder is listed**, under its folder: the folders
-/// of `venues/` with a `src/decode.rs` are the listed ones, which the
-/// tool `names` prints for the gate.
+/// of `venues/` exporting a `DECODER` are the listed ones, which the
+/// tool `names` prints for the gate. A shared decoder implementation
+/// without a deploy of its own does not count.
 #[test]
 fn every_decoder_of_the_workspace_is_listed() {
     let venues = Path::new(env!("CARGO_MANIFEST_DIR")).join("../venues");
     let mut folders: Vec<String> = std::fs::read_dir(&venues)
         .unwrap()
         .map(|entry| entry.unwrap().path())
-        .filter(|path| path.join("src/decode.rs").is_file())
+        .filter(|path| {
+            ["src/lib.rs", "src/decode.rs"].iter().any(|file| {
+                std::fs::read_to_string(path.join(file))
+                    .is_ok_and(|src| src.contains("pub static DECODER:"))
+            })
+        })
         .map(|path| path.file_name().unwrap().to_string_lossy().into_owned())
         .collect();
     folders.sort();

@@ -10,6 +10,9 @@ dad-swap-admin          # the admin tool's rows and instructions, rehearsed on a
 dad-token               # the token programs' addresses and rules, as the modules read them
 dad-tx                  # the bench sends the bytes this crate writes, under the limits it declares
 dad-venue               # the contract the modules are held to
+dad-venue-bonkswap      # a module under proof
+dad-venue-dexlab        # a module under proof
+dad-venue-guacswap      # a module under proof
 dad-venue-meteora-damm-v1  # a module under proof
 dad-venue-archer       # a module under proof
 dad-venue-byreal       # a module under proof
@@ -25,13 +28,19 @@ dad-venue-meteora-dbc   # a module under proof
 dad-venue-meteora-dlmm  # a module under proof
 dad-venue-moonit        # a module under proof
 dad-venue-orca-whirlpool  # a module under proof
+dad-venue-orca-v1      # a module under proof
+dad-venue-orca-v2       # a module under proof
+dad-venue-stepn         # a module under proof
+dad-venue-token-swap   # a module under proof
 dad-venue-pancakeswap   # a module under proof
+dad-venue-penguin       # a module under proof
 dad-venue-pumpfun       # a module under proof
 dad-venue-pumpswap      # a module under proof
 dad-venue-raydium-clmm  # a module under proof
 dad-venue-raydium-cpmm  # a module under proof
 dad-venue-raydium-launchlab  # a module under proof
 dad-venue-raydium-v4    # a module under proof
+dad-venue-saros         # a module under proof
 dad-verify              # the guard on upgrades: a program's build read where the chain keeps it, held to the executables the bench runs
 dad-wire                # SHA-256 with no dependency: an executable is named by its hash
 litesvm                 # the bench: an SVM in the process, running the venues' own programs

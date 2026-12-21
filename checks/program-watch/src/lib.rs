@@ -347,13 +347,13 @@ mod tests {
 
     /// **The watch on the public modules, and a simulated upgrade**: every
     /// program a public module is held to is read, and the `swap`
-    /// program's deploy; as the lists say it, nothing is read whole and no
-    /// issue is written; one program upgraded, it alone is read whole and
-    /// the issue names it, the modules that follow it and the new build's
+    /// program's deploy; as the lists say it, only programs with no deploy
+    /// slot are read whole and no issue is written. One upgrade adds a
+    /// whole read and the issue names its modules and the new build's
     /// hash and slot.
     #[test]
     fn an_upgrade_of_a_public_modules_program_is_the_one_issue_written() {
-        let watched = public();
+        let mut watched = public();
         let modules = dad_modules::public();
         for m in &modules {
             let info = m.venue().info();
@@ -397,8 +397,22 @@ mod tests {
             );
         }
         let mut chain = as_proved(&watched);
+        // A loader-v2 program has no deploy slot to read: the watch
+        // must read all its bytes and match the executable's hash.
+        let mut immutable = 0;
+        for w in watched.iter_mut().filter(|w| w.holder == Holder::Program) {
+            let code = executable(100, 1);
+            let hash = sha256(&code);
+            for (_, builds) in &mut w.by {
+                for build in builds {
+                    build.sha256 = hash;
+                }
+            }
+            chain.accounts.insert(w.key, code);
+            immutable += 1;
+        }
         let report = watch(&watched, &chain).unwrap();
-        assert_eq!(chain.wholes.get(), 0);
+        assert_eq!(chain.wholes.get(), immutable);
         assert_eq!(report.issue(), None);
 
         // The program of the first module, upgraded at a later slot.
@@ -409,7 +423,7 @@ mod tests {
             .accounts
             .insert(w.key, program_data(&new, 999_999_999, 64));
         let report = watch(&watched, &chain).unwrap();
-        assert_eq!(chain.wholes.get(), 1);
+        assert_eq!(chain.wholes.get(), 2 * immutable + 1);
         let issue = report.issue().expect("an issue");
         assert_eq!(
             issue.title,

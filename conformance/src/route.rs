@@ -60,14 +60,17 @@ use crate::rpc::UPGRADEABLE_LOADER;
 
 /// **The public modules**, each of a folder of `venues/`: the only rows a
 /// config of the bench is written with.
-pub fn public() -> [&'static dyn Venue; 22] {
+pub fn public() -> [&'static dyn Venue; 31] {
     [
         &dad_venue_archer::MODULE,
+        &dad_venue_bonkswap::MODULE,
         &dad_venue_byreal::MODULE,
         &dad_venue_deriverse::MODULE,
+        &dad_venue_dexlab::MODULE,
         &dad_venue_dlmm_pro::MODULE,
         &dad_venue_fluxbeam::MODULE,
         &dad_venue_gavel::MODULE,
+        &dad_venue_guacswap::MODULE,
         &dad_venue_heaven::MODULE,
         &dad_venue_juplend::MODULE,
         &dad_venue_manifest::MODULE,
@@ -76,14 +79,20 @@ pub fn public() -> [&'static dyn Venue; 22] {
         &dad_venue_meteora_dbc::MODULE,
         &dad_venue_meteora_dlmm::MODULE,
         &dad_venue_moonit::MODULE,
+        &dad_venue_orca_v1::MODULE,
+        &dad_venue_orca_v2::MODULE,
         &dad_venue_orca_whirlpool::MODULE,
         &dad_venue_pancakeswap::MODULE,
+        &dad_venue_penguin::MODULE,
         &dad_venue_pumpfun::MODULE,
         &dad_venue_pumpswap::MODULE,
         &dad_venue_raydium_clmm::MODULE,
         &dad_venue_raydium_cpmm::MODULE,
         &dad_venue_raydium_launchlab::MODULE,
         &dad_venue_raydium_v4::MODULE,
+        &dad_venue_saros::MODULE,
+        &dad_venue_stepn::MODULE,
+        &dad_venue_token_swap::MODULE,
     ]
 }
 

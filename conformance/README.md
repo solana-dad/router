@@ -863,3 +863,42 @@ transaction the bench sends, one per line.
   with no lookup table, whatever their length.
 - Loaded bytes are not proved here (see `simulate` above); only that each
   program's image is as long on chain as declared.
+
+## Orca V1
+
+| Case | Slot | State |
+|---|---:|---|
+| `orca-v1-sol-usdc` | 483,922,113 | Wrapped SOL against USDC |
+| `orca-v1-usdc-usdt` | 483,922,177 | Two classic SPL stablecoins, no SOL |
+| `orca-v1-thin` | 483,922,235 | 4,793 lamports of wrapped SOL against 273 USDC atoms |
+| `orca-v1-empty` | 483,922,289 | Both vaults empty |
+
+The immutable program `DjVE6JNiYqPL2QXyCUUh8rNjHrbz9hXHNYt99MQ59qw1` is
+loaded from its mainnet executable (`4f316b5d1eb435105dc8166e77e9dc44569e9a30ed0d8ec8636f6a14e74b2739`). It pays 28 exact-input quotes to the atom both ways, refuses 28 other
+ladder points, and takes less than the input ceiling on 17 of the fills.
+The minimum one atom above a quote reverts. A recipient or payer other
+than the trader works in both directions. The largest measured swap
+burns 16,975 CU (21,000 declared). No output is pinned.
+
+
+## Classic AMM quote proofs
+
+The tests send swaps to the recorded mainnet builds in LiteSVM, in both
+mint directions. Amounts are compared in atoms, not basis points.
+
+| Test | Exact fills | Refused by both | Unsupported ladder points |
+|---|---:|---:|---:|
+| `token_swap` | 44 | 26 | 14 |
+| `orca_v1` | 28 | 28 | 0 |
+| `orca_v2` | 66 | 32 | 0 |
+| `penguin` | 28 | 28 | 0 |
+| `saros` | 41 | 15 | 14 |
+| `dexlab` | 86 | 40 | 0 |
+| `stepn` | 43 | 13 | 0 |
+| `bonkswap` | 37 | 19 | 0 |
+| `guacswap` | 34 | 8 | 0 |
+
+Orca V2 covers its deployed stable curve as well as constant product.
+Other SPL Token Swap curves, including constant price and offset, are
+not quoted.
+Each case's `case.txt` names its pool, slot and executable build.

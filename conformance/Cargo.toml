@@ -36,11 +36,14 @@ dad-token = { path = "../crates/token" }
 dad-tx = { path = "../crates/tx" }
 dad-venue = { path = "../crates/venue" }
 dad-venue-archer = { path = "../venues/archer" }
+dad-venue-bonkswap = { path = "../venues/bonkswap" }
 dad-venue-byreal = { path = "../venues/byreal" }
 dad-venue-deriverse = { path = "../venues/deriverse" }
+dad-venue-dexlab = { path = "../venues/dexlab" }
 dad-venue-dlmm-pro = { path = "../venues/dlmm-pro" }
 dad-venue-fluxbeam = { path = "../venues/fluxbeam" }
 dad-venue-gavel = { path = "../venues/gavel" }
+dad-venue-guacswap = { path = "../venues/guacswap" }
 dad-venue-heaven = { path = "../venues/heaven" }
 dad-venue-juplend = { path = "../venues/juplend" }
 dad-venue-pumpfun = { path = "../venues/pumpfun" }
@@ -51,12 +54,18 @@ dad-venue-meteora-dbc = { path = "../venues/meteora-dbc" }
 dad-venue-meteora-dlmm = { path = "../venues/meteora-dlmm" }
 dad-venue-moonit = { path = "../venues/moonit" }
 dad-venue-orca-whirlpool = { path = "../venues/orca-whirlpool" }
+dad-venue-orca-v1 = { path = "../venues/orca-v1" }
+dad-venue-orca-v2 = { path = "../venues/orca-v2" }
 dad-venue-pancakeswap = { path = "../venues/pancakeswap" }
+dad-venue-penguin = { path = "../venues/penguin" }
 dad-venue-pumpswap = { path = "../venues/pumpswap" }
 dad-venue-raydium-clmm = { path = "../venues/raydium-clmm" }
 dad-venue-raydium-cpmm = { path = "../venues/raydium-cpmm" }
 dad-venue-raydium-launchlab = { path = "../venues/raydium-launchlab" }
 dad-venue-raydium-v4 = { path = "../venues/raydium-v4" }
+dad-venue-saros = { path = "../venues/saros" }
+dad-venue-stepn = { path = "../venues/stepn" }
+dad-venue-token-swap = { path = "../venues/token-swap" }
 # The guard on upgrades: a program's build read where the chain keeps it,
 # held here to the executables the bench runs, and a program upgraded in
 # the SVM flagged in its slot.

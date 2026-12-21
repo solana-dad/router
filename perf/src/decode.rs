@@ -45,9 +45,45 @@ pub struct Listed {
 }
 
 /// **The decoders of the modules**, one line each, added in the change
-/// that adds a module's decoder (`venues/<folder>/src/decode.rs`).
+/// that adds a module's decoder.
 pub fn decoders() -> Vec<Listed> {
     vec![
+        Listed {
+            folder: "bonkswap",
+            decoder: &dad_venue_bonkswap::DECODER,
+        },
+        Listed {
+            folder: "dexlab",
+            decoder: &dad_venue_dexlab::DECODER,
+        },
+        Listed {
+            folder: "guacswap",
+            decoder: &dad_venue_guacswap::DECODER,
+        },
+        Listed {
+            folder: "orca-v1",
+            decoder: &dad_venue_orca_v1::DECODER,
+        },
+        Listed {
+            folder: "orca-v2",
+            decoder: &dad_venue_orca_v2::DECODER,
+        },
+        Listed {
+            folder: "penguin",
+            decoder: &dad_venue_penguin::DECODER,
+        },
+        Listed {
+            folder: "saros",
+            decoder: &dad_venue_saros::DECODER,
+        },
+        Listed {
+            folder: "stepn",
+            decoder: &dad_venue_stepn::DECODER,
+        },
+        Listed {
+            folder: "token-swap",
+            decoder: &dad_venue_token_swap::DECODER,
+        },
         Listed {
             folder: "pumpfun",
             decoder: &dad_venue_pumpfun::decode::DECODER,

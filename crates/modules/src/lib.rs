@@ -36,11 +36,19 @@ pub fn public() -> Vec<Module> {
         Module::new(&dad_venue_archer::MODULE)
             .swap_calls(ARCHER_SWAP)
             .experimental(),
+        Module::new(&dad_venue_bonkswap::MODULE)
+            .decoder(&dad_venue_bonkswap::DECODER)
+            .swap_calls(ONE_SWAP)
+            .experimental(),
         Module::new(&dad_venue_byreal::MODULE)
             .decoder(&dad_venue_byreal::decode::DECODER)
             .swap_calls(BYREAL),
         Module::new(&dad_venue_deriverse::MODULE)
             .swap_calls(DERIVERSE)
+            .experimental(),
+        Module::new(&dad_venue_dexlab::MODULE)
+            .decoder(&dad_venue_dexlab::DECODER)
+            .swap_calls(TAGGED_SWAP)
             .experimental(),
         Module::new(&dad_venue_dlmm_pro::MODULE)
             .decoder(&dad_venue_dlmm_pro::decode::DECODER)
@@ -48,6 +56,10 @@ pub fn public() -> Vec<Module> {
         Module::new(&dad_venue_fluxbeam::MODULE).swap_calls(TAGGED_SWAP),
         Module::new(&dad_venue_gavel::MODULE)
             .swap_calls(SIDE_AND_TYPE)
+            .experimental(),
+        Module::new(&dad_venue_guacswap::MODULE)
+            .decoder(&dad_venue_guacswap::DECODER)
+            .swap_calls(ONE_SWAP)
             .experimental(),
         Module::new(&dad_venue_heaven::MODULE).decoder(&dad_venue_heaven::decode::DECODER),
         Module::new(&dad_venue_juplend::MODULE).swap_calls(MARKET_POOLS),
@@ -67,12 +79,24 @@ pub fn public() -> Vec<Module> {
             .decoder(&dad_venue_meteora_dlmm::decode::DECODER)
             .swap_calls(BINS),
         Module::new(&dad_venue_moonit::MODULE).decoder(&dad_venue_moonit::decode::DECODER),
+        Module::new(&dad_venue_orca_v1::MODULE)
+            .decoder(&dad_venue_orca_v1::DECODER)
+            .swap_calls(TAGGED_SWAP)
+            .experimental(),
+        Module::new(&dad_venue_orca_v2::MODULE)
+            .decoder(&dad_venue_orca_v2::DECODER)
+            .swap_calls(TAGGED_SWAP)
+            .experimental(),
         Module::new(&dad_venue_orca_whirlpool::MODULE)
             .decoder(&dad_venue_orca_whirlpool::decode::DECODER)
             .swap_calls(WHIRLPOOLS),
         Module::new(&dad_venue_pancakeswap::MODULE)
             .decoder(&dad_venue_pancakeswap::decode::DECODER)
             .swap_calls(PANCAKESWAP),
+        Module::new(&dad_venue_penguin::MODULE)
+            .decoder(&dad_venue_penguin::DECODER)
+            .swap_calls(TAGGED_SWAP)
+            .experimental(),
         Module::new(&dad_venue_pumpfun::MODULE)
             .decoder(&dad_venue_pumpfun::decode::DECODER)
             .swap_calls(CURVES),
@@ -91,6 +115,18 @@ pub fn public() -> Vec<Module> {
         Module::new(&dad_venue_raydium_v4::MODULE)
             .decoder(&dad_venue_raydium_v4::decode::DECODER)
             .swap_calls(ONE_BYTE_SWAPS),
+        Module::new(&dad_venue_saros::MODULE)
+            .decoder(&dad_venue_saros::DECODER)
+            .swap_calls(TAGGED_SWAP)
+            .experimental(),
+        Module::new(&dad_venue_stepn::MODULE)
+            .decoder(&dad_venue_stepn::DECODER)
+            .swap_calls(TAGGED_SWAP)
+            .experimental(),
+        Module::new(&dad_venue_token_swap::MODULE)
+            .decoder(&dad_venue_token_swap::DECODER)
+            .swap_calls(TAGGED_SWAP)
+            .experimental(),
     ]
 }
 
@@ -436,7 +472,7 @@ mod tests {
                 Some(m.venue().info().name)
             })
             .collect();
-        assert_eq!(decoded.len(), 16, "{decoded:?}");
+        assert_eq!(decoded.len(), 25, "{decoded:?}");
         assert!(dad_decode::Decoders::new(modules.iter().filter_map(|m| m.decoded())).is_ok());
     }
 }

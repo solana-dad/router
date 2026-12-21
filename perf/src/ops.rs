@@ -81,6 +81,11 @@ pub fn modules() -> Vec<Module> {
             case: "archer-sol-usdc",
         },
         Module {
+            name: "bonkswap",
+            venue: &dad_venue_bonkswap::MODULE,
+            case: "bonkswap-bonk-sol",
+        },
+        Module {
             name: "byreal",
             venue: &dad_venue_byreal::MODULE,
             case: "byreal-sol-usd1",
@@ -89,6 +94,11 @@ pub fn modules() -> Vec<Module> {
             name: "deriverse",
             venue: &dad_venue_deriverse::MODULE,
             case: "deriverse-sol-usdc",
+        },
+        Module {
+            name: "dexlab",
+            venue: &dad_venue_dexlab::MODULE,
+            case: "dexlab-sol-usdc",
         },
         Module {
             name: "dlmm-pro",
@@ -104,6 +114,11 @@ pub fn modules() -> Vec<Module> {
             name: "gavel",
             venue: &dad_venue_gavel::MODULE,
             case: "gavel-deep",
+        },
+        Module {
+            name: "guacswap",
+            venue: &dad_venue_guacswap::MODULE,
+            case: "guacswap-sol-usdc",
         },
         Module {
             name: "manifest",
@@ -146,6 +161,16 @@ pub fn modules() -> Vec<Module> {
             case: "moonit-product",
         },
         Module {
+            name: "orca-v1",
+            venue: &dad_venue_orca_v1::MODULE,
+            case: "orca-v1-sol-usdc",
+        },
+        Module {
+            name: "orca-v2",
+            venue: &dad_venue_orca_v2::MODULE,
+            case: "orca-v2-sol-usdc",
+        },
+        Module {
             name: "orca-whirlpool",
             venue: &dad_venue_orca_whirlpool::MODULE,
             case: "orca-whirlpool-sol-usdc",
@@ -154,6 +179,11 @@ pub fn modules() -> Vec<Module> {
             name: "pancakeswap",
             venue: &dad_venue_pancakeswap::MODULE,
             case: "pancakeswap-sol-usdc",
+        },
+        Module {
+            name: "penguin",
+            venue: &dad_venue_penguin::MODULE,
+            case: "penguin-sol-usdc",
         },
         Module {
             name: "pumpfun",
@@ -184,6 +214,21 @@ pub fn modules() -> Vec<Module> {
             name: "raydium-v4",
             venue: &dad_venue_raydium_v4::MODULE,
             case: "raydium-v4-sol-usdc",
+        },
+        Module {
+            name: "saros",
+            venue: &dad_venue_saros::MODULE,
+            case: "saros-sol-usdc",
+        },
+        Module {
+            name: "stepn",
+            venue: &dad_venue_stepn::MODULE,
+            case: "stepn-sol-usdc",
+        },
+        Module {
+            name: "token-swap",
+            venue: &dad_venue_token_swap::MODULE,
+            case: "token-swap-sol-usdt",
         },
     ]
 }
@@ -228,8 +273,20 @@ pub const MODULE_OPS: [&str; 22] = [
 /// the amount its spot answer is (`small_trade_bound.buy`,
 /// `small_trade_bound.sell`). A module that declares none answers it from
 /// the contract's default, which reads nothing.
-pub const DECLARES_A_BOUND: [&str; 5] =
-    ["fluxbeam", "gavel", "heaven", "meteora-damm-v1", "moonit"];
+pub const DECLARES_A_BOUND: [&str; 12] = [
+    "dexlab",
+    "fluxbeam",
+    "gavel",
+    "heaven",
+    "meteora-damm-v1",
+    "moonit",
+    "orca-v1",
+    "orca-v2",
+    "penguin",
+    "saros",
+    "stepn",
+    "token-swap",
+];
 
 /// **The calls a module's first use is counted on**, in the order they are
 /// made on a pool just opened ([`first_calls`]).

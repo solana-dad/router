@@ -40,6 +40,14 @@ venues/*        -> dad-decode
 # the build reads differently.
 venues/byreal   -> dad-venue-raydium-clmm
 venues/pancakeswap -> dad-venue-raydium-clmm
+venues/token-swap -> dad-venue-fluxbeam
+venues/guacswap -> dad-venue-bonkswap
+venues/stepn    -> dad-venue-token-swap
+venues/dexlab   -> dad-venue-fluxbeam
+venues/orca-v1  -> dad-venue-token-swap
+venues/orca-v2  -> dad-venue-token-swap
+venues/penguin  -> dad-venue-token-swap
+venues/saros    -> dad-venue-token-swap
 
 # Layer 0.
 dad-cells       ->
