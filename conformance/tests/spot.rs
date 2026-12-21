@@ -324,6 +324,56 @@ mod boop_fun {
     }
 }
 
+mod trends {
+    use dad_venue_trends::MODULE;
+
+    use super::*;
+
+    const CASES: &str = "trends-";
+
+    /// **No trade on a recorded curve is quoted more than its amount is
+    /// worth at the spot rate and the bound the curve declares for it**
+    /// (`Pool::small_trade_bound`: its
+    /// program's roundings), each way, from an atom to the largest it fills; and the answer is linear, one rate both ways, and
+    /// refused for the curve's state alone. The module's own tests hold
+    /// the bound under its page's; the small trades on the program are
+    /// its own proof on its bench.
+    #[test]
+    fn no_trade_is_quoted_more_than_the_spot_answer_and_its_declared_bound() {
+        let mut all = Ladders::default();
+        let mut beaten = 0;
+        for Opened {
+            name, bench, pool, ..
+        } in opened(CASES, &MODULE)
+        {
+            for input in ways(&*pool) {
+                let held = held(&bench, &*pool, &input)
+                    .unwrap_or_else(|why| panic!("{name}, {input} in: {why}"));
+                all.ways += 1;
+                all.answered += held.answered;
+                all.refused += held.refused;
+                all.quoted += held.quoted;
+                all.pinned += held.pinned;
+                all.within_10_ppm += u32::from(held.nearest_ppm.is_some_and(|ppm| ppm <= 10));
+                all.within_100_ppm += u32::from(held.nearest_ppm.is_some_and(|ppm| ppm <= 100));
+                all.told += u32::from(held.pointed != 0);
+                beaten += held.beaten;
+            }
+        }
+        assert_eq!(
+            (all, beaten),
+            (
+                Ladders {
+                    ways: 6,
+                    ..Ladders::default()
+                },
+                0
+            ),
+            "the ladders, and the quotes that beat their answer within the bound"
+        );
+    }
+}
+
 mod memefun {
     use dad_venue_memefun::MODULE;
 
@@ -3262,7 +3312,7 @@ mod guard {
     };
 
     /// The modules of the repository, each with the prefix of its cases.
-    fn modules() -> [(&'static str, &'static dyn Venue); 21] {
+    fn modules() -> [(&'static str, &'static dyn Venue); 22] {
         [
             ("boop-fun-", &dad_venue_boop_fun::MODULE),
             ("memefun-", &dad_venue_memefun::MODULE),
@@ -3285,6 +3335,7 @@ mod guard {
             ("raydium-cpmm-", &dad_venue_raydium_cpmm::MODULE),
             ("raydium-launchlab-", &dad_venue_raydium_launchlab::MODULE),
             ("raydium-v4-", &dad_venue_raydium_v4::MODULE),
+            ("trends-", &dad_venue_trends::MODULE),
         ]
     }
 

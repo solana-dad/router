@@ -195,6 +195,11 @@ pub fn modules() -> Vec<Module> {
             venue: &dad_venue_raydium_v4::MODULE,
             case: "raydium-v4-sol-usdc",
         },
+        Module {
+            name: "trends",
+            venue: &dad_venue_trends::MODULE,
+            case: "trends-deep",
+        },
     ]
 }
 
@@ -238,7 +243,7 @@ pub const MODULE_OPS: [&str; 22] = [
 /// the amount its spot answer is (`small_trade_bound.buy`,
 /// `small_trade_bound.sell`). A module that declares none answers it from
 /// the contract's default, which reads nothing.
-pub const DECLARES_A_BOUND: [&str; 6] = [
+pub const DECLARES_A_BOUND: [&str; 7] = [
     "boop-fun",
     "fluxbeam",
     "gavel",
@@ -246,6 +251,7 @@ pub const DECLARES_A_BOUND: [&str; 6] = [
     "memefun",
     "meteora-damm-v1",
     "moonit",
+    "trends",
 ];
 
 /// **The calls a module's first use is counted on**, in the order they are

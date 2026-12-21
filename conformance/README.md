@@ -698,6 +698,25 @@ Not proved: a curve past the lamports where its drain stops or its second fees s
 |---|---:|---|
 | MemeFun | 453,295,836 | `ea09ced8c82b30646ad6205d50341b8276d334b4e9403d9ec26021b27d0c2bd6` |
 
+### Trends
+
+`tests/trends.rs`, on four curves, of the two openings the program has had.
+
+Also proved: the units each leg declares, for every wallet; a buy past the lamports that fill a curve, taken in part, and the curve it leaves inactive; trades read back by the decoder (`tests/decode_trends.rs`).
+
+Not proved: a curve whose market value has passed the first step of the fees, which no recorded curve has (module tests only).
+
+| Case | Recorded at slot | What it is for |
+|---|---:|---|
+| `trends-deep` | 484,148,790 | the curve that holds the most SOL |
+| `trends-older` | 484,151,039 | a curve of the older opening |
+| `trends-fresh` | 484,151,173 | a curve that has sold nothing |
+| `trends-migrated` | 484,153,382 | a curve that moved to its pool |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---:|---|
+| Trends | 416,564,720 | `467ab615d0d4a10a030a874dedb4e0c194cddc1cf9a0fec77280a06181236cba` |
+
 ## A route through the `swap` program
 
 `tests/route.rs` runs what `dad-assembler` builds for a route, unchanged, on

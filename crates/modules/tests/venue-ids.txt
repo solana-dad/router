@@ -22,3 +22,4 @@ raydium-clmm 4
 raydium-cpmm 3
 raydium-launchlab 5
 raydium-v4 2
+trends 183

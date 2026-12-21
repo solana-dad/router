@@ -99,6 +99,10 @@ pub fn public() -> Vec<Module> {
         Module::new(&dad_venue_raydium_v4::MODULE)
             .decoder(&dad_venue_raydium_v4::decode::DECODER)
             .swap_calls(ONE_BYTE_SWAPS),
+        Module::new(&dad_venue_trends::MODULE)
+            .decoder(&dad_venue_trends::decode::DECODER)
+            .swap_calls(TRENDS)
+            .experimental(),
     ]
 }
 
@@ -424,6 +428,13 @@ const MEMEFUN: SwapCalls = SwapCalls {
     ..NONE
 };
 
+/// **A launch curve's `swap`**, either way: its input is pinned. The
+/// program has no exact-out shape.
+const TRENDS: SwapCalls = SwapCalls {
+    exact_in: &[&dad_venue_trends::program::instruction::SWAP],
+    ..NONE
+};
+
 #[cfg(test)]
 mod tests {
     use super::public;
@@ -465,7 +476,7 @@ mod tests {
                 Some(m.venue().info().name)
             })
             .collect();
-        assert_eq!(decoded.len(), 18, "{decoded:?}");
+        assert_eq!(decoded.len(), 19, "{decoded:?}");
         assert!(dad_decode::Decoders::new(modules.iter().filter_map(|m| m.decoded())).is_ok());
     }
 }

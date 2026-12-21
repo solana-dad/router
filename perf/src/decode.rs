@@ -120,12 +120,16 @@ pub fn decoders() -> Vec<Listed> {
             folder: "memefun",
             decoder: &dad_venue_memefun::decode::DECODER,
         },
+        Listed {
+            folder: "trends",
+            decoder: &dad_venue_trends::decode::DECODER,
+        },
     ]
 }
 
 /// **A module's recorded transactions**, each its row's name, what it is,
 /// and its file's hash. Cross-venue recordings live in the conformance corpus.
-const RECORDED: [(&str, &str, &str, &str); 57] = [
+const RECORDED: [(&str, &str, &str, &str); 60] = [
     (
         "decode.pumpfun.buy",
         "a buy of the curve's newest instruction family, on SOL",
@@ -467,6 +471,24 @@ const RECORDED: [(&str, &str, &str, &str); 57] = [
         "a coin created and its creator's buy",
         "memefun",
         "97557cd0248a98cc340d9e6d1df521cf3c3ead2f91e3e193699af7713e275c7c",
+    ),
+    (
+        "decode.trends.sale",
+        "a sale, top level",
+        "trends",
+        "f4702f914ce340edec9d8344b83e4ef0966b58b34c393224433381599ef070d8",
+    ),
+    (
+        "decode.trends.routed_buy",
+        "a buy in a route",
+        "trends",
+        "b14e17c05b82260bf71357a850005953b48377ea949a116938875c9ec6c91227",
+    ),
+    (
+        "decode.trends.create",
+        "a coin created and its creator's buy",
+        "trends",
+        "12cc6ca2bc0e3a965d2ab570031fdc6900202c005ff5a60105d60782336821c1",
     ),
 ];
 

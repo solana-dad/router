@@ -67,6 +67,7 @@ fn modules() -> Vec<(&'static str, &'static dyn Venue)> {
         ("raydium-cpmm", &dad_venue_raydium_cpmm::MODULE),
         ("raydium-launchlab", &dad_venue_raydium_launchlab::MODULE),
         ("raydium-v4", &dad_venue_raydium_v4::MODULE),
+        ("trends", &dad_venue_trends::MODULE),
     ]
 }
 

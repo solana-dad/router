@@ -201,6 +201,7 @@ dependencies = [
  "dad-venue-raydium-cpmm",
  "dad-venue-raydium-launchlab",
  "dad-venue-raydium-v4",
+ "dad-venue-trends",
 ]
 
 [[package]]
@@ -255,6 +256,7 @@ dependencies = [
  "dad-venue-raydium-cpmm",
  "dad-venue-raydium-launchlab",
  "dad-venue-raydium-v4",
+ "dad-venue-trends",
  "dad-wire",
  "serde_json",
 ]
@@ -656,6 +658,16 @@ dependencies = [
  "dad-token",
  "dad-venue",
  "serde",
+]
+
+[[package]]
+name = "dad-venue-trends"
+version = "0.1.0"
+dependencies = [
+ "dad-decode",
+ "dad-num",
+ "dad-token",
+ "dad-venue",
 ]
 
 [[package]]

@@ -194,6 +194,21 @@ fn memefun() {
     );
 }
 
+/// A curve names its coin and not SOL; one that moved to its pool is stopped.
+#[test]
+fn trends() {
+    assert_eq!(
+        said("trends-", &dad_venue_trends::MODULE),
+        Said {
+            pools: 4,
+            named: 0,
+            vaults: 0,
+            stopped: names(&["trends-migrated"]),
+            held_back: Vec::new(),
+        }
+    );
+}
+
 /// A pool trades by its bytes: the decay fee is off, and nothing in the
 /// account stops a swap before the walk.
 #[test]

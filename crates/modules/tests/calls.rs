@@ -776,4 +776,25 @@ fn a_buy_and_a_sale_of_the_curves_paid_by_transfers_are_read_by_their_decoder() 
             ),
         ],
     );
+    held(
+        "trends",
+        dad_venue_trends::MODULE.info().name,
+        &[
+            (
+                "b14e17c05b82260bf71357a850005953b48377ea949a116938875c9ec6c91227",
+                vec![(Some(Mode::ExactIn), 1_326_300, 43_498_710_969)],
+                1,
+            ),
+            (
+                "f4702f914ce340edec9d8344b83e4ef0966b58b34c393224433381599ef070d8",
+                vec![(Some(Mode::ExactIn), 700_568_961_611, 19_215_622)],
+                1,
+            ),
+            (
+                "4f4f24b46c4a46390e8c18d6126b26e367922541ce46e2160c5e046832e39e23",
+                vec![(Some(Mode::ExactIn), 2_582_028_466_704, 75_746_929)],
+                1,
+            ),
+        ],
+    );
 }

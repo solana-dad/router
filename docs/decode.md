@@ -391,6 +391,12 @@ spelling with no letter or digit, and a decoder of no program.
   where the lines are there; the leg is the transfers' with them or without.
   The fees stay in the curve's vault, so a leg lists none.
 
+- **A curve's face whose event states a buy with its fees off**
+  (`venues/trends/src/decode.rs`): one `swap`, either way, and the event the
+  program logs by calling itself. A buy's leg is what the trader gave, the
+  event's amount and its three fees together; the third is a share paid to
+  an account the call may name.
+
 - **A face that reads its swaps from their transfers**
   (`venues/raydium-v4/src/decode.rs`): the program's line (`Program log:
   ray_log: `, one a call) states a swap's amounts, way and the reserves it
