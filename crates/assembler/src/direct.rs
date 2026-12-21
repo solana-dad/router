@@ -42,6 +42,11 @@ pub(crate) fn assemble(
     addresses: &mut Atas,
     shaping: bool,
 ) -> Result<(Assembly, Outcome), Declined> {
+    if planned.pool.requires_swap_program() {
+        return Err(Declined::Unbuildable(
+            "the venue's own instruction cannot enforce the minimum output",
+        ));
+    }
     if req.fee.is_some_and(|fee| fee.bps > 0) {
         return Err(Declined::PlatformFee(
             "a step sent alone has no program to take a fee",

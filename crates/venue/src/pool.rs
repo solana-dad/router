@@ -380,6 +380,13 @@ pub trait Pool: Send + Sync {
 
     fn pair(&self) -> Pair;
 
+    /// Whether this pool's own instruction needs the `swap` program to
+    /// enforce the trader's minimum output. A pool declaring this cannot
+    /// be sent alone, even if its venue has no row in the deploy's config.
+    fn requires_swap_program(&self) -> bool {
+        false
+    }
+
     /// **Whether the module prices a
     /// [`Mode::ExactOut`](crate::Mode::ExactOut) query of `input` on this
     /// pool.** Where it is `false` such a query is
