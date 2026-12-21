@@ -25,6 +25,7 @@ dad-testkit             # the made-up venues a search is measured on
 dad-token               # the addresses, and with its feature `count` how many a call derives
 dad-tx                  # the transaction around a leg: its instructions, message, budgets and bytes
 dad-venue               # the contract the measured calls are made through
+dad-venue-add-decimals  # a module that is measured
 dad-venue-meteora-damm-v1  # a module that is measured
 dad-venue-archer       # a module that is measured
 dad-venue-byreal       # a module that is measured

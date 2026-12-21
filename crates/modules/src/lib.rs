@@ -33,6 +33,9 @@ use dad_router::{Module, Named, SideByte, SwapCalls};
 /// does not price.
 pub fn public() -> Vec<Module> {
     vec![
+        Module::new(&dad_venue_add_decimals::MODULE)
+            .swap_calls(WRAPPERS)
+            .experimental(),
         Module::new(&dad_venue_archer::MODULE)
             .swap_calls(ARCHER_SWAP)
             .experimental(),
@@ -135,10 +138,20 @@ const SIDE_AND_TYPE: SwapCalls = SwapCalls {
     ..NONE
 };
 
-/// **Saber's stable-swap pools**: `Swap`, told by its one-byte tag, pins
-/// its input.
+/// **A stable-swap pool**: the one-byte `Swap` tag pins the input.
 const STABLE_SWAP: SwapCalls = SwapCalls {
     exact_in: &[&dad_venue_saber::program::instruction::SWAP],
+    ..NONE
+};
+
+/// **The decimal wrappers**: `deposit` wraps and `withdraw` unwraps, each
+/// pinning its input; what is no whole atom of the token given back stays
+/// with the trader.
+const WRAPPERS: SwapCalls = SwapCalls {
+    exact_in: &[
+        &dad_venue_add_decimals::program::instruction::DEPOSIT,
+        &dad_venue_add_decimals::program::instruction::WITHDRAW,
+    ],
     ..NONE
 };
 

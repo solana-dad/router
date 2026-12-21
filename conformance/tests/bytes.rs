@@ -462,3 +462,18 @@ fn saber() {
         }
     );
 }
+
+/// Nothing in a wrapper's bytes stops it; the wrapped token has no vault.
+#[test]
+fn add_decimals() {
+    assert_eq!(
+        said("add-decimals-", &dad_venue_add_decimals::MODULE),
+        Said {
+            pools: 4,
+            named: 4,
+            vaults: 4,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}

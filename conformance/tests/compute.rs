@@ -43,6 +43,7 @@ use solana_account::Account as Stored;
 /// what its cases' names start with.
 fn modules() -> Vec<(&'static str, &'static dyn Venue)> {
     vec![
+        ("add-decimals", &dad_venue_add_decimals::MODULE),
         ("archer", &dad_venue_archer::MODULE),
         ("byreal", &dad_venue_byreal::MODULE),
         ("deriverse", &dad_venue_deriverse::MODULE),
@@ -299,6 +300,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
     assert_eq!(
         cases_held.into_iter().collect::<Vec<_>>(),
         [
+            ("add-decimals", 4),
             ("archer", 1),
             ("byreal", 2),
             ("deriverse", 1),
@@ -327,6 +329,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
     assert_eq!(
         not_swapped.into_iter().collect::<Vec<_>>(),
         [
+            ("add-decimals", 8),
             ("archer", 2),
             ("deriverse", 2),
             ("dlmm-pro", 20),
@@ -366,6 +369,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
     assert_eq!(
         least_declared.into_iter().collect::<Vec<_>>(),
         [
+            ("add-decimals", 17_000),
             ("archer", 40_000),
             ("byreal", 81_066),
             ("deriverse", 43_700),
@@ -413,6 +417,27 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
     assert_eq!(
         seen,
         [
+            (
+                "add-decimals",
+                Before::There,
+                (16, 32, 0, 0),
+                room(9_552, 237),
+                0
+            ),
+            (
+                "add-decimals",
+                Before::Absent,
+                (16, 16, 16, 0),
+                room(11_292, 221),
+                0
+            ),
+            (
+                "add-decimals",
+                Before::Lamports,
+                (16, 16, 0, 16),
+                room(11_908, 217),
+                0
+            ),
             ("archer", Before::There, (4, 8, 0, 0), room(25_786, 390), 0),
             ("archer", Before::Absent, (4, 4, 4, 0), room(27_529, 358), 0),
             (
@@ -1053,6 +1078,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
     assert_eq!(
         seen,
         [
+            (
+                "found, and absent",
+                "add-decimals",
+                16,
+                8_728,
+                (8, 725),
+                Some(175)
+            ),
             ("found, and absent", "archer", 4, 8_730, none, Some(16_712)),
             (
                 "found, and absent",
@@ -1209,6 +1242,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 Some(1_124)
             ),
             ("found, and absent", "saber", 20, 8_730, none, Some(12_067)),
+            (
+                "found, and lamports",
+                "add-decimals",
+                16,
+                11_809,
+                (16, 3_806),
+                None
+            ),
             (
                 "found, and lamports",
                 "archer",
@@ -1392,6 +1433,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 11_811,
                 (0, 0),
                 Some(8_986)
+            ),
+            (
+                "absent, and lamports",
+                "add-decimals",
+                16,
+                2_795,
+                (0, 0),
+                Some(7_011)
             ),
             (
                 "absent, and lamports",
@@ -2338,9 +2387,25 @@ struct Own {
 }
 
 /// The modules whose programs look through the account they pay into for
-/// the memo it wants, or hand the two accounts to a market that reads them
-/// again, and burn more there than [`OWN_READ_UNITS`] counts.
-const LOOK_FOR_THE_MEMO: [&str; 4] = ["dlmm-pro", "juplend", "meteora-dlmm", "orca-whirlpool"];
+/// the memo it wants, hand the two accounts to a market that reads them
+/// again, or read both whole more than once, and burn more there than
+/// [`OWN_READ_UNITS`] counts.
+const READ_THEM_MORE: [&str; 5] = [
+    "add-decimals",
+    "dlmm-pro",
+    "juplend",
+    "meteora-dlmm",
+    "orca-whirlpool",
+];
+
+/// The modules whose programs burn the base out of the trader's account
+/// where the others transfer it.
+const BURN_THE_BASE: [&str; 1] = ["add-decimals"];
+
+/// **What a burn from the trader's account at its costliest costs over what
+/// `own_units` says of a transfer from it**, under SPL Token: 9 units more
+/// than from the account as made, where a transfer is held to 7.
+const BURNT_NOT_MOVED_UNITS: i64 = 2;
 
 /// **What the trader's own token accounts cost a swap at their
 /// costliest, on every module.** The owner of a token account can leave
@@ -2368,8 +2433,8 @@ const LOOK_FOR_THE_MEMO: [&str; 4] = ["dlmm-pro", "juplend", "meteora-dlmm", "or
 /// the same call with the account as made, the last from the account no
 /// more than that and [`cleared_units`]; and what the two accounts cost
 /// a leg is no more than those calls' numbers, the clearing once and
-/// [`OWN_READ_UNITS`] for each account, but on the two modules whose
-/// programs look for the memo. By module, what the state cost a leg at
+/// [`OWN_READ_UNITS`] for each account, but on the modules whose
+/// programs read them more. By module, what the state cost a leg at
 /// the most, what the venue's program burnt more beside the calls, and
 /// how far under its number a leg burnt at the least, are pinned: no leg
 /// burns past it. So is what the program burnt more beside the calls
@@ -2467,6 +2532,9 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
                                 )
                                 .unwrap(),
                             );
+                            let burnt =
+                                from && BURN_THE_BASE.contains(&module) && mint == pair.base.mint;
+                            let own = own + if burnt { BURNT_NOT_MOVED_UNITS } else { 0 };
                             // The account the swap takes from is allowed
                             // exactly what it takes: its last call clears
                             // the delegate, once.
@@ -2496,7 +2564,7 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
                         let (under, burnt, calls, _) = run(&mut left, "both").unwrap();
                         let cost = burnt - plain;
                         let read = cost - more(&calls, "both").iter().sum::<i64>();
-                        if !LOOK_FOR_THE_MEMO.contains(&module) {
+                        if !READ_THEM_MORE.contains(&module) {
                             assert!(cost <= term, "{what}: the accounts cost {cost}, {term}");
                         }
                         let entry = seen.entry(module).or_default();
@@ -2540,6 +2608,7 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
     assert_eq!(
         alone,
         [
+            ("add-decimals", 53, 0),
             ("archer", 12, 0),
             ("byreal", 28, 0),
             ("deriverse", 0, 0),
@@ -2594,6 +2663,7 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
     assert_eq!(
         seen,
         [
+            ("add-decimals", (16, 0), 115, 106, 2_834, 0),
             ("archer", (4, 0), 30, 24, 14_852, 0),
             ("byreal", (16, 8), 382, 48, 15_231, 0),
             ("deriverse", (4, 0), 6, 0, 2_808, 0),

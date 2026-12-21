@@ -70,6 +70,7 @@ dad-selfcheck = { path = "../crates/selfcheck" }
 dad-ingest = { path = "../crates/ingest" }
 dad-source = { path = "../crates/source" }
 dad-venue = { path = "../crates/venue" }
+dad-venue-add-decimals = { path = "../venues/add-decimals" }
 dad-venue-meteora-damm-v1 = { path = "../venues/meteora-damm-v1" }
 dad-venue-archer = { path = "../venues/archer" }
 dad-venue-byreal = { path = "../venues/byreal" }

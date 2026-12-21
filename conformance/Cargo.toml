@@ -35,6 +35,7 @@ dad-swap-admin = { path = "../program/admin" }
 dad-token = { path = "../crates/token" }
 dad-tx = { path = "../crates/tx" }
 dad-venue = { path = "../crates/venue" }
+dad-venue-add-decimals = { path = "../venues/add-decimals" }
 dad-venue-archer = { path = "../venues/archer" }
 dad-venue-byreal = { path = "../venues/byreal" }
 dad-venue-deriverse = { path = "../venues/deriverse" }

@@ -52,6 +52,7 @@ crates=(
     "dad-tx|-"
     "dad-venue|-"
     "dad-venue-template|-"
+    "dad-venue-add-decimals|-"
     "dad-venue-archer|-"
     "dad-venue-byreal|-"
     "dad-venue-deriverse|-"

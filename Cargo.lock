@@ -295,6 +295,7 @@ dependencies = [
  "dad-source",
  "dad-testkit",
  "dad-venue",
+ "dad-venue-add-decimals",
  "dad-venue-archer",
  "dad-venue-byreal",
  "dad-venue-deriverse",
@@ -525,6 +526,14 @@ dependencies = [
  "dad-wire",
  "solana-address",
  "solana-instruction",
+]
+
+[[package]]
+name = "dad-venue-add-decimals"
+version = "0.1.0"
+dependencies = [
+ "dad-token",
+ "dad-venue",
 ]
 
 [[package]]

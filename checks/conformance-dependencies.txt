@@ -10,6 +10,7 @@ dad-swap-admin          # the admin tool's rows and instructions, rehearsed on a
 dad-token               # the token programs' addresses and rules, as the modules read them
 dad-tx                  # the bench sends the bytes this crate writes, under the limits it declares
 dad-venue               # the contract the modules are held to
+dad-venue-add-decimals  # a module under proof
 dad-venue-meteora-damm-v1  # a module under proof
 dad-venue-archer       # a module under proof
 dad-venue-byreal       # a module under proof

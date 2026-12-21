@@ -13,6 +13,7 @@ reference](docs/reference/http.md) and [the settings](docs/settings.md).
 
 | Folder | Venue |
 |---|---|
+| `venues/add-decimals` | Saber (Decimals): wrappers that mint a token of more decimals against the one they hold, and give it back, at a fixed rate |
 | `venues/archer` | Archer: a batch-auction order book of maker books, quoted from the resting levels |
 | `venues/byreal` | Byreal: concentrated liquidity, a fixed fee taken from the input |
 | `venues/deriverse` | Deriverse: a hybrid order book and pool, filled from both |

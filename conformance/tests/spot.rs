@@ -3138,10 +3138,10 @@ mod saber {
 
     const CASES: &str = "saber-";
 
-    /// **No swap on a recorded pool is quoted more than its amount is
-    /// worth at the spot rate and the bound the pool declares**, each way,
-    /// from an atom to the largest the pool fills; and the answer is
-    /// linear, one rate both ways, and refused for the pool's state alone.
+    /// The spot slope plus Saber's rounding bound covers the quote at
+    /// every size the recorded pools fill, in both directions. The
+    /// imbalanced pool is priced separately in each direction because
+    /// Newton's integer rounding can leave different invariants.
     #[test]
     fn no_swap_is_quoted_more_than_the_spot_answer() {
         assert_eq!(
@@ -3224,6 +3224,57 @@ mod saber {
     }
 }
 
+mod add_decimals {
+    use dad_venue_add_decimals::MODULE;
+
+    use super::*;
+
+    const CASES: &str = "add-decimals-";
+
+    /// **No trade of a recorded wrapper is quoted more than its amount is
+    /// worth at the rate**, each way, from an atom to the largest it fills;
+    /// and the answer is linear, one rate both ways.
+    #[test]
+    fn no_trade_is_quoted_more_than_the_rate() {
+        assert_eq!(
+            ladders(CASES, &MODULE),
+            Ladders {
+                ways: 8,
+                answered: 784,
+                refused: 0,
+                quoted: 530,
+                pinned: 0,
+                within_10_ppm: 8,
+                within_100_ppm: 8,
+                told: 8,
+            }
+        );
+    }
+
+    /// **A trade of whole atoms is paid its worth at the rate by the
+    /// program**, each way: a wrapper has no size and no fee.
+    #[test]
+    fn a_trade_is_paid_the_rate_by_the_program() {
+        let mut trades = 0;
+        for opened in opened(CASES, &MODULE) {
+            for input in ways(&*opened.pool) {
+                let what = format!("{}: {input}", opened.name);
+                for amount in [1_000_000, 50_000_000] {
+                    let worth =
+                        at_spot(&opened.bench, &*opened.pool, &input, amount, Mode::ExactIn)
+                            .unwrap_or_else(|refusal| panic!("{what}: {refusal}"));
+                    let mut after = opened.bench.clone();
+                    let paid = paid(&mut after, &opened.case, &*opened.pool, &input, amount)
+                        .unwrap_or_else(|why| panic!("{what}: {why}"));
+                    assert_eq!(paid.received, Some(worth), "{what}: {amount}");
+                    trades += 1;
+                }
+            }
+        }
+        assert_eq!(trades, 16);
+    }
+}
+
 mod guard {
     use dad_conformance::spot::{beats, ladder, withheld};
     use dad_search::guard::{
@@ -3242,8 +3293,9 @@ mod guard {
     };
 
     /// The modules of the repository, each with the prefix of its cases.
-    fn modules() -> [(&'static str, &'static dyn Venue); 19] {
+    fn modules() -> [(&'static str, &'static dyn Venue); 21] {
         [
+            ("add-decimals-", &dad_venue_add_decimals::MODULE),
             ("byreal-", &dad_venue_byreal::MODULE),
             ("dlmm-pro-", &dad_venue_dlmm_pro::MODULE),
             ("fluxbeam-", &dad_venue_fluxbeam::MODULE),
@@ -3747,31 +3799,31 @@ mod guard {
         assert_eq!(
             all,
             Measures {
-                trades: 22_881,
-                measured: 22_641,
+                trades: 24_249,
+                measured: 24_009,
                 unmeasured: 240,
                 cut_across_a_mint_that_withholds: 203,
-                cut: 1_548,
+                cut: 1_659,
                 cut_and_served_as_a_number: 65,
                 most_read_as_a_number: 3_926,
                 least_read_now: 6_238,
-                forward_alone: 208,
-                backward_less: 2_560,
+                forward_alone: 213,
+                backward_less: 2_644,
                 decided_otherwise_backward: 1,
-                by_the_probe: 17_867,
-                not_by_the_probe: 4_774,
-                served: 15_070,
+                by_the_probe: 19_096,
+                not_by_the_probe: 4_913,
+                served: 16_099,
                 over_the_fee: 895,
-                over_the_impact: 6_676,
+                over_the_impact: 7_015,
                 furthest_under: 7_500,
                 furthest_under_of_a_large_probe: 1_148,
                 over_ten_on_the_thin_ways: 41,
                 furthest_under_of_a_large_probe_that_moves_nothing: 6,
-                dust: 3_300,
-                dust_not_by_the_probe: 2_861,
-                beaten: 207,
-                probes_beaten: 598,
-                at_the_answer: 92
+                dust: 3_460,
+                dust_not_by_the_probe: 2_996,
+                beaten: 253,
+                probes_beaten: 698,
+                at_the_answer: 647
             }
         );
         let per_way: Vec<_> = per_way
@@ -3783,6 +3835,8 @@ mod guard {
         assert_eq!(
             per_way,
             [
+                (("add-decimals-", "buy"), (324, 324, u64::MAX)),
+                (("add-decimals-", "sale"), (198, 16, u64::MAX)),
                 (("fluxbeam-", "buy"), (0, 56, 4)),
                 (("fluxbeam-", "sale"), (0, 47, 1)),
                 (("gavel-", "buy"), (8, 101, 0)),

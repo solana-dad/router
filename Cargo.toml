@@ -32,6 +32,7 @@ members = [
     "crates/verify",
     "crates/wire",
     "venues/_template",
+    "venues/add-decimals",
     "venues/archer",
     "venues/byreal",
     "venues/deriverse",
