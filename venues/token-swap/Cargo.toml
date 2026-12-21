@@ -1,0 +1,16 @@
+[package]
+name = "dad-venue-token-swap"
+description = "SPL Token Swap: constant-product pools of two vaults, and the base of the deploys built from its source."
+version = "0.1.0"
+edition.workspace = true
+rust-version = "1.98"
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+dad-decode = { path = "../../crates/decode" }
+dad-num = { path = "../../crates/num" }
+dad-token = { path = "../../crates/token" }
+dad-venue = { path = "../../crates/venue" }
+dad-venue-fluxbeam = { path = "../fluxbeam" }
