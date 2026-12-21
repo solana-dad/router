@@ -750,4 +750,30 @@ fn a_buy_and_a_sale_of_the_curves_paid_by_transfers_are_read_by_their_decoder() 
             ),
         ],
     );
+    held(
+        "memefun",
+        dad_venue_memefun::MODULE.info().name,
+        &[
+            (
+                "5fcee4aeeb4f2a7cc88b0f62f47cbc8a179732549831eec99de7d8bd04b0177e",
+                vec![(Some(Mode::ExactIn), 495_026_476, 5_850_902_316_526)],
+                1,
+            ),
+            (
+                "54a4a5534ac4e05281d9c1f2fbda7d2a195cda13baab0923a80be498c326d66b",
+                vec![(Some(Mode::ExactIn), 23_356_814_899_832, 1_310_094_994)],
+                1,
+            ),
+            (
+                "33bca71945893d7afff7cd9dd52ed13995e2a3b1f02202d7769719aca7ed5396",
+                vec![(Some(Mode::ExactIn), 72_116_682, 1_280_680_732_739)],
+                1,
+            ),
+            (
+                "e4228924e3a606928a0d1b8acbec71e32139ded20b274df15608062b370c4f37",
+                vec![(Some(Mode::ExactIn), 1_299_474_913, 90_868)],
+                1,
+            ),
+        ],
+    );
 }

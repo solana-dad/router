@@ -1000,7 +1000,7 @@ fn a_groups_reads_are_checked_where_spec_4_6_1_says() {
 }
 
 /// The public modules this bench builds.
-fn public_modules() -> [&'static dyn dad_venue::Venue; 22] {
+fn public_modules() -> [&'static dyn dad_venue::Venue; 23] {
     [
         &dad_venue_archer::MODULE,
         &dad_venue_boop_fun::MODULE,
@@ -1011,6 +1011,7 @@ fn public_modules() -> [&'static dyn dad_venue::Venue; 22] {
         &dad_venue_heaven::MODULE,
         &dad_venue_juplend::MODULE,
         &dad_venue_manifest::MODULE,
+        &dad_venue_memefun::MODULE,
         &dad_venue_meteora_damm_v1::MODULE,
         &dad_venue_meteora_damm_v2::MODULE,
         &dad_venue_meteora_dbc::MODULE,
@@ -1030,7 +1031,7 @@ fn public_modules() -> [&'static dyn dad_venue::Venue; 22] {
 /// The modules the reference deploy has no row for yet: a row is written
 /// once its module is merged (`program/README.md`). Until then their pools
 /// are swapped on directly, and not inside a route.
-const NO_ROW_YET: [&str; 1] = ["BoopFun"];
+const NO_ROW_YET: [&str; 2] = ["BoopFun", "MemeFun"];
 
 /// **Each public module's row is the reference deploy's.** The swap
 /// deploy's case records, slot by slot, the row its config held for the

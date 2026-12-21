@@ -679,6 +679,25 @@ Not proved: a formula the program has not written yet (a curve of another `dampi
 |---|---:|---|
 | Boop.fun | 362,618,777 | `3eb1d8e8470d1411c531a2c1d257db8a0cab34d9b97632fad5666ca6f19ce403` |
 
+### MemeFun
+
+`tests/memefun.rs`, on four curves, of the two shapes the program has opened curves with.
+
+Also proved: the units each leg declares, for every wallet; trades read back by the decoder (`tests/decode_memefun.rs`), with their log lines and without.
+
+Not proved: a curve past the lamports where its drain stops or its second fees start, which no recorded curve has reached (module tests only); a shape or a drain no mainnet curve has, which is not opened.
+
+| Case | Recorded at slot | What it is for |
+|---|---:|---|
+| `memefun-tapered` | 484,141,496 | the deepest curve, of the tapered shape |
+| `memefun-linear` | 484,141,652 | a curve of the linear shape |
+| `memefun-early` | 484,141,883 | a curve of the tapered shape that has raised little |
+| `memefun-fresh` | 484,142,059 | a curve that has sold nothing |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---:|---|
+| MemeFun | 453,295,836 | `ea09ced8c82b30646ad6205d50341b8276d334b4e9403d9ec26021b27d0c2bd6` |
+
 ## A route through the `swap` program
 
 `tests/route.rs` runs what `dad-assembler` builds for a route, unchanged, on

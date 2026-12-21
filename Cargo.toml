@@ -45,6 +45,7 @@ members = [
     "venues/meteora-damm-v2",
     "venues/meteora-dbc",
     "venues/manifest",
+    "venues/memefun",
     "venues/meteora-dlmm",
     "venues/moonit",
     "venues/orca-whirlpool",

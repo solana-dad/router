@@ -21,6 +21,7 @@ dad-venue-gavel         # a module under proof
 dad-venue-heaven        # a module under proof
 dad-venue-juplend       # a module under proof
 dad-venue-manifest      # a module under proof
+dad-venue-memefun      # a module under proof
 dad-venue-meteora-damm-v2  # a module under proof
 dad-venue-meteora-dbc   # a module under proof
 dad-venue-meteora-dlmm  # a module under proof

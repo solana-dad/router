@@ -187,6 +187,7 @@ dependencies = [
  "dad-venue-heaven",
  "dad-venue-juplend",
  "dad-venue-manifest",
+ "dad-venue-memefun",
  "dad-venue-meteora-damm-v1",
  "dad-venue-meteora-damm-v2",
  "dad-venue-meteora-dbc",
@@ -386,6 +387,7 @@ dependencies = [
 name = "dad-venue-boop-fun"
 version = "0.1.0"
 dependencies = [
+ "dad-decode",
  "dad-num",
  "dad-token",
  "dad-venue",
@@ -459,6 +461,16 @@ dependencies = [
 name = "dad-venue-manifest"
 version = "0.1.0"
 dependencies = [
+ "dad-token",
+ "dad-venue",
+]
+
+[[package]]
+name = "dad-venue-memefun"
+version = "0.1.0"
+dependencies = [
+ "dad-decode",
+ "dad-num",
  "dad-token",
  "dad-venue",
 ]

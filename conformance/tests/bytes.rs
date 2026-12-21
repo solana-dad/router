@@ -179,6 +179,21 @@ fn boop_fun() {
     );
 }
 
+/// A curve names its coin and not SOL, and none is ever stopped.
+#[test]
+fn memefun() {
+    assert_eq!(
+        said("memefun-", &dad_venue_memefun::MODULE),
+        Said {
+            pools: 4,
+            named: 0,
+            vaults: 0,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
 /// A pool trades by its bytes: the decay fee is off, and nothing in the
 /// account stops a swap before the walk.
 #[test]

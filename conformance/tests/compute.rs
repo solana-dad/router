@@ -53,6 +53,7 @@ fn modules() -> Vec<(&'static str, &'static dyn Venue)> {
         ("heaven", &dad_venue_heaven::MODULE),
         ("juplend", &dad_venue_juplend::MODULE),
         ("manifest", &dad_venue_manifest::MODULE),
+        ("memefun", &dad_venue_memefun::MODULE),
         ("meteora-damm-v1", &dad_venue_meteora_damm_v1::MODULE),
         ("meteora-damm-v2", &dad_venue_meteora_damm_v2::MODULE),
         ("meteora-dbc", &dad_venue_meteora_dbc::MODULE),
@@ -309,6 +310,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("heaven", 5),
             ("juplend", 4),
             ("manifest", 3),
+            ("memefun", 4),
             ("meteora-damm-v1", 7),
             ("meteora-damm-v2", 16),
             ("meteora-dbc", 18),
@@ -335,6 +337,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("gavel", 4),
             ("heaven", 10),
             ("manifest", 6),
+            ("memefun", 9),
             ("meteora-damm-v1", 16),
             ("meteora-dbc", 22),
             ("meteora-dlmm", 6),
@@ -376,6 +379,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("heaven", 43_070),
             ("juplend", 260_000),
             ("manifest", 16_000),
+            ("memefun", 29_500),
             ("meteora-damm-v1", 86_000),
             ("meteora-damm-v2", 16_425),
             ("meteora-dbc", 32_055),
@@ -603,6 +607,27 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
                 Before::Lamports,
                 (12, 12, 0, 12),
                 room(14_937, 245),
+                0
+            ),
+            (
+                "memefun",
+                Before::There,
+                (14, 28, 0, 0),
+                room(10_322, 186),
+                0
+            ),
+            (
+                "memefun",
+                Before::Absent,
+                (14, 14, 14, 0),
+                room(12_065, 182),
+                0
+            ),
+            (
+                "memefun",
+                Before::Lamports,
+                (14, 14, 0, 14),
+                room(12_681, 181),
                 0
             ),
             (
@@ -1120,6 +1145,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             ),
             (
                 "found, and absent",
+                "memefun",
+                14,
+                13_027,
+                (7, 3_228),
+                Some(150)
+            ),
+            (
+                "found, and absent",
                 "meteora-damm-v1",
                 24,
                 8_730,
@@ -1294,6 +1327,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 16_434,
                 (2, 3_624),
                 Some(423)
+            ),
+            (
+                "found, and lamports",
+                "memefun",
+                14,
+                16_108,
+                (10, 6_309),
+                Some(1_630)
             ),
             (
                 "found, and lamports",
@@ -1478,6 +1519,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 2_811,
                 none,
                 Some(11_240)
+            ),
+            (
+                "absent, and lamports",
+                "memefun",
+                14,
+                2_811,
+                none,
+                Some(8_984)
             ),
             (
                 "absent, and lamports",
@@ -1812,6 +1861,7 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 (6, 10_086),
                 None
             ),
+            ("found, and absent", "memefun", 8, 22_101, (8, 12_771), None),
             (
                 "found, and absent",
                 "meteora-damm-v1",
@@ -1966,6 +2016,14 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
             ),
             (
                 "found, and lamports",
+                "memefun",
+                8,
+                28_263,
+                (8, 18_933),
+                None
+            ),
+            (
+                "found, and lamports",
                 "meteora-damm-v1",
                 8,
                 23_966,
@@ -2115,6 +2173,14 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 5_938,
                 none,
                 Some(11_783)
+            ),
+            (
+                "absent, and lamports",
+                "memefun",
+                8,
+                2_754,
+                none,
+                Some(11_678)
             ),
             (
                 "absent, and lamports",
@@ -2532,6 +2598,7 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("heaven", 43, 0),
             ("juplend", 312, 0),
             ("manifest", 2, 0),
+            ("memefun", 2, 0),
             ("meteora-damm-v1", 32, 0),
             ("meteora-damm-v2", 2, 0),
             ("meteora-dbc", 17, 0),
@@ -2586,6 +2653,7 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("heaven", (20, 20), 362, 56, 6_344, 0),
             ("juplend", (24, 6), 388, 325, 48_068, 0),
             ("manifest", (12, 4), 336, 2, 4_657, 0),
+            ("memefun", (14, 14), 336, 2, 901, 0),
             ("meteora-damm-v1", (24, 0), 63, 58, 3_496, 0),
             ("meteora-damm-v2", (128, 32), 336, 2, 1_771, 0),
             ("meteora-dbc", (100, 24), 366, 32, 36, 0),

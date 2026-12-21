@@ -10,7 +10,7 @@
 use std::path::Path;
 
 /// Each folder of `venues/`, its module's identifier and its label.
-const MODULES: [(&str, &str, &str); 23] = [
+const MODULES: [(&str, &str, &str); 24] = [
     ("archer", "Archer", "Archer"),
     ("boop-fun", "BoopFun", "Boop.fun"),
     ("byreal", "Byreal", "Byreal"),
@@ -21,6 +21,7 @@ const MODULES: [(&str, &str, &str); 23] = [
     ("heaven", "Heaven", "Heaven"),
     ("juplend", "JupLend", "JupLend AMM"),
     ("manifest", "Manifest", "Manifest"),
+    ("memefun", "MemeFun", "MemeFun"),
     ("meteora-damm-v1", "MeteoraDammV1", "Meteora DAMM V1"),
     ("meteora-damm-v2", "MeteoraDammV2", "Meteora DAMM V2"),
     ("meteora-dbc", "MeteoraDbc", "Meteora DBC"),
@@ -112,7 +113,7 @@ fn public_registry_numbers_are_unique_and_pinned() {
 /// `includeDex`, `excludeDex` or a step's `label`. A spelling that named
 /// a venue and names none any more would make `excludeDex` let the venue
 /// through.
-const SPELLINGS: [(&str, &[&str]); 23] = [
+const SPELLINGS: [(&str, &[&str]); 24] = [
     ("Archer", &["Archer"]),
     ("Boop.fun", &["Boop.fun", "BoopFun", "Boop"]),
     ("Byreal", &["Byreal", "byreal"]),
@@ -201,6 +202,7 @@ const SPELLINGS: [(&str, &[&str]); 23] = [
             "Raydium",
         ],
     ),
+    ("MemeFun", &["MemeFun", "memefun"]),
 ];
 
 #[test]

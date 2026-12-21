@@ -324,6 +324,62 @@ mod boop_fun {
     }
 }
 
+mod memefun {
+    use dad_venue_memefun::MODULE;
+
+    use super::*;
+
+    const CASES: &str = "memefun-";
+
+    /// **No trade on a recorded curve is quoted more than its amount is
+    /// worth at the spot rate and the bound the curve declares for it**
+    /// (`Pool::small_trade_bound`: its program's roundings, and on the
+    /// linear shape the better rate past the point where its drain stops),
+    /// each way, from an atom to the largest it fills; and the answer is
+    /// linear, one rate both ways, and refused for the curve's state alone.
+    /// The small trades on the program are its own proof on its bench.
+    #[test]
+    fn no_trade_is_quoted_more_than_the_spot_answer_and_its_declared_bound() {
+        let mut all = Ladders::default();
+        let mut beaten = 0;
+        for Opened {
+            name, bench, pool, ..
+        } in opened(CASES, &MODULE)
+        {
+            for input in ways(&*pool) {
+                let held = held(&bench, &*pool, &input)
+                    .unwrap_or_else(|why| panic!("{name}, {input} in: {why}"));
+                all.ways += 1;
+                all.answered += held.answered;
+                all.refused += held.refused;
+                all.quoted += held.quoted;
+                all.pinned += held.pinned;
+                all.within_10_ppm += u32::from(held.nearest_ppm.is_some_and(|ppm| ppm <= 10));
+                all.within_100_ppm += u32::from(held.nearest_ppm.is_some_and(|ppm| ppm <= 100));
+                all.told += u32::from(held.pointed != 0);
+                beaten += held.beaten;
+            }
+        }
+        assert_eq!(
+            (all, beaten),
+            (
+                Ladders {
+                    ways: 8,
+                    answered: 682,
+                    refused: 96,
+                    quoted: 545,
+                    pinned: 0,
+                    within_10_ppm: 7,
+                    within_100_ppm: 7,
+                    told: 7
+                },
+                24
+            ),
+            "the ladders, and the quotes that beat their answer within the bound"
+        );
+    }
+}
+
 mod byreal {
     use dad_venue_byreal::MODULE;
 
@@ -3206,9 +3262,10 @@ mod guard {
     };
 
     /// The modules of the repository, each with the prefix of its cases.
-    fn modules() -> [(&'static str, &'static dyn Venue); 20] {
+    fn modules() -> [(&'static str, &'static dyn Venue); 21] {
         [
             ("boop-fun-", &dad_venue_boop_fun::MODULE),
+            ("memefun-", &dad_venue_memefun::MODULE),
             ("byreal-", &dad_venue_byreal::MODULE),
             ("dlmm-pro-", &dad_venue_dlmm_pro::MODULE),
             ("fluxbeam-", &dad_venue_fluxbeam::MODULE),
@@ -3251,8 +3308,18 @@ mod guard {
     /// of a 20 SOL buy moves the price itself by 38 bps and underreads by
     /// 15: the spot answer is the program's decimal inverse at the margin,
     /// a buy of a thousand lamports paid it within its own two
-    /// thousandths of a bps.
-    const THIN: [(&str, &str); 8] = [
+    /// thousandths of a bps. On MemeFun's linear curves, SOL in, the
+    /// largest buys cross the point where the drain stops: the trade's own
+    /// price has the better rate past it, the probe's has not.
+    const THIN: [(&str, &str); 10] = [
+        (
+            "memefun-fresh",
+            "So11111111111111111111111111111111111111112",
+        ),
+        (
+            "memefun-linear",
+            "So11111111111111111111111111111111111111112",
+        ),
         (
             "moonit-line-short",
             "So11111111111111111111111111111111111111112",
@@ -3357,6 +3424,10 @@ mod guard {
         /// venue that rounds its fee down gives back under an atom of the
         /// fee's mint, which can take a quote to the answer rounded up.
         at_the_answer: u32,
+        /// The trades that cross a point where their curve's rate turns
+        /// better, further from their probe than it falls short by itself:
+        /// within what their bound adds for the far side.
+        across_a_turn: u32,
     }
 
     /// **The guard's condition, on every recorded pool of every module.**
@@ -3674,7 +3745,18 @@ mod guard {
                                 u64::try_from(at_the_trades_rate).unwrap_or(u64::MAX),
                             ))
                         };
-                        let past = forward.saturating_sub(probed).saturating_sub(short + 1);
+                        let mut past = forward.saturating_sub(probed).saturating_sub(short + 1);
+                        let turned = past != 0;
+                        if turned {
+                            // A trade past the point where its curve's rate
+                            // turns better has that in its bound, and its
+                            // probe, short of the point, has not.
+                            let grown = over(amount).saturating_sub(over(small));
+                            let grown = (u128::from(grown) * 10_000)
+                                .div_ceil(u128::from(worth.saturating_add(over(amount))).max(1));
+                            past = past.saturating_sub(grown as u16);
+                            all.across_a_turn += 1;
+                        }
                         assert!(
                             past == 0,
                             "{what}: {amount}: {probed} by the probe, {forward} forward, and the \
@@ -3692,7 +3774,7 @@ mod guard {
                             }
                             all.furthest_under_of_a_large_probe =
                                 all.furthest_under_of_a_large_probe.max(under);
-                            if short <= 9 {
+                            if short <= 9 && !turned {
                                 all.furthest_under_of_a_large_probe_that_moves_nothing = all
                                     .furthest_under_of_a_large_probe_that_moves_nothing
                                     .max(under);
@@ -3729,7 +3811,8 @@ mod guard {
                 dust_not_by_the_probe: 2_922,
                 beaten: 289,
                 probes_beaten: 851,
-                at_the_answer: 125
+                at_the_answer: 125,
+                across_a_turn: 0
             }
         );
         let per_way: Vec<_> = per_way

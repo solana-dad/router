@@ -384,6 +384,13 @@ spelling with no letter or digit, and a decoder of no program.
   deploys its curve. A curve's move into a pool is not read. Its read-back
   on the bench holds each trade with its lines and without them.
 
+- **A curve's face that reads its trades from their two transfers**
+  (`venues/memefun/src/decode.rs`): one `swap` with its way in a byte, and
+  a `buy` and a `sell` that name the trader's own accounts. The event's
+  line gives the curve's reserves alone, which the curve's trade states
+  where the lines are there; the leg is the transfers' with them or without.
+  The fees stay in the curve's vault, so a leg lists none.
+
 - **A face that reads its swaps from their transfers**
   (`venues/raydium-v4/src/decode.rs`): the program's line (`Program log:
   ray_log: `, one a call) states a swap's amounts, way and the reserves it

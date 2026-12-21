@@ -116,6 +116,11 @@ pub fn modules() -> Vec<Module> {
             case: "manifest-sol-usdc",
         },
         Module {
+            name: "memefun",
+            venue: &dad_venue_memefun::MODULE,
+            case: "memefun-tapered",
+        },
+        Module {
             name: "meteora-damm-v1",
             venue: &dad_venue_meteora_damm_v1::MODULE,
             case: "meteora-damm-v1-sol-usdc",
@@ -238,6 +243,7 @@ pub const DECLARES_A_BOUND: [&str; 6] = [
     "fluxbeam",
     "gavel",
     "heaven",
+    "memefun",
     "meteora-damm-v1",
     "moonit",
 ];

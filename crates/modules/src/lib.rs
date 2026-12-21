@@ -58,6 +58,10 @@ pub fn public() -> Vec<Module> {
         Module::new(&dad_venue_manifest::MODULE)
             .swap_calls(MANIFEST_SWAP)
             .experimental(),
+        Module::new(&dad_venue_memefun::MODULE)
+            .decoder(&dad_venue_memefun::decode::DECODER)
+            .swap_calls(MEMEFUN)
+            .experimental(),
         Module::new(&dad_venue_meteora_damm_v1::MODULE)
             .decoder(&dad_venue_meteora_damm_v1::decode::DECODER)
             .swap_calls(ONE_SWAP),
@@ -409,6 +413,17 @@ const BASE_INPUT_OUTPUT: SwapCalls = SwapCalls {
     ..NONE
 };
 
+/// **A launch curve's `swap`, `buy` and `sell`**: each pins its input. The
+/// program has no exact-out shape.
+const MEMEFUN: SwapCalls = SwapCalls {
+    exact_in: &[
+        &dad_venue_memefun::program::instruction::SWAP,
+        &dad_venue_memefun::program::instruction::BUY,
+        &dad_venue_memefun::program::instruction::SELL,
+    ],
+    ..NONE
+};
+
 #[cfg(test)]
 mod tests {
     use super::public;
@@ -450,7 +465,7 @@ mod tests {
                 Some(m.venue().info().name)
             })
             .collect();
-        assert_eq!(decoded.len(), 17, "{decoded:?}");
+        assert_eq!(decoded.len(), 18, "{decoded:?}");
         assert!(dad_decode::Decoders::new(modules.iter().filter_map(|m| m.decoded())).is_ok());
     }
 }
