@@ -39,3 +39,7 @@ venues/raydium-cpmm/tests/data/frames/swaps.jsonl  # the feed's frames of record
 venues/raydium-launchlab/src/lib.rs      # the page: where a complete curve moves
 venues/raydium-launchlab/src/program.rs  # the programs its complete curves move to
 venues/raydium-launchlab/tests/data/     # recorded curves, one that moved, with the pool it moved into
+venues/trends/src/lib.rs         # the page: the pool of a curve that completed
+venues/virtuals/src/lib.rs       # the page: the pool of a curve that graduated
+venues/virtuals/tests/data/tx/07474575d0d875def88c7e65a5a7933942b05600fbcc023ab9cdc0d554237f34.dadtx  # a recorded sale that also calls another pool
+venues/virtuals/tests/data/tx/c32cc04c216ed2de2e16e07078665844d33d7ebb3e228e48a583a6867fe6860c.dadtx  # a recorded buy that also calls other pools

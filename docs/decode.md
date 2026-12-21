@@ -397,6 +397,12 @@ spelling with no letter or digit, and a decoder of no program.
   event's amount and its three fees together; the third is a share paid to
   an account the call may name.
 
+- **A curve's face whose sale pays its fee after it**
+  (`venues/virtuals/src/decode.rs`): the program's event states two amounts
+  and no fee, so a trade is its three transfers. A sale's VIRTUAL goes whole
+  to the trader, who pays the fee from it: the leg's output is what is left,
+  and the fee is listed.
+
 - **A face that reads its swaps from their transfers**
   (`venues/raydium-v4/src/decode.rs`): the program's line (`Program log:
   ray_log: `, one a call) states a swap's amounts, way and the reserves it

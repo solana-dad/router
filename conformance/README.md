@@ -717,6 +717,26 @@ Not proved: a curve whose market value has passed the first step of the fees, wh
 |---|---:|---|
 | Trends | 416,564,720 | `467ab615d0d4a10a030a874dedb4e0c194cddc1cf9a0fec77280a06181236cba` |
 
+### Virtuals
+
+`tests/virtuals.rs`, on five curves. A buy is held by what it receives and a sale by what it gives, the amounts the program pins.
+
+Also proved: the units each leg declares, for every wallet, the search for a curve's vaults counted; the buy that graduates a curve, which it leaves inactive; what the program cannot do, refused and declined; trades read back by the decoder (`tests/decode_virtuals.rs`), with their log lines and without.
+
+Not proved: a curve that has graduated and not moved yet, which no recorded curve is (module tests, and the curve a graduating buy leaves on the bench).
+
+| Case | Recorded at slot | What it is for |
+|---|---:|---|
+| `virtuals-deep` | 484,156,443 | the curve that holds the most VIRTUAL |
+| `virtuals-searched` | 484,156,576 | a curve whose vaults the program searches nine bumps for |
+| `virtuals-thin` | 484,156,705 | a curve that holds two VIRTUAL |
+| `virtuals-unlaunched` | 484,156,830 | a curve that never opened |
+| `virtuals-moved` | 484,156,955 | a curve that moved to its pool |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---:|---|
+| Virtuals | 319,985,732 | `4fb0c085f7a1afb74e2445c70c46c6744b51acc7879d0e86a61c9460342b3a25` |
+
 ## A route through the `swap` program
 
 `tests/route.rs` runs what `dad-assembler` builds for a route, unchanged, on

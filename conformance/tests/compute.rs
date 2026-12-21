@@ -68,6 +68,7 @@ fn modules() -> Vec<(&'static str, &'static dyn Venue)> {
         ("raydium-launchlab", &dad_venue_raydium_launchlab::MODULE),
         ("raydium-v4", &dad_venue_raydium_v4::MODULE),
         ("trends", &dad_venue_trends::MODULE),
+        ("virtuals", &dad_venue_virtuals::MODULE),
     ]
 }
 
@@ -324,7 +325,9 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("raydium-clmm", 5),
             ("raydium-cpmm", 26),
             ("raydium-launchlab", 11),
-            ("raydium-v4", 9)
+            ("raydium-v4", 9),
+            ("trends", 4),
+            ("virtuals", 5)
         ]
     );
     assert_eq!(
@@ -349,7 +352,9 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("raydium-clmm", 3),
             ("raydium-cpmm", 2),
             ("raydium-launchlab", 14),
-            ("raydium-v4", 12)
+            ("raydium-v4", 12),
+            ("trends", 11),
+            ("virtuals", 17)
         ],
         "the ways and modes with no swap"
     );
@@ -393,7 +398,9 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("raydium-clmm", 58_059),
             ("raydium-cpmm", 25_500),
             ("raydium-launchlab", 51_065),
-            ("raydium-v4", 20_000)
+            ("raydium-v4", 20_000),
+            ("trends", 41_000),
+            ("virtuals", 26_400)
         ],
         "the least a leg of each module declared in the proof"
     );
@@ -904,6 +911,48 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
                 room(15_293, 221),
                 0
             ),
+            (
+                "trends",
+                Before::There,
+                (10, 20, 0, 0),
+                room(12_894, 191),
+                0
+            ),
+            (
+                "trends",
+                Before::Absent,
+                (10, 10, 10, 0),
+                room(14_637, 187),
+                0
+            ),
+            (
+                "trends",
+                Before::Lamports,
+                (10, 10, 0, 10),
+                room(15_253, 186),
+                0
+            ),
+            (
+                "virtuals",
+                Before::There,
+                (6, 12, 0, 0),
+                room(9_966, 169),
+                0
+            ),
+            (
+                "virtuals",
+                Before::Absent,
+                (6, 6, 6, 0),
+                room(10_505, 168),
+                0
+            ),
+            (
+                "virtuals",
+                Before::Lamports,
+                (6, 6, 0, 6),
+                room(11_121, 168),
+                0
+            ),
         ],
         "by module and state: swaps, creations that found, made and made at an address with \
          lamports, the least room, the furthest a leg burnt over its number"
@@ -1249,6 +1298,15 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 none,
                 Some(1_124)
             ),
+            ("found, and absent", "trends", 10, 13_353, none, Some(3_818)),
+            (
+                "found, and absent",
+                "virtuals",
+                6,
+                8_729,
+                (4, 1_513),
+                Some(887)
+            ),
             (
                 "found, and lamports",
                 "archer",
@@ -1441,6 +1499,15 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 (32, 1_957),
                 Some(482)
             ),
+            ("found, and lamports", "trends", 10, 16_434, none, Some(737)),
+            (
+                "found, and lamports",
+                "virtuals",
+                6,
+                11_810,
+                (6, 4_594),
+                None
+            ),
             (
                 "absent, and lamports",
                 "archer",
@@ -1632,6 +1699,22 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 2_797,
                 none,
                 Some(8_860)
+            ),
+            (
+                "absent, and lamports",
+                "trends",
+                10,
+                2_811,
+                none,
+                Some(11_554)
+            ),
+            (
+                "absent, and lamports",
+                "virtuals",
+                6,
+                2_796,
+                none,
+                Some(6_223)
             ),
         ],
         "by what the copy said and what the chain had, and by module: the swaps whose \
@@ -1951,6 +2034,7 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 (16, 7_781),
                 None
             ),
+            ("found, and absent", "trends", 6, 22_427, (6, 5_176), None),
             (
                 "found, and lamports",
                 "archer",
@@ -2109,6 +2193,14 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 16,
                 23_966,
                 (16, 13_943),
+                None
+            ),
+            (
+                "found, and lamports",
+                "trends",
+                6,
+                28_589,
+                (6, 11_338),
                 None
             ),
             (
@@ -2271,6 +2363,14 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 none,
                 Some(7_690)
             ),
+            (
+                "absent, and lamports",
+                "trends",
+                6,
+                3_080,
+                none,
+                Some(19_273)
+            ),
         ],
         "by what the copy said and what the chain had, and by module: the swaps whose two \
          creations met another thing, the most they burnt over what was declared for them, \
@@ -2390,6 +2490,11 @@ struct Own {
 /// the memo it wants, or hand the two accounts to a market that reads them
 /// again, and burn more there than [`OWN_READ_UNITS`] counts.
 const LOOK_FOR_THE_MEMO: [&str; 4] = ["dlmm-pro", "juplend", "meteora-dlmm", "orca-whirlpool"];
+
+/// The modules whose programs take their fee of a sale out of the account
+/// the sale was paid into, so that one call of the token program takes
+/// from it: what a call from an account burns more is what theirs may.
+const TAKE_THEIR_FEE_BACK: [&str; 1] = ["virtuals"];
 
 /// **What the trader's own token accounts cost a swap at their
 /// costliest, on every module.** The owner of a token account can leave
@@ -2512,7 +2617,7 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
                                 own_units(
                                     &made.account(&mint).unwrap().data,
                                     &side.token_program,
-                                    from,
+                                    from || TAKE_THEIR_FEE_BACK.contains(&module),
                                 )
                                 .unwrap(),
                             );
@@ -2612,7 +2717,9 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("raydium-clmm", 32, 0),
             ("raydium-cpmm", 17, 0),
             ("raydium-launchlab", 17, 0),
-            ("raydium-v4", 15, 0)
+            ("raydium-v4", 15, 0),
+            ("trends", 15, 0),
+            ("virtuals", 13, 0)
         ],
         "by module: what the venue's program burnt more beside the calls with one account \
          alone at its costliest, the other as made, at the most; and with both on a leg of one \
@@ -2667,7 +2774,9 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("raydium-clmm", (32, 14), 389, 55, 2_732, 0),
             ("raydium-cpmm", (204, 48), 637, 34, 155, 0),
             ("raydium-launchlab", (60, 32), 637, 34, 8_819, 0),
-            ("raydium-v4", (48, 0), 36, 30, 3_631, 0)
+            ("raydium-v4", (48, 0), 36, 30, 3_631, 0),
+            ("trends", (10, 10), 362, 28, 1_445, 0),
+            ("virtuals", (6, 0), 37, 26, 244, 0)
         ],
         "by module: the swaps, those of a mint under Token-2022; what the accounts at their \
          costliest cost a leg at the most, and of it the venue's program beside the calls; \

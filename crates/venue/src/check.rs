@@ -932,7 +932,9 @@ const NO_MINT: [Address; 3] = [
 /// 6. a quote refused because the pool does not trade or is of a kind the
 ///    module does not price (`inactive`, `unsupported`, with the input
 ///    pinned) is a refusal of the spot answer too: it does not answer
-///    there;
+///    there. A side whose program pins only its output answers all the
+///    same: every exact-in quote of it is `unsupported`, whatever the
+///    amount, and it is held on what its outputs cost;
 /// 7. **linear**: the answer for `2a` is twice the answer for `a`, an
 ///    atom of rounding apart: one less at most as an input (rounded up),
 ///    one more at most as an output (rounded down); past a u64 it is
@@ -1073,6 +1075,7 @@ pub fn spot_net(
     // amounts it quotes with what they are worth, for the twelfth.
     let mut said: Vec<Said> = Vec::new();
     let mut priced: Vec<(u64, u64, u64)> = Vec::new();
+    let mut unpinned = 0u32;
     let hears = |amount: u64, mode: Mode, answer: &Result<u64, Refusal>| {
         answer.as_ref().ok().map(|answer| Said {
             amount,
@@ -1164,6 +1167,9 @@ pub fn spot_net(
                     held.nearest_ppm = Some(held.nearest_ppm.map_or(ppm, |least| least.min(ppm)));
                 }
             }
+            // A side whose program pins only its output has no exact-in
+            // quote at any amount: it is held on what its outputs cost.
+            Err(Refusal::Unsupported(_)) if pool.quotes_exact_out(input) => unpinned += 1,
             Err(refusal @ (Refusal::Inactive(_) | Refusal::Unsupported(_))) => {
                 return Err(format!(
                     "{name}: a quote of {amount} is refused for the pool's state ({refusal}), \
@@ -1246,6 +1252,14 @@ pub fn spot_net(
                 ));
             }
         }
+    }
+
+    if unpinned != 0 && held.quoted != 0 {
+        return Err(format!(
+            "{name}: whether an input is quoted depends on the side alone, and {unpinned} \
+             amounts are unsupported beside {} that are quoted",
+            held.quoted
+        ));
     }
 
     // 9. Monotone.

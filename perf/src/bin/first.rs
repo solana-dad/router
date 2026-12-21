@@ -1,7 +1,7 @@
 //! **What a module's calls cost the first time a process makes them.**
 //!
 //! ```text
-//! first <module> <pool> <mint, or -> <amount>
+//! first <module> <pool> <mint, or -> <in or out> <amount>
 //! ```
 //!
 //! Makes the calls of `dad_perf::ops::FIRST_CALLS` on the module's
@@ -19,12 +19,12 @@
 use std::process::ExitCode;
 
 use dad_perf::ops::{self, Known, FIRST_CALLS};
-use dad_venue::{Address, Candidate};
+use dad_venue::{Address, Candidate, Mode};
 
 fn run() -> Result<(), String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let [name, pool, mint, spend] = args.as_slice() else {
-        return Err("usage: first <module> <pool> <mint, or -> <amount>".to_string());
+    let [name, pool, mint, way, asked] = args.as_slice() else {
+        return Err("usage: first <module> <pool> <mint, or -> <in or out> <amount>".to_string());
     };
     let address = |word: &str| {
         word.parse::<Address>()
@@ -38,9 +38,14 @@ fn run() -> Result<(), String> {
                 mint => Some(address(mint)?),
             },
         },
-        spend: spend
+        mode: match way.as_str() {
+            "in" => Mode::ExactIn,
+            "out" => Mode::ExactOut,
+            _ => return Err(format!("`{way}` is neither in nor out")),
+        },
+        asked: asked
             .parse()
-            .map_err(|_| format!("`{spend}` is not an amount"))?,
+            .map_err(|_| format!("`{asked}` is not an amount"))?,
     };
     let module = ops::modules()
         .into_iter()

@@ -209,6 +209,21 @@ fn trends() {
     );
 }
 
+/// A curve names its coin and not VIRTUAL; one that never opened and one that moved to its pool are stopped.
+#[test]
+fn virtuals() {
+    assert_eq!(
+        said("virtuals-", &dad_venue_virtuals::MODULE),
+        Said {
+            pools: 5,
+            named: 0,
+            vaults: 0,
+            stopped: names(&["virtuals-moved", "virtuals-unlaunched"]),
+            held_back: Vec::new(),
+        }
+    );
+}
+
 /// A pool trades by its bytes: the decay fee is off, and nothing in the
 /// account stops a swap before the walk.
 #[test]

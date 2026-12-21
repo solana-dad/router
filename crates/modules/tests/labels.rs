@@ -10,7 +10,7 @@
 use std::path::Path;
 
 /// Each folder of `venues/`, its module's identifier and its label.
-const MODULES: [(&str, &str, &str); 25] = [
+const MODULES: [(&str, &str, &str); 26] = [
     ("archer", "Archer", "Archer"),
     ("boop-fun", "BoopFun", "Boop.fun"),
     ("byreal", "Byreal", "Byreal"),
@@ -36,6 +36,7 @@ const MODULES: [(&str, &str, &str); 25] = [
     ("raydium-launchlab", "RaydiumLaunchLab", "RaydiumLaunchpad"),
     ("raydium-v4", "RaydiumV4", "Raydium AMM V4"),
     ("trends", "Trends", "Trends"),
+    ("virtuals", "Virtuals", "Virtuals"),
 ];
 
 /// The folders of `venues/` that hold a crate, in the order of their
@@ -114,7 +115,7 @@ fn public_registry_numbers_are_unique_and_pinned() {
 /// `includeDex`, `excludeDex` or a step's `label`. A spelling that named
 /// a venue and names none any more would make `excludeDex` let the venue
 /// through.
-const SPELLINGS: [(&str, &[&str]); 25] = [
+const SPELLINGS: [(&str, &[&str]); 26] = [
     ("Archer", &["Archer"]),
     ("Boop.fun", &["Boop.fun", "BoopFun", "Boop"]),
     ("Byreal", &["Byreal", "byreal"]),
@@ -205,6 +206,7 @@ const SPELLINGS: [(&str, &[&str]); 25] = [
     ),
     ("MemeFun", &["MemeFun", "memefun"]),
     ("Trends", &["Trends", "trends"]),
+    ("Virtuals", &["Virtuals", "virtuals"]),
 ];
 
 #[test]

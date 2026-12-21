@@ -50,5 +50,6 @@ dad-venue-raydium-cpmm  # a module that is measured
 dad-venue-raydium-launchlab  # a module that is measured
 dad-venue-raydium-v4    # a module that is measured
 dad-venue-trends       # a module that is measured
+dad-venue-virtuals     # a module that is measured
 dad-wire                # the `swap` program's config a measured build is built against
 serde_json              # a quote's answer written to its bytes, as the service writes it

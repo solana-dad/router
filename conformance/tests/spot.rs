@@ -324,6 +324,62 @@ mod boop_fun {
     }
 }
 
+mod virtuals {
+    use dad_venue_virtuals::MODULE;
+
+    use super::*;
+
+    const CASES: &str = "virtuals-";
+
+    /// **No trade on a recorded curve is quoted more than its amount is
+    /// worth at the spot rate and the bound the curve declares for it**
+    /// (`Pool::small_trade_bound`: its
+    /// program's roundings), each way, from an atom to the largest it fills; and the answer is linear, one rate both ways, and
+    /// refused for the curve's state alone. The module's own tests hold
+    /// the bound under its page's; the small trades on the program are
+    /// its own proof on its bench.
+    #[test]
+    fn no_trade_is_quoted_more_than_the_spot_answer_and_its_declared_bound() {
+        let mut all = Ladders::default();
+        let mut beaten = 0;
+        for Opened {
+            name, bench, pool, ..
+        } in opened(CASES, &MODULE)
+        {
+            for input in ways(&*pool) {
+                let held = held(&bench, &*pool, &input)
+                    .unwrap_or_else(|why| panic!("{name}, {input} in: {why}"));
+                all.ways += 1;
+                all.answered += held.answered;
+                all.refused += held.refused;
+                all.quoted += held.quoted;
+                all.pinned += held.pinned;
+                all.within_10_ppm += u32::from(held.nearest_ppm.is_some_and(|ppm| ppm <= 10));
+                all.within_100_ppm += u32::from(held.nearest_ppm.is_some_and(|ppm| ppm <= 100));
+                all.told += u32::from(held.pointed != 0);
+                beaten += held.beaten;
+            }
+        }
+        assert_eq!(
+            (all, beaten),
+            (
+                Ladders {
+                    ways: 10,
+                    answered: 582,
+                    refused: 384,
+                    quoted: 203,
+                    pinned: 194,
+                    within_10_ppm: 3,
+                    within_100_ppm: 3,
+                    told: 3,
+                },
+                61
+            ),
+            "the ladders, and the quotes that beat their answer within the bound"
+        );
+    }
+}
+
 mod trends {
     use dad_venue_trends::MODULE;
 
@@ -364,10 +420,16 @@ mod trends {
             (all, beaten),
             (
                 Ladders {
-                    ways: 6,
-                    ..Ladders::default()
+                    ways: 8,
+                    answered: 490,
+                    refused: 288,
+                    quoted: 265,
+                    pinned: 0,
+                    within_10_ppm: 5,
+                    within_100_ppm: 5,
+                    told: 5,
                 },
-                0
+                40
             ),
             "the ladders, and the quotes that beat their answer within the bound"
         );
@@ -3312,7 +3374,7 @@ mod guard {
     };
 
     /// The modules of the repository, each with the prefix of its cases.
-    fn modules() -> [(&'static str, &'static dyn Venue); 22] {
+    fn modules() -> [(&'static str, &'static dyn Venue); 23] {
         [
             ("boop-fun-", &dad_venue_boop_fun::MODULE),
             ("memefun-", &dad_venue_memefun::MODULE),
@@ -3336,6 +3398,7 @@ mod guard {
             ("raydium-launchlab-", &dad_venue_raydium_launchlab::MODULE),
             ("raydium-v4-", &dad_venue_raydium_v4::MODULE),
             ("trends-", &dad_venue_trends::MODULE),
+            ("virtuals-", &dad_venue_virtuals::MODULE),
         ]
     }
 
@@ -3838,32 +3901,32 @@ mod guard {
         assert_eq!(
             all,
             Measures {
-                trades: 23_199,
-                measured: 22_959,
-                unmeasured: 240,
+                trades: 24_197,
+                measured: 23_916,
+                unmeasured: 281,
                 cut_across_a_mint_that_withholds: 203,
-                cut: 1_557,
+                cut: 1_592,
                 cut_and_served_as_a_number: 65,
                 most_read_as_a_number: 3_926,
                 least_read_now: 6_238,
-                forward_alone: 252,
-                backward_less: 2_687,
+                forward_alone: 334,
+                backward_less: 2_782,
                 decided_otherwise_backward: 1,
-                by_the_probe: 18_134,
-                not_by_the_probe: 4_825,
-                served: 15_348,
+                by_the_probe: 18_877,
+                not_by_the_probe: 5_039,
+                served: 16_155,
                 over_the_fee: 895,
-                over_the_impact: 6_716,
+                over_the_impact: 6_866,
                 furthest_under: 7_110,
                 furthest_under_of_a_large_probe: 1_148,
-                over_ten_on_the_thin_ways: 35,
+                over_ten_on_the_thin_ways: 65,
                 furthest_under_of_a_large_probe_that_moves_nothing: 6,
-                dust: 3_356,
-                dust_not_by_the_probe: 2_922,
-                beaten: 289,
-                probes_beaten: 851,
-                at_the_answer: 125,
-                across_a_turn: 0
+                dust: 3_503,
+                dust_not_by_the_probe: 3_069,
+                beaten: 386,
+                probes_beaten: 1_031,
+                at_the_answer: 168,
+                across_a_turn: 11
             }
         );
         let per_way: Vec<_> = per_way
@@ -3883,12 +3946,17 @@ mod guard {
                 (("gavel-", "sale"), (25, 22, u64::MAX)),
                 (("heaven-", "buy"), (0, 194, 1)),
                 (("heaven-", "sale"), (18, 64, 0)),
+                (("memefun-", "buy"), (0, 14, 489)),
+                (("memefun-", "sale"), (0, 6, 3)),
                 (("meteora-damm-v1-", "buy"), (0, 0, 3)),
                 (("meteora-damm-v1-", "sale"), (0, 8, 1)),
                 (("moonit-", "buy"), (8, 247, 0)),
                 (("moonit-", "sale"), (66, 159, 0)),
                 (("orca-whirlpool-", "buy"), (0, 1, u64::MAX)),
                 (("raydium-cpmm-", "buy"), (0, 3, u64::MAX)),
+                (("trends-", "buy"), (0, 123, 1)),
+                (("trends-", "sale"), (10, 29, 0)),
+                (("virtuals-", "sale"), (33, 172, 0)),
             ],
             "each way of a module where the atom of the answer is taken off a trade, a probe is \
              capped at its answer, or a trade has a bound: those trades, those probes, and how \

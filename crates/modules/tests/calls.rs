@@ -797,4 +797,41 @@ fn a_buy_and_a_sale_of_the_curves_paid_by_transfers_are_read_by_their_decoder() 
             ),
         ],
     );
+    held(
+        "virtuals",
+        dad_venue_virtuals::MODULE.info().name,
+        &[
+            (
+                "7515dd36b961e802d5535c10203f15653bfc9ee6bd361aed7a8f43c398bd3037",
+                vec![(Some(Mode::ExactOut), 681_647_329_449, 101_109_906_162_727)],
+                1,
+            ),
+            (
+                "b6b7146f819af53eb54485cb28f93824b160e59294e0d1798a1f783f4afe75b3",
+                vec![(Some(Mode::ExactIn), 90_132_905_298_383, 590_833_439_195)],
+                1,
+            ),
+        ],
+    );
+}
+
+/// A routed sale also contains another venue's leg. The self-check reads
+/// the sale on the curve from its own transfers.
+#[test]
+fn a_routed_virtuals_sale_is_judged_on_its_own_leg() {
+    let name = "07474575d0d875def88c7e65a5a7933942b05600fbcc023ab9cdc0d554237f34";
+    let (fills, _) = fills("virtuals", name);
+    let venue = dad_venue_virtuals::MODULE.info().name;
+    let pools = dad_venue_meteora_damm_v1::MODULE.info().name;
+    assert!(fills.iter().any(|(v, _)| *v == pools));
+    let legs: Vec<_> = fills.iter().filter(|(v, _)| *v == venue).collect();
+    let [(_, sale)] = legs.as_slice() else {
+        panic!("expected one sale on the curve, got {legs:?}");
+    };
+    assert_eq!((sale.source, sale.unquoted), (Source::Decoder, None));
+    assert_eq!(sale.side, Some(Mode::ExactIn));
+    assert_eq!(
+        (sale.amount_in, sale.amount_out),
+        (40_925_960_332_425, 264_313_518_494)
+    );
 }

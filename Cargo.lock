@@ -320,6 +320,7 @@ dependencies = [
  "dad-venue-raydium-launchlab",
  "dad-venue-raydium-v4",
  "dad-venue-trends",
+ "dad-venue-virtuals",
 ]
 
 [[package]]
@@ -813,6 +814,17 @@ dependencies = [
 
 [[package]]
 name = "dad-venue-trends"
+version = "0.1.0"
+dependencies = [
+ "dad-decode",
+ "dad-num",
+ "dad-token",
+ "dad-venue",
+ "dad-wire",
+]
+
+[[package]]
+name = "dad-venue-virtuals"
 version = "0.1.0"
 dependencies = [
  "dad-decode",

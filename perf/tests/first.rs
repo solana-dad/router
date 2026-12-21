@@ -41,6 +41,7 @@
 use std::process::Command;
 
 use dad_perf::ops::{self, Counts, Known, Module, FIRST_CALLS};
+use dad_venue::Mode;
 
 /// What the binary `first` prints for `module` in a process of its own.
 fn in_a_new_process(module: &Module, known: &Known) -> Vec<Counts> {
@@ -53,7 +54,11 @@ fn in_a_new_process(module: &Module, known: &Known) -> Vec<Counts> {
             module.name,
             &known.candidate.pool.to_string(),
             &mint,
-            &known.spend.to_string(),
+            match known.mode {
+                Mode::ExactIn => "in",
+                Mode::ExactOut => "out",
+            },
+            &known.asked.to_string(),
         ])
         .output()
         .expect("the binary `first` starts");

@@ -62,11 +62,12 @@ fn deploy(venue: &dyn Venue) -> Deploy {
     }
 }
 
-/// The shape a search asks of a route it serves: exact in, 50 basis
+/// The shape a search asks of a route it serves: exact in (exact out for
+/// a buy whose program pins what it pays alone), 50 basis
 /// points, version 1, native SOL wrapped, nothing else asked.
-fn shape_request<'a>(deploy: &'a Deploy, clock: &'a Clock) -> ShapeRequest<'a> {
+fn shape_request<'a>(deploy: &'a Deploy, clock: &'a Clock, mode: Mode) -> ShapeRequest<'a> {
     ShapeRequest {
-        mode: Mode::ExactIn,
+        mode,
         slippage_bps: 50,
         fee: None,
         tip: false,
@@ -82,12 +83,12 @@ fn shape_request<'a>(deploy: &'a Deploy, clock: &'a Clock) -> ShapeRequest<'a> {
 /// The build of the route for `trader`, who pays and receives: its
 /// accounts said to be there, a price a compute unit, version 1 and its
 /// bytes.
-fn request<'a>(deploy: &'a Deploy, clock: &'a Clock, trader: Address) -> Request<'a> {
+fn request<'a>(deploy: &'a Deploy, clock: &'a Clock, trader: Address, mode: Mode) -> Request<'a> {
     Request {
         trader,
         recipient: trader,
         payer: trader,
-        mode: Mode::ExactIn,
+        mode,
         slippage_bps: 50,
         min_profit: None,
         fee: None,
@@ -134,10 +135,10 @@ pub(crate) fn ops(
     chain: &Rc<Chain>,
     venue: &'static dyn Venue,
     pool: &Arc<dyn Pool>,
-    sides: [(&'static str, Step); 2],
+    sides: [(&'static str, Mode, Step); 2],
 ) -> Result<(), String> {
-    for (side, step) in sides {
-        shaped_and_built(ops, name, side, case, chain, venue, pool, step)?;
+    for (side, mode, step) in sides {
+        shaped_and_built(ops, name, (side, mode), case, chain, venue, pool, step)?;
     }
     Ok(())
 }
@@ -149,7 +150,7 @@ pub(crate) fn ops(
 pub(crate) fn shaped_and_built(
     ops: &mut Vec<Op>,
     name: &str,
-    side: &'static str,
+    (side, mode): (&'static str, Mode),
     case: &str,
     chain: &Rc<Chain>,
     venue: &'static dyn Venue,
@@ -166,13 +167,17 @@ pub(crate) fn shaped_and_built(
     }];
     let shape = shape_with(
         &route,
-        &shape_request(&deploy, &clock),
+        &shape_request(&deploy, &clock, mode),
         &NoneKept,
         &mut scratch,
     )
     .map_err(|why| format!("{case}: the shape of the {side}: {why}"))?;
-    let built = build(&route, &request(&deploy, &clock, TRADER), &mut scratch)
-        .map_err(|why| format!("{case}: the build of the {side}: {why}"))?;
+    let built = build(
+        &route,
+        &request(&deploy, &clock, TRADER, mode),
+        &mut scratch,
+    )
+    .map_err(|why| format!("{case}: the build of the {side}: {why}"))?;
     {
         let (pool, deploy) = (Arc::clone(pool), Rc::clone(&deploy));
         let mut scratch = BuildScratch::new();
@@ -190,7 +195,7 @@ pub(crate) fn shaped_and_built(
                         steps: &steps,
                         share_bps: 10_000,
                     }];
-                    let req = shape_request(&deploy, &clock);
+                    let req = shape_request(&deploy, &clock, mode);
                     black_box(shape_with(&route, &req, &NoneKept, &mut scratch).ok());
                 },
             )
@@ -214,7 +219,7 @@ pub(crate) fn shaped_and_built(
                         steps: &steps,
                         share_bps: 10_000,
                     }];
-                    let req = request(&deploy, &clock, TRADER);
+                    let req = request(&deploy, &clock, TRADER, mode);
                     black_box(build(&route, &req, &mut scratch).ok());
                 },
             )
@@ -242,7 +247,7 @@ pub(crate) fn shaped_and_built(
                         steps: &steps,
                         share_bps: 10_000,
                     }];
-                    let req = request(&deploy, &clock, trader);
+                    let req = request(&deploy, &clock, trader, mode);
                     black_box(build(&route, &req, &mut scratch.borrow_mut()).ok());
                 })
             },

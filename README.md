@@ -38,6 +38,7 @@ reference](docs/reference/http.md) and [the settings](docs/settings.md).
 | `venues/raydium-launchlab` | Raydium LaunchLab: launch curves that migrate into a CPMM pool |
 | `venues/raydium-v4` | Raydium AMM v4: constant-product pools priced on their vaults |
 | `venues/trends` | Trends: one launch curve per coin, paid in wrapped SOL until it moves to Raydium CPMM |
+| `venues/virtuals` | Virtuals: one launch curve per coin, paid in VIRTUAL until it moves to Meteora DAMM v1 |
 
 `venues/_template` is the starting point for a new module; see [adding a
 protocol](docs/add-a-protocol.md).

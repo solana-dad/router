@@ -103,6 +103,10 @@ pub fn public() -> Vec<Module> {
             .decoder(&dad_venue_trends::decode::DECODER)
             .swap_calls(TRENDS)
             .experimental(),
+        Module::new(&dad_venue_virtuals::MODULE)
+            .decoder(&dad_venue_virtuals::decode::DECODER)
+            .swap_calls(VIRTUALS)
+            .experimental(),
     ]
 }
 
@@ -435,6 +439,14 @@ const TRENDS: SwapCalls = SwapCalls {
     ..NONE
 };
 
+/// **A launch curve's `sell` and `buy`**: the first pins its input, the
+/// second its output.
+const VIRTUALS: SwapCalls = SwapCalls {
+    exact_in: &[&dad_venue_virtuals::program::instruction::SELL],
+    exact_out: &[&dad_venue_virtuals::program::instruction::BUY],
+    ..NONE
+};
+
 #[cfg(test)]
 mod tests {
     use super::public;
@@ -476,7 +488,7 @@ mod tests {
                 Some(m.venue().info().name)
             })
             .collect();
-        assert_eq!(decoded.len(), 19, "{decoded:?}");
+        assert_eq!(decoded.len(), 20, "{decoded:?}");
         assert!(dad_decode::Decoders::new(modules.iter().filter_map(|m| m.decoded())).is_ok());
     }
 }
