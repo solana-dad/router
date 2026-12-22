@@ -1,0 +1,98 @@
+orca-v2-empty false 1 no_depth
+orca-v2-empty false 1000 no_depth
+orca-v2-empty false 1000000 no_depth
+orca-v2-empty false 10000000 no_depth
+orca-v2-empty false 1000000000 no_depth
+orca-v2-empty false 50000000000 no_depth
+orca-v2-empty false 500000000000 no_depth
+orca-v2-empty true 1 no_depth
+orca-v2-empty true 1000 no_depth
+orca-v2-empty true 1000000 no_depth
+orca-v2-empty true 10000000 no_depth
+orca-v2-empty true 1000000000 no_depth
+orca-v2-empty true 50000000000 no_depth
+orca-v2-empty true 500000000000 no_depth
+orca-v2-orca-sol false 1 no_depth
+orca-v2-orca-sol false 1000 60 3 998
+orca-v2-orca-sol false 1000000 60138 3000 999995
+orca-v2-orca-sol false 10000000 601381 30000 9999988
+orca-v2-orca-sol false 1000000000 60124178 3000000 999999984
+orca-v2-orca-sol false 50000000000 2971969716 150000000 49999999987
+orca-v2-orca-sol false 500000000000 26905454017 1500000000 499999999981
+orca-v2-orca-sol true 1 no_depth
+orca-v2-orca-sol true 1000 16528 3 1000
+orca-v2-orca-sol true 1000000 16528648 3000 1000000
+orca-v2-orca-sol true 10000000 165280684 30000 10000000
+orca-v2-orca-sol true 1000000000 16464521214 3000000 1000000000
+orca-v2-orca-sol true 50000000000 691613032825 150000000 50000000000
+orca-v2-orca-sol true 500000000000 2802052619392 1500000000 500000000000
+orca-v2-sol-usdc false 1 no_depth
+orca-v2-sol-usdc false 1000 16767 3 1000
+orca-v2-sol-usdc false 1000000 16767374 3000 1000000
+orca-v2-sol-usdc false 10000000 167672358 30000 10000000
+orca-v2-sol-usdc false 1000000000 16752002726 3000000 1000000000
+orca-v2-sol-usdc false 50000000000 801557002428 150000000 50000000000
+orca-v2-sol-usdc false 500000000000 5745159729958 1500000000 500000000000
+orca-v2-sol-usdc true 1 no_depth
+orca-v2-sol-usdc true 1000 59 3 996
+orca-v2-sol-usdc true 1000000 59282 3000 999996
+orca-v2-sol-usdc true 10000000 592822 30000 9999993
+orca-v2-sol-usdc true 1000000000 59279036 3000000 999999993
+orca-v2-sol-usdc true 50000000000 2956041332 150000000 49999999985
+orca-v2-sol-usdc true 500000000000 28853212426 1500000000 499999999995
+orca-v2-stable-msol-sol false 1 no_depth
+orca-v2-stable-msol-sol false 1000 700 2 1000
+orca-v2-stable-msol-sol false 1000000 701811 700 1000000
+orca-v2-stable-msol-sol false 10000000 7018046 7000 10000000
+orca-v2-stable-msol-sol false 1000000000 701025873 700000 1000000000
+orca-v2-stable-msol-sol false 50000000000 32984515854 35000000 50000000000
+orca-v2-stable-msol-sol false 500000000000 152161342480 350000000 500000000000
+orca-v2-stable-msol-sol true 1 no_depth
+orca-v2-stable-msol-sol true 1000 1420 2 1000
+orca-v2-stable-msol-sol true 1000000 1422885 700 1000000
+orca-v2-stable-msol-sol true 10000000 14228650 7000 10000000
+orca-v2-stable-msol-sol true 1000000000 1420632171 700000 1000000000
+orca-v2-stable-msol-sol true 50000000000 66669206447 35000000 50000000000
+orca-v2-stable-msol-sol true 500000000000 556782523315 350000000 500000000000
+orca-v2-stable-one-sided false 1 no_depth
+orca-v2-stable-one-sided false 1000 318914 2 1000
+orca-v2-stable-one-sided false 1000000 306405562 700 1000000
+orca-v2-stable-one-sided false 10000000 2250650570 7000 10000000
+orca-v2-stable-one-sided false 1000000000 8912868547 700000 1000000000
+orca-v2-stable-one-sided false 50000000000 21960791972 35000000 50000000000
+orca-v2-stable-one-sided false 500000000000 21962629155 350000000 500000000000
+orca-v2-stable-one-sided true 1 no_depth
+orca-v2-stable-one-sided true 1000 2 2 1000
+orca-v2-stable-one-sided true 1000000 3124 700 1000000
+orca-v2-stable-one-sided true 10000000 31212 7000 10000000
+orca-v2-stable-one-sided true 1000000000 2753346 700000 1000000000
+orca-v2-stable-one-sided true 50000000000 17859156 35000000 50000000000
+orca-v2-stable-one-sided true 500000000000 18647104 350000000 500000000000
+orca-v2-stable-usdc-usdt false 1 no_depth
+orca-v2-stable-usdc-usdt false 1000 997 2 1000
+orca-v2-stable-usdc-usdt false 1000000 998554 700 1000000
+orca-v2-stable-usdc-usdt false 10000000 9985504 7000 10000000
+orca-v2-stable-usdc-usdt false 1000000000 998108881 700000 1000000000
+orca-v2-stable-usdc-usdt false 50000000000 21609944373 35000000 50000000000
+orca-v2-stable-usdc-usdt false 500000000000 21663916232 350000000 500000000000
+orca-v2-stable-usdc-usdt true 1 no_depth
+orca-v2-stable-usdc-usdt true 1000 998 2 1000
+orca-v2-stable-usdc-usdt true 1000000 1000045 700 1000000
+orca-v2-stable-usdc-usdt true 10000000 10000412 7000 10000000
+orca-v2-stable-usdc-usdt true 1000000000 999604552 700000 1000000000
+orca-v2-stable-usdc-usdt true 50000000000 23296404394 35000000 50000000000
+orca-v2-stable-usdc-usdt true 500000000000 23355151874 350000000 500000000000
+orca-v2-thin false 1 no_depth
+orca-v2-thin false 1000 11856 3 1000
+orca-v2-thin false 1000000 36563 3000 992576
+orca-v2-thin false 10000000 36632 30000 9572636
+orca-v2-thin false 1000000000 no_depth
+orca-v2-thin false 50000000000 no_depth
+orca-v2-thin false 500000000000 no_depth
+orca-v2-thin true 1 no_depth
+orca-v2-thin true 1000 55 3 997
+orca-v2-thin true 1000000 2010 3000 998222
+orca-v2-thin true 10000000 2076 30000 9538080
+orca-v2-thin true 1000000000 no_depth
+orca-v2-thin true 50000000000 no_depth
+orca-v2-thin true 500000000000 no_depth

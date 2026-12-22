@@ -1,0 +1,56 @@
+bonkswap-bonk-sol false 1 2958 10 1
+bonkswap-bonk-sol false 1000 2960056 8908 1000
+bonkswap-bonk-sol false 1000000 2960045018 8906856 1000000
+bonkswap-bonk-sol false 10000000 29599307121 89065118 10000000
+bonkswap-bonk-sol false 1000000000 2947410659201 8868838494 1000000000
+bonkswap-bonk-sol false 50000000000 121858681202939 366676071825 50000000000
+bonkswap-bonk-sol false 500000000000 470529668438311 1415836514860 500000000000
+bonkswap-bonk-sol true 1 no_depth
+bonkswap-bonk-sol true 1000 no_depth
+bonkswap-bonk-sol true 1000000 334 2 1000000
+bonkswap-bonk-sol true 10000000 3357 11 10000000
+bonkswap-bonk-sol true 1000000000 335805 1012 1000000000
+bonkswap-bonk-sol true 50000000000 16789150 50520 50000000000
+bonkswap-bonk-sol true 500000000000 167782406 504863 500000000000
+bonkswap-bonk-usdc false 1 50987 154 1
+bonkswap-bonk-usdc false 1000 50987788 153425 1000
+bonkswap-bonk-usdc false 1000000 50986291054 153419132 1000000
+bonkswap-bonk-usdc false 10000000 509727924741 1533785130 10000000
+bonkswap-bonk-usdc false 1000000000 49530349042428 149038161614 1000000000
+bonkswap-bonk-usdc false 50000000000 1031614487764912 3104155931088 50000000000
+bonkswap-bonk-usdc false 500000000000 1622510916890964 4882179288539 500000000000
+bonkswap-bonk-usdc true 1 no_depth
+bonkswap-bonk-usdc true 1000 no_depth
+bonkswap-bonk-usdc true 1000000 17 2 1000000
+bonkswap-bonk-usdc true 10000000 193 2 10000000
+bonkswap-bonk-usdc true 1000000000 19494 59 1000000000
+bonkswap-bonk-usdc true 50000000000 974722 2934 50000000000
+bonkswap-bonk-usdc true 500000000000 9744714 29324 500000000000
+bonkswap-dust false 1 no_depth
+bonkswap-dust false 1000 no_depth
+bonkswap-dust false 1000000 no_depth
+bonkswap-dust false 10000000 no_depth
+bonkswap-dust false 1000000000 no_depth
+bonkswap-dust false 50000000000 no_depth
+bonkswap-dust false 500000000000 no_depth
+bonkswap-dust true 1 5 2 1
+bonkswap-dust true 1000 no_depth
+bonkswap-dust true 1000000 no_depth
+bonkswap-dust true 10000000 no_depth
+bonkswap-dust true 1000000000 no_depth
+bonkswap-dust true 50000000000 no_depth
+bonkswap-dust true 500000000000 no_depth
+bonkswap-usdc-usdt false 1 no_depth
+bonkswap-usdc-usdt false 1000 994 4 1000
+bonkswap-usdc-usdt false 1000000 995227 2996 1000000
+bonkswap-usdc-usdt false 10000000 9888838 29757 10000000
+bonkswap-usdc-usdt false 1000000000 581251690 1749003 1000000000
+bonkswap-usdc-usdt false 50000000000 1357903835 4085970 50000000000
+bonkswap-usdc-usdt false 500000000000 1392067869 4188771 500000000000
+bonkswap-usdc-usdt true 1 no_depth
+bonkswap-usdc-usdt true 1000 997 4 1000
+bonkswap-usdc-usdt true 1000000 997348 3002 1000000
+bonkswap-usdc-usdt true 10000000 9909843 29820 10000000
+bonkswap-usdc-usdt true 1000000000 582232454 1751955 1000000000
+bonkswap-usdc-usdt true 50000000000 1359389781 4090442 50000000000
+bonkswap-usdc-usdt true 500000000000 1393554908 4193246 500000000000

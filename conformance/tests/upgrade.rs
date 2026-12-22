@@ -240,22 +240,27 @@ fn the_token_programs_builds_are_the_ones_every_case_runs() {
             "{name}"
         );
     }
-    assert_eq!((held, all.len()), (283, 284), "the cases that run them");
+    assert_eq!((held, all.len()), (364, 365), "the cases that run them");
     assert!(TOKEN_BUILDS.iter().all(|b| b.program != ata));
 }
 
 /// The modules, by the name of their folder, which their cases' names
 /// start with.
-fn modules() -> [(&'static str, &'static dyn Venue); 41] {
+fn modules() -> [(&'static str, &'static dyn Venue); 56] {
     [
         ("add-decimals", &dad_venue_add_decimals::MODULE),
+        ("aldrin", &dad_venue_aldrin::MODULE),
         ("archer", &dad_venue_archer::MODULE),
         ("bankineco", &dad_venue_bankineco::MODULE),
+        ("bonkswap", &dad_venue_bonkswap::MODULE),
         ("byreal", &dad_venue_byreal::MODULE),
+        ("crema", &dad_venue_crema::MODULE),
         ("deriverse", &dad_venue_deriverse::MODULE),
+        ("dexlab", &dad_venue_dexlab::MODULE),
         ("dlmm-pro", &dad_venue_dlmm_pro::MODULE),
         ("fluxbeam", &dad_venue_fluxbeam::MODULE),
         ("gavel", &dad_venue_gavel::MODULE),
+        ("guacswap", &dad_venue_guacswap::MODULE),
         ("heaven", &dad_venue_heaven::MODULE),
         ("helium", &dad_venue_helium::MODULE),
         ("huma", &dad_venue_huma::MODULE),
@@ -267,9 +272,13 @@ fn modules() -> [(&'static str, &'static dyn Venue); 41] {
         ("meteora-dbc", &dad_venue_meteora_dbc::MODULE),
         ("meteora-dlmm", &dad_venue_meteora_dlmm::MODULE),
         ("moonit", &dad_venue_moonit::MODULE),
+        ("omnipair", &dad_venue_omnipair::MODULE),
         ("openbook-v2", &dad_venue_openbook_v2::MODULE),
+        ("orca-v1", &dad_venue_orca_v1::MODULE),
+        ("orca-v2", &dad_venue_orca_v2::MODULE),
         ("orca-whirlpool", &dad_venue_orca_whirlpool::MODULE),
         ("pancakeswap", &dad_venue_pancakeswap::MODULE),
+        ("penguin", &dad_venue_penguin::MODULE),
         ("perena", &dad_venue_perena::MODULE),
         ("pumpfun", &dad_venue_pumpfun::MODULE),
         ("pumpswap", &dad_venue_pumpswap::MODULE),
@@ -281,11 +290,17 @@ fn modules() -> [(&'static str, &'static dyn Venue); 41] {
         ("sanctum-multi", &dad_venue_sanctum_multi::MODULE),
         ("sanctum-single", &dad_venue_sanctum_single::MODULE),
         ("sanctum-sols", &dad_venue_sanctum_sols::MODULE),
+        ("saros", &dad_venue_saros::MODULE),
+        ("saros-dlmm", &dad_venue_saros_dlmm::MODULE),
+        ("scale-amm", &dad_venue_scale_amm::MODULE),
         ("solayer", &dad_venue_solayer::MODULE),
+        ("stabble-clmm", &dad_venue_stabble_clmm::MODULE),
         ("stabble-stable", &dad_venue_stabble_stable::MODULE),
         ("stabble-weighted", &dad_venue_stabble_weighted::MODULE),
         ("stableswap", &dad_venue_stableswap::MODULE),
         ("stake-pool", &dad_venue_stake_pool::MODULE),
+        ("stepn", &dad_venue_stepn::MODULE),
+        ("token-swap", &dad_venue_token_swap::MODULE),
         ("vault-liquid", &dad_venue_vault_liquid::MODULE),
         ("voltr", &dad_venue_voltr::MODULE),
         ("xorca", &dad_venue_xorca::MODULE),
@@ -328,5 +343,5 @@ fn an_upgraded_token_program_holds_out_the_pools_that_move_its_tokens() {
         }
     }
     println!("{pools} pools: SPL Token holds out {spl}, Token-2022 {t22}");
-    assert_eq!((pools, spl, t22), (283, 269, 89));
+    assert_eq!((pools, spl, t22), (364, 349, 97));
 }

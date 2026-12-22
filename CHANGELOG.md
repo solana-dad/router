@@ -8,6 +8,42 @@ follow [semantic versioning](https://semver.org/).
 
 ### Protocol modules
 
+- Experimental support for Aldrin (`venues/aldrin`): the constant-product
+  pools of its first AMM program. Exact in, both ways, priced to the atom
+  the program pays, the input it leaves with the trader included.
+
+- Experimental support for Scale's AMM (`venues/scale-amm`):
+  constant-product pools over a fixed shift, up to five fee beneficiaries
+  and the platform, mints of both token programs. Exact in, both ways,
+  priced to the atom the program pays.
+
+- Experimental support for Crema (`venues/crema`): concentrated liquidity
+  over tick arrays, a fixed fee taken from the input. Exact in and exact
+  out, both ways, priced to the atom the program pays.
+
+- Experimental support for Saros DLMM (`venues/saros-dlmm`): bins of one
+  price each, the volatile fee of the pair's references at the quote's
+  clock, pairs with and without the rewarder hook, and mints under
+  Token-2022 with or without a transfer fee. Exact in and exact out, both
+  ways, priced to the atom the program pays. A swap crosses at most 24
+  bins: the program logs an event for each bin and runs out of heap past
+  29.
+
+- Experimental support for Stabble CLMM (`venues/stabble-clmm`), a build
+  of Raydium's concentrated-liquidity program. Exact in and exact out, both
+  ways, priced to the atom the program pays on the recorded pools.
+
+- Experimental support for Omnipair. Quotes accrue the lending pairs'
+  interest at the quote slot and cap the payout at the reserve's cash.
+
+- Experimental modules for SPL Token Swap, Orca V1, Orca V2, Bonkswap,
+  DexLab, StepN, Penguin, Guacswap and Saros. These modules quote exact
+  inputs and build swaps for the states covered in the conformance bench.
+  Except for DexLab, every pool is listed once at the router's start.
+- `Orca V2` and `OrcaV2` now name Orca's Token Swap V2 deployment. Use
+  `Whirlpool` (or `Orca Whirlpool`) to select or exclude the concentrated
+  pools. Whirlpool's `swap_v2` is still handled by `venues/orca-whirlpool`.
+
 - A protocol module, experimental: `venues/openbook-v2`, an order book. A
   quote walks the resting orders, expired ones and the room of the event
   heap included, in whole lots. Its program holds no minimum, so it is

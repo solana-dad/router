@@ -40,9 +40,21 @@ venues/*        -> dad-decode
 # the build reads differently.
 venues/byreal   -> dad-venue-raydium-clmm
 venues/pancakeswap -> dad-venue-raydium-clmm
+venues/stabble-clmm -> dad-venue-raydium-clmm
+venues/token-swap -> dad-venue-fluxbeam
+venues/guacswap -> dad-venue-bonkswap
+venues/stepn    -> dad-venue-token-swap
+venues/dexlab   -> dad-venue-fluxbeam
+venues/orca-v1  -> dad-venue-token-swap
+venues/orca-v2  -> dad-venue-token-swap
+venues/penguin  -> dad-venue-token-swap
+venues/saros    -> dad-venue-token-swap
 # Stabble's weighted pools share the stable ones' vault program and its
 # reads.
 venues/stabble-weighted -> dad-venue-stabble-stable
+# Constant-product pools that charge and round as the token-swap programs
+# do: the fee's fractions and the swap's arithmetic are theirs.
+venues/aldrin   -> dad-venue-fluxbeam
 # The stake pool program's other two deploys.
 venues/sanctum-single -> dad-venue-stake-pool
 venues/sanctum-multi -> dad-venue-stake-pool

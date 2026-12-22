@@ -45,9 +45,53 @@ pub struct Listed {
 }
 
 /// **The decoders of the modules**, one line each, added in the change
-/// that adds a module's decoder (`venues/<folder>/src/decode.rs`).
+/// that adds a module's decoder.
 pub fn decoders() -> Vec<Listed> {
     vec![
+        Listed {
+            folder: "omnipair",
+            decoder: &dad_venue_omnipair::DECODER,
+        },
+        Listed {
+            folder: "bonkswap",
+            decoder: &dad_venue_bonkswap::DECODER,
+        },
+        Listed {
+            folder: "dexlab",
+            decoder: &dad_venue_dexlab::DECODER,
+        },
+        Listed {
+            folder: "guacswap",
+            decoder: &dad_venue_guacswap::DECODER,
+        },
+        Listed {
+            folder: "orca-v1",
+            decoder: &dad_venue_orca_v1::DECODER,
+        },
+        Listed {
+            folder: "orca-v2",
+            decoder: &dad_venue_orca_v2::DECODER,
+        },
+        Listed {
+            folder: "penguin",
+            decoder: &dad_venue_penguin::DECODER,
+        },
+        Listed {
+            folder: "saros",
+            decoder: &dad_venue_saros::DECODER,
+        },
+        Listed {
+            folder: "saros-dlmm",
+            decoder: &dad_venue_saros_dlmm::decode::DECODER,
+        },
+        Listed {
+            folder: "stepn",
+            decoder: &dad_venue_stepn::DECODER,
+        },
+        Listed {
+            folder: "token-swap",
+            decoder: &dad_venue_token_swap::DECODER,
+        },
         Listed {
             folder: "pumpfun",
             decoder: &dad_venue_pumpfun::decode::DECODER,
@@ -101,12 +145,28 @@ pub fn decoders() -> Vec<Listed> {
             decoder: &dad_venue_raydium_launchlab::decode::DECODER,
         },
         Listed {
+            folder: "aldrin",
+            decoder: &dad_venue_aldrin::decode::DECODER,
+        },
+        Listed {
+            folder: "scale-amm",
+            decoder: &dad_venue_scale_amm::decode::DECODER,
+        },
+        Listed {
             folder: "byreal",
             decoder: &dad_venue_byreal::decode::DECODER,
         },
         Listed {
+            folder: "crema",
+            decoder: &dad_venue_crema::decode::DECODER,
+        },
+        Listed {
             folder: "pancakeswap",
             decoder: &dad_venue_pancakeswap::decode::DECODER,
+        },
+        Listed {
+            folder: "stabble-clmm",
+            decoder: &dad_venue_stabble_clmm::decode::DECODER,
         },
         Listed {
             folder: "dlmm-pro",

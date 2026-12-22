@@ -11,6 +11,8 @@ repository.workspace = true
 readme.workspace = true
 
 [dependencies]
+# The trade decoder's contract.
+dad-decode = { version = "0.1.0", path = "../../crates/decode" }
 # One division in 256 bits: an amount at the rate of two reserves and two fees.
 dad-num = { version = "0.1.0", path = "../../crates/num" }
 # Token accounts, mints, transfer fees and the addresses derived from them.

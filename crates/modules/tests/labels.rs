@@ -10,15 +10,20 @@
 use std::path::Path;
 
 /// Each folder of `venues/`, its module's identifier and its label.
-const MODULES: [(&str, &str, &str); 41] = [
+const MODULES: [(&str, &str, &str); 56] = [
     ("add-decimals", "SaberDecimals", "Saber (Decimals)"),
+    ("aldrin", "Aldrin", "Aldrin"),
     ("archer", "Archer", "Archer"),
     ("bankineco", "PerenaStar", "Perena Star V2"),
+    ("bonkswap", "Bonkswap", "Bonkswap"),
     ("byreal", "Byreal", "Byreal"),
+    ("crema", "Crema", "Crema"),
     ("deriverse", "Deriverse", "Deriverse"),
+    ("dexlab", "DexLab", "DexLab"),
     ("dlmm-pro", "MeteoraDlmmPro", "Meteora DLMM Pro"),
     ("fluxbeam", "FluxBeam", "FluxBeam"),
     ("gavel", "Gavel", "Gavel"),
+    ("guacswap", "Guacswap", "Guacswap"),
     ("heaven", "Heaven", "Heaven"),
     ("helium", "Helium", "Helium Network"),
     ("huma", "Huma", "Huma"),
@@ -30,9 +35,13 @@ const MODULES: [(&str, &str, &str); 41] = [
     ("meteora-dbc", "MeteoraDbc", "Meteora DBC"),
     ("meteora-dlmm", "MeteoraDlmm", "Meteora DLMM"),
     ("moonit", "Moonit", "Moonit"),
+    ("omnipair", "Omnipair", "Omnipair"),
     ("openbook-v2", "OpenBookV2", "OpenBook V2"),
+    ("orca-v1", "OrcaV1", "Orca V1"),
+    ("orca-v2", "OrcaV2", "Orca V2"),
     ("orca-whirlpool", "OrcaWhirlpool", "Orca Whirlpool"),
     ("pancakeswap", "PancakeSwap", "PancakeSwap"),
+    ("penguin", "Penguin", "Penguin"),
     ("perena", "Perena", "Perena"),
     ("pumpfun", "PumpFunBc", "PumpFun"),
     ("pumpswap", "PumpSwap", "PumpSwap"),
@@ -44,7 +53,11 @@ const MODULES: [(&str, &str, &str); 41] = [
     ("sanctum-multi", "SanctumMulti", "Sanctum Multi"),
     ("sanctum-single", "SanctumSingle", "Sanctum Single"),
     ("sanctum-sols", "SanctumSols", "Sanctum SOLS"),
+    ("saros", "Saros", "Saros"),
+    ("saros-dlmm", "SarosDlmm", "Saros DLMM"),
+    ("scale-amm", "ScaleAmm", "Scale Amm"),
     ("solayer", "Solayer", "Solayer"),
+    ("stabble-clmm", "StabbleClmm", "Stabble CLMM"),
     ("stabble-stable", "StabbleStableSwap", "Stabble Stable Swap"),
     (
         "stabble-weighted",
@@ -53,6 +66,8 @@ const MODULES: [(&str, &str, &str); 41] = [
     ),
     ("stableswap", "Stableswap", "Stableswap"),
     ("stake-pool", "SplStakePool", "SPL Stake Pool"),
+    ("stepn", "StepN", "StepN"),
+    ("token-swap", "TokenSwap", "Token Swap"),
     ("vault-liquid", "VaultLiquidUnstake", "VaultLiquidUnstake"),
     ("voltr", "Voltr", "Voltr"),
     ("xorca", "XOrca", "XOrca"),
@@ -134,10 +149,15 @@ fn public_registry_numbers_are_unique_and_pinned() {
 /// `includeDex`, `excludeDex` or a step's `label`. A spelling that named
 /// a venue and names none any more would make `excludeDex` let the venue
 /// through.
-const SPELLINGS: [(&str, &[&str]); 41] = [
+const SPELLINGS: [(&str, &[&str]); 51] = [
+    ("Aldrin", &["Aldrin"]),
+    ("Scale Amm", &["Scale Amm", "ScaleAmm"]),
     ("Archer", &["Archer"]),
     ("Byreal", &["Byreal", "byreal"]),
+    ("Crema", &["Crema"]),
     ("PancakeSwap", &["PancakeSwap", "pancakeswap"]),
+    ("Stabble CLMM", &["Stabble CLMM", "StabbleClmm"]),
+    ("Saros DLMM", &["Saros DLMM", "SarosDlmm"]),
     ("Meteora DLMM Pro", &["Meteora DLMM Pro", "MeteoraDlmmPro"]),
     ("Deriverse", &["Deriverse"]),
     ("FluxBeam", &["FluxBeam"]),
@@ -172,10 +192,9 @@ const SPELLINGS: [(&str, &[&str]); 41] = [
     ("Meteora DLMM", &["MeteoraDLMM", "dlmm"]),
     ("Moonit", &["Moonshot"]),
     ("OpenBook V2", &["OpenBook V2", "OpenBookV2"]),
-    (
-        "Orca Whirlpool",
-        &["Orca", "OrcaWhirlpool", "whirlpool", "Orca V2", "OrcaV2"],
-    ),
+    ("Orca V1", &["OrcaV1"]),
+    ("Orca V2", &["OrcaV2", "orca-v2"]),
+    ("Orca Whirlpool", &["Orca", "OrcaWhirlpool", "whirlpool"]),
     (
         "PumpFun",
         &[
@@ -223,6 +242,9 @@ const SPELLINGS: [(&str, &[&str]); 41] = [
             "Raydium",
         ],
     ),
+    ("Penguin", &["Penguin"]),
+    ("Saros", &["Saros", "saros-amm"]),
+    ("Token Swap", &["TokenSwap", "spl-token-swap"]),
     ("Saber", &["Saber"]),
     ("Saber (Decimals)", &["Saber (Decimals)", "SaberDecimals"]),
     (

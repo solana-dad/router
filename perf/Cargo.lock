@@ -178,13 +178,18 @@ version = "0.2.0"
 dependencies = [
  "dad-router",
  "dad-venue-add-decimals",
+ "dad-venue-aldrin",
  "dad-venue-archer",
  "dad-venue-bankineco",
+ "dad-venue-bonkswap",
  "dad-venue-byreal",
+ "dad-venue-crema",
  "dad-venue-deriverse",
+ "dad-venue-dexlab",
  "dad-venue-dlmm-pro",
  "dad-venue-fluxbeam",
  "dad-venue-gavel",
+ "dad-venue-guacswap",
  "dad-venue-heaven",
  "dad-venue-helium",
  "dad-venue-huma",
@@ -196,9 +201,13 @@ dependencies = [
  "dad-venue-meteora-dbc",
  "dad-venue-meteora-dlmm",
  "dad-venue-moonit",
+ "dad-venue-omnipair",
  "dad-venue-openbook-v2",
+ "dad-venue-orca-v1",
+ "dad-venue-orca-v2",
  "dad-venue-orca-whirlpool",
  "dad-venue-pancakeswap",
+ "dad-venue-penguin",
  "dad-venue-perena",
  "dad-venue-pumpfun",
  "dad-venue-pumpswap",
@@ -210,11 +219,17 @@ dependencies = [
  "dad-venue-sanctum-multi",
  "dad-venue-sanctum-single",
  "dad-venue-sanctum-sols",
+ "dad-venue-saros",
+ "dad-venue-saros-dlmm",
+ "dad-venue-scale-amm",
  "dad-venue-solayer",
+ "dad-venue-stabble-clmm",
  "dad-venue-stabble-stable",
  "dad-venue-stabble-weighted",
  "dad-venue-stableswap",
  "dad-venue-stake-pool",
+ "dad-venue-stepn",
+ "dad-venue-token-swap",
  "dad-venue-vault-liquid",
  "dad-venue-voltr",
  "dad-venue-xorca",
@@ -249,13 +264,18 @@ dependencies = [
  "dad-tx",
  "dad-venue",
  "dad-venue-add-decimals",
+ "dad-venue-aldrin",
  "dad-venue-archer",
  "dad-venue-bankineco",
+ "dad-venue-bonkswap",
  "dad-venue-byreal",
+ "dad-venue-crema",
  "dad-venue-deriverse",
+ "dad-venue-dexlab",
  "dad-venue-dlmm-pro",
  "dad-venue-fluxbeam",
  "dad-venue-gavel",
+ "dad-venue-guacswap",
  "dad-venue-heaven",
  "dad-venue-helium",
  "dad-venue-huma",
@@ -267,9 +287,13 @@ dependencies = [
  "dad-venue-meteora-dbc",
  "dad-venue-meteora-dlmm",
  "dad-venue-moonit",
+ "dad-venue-omnipair",
  "dad-venue-openbook-v2",
+ "dad-venue-orca-v1",
+ "dad-venue-orca-v2",
  "dad-venue-orca-whirlpool",
  "dad-venue-pancakeswap",
+ "dad-venue-penguin",
  "dad-venue-perena",
  "dad-venue-pumpfun",
  "dad-venue-pumpswap",
@@ -281,11 +305,17 @@ dependencies = [
  "dad-venue-sanctum-multi",
  "dad-venue-sanctum-single",
  "dad-venue-sanctum-sols",
+ "dad-venue-saros",
+ "dad-venue-saros-dlmm",
+ "dad-venue-scale-amm",
  "dad-venue-solayer",
+ "dad-venue-stabble-clmm",
  "dad-venue-stabble-stable",
  "dad-venue-stabble-weighted",
  "dad-venue-stableswap",
  "dad-venue-stake-pool",
+ "dad-venue-stepn",
+ "dad-venue-token-swap",
  "dad-venue-vault-liquid",
  "dad-venue-voltr",
  "dad-venue-xorca",
@@ -455,6 +485,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "dad-venue-aldrin"
+version = "0.1.0"
+dependencies = [
+ "dad-decode",
+ "dad-token",
+ "dad-venue",
+ "dad-venue-fluxbeam",
+]
+
+[[package]]
 name = "dad-venue-archer"
 version = "0.1.0"
 dependencies = [
@@ -472,6 +512,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "dad-venue-bonkswap"
+version = "0.1.0"
+dependencies = [
+ "dad-decode",
+ "dad-num",
+ "dad-token",
+ "dad-venue",
+]
+
+[[package]]
 name = "dad-venue-byreal"
 version = "0.2.0"
 dependencies = [
@@ -481,11 +531,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "dad-venue-crema"
+version = "0.1.0"
+dependencies = [
+ "dad-decode",
+ "dad-num",
+ "dad-token",
+ "dad-venue",
+]
+
+[[package]]
 name = "dad-venue-deriverse"
 version = "0.1.1"
 dependencies = [
  "dad-token",
  "dad-venue",
+]
+
+[[package]]
+name = "dad-venue-dexlab"
+version = "0.1.0"
+dependencies = [
+ "dad-decode",
+ "dad-venue",
+ "dad-venue-fluxbeam",
 ]
 
 [[package]]
@@ -502,6 +571,7 @@ dependencies = [
 name = "dad-venue-fluxbeam"
 version = "0.1.0"
 dependencies = [
+ "dad-decode",
  "dad-num",
  "dad-token",
  "dad-venue",
@@ -514,6 +584,15 @@ dependencies = [
  "dad-num",
  "dad-token",
  "dad-venue",
+]
+
+[[package]]
+name = "dad-venue-guacswap"
+version = "0.1.0"
+dependencies = [
+ "dad-decode",
+ "dad-venue",
+ "dad-venue-bonkswap",
 ]
 
 [[package]]
@@ -631,11 +710,39 @@ dependencies = [
 ]
 
 [[package]]
+name = "dad-venue-omnipair"
+version = "0.1.0"
+dependencies = [
+ "dad-decode",
+ "dad-num",
+ "dad-token",
+ "dad-venue",
+]
+
+[[package]]
 name = "dad-venue-openbook-v2"
 version = "0.1.0"
 dependencies = [
  "dad-token",
  "dad-venue",
+]
+
+[[package]]
+name = "dad-venue-orca-v1"
+version = "0.1.0"
+dependencies = [
+ "dad-decode",
+ "dad-venue",
+ "dad-venue-token-swap",
+]
+
+[[package]]
+name = "dad-venue-orca-v2"
+version = "0.1.0"
+dependencies = [
+ "dad-decode",
+ "dad-venue",
+ "dad-venue-token-swap",
 ]
 
 [[package]]
@@ -655,6 +762,15 @@ dependencies = [
  "dad-decode",
  "dad-venue",
  "dad-venue-raydium-clmm",
+]
+
+[[package]]
+name = "dad-venue-penguin"
+version = "0.1.0"
+dependencies = [
+ "dad-decode",
+ "dad-venue",
+ "dad-venue-token-swap",
 ]
 
 [[package]]
@@ -770,11 +886,49 @@ dependencies = [
 ]
 
 [[package]]
+name = "dad-venue-saros"
+version = "0.1.0"
+dependencies = [
+ "dad-decode",
+ "dad-venue",
+ "dad-venue-token-swap",
+]
+
+[[package]]
+name = "dad-venue-saros-dlmm"
+version = "0.1.0"
+dependencies = [
+ "dad-decode",
+ "dad-num",
+ "dad-token",
+ "dad-venue",
+]
+
+[[package]]
+name = "dad-venue-scale-amm"
+version = "0.1.0"
+dependencies = [
+ "dad-decode",
+ "dad-num",
+ "dad-token",
+ "dad-venue",
+]
+
+[[package]]
 name = "dad-venue-solayer"
 version = "0.1.0"
 dependencies = [
  "dad-token",
  "dad-venue",
+]
+
+[[package]]
+name = "dad-venue-stabble-clmm"
+version = "0.1.0"
+dependencies = [
+ "dad-decode",
+ "dad-venue",
+ "dad-venue-raydium-clmm",
 ]
 
 [[package]]
@@ -811,6 +965,26 @@ dependencies = [
  "dad-num",
  "dad-token",
  "dad-venue",
+]
+
+[[package]]
+name = "dad-venue-stepn"
+version = "0.1.0"
+dependencies = [
+ "dad-decode",
+ "dad-venue",
+ "dad-venue-token-swap",
+]
+
+[[package]]
+name = "dad-venue-token-swap"
+version = "0.1.0"
+dependencies = [
+ "dad-decode",
+ "dad-num",
+ "dad-token",
+ "dad-venue",
+ "dad-venue-fluxbeam",
 ]
 
 [[package]]

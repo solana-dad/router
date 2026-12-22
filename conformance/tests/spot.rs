@@ -467,6 +467,72 @@ mod pancakeswap {
     }
 }
 
+mod saros_dlmm {
+    use dad_venue_saros_dlmm::MODULE;
+
+    use super::*;
+
+    const CASES: &str = "saros-dlmm-";
+
+    /// The ways whose active bin holds a few atoms of what goes out and
+    /// the bins past it the rest.
+    const A_FEW_ATOMS_AT_THE_PRICE: [(&str, &str); 1] = [(
+        "saros-dlmm-usdc-usdt",
+        "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    )];
+
+    /// **No swap on a recorded pair is quoted more than its amount is
+    /// worth at the spot rate**, each way, from an atom to the largest
+    /// it fills. The swaps on the program are held to the answer by the
+    /// module's own proofs on its bench.
+    #[test]
+    fn no_swap_is_quoted_more_than_the_spot_answer() {
+        assert_eq!(
+            ladders_but(CASES, &MODULE, &A_FEW_ATOMS_AT_THE_PRICE),
+            Ladders {
+                ways: 13,
+                answered: 1_076,
+                refused: 192,
+                quoted: 370,
+                pinned: 425,
+                within_10_ppm: 7,
+                within_100_ppm: 7,
+                told: 4
+            }
+        );
+    }
+}
+
+mod stabble_clmm {
+    use dad_venue_stabble_clmm::MODULE;
+
+    use super::*;
+
+    const CASES: &str = "stabble-clmm-";
+
+    /// **No swap on a recorded pool is quoted more than its amount is
+    /// worth at the spot rate**, each way, from an atom to the largest
+    /// it fills; and the answer is linear, one rate both ways, and
+    /// refused for the pool's state alone. The swaps on the program are
+    /// held to the answer by the module's own proofs on its bench.
+    #[test]
+    fn no_swap_is_quoted_more_than_the_spot_answer() {
+        assert_eq!(
+            ladders(CASES, &MODULE),
+            Ladders {
+                ways: 10,
+                answered: 980,
+                refused: 0,
+                quoted: 215,
+                pinned: 286,
+                within_10_ppm: 1,
+                within_100_ppm: 1,
+                told: 2
+            }
+        );
+    }
+}
+
 mod pumpfun {
     use dad_conformance::proof::{request, swap};
     use dad_conformance::spot::ladder;
@@ -3999,14 +4065,19 @@ mod guard {
     };
 
     /// The modules of the repository, each with the prefix of its cases.
-    fn modules() -> [(&'static str, &'static dyn Venue); 37] {
+    fn modules() -> [(&'static str, &'static dyn Venue); 52] {
         [
             ("add-decimals-", &dad_venue_add_decimals::MODULE),
+            ("aldrin-", &dad_venue_aldrin::MODULE),
             ("bankineco-", &dad_venue_bankineco::MODULE),
+            ("bonkswap-", &dad_venue_bonkswap::MODULE),
             ("byreal-", &dad_venue_byreal::MODULE),
+            ("crema-", &dad_venue_crema::MODULE),
+            ("dexlab-", &dad_venue_dexlab::MODULE),
             ("dlmm-pro-", &dad_venue_dlmm_pro::MODULE),
             ("fluxbeam-", &dad_venue_fluxbeam::MODULE),
             ("gavel-", &dad_venue_gavel::MODULE),
+            ("guacswap-", &dad_venue_guacswap::MODULE),
             ("heaven-", &dad_venue_heaven::MODULE),
             ("helium-", &dad_venue_helium::MODULE),
             ("huma-", &dad_venue_huma::MODULE),
@@ -4017,8 +4088,12 @@ mod guard {
             ("meteora-dbc-", &dad_venue_meteora_dbc::MODULE),
             ("meteora-dlmm-", &dad_venue_meteora_dlmm::MODULE),
             ("moonit-", &dad_venue_moonit::MODULE),
+            ("omnipair-", &dad_venue_omnipair::MODULE),
+            ("orca-v1-", &dad_venue_orca_v1::MODULE),
+            ("orca-v2-", &dad_venue_orca_v2::MODULE),
             ("orca-whirlpool-", &dad_venue_orca_whirlpool::MODULE),
             ("pancakeswap-", &dad_venue_pancakeswap::MODULE),
+            ("penguin-", &dad_venue_penguin::MODULE),
             ("perena-", &dad_venue_perena::MODULE),
             ("pumpfun-", &dad_venue_pumpfun::MODULE),
             ("pumpswap-", &dad_venue_pumpswap::MODULE),
@@ -4030,11 +4105,17 @@ mod guard {
             ("sanctum-multi-", &dad_venue_sanctum_multi::MODULE),
             ("sanctum-single-", &dad_venue_sanctum_single::MODULE),
             ("sanctum-sols-", &dad_venue_sanctum_sols::MODULE),
+            ("saros-", &dad_venue_saros::MODULE),
+            ("saros-dlmm-", &dad_venue_saros_dlmm::MODULE),
+            ("scale-amm-", &dad_venue_scale_amm::MODULE),
             ("solayer-", &dad_venue_solayer::MODULE),
+            ("stabble-clmm-", &dad_venue_stabble_clmm::MODULE),
             ("stabble-stable-", &dad_venue_stabble_stable::MODULE),
             ("stabble-weighted-", &dad_venue_stabble_weighted::MODULE),
             ("stableswap-", &dad_venue_stableswap::MODULE),
             ("stake-pool-", &dad_venue_stake_pool::MODULE),
+            ("stepn-", &dad_venue_stepn::MODULE),
+            ("token-swap-", &dad_venue_token_swap::MODULE),
             ("vault-liquid-", &dad_venue_vault_liquid::MODULE),
             ("voltr-", &dad_venue_voltr::MODULE),
             ("xorca-", &dad_venue_xorca::MODULE),
@@ -4057,17 +4138,67 @@ mod guard {
     /// first bins hold a few atoms, 267 to 396, and on its pair whose
     /// variable fee is at its most, 19 to 96. On the FluxBeam pool with a
     /// low transfer-fee cap, the largest probes underread by 11 bps in
-    /// both directions. On Moonit's short linear curve, SOL in, the probe
+    /// both directions; on DexLab's pool of a mint whose fee of 2% has a
+    /// low cap, bought with SOL, by 28. On Moonit's short linear curve, SOL in, the probe
     /// of a 20 SOL buy moves the price itself by 38 bps and underreads by
     /// 15: the spot answer is the program's decimal inverse at the margin,
     /// a buy of a thousand lamports paid it within its own two
-    /// thousandths of a bps. On Saber's pool of 992 million of a coin
-    /// against less than one USDC, USDC in, the probe of a large trade
-    /// moves the price itself and underreads by 13; and as much on
-    /// stabble's pool of 1.3 million of a coin against 0.80 USDC, and by
-    /// 11 on its pool of 0.22 SOL, SOL in, where the probe of a 7 SOL
-    /// trade is 3% of the pool's SOL.
-    const THIN: [(&str, &str); 11] = [
+    /// thousandths of a bps. On Orca V2's stable mSOL pool, whose mSOL is a
+    /// twentieth of its SOL, the probe of 1,000 mSOL is 12 under; on its
+    /// stable pool that holds 18.7 USDC against 21,963 of the other side,
+    /// a probe of USDC is a twentieth of what is there, and 13 under. On
+    /// Saber's pool of 992 million of a coin against less than one USDC,
+    /// USDC in, the probe of a large trade moves the price itself and
+    /// underreads by 13; and as much on stabble's pool of 1.3 million of a
+    /// coin against 0.80 USDC, and by 11 on its pool of 0.22 SOL, SOL in,
+    /// where the probe of a 7 SOL trade is 3% of the pool's SOL. Crema's two pools of bSOL are as shallow; its pool
+    /// of stSOL has some thousand atoms of depth at its price and the next
+    /// a hundredth below, and the probe is past them.
+    const THIN: [(&str, &str); 22] = [
+        (
+            "crema-bsol-sol",
+            "bSo13r4TkiE4KumL71LsHTPpL2euBYLFx6h9HP3piy1",
+        ),
+        (
+            "crema-bsol-usdc",
+            "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+        ),
+        (
+            "crema-stsol-sol",
+            "7dHbWXmci3dT8UFYWYZweBLXgycu7Y3iL6trKn1Y7ARj",
+        ),
+        (
+            "dexlab-2022-sol",
+            "HDaPAGVzD9kBEB4iTrNewuk9wrz58J8fXMs9Q3U31u5N",
+        ),
+        (
+            "dexlab-2022-sol-extensions",
+            "DfSebK7iiJMCdQFFvRKtKGfxAo2D5kmEkWhHs5bXoRR4",
+        ),
+        (
+            "dexlab-2022-sol-extensions",
+            "So11111111111111111111111111111111111111112",
+        ),
+        (
+            "dexlab-2022-usdt",
+            "C7Pudxd9B1pKSzjpVf76SRbJxNWef8KSLKyM46JQXyx",
+        ),
+        (
+            "dexlab-2022-usdt",
+            "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
+        ),
+        (
+            "dexlab-2022-sol",
+            "So11111111111111111111111111111111111111112",
+        ),
+        (
+            "orca-v2-stable-msol-sol",
+            "mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So",
+        ),
+        (
+            "orca-v2-stable-one-sided",
+            "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+        ),
         (
             "moonit-line-short",
             "So11111111111111111111111111111111111111112",
@@ -4492,15 +4623,14 @@ mod guard {
                         // The probe's own answer read as the trade's is,
                         // with the bound its pool declares for it.
                         let probe_worth = spot(small, Mode::ExactIn).saturating_add(over(small));
-                        let short = if proportional {
-                            short_of(probe_worth)
-                        } else {
-                            let at_the_trades_rate =
-                                u128::from(worth) * u128::from(small) / u128::from(amount);
-                            short_of(probe_worth).max(short_of(
-                                u64::try_from(at_the_trades_rate).unwrap_or(u64::MAX),
-                            ))
-                        };
+                        // Round the trade's rate up when expressing it on
+                        // the probe's size. Rounding down can hide an atom
+                        // of shortfall, even across a proportional pair.
+                        let at_the_trades_rate =
+                            (u128::from(worth) * u128::from(small)).div_ceil(u128::from(amount));
+                        let short = short_of(probe_worth).max(short_of(
+                            u64::try_from(at_the_trades_rate).unwrap_or(u64::MAX),
+                        ));
                         let past = forward.saturating_sub(probed).saturating_sub(short + 1);
                         assert!(
                             past == 0,
@@ -4532,30 +4662,30 @@ mod guard {
         assert_eq!(
             all,
             Measures {
-                trades: 31_419,
-                measured: 31_179,
-                unmeasured: 240,
-                cut_across_a_mint_that_withholds: 203,
-                cut: 1_693,
-                cut_and_served_as_a_number: 65,
-                most_read_as_a_number: 3_926,
+                trades: 40_465,
+                measured: 40_151,
+                unmeasured: 314,
+                cut_across_a_mint_that_withholds: 277,
+                cut: 2_146,
+                cut_and_served_as_a_number: 128,
+                most_read_as_a_number: 4_890,
                 least_read_now: 6_238,
-                forward_alone: 278,
-                backward_less: 3_059,
-                decided_otherwise_backward: 1,
-                by_the_probe: 24_677,
-                not_by_the_probe: 6_502,
-                served: 22_758,
+                forward_alone: 345,
+                backward_less: 4_088,
+                decided_otherwise_backward: 2,
+                by_the_probe: 31_707,
+                not_by_the_probe: 8_444,
+                served: 28_292,
                 over_the_fee: 895,
-                over_the_impact: 7_526,
+                over_the_impact: 10_964,
                 furthest_under: 8_292,
                 furthest_under_of_a_large_probe: 1_148,
-                over_ten_on_the_thin_ways: 70,
+                over_ten_on_the_thin_ways: 188,
                 furthest_under_of_a_large_probe_that_moves_nothing: 6,
-                dust: 4_919,
-                dust_not_by_the_probe: 4_293,
-                beaten: 263,
-                probes_beaten: 703,
+                dust: 6_315,
+                dust_not_by_the_probe: 5_645,
+                beaten: 353,
+                probes_beaten: 1_045,
                 at_the_answer: 2_301
             }
         );
@@ -4570,7 +4700,11 @@ mod guard {
             [
                 (("add-decimals-", "buy"), (324, 324, u64::MAX)),
                 (("add-decimals-", "sale"), (198, 16, u64::MAX)),
+                (("aldrin-", "buy"), (0, 35, 1)),
+                (("aldrin-", "sale"), (0, 1, u64::MAX)),
                 (("bankineco-", "sale"), (22, 28, 1)),
+                (("dexlab-", "buy"), (0, 74, 1)),
+                (("dexlab-", "sale"), (0, 22, 1)),
                 (("fluxbeam-", "buy"), (0, 56, 4)),
                 (("fluxbeam-", "sale"), (0, 47, 1)),
                 (("gavel-", "buy"), (8, 101, 0)),
@@ -4582,7 +4716,13 @@ mod guard {
                 (("meteora-damm-v1-", "sale"), (0, 8, 1)),
                 (("moonit-", "buy"), (8, 247, 0)),
                 (("moonit-", "sale"), (66, 159, 0)),
+                (("orca-v1-", "buy"), (0, 7, 1)),
+                (("orca-v1-", "sale"), (0, 4, 1)),
+                (("orca-v2-", "buy"), (0, 31, 1)),
+                (("orca-v2-", "sale"), (0, 31, 1)),
                 (("orca-whirlpool-", "buy"), (0, 1, u64::MAX)),
+                (("penguin-", "buy"), (0, 8, 1)),
+                (("penguin-", "sale"), (0, 0, 1)),
                 (("perena-", "buy"), (0, 10, 2)),
                 (("perena-", "sale"), (0, 7, 2)),
                 (("raydium-cpmm-", "buy"), (0, 3, u64::MAX)),
@@ -4590,6 +4730,10 @@ mod guard {
                 (("saber-", "sale"), (0, 77, 1)),
                 (("sanctum-sols-", "buy"), (192, 192, u64::MAX)),
                 (("sanctum-sols-", "sale"), (111, 111, u64::MAX)),
+                (("saros-", "buy"), (0, 15, 2)),
+                (("saros-", "sale"), (0, 3, 1_293)),
+                (("scale-amm-", "buy"), (0, 133, 49)),
+                (("scale-amm-", "sale"), (0, 45, 1)),
                 (("solayer-", "buy"), (480, 480, u64::MAX)),
                 (("solayer-", "sale"), (248, 248, u64::MAX)),
                 (("stabble-stable-", "buy"), (0, 0, 2)),
@@ -4598,6 +4742,10 @@ mod guard {
                 (("stabble-weighted-", "sale"), (0, 0, 20)),
                 (("stableswap-", "buy"), (334, 334, u64::MAX)),
                 (("stableswap-", "sale"), (213, 213, u64::MAX)),
+                (("stepn-", "buy"), (0, 49, 1)),
+                (("stepn-", "sale"), (0, 1, u64::MAX)),
+                (("token-swap-", "buy"), (0, 9, 1)),
+                (("token-swap-", "sale"), (0, 1, 1)),
                 (("vault-liquid-", "sale"), (24, 15, u64::MAX)),
             ],
             "each way of a module where the atom of the answer is taken off a trade, a probe is \
@@ -4607,10 +4755,9 @@ mod guard {
     }
 
     /// **A route's own price is each pool's answer fed to the next, each
-    /// way.** Eight modules have seventeen recorded pools of SOL against
-    /// USDC: a route there and back crosses two of them, SOL to USDC on one
-    /// and USDC to SOL on another, 272 ways. For every amount of the ladder
-    /// both pools quote, each paying an atom:
+    /// way.** A route there and back crosses two recorded SOL/USDC pools,
+    /// SOL to USDC on one and USDC to SOL on another. For every amount of
+    /// the ladder both pools quote, each paying an atom:
     ///
     /// - forward, the first pool's answer for the amount is given to the
     ///   second; backward, what the route's output costs on the second is
@@ -4637,27 +4784,43 @@ mod guard {
         assert_eq!(
             names,
             [
+                "aldrin-sol-usdc",
+                "crema-sol-usdc",
+                "dexlab-sol-usdc",
                 "dlmm-pro-orders",
                 "dlmm-pro-sol-usdc",
                 "dlmm-pro-timed",
+                "guacswap-sol-usdc",
                 "meteora-damm-v1-sol-usdc",
                 "meteora-dlmm-holes",
                 "meteora-dlmm-limit-orders",
                 "meteora-dlmm-sol-usdc",
+                "omnipair-sol-usdc",
+                "orca-v1-sol-usdc",
+                "orca-v1-thin",
+                "orca-v2-sol-usdc",
+                "orca-v2-thin",
                 "orca-whirlpool-adaptive",
                 "orca-whirlpool-sol-usdc",
                 "orca-whirlpool-splash",
                 "pancakeswap-sol-usdc",
+                "penguin-sol-usdc",
+                "penguin-thin",
                 "pumpswap-flat",
                 "raydium-clmm-sol-usdc",
                 "raydium-cpmm-sol-usdc",
                 "raydium-cpmm-trade-50",
                 "raydium-cpmm-trade-7000",
                 "raydium-v4-sol-usdc",
+                "saros-sol-usdc",
+                "saros-dlmm-sol-usdc",
+                "stabble-clmm-sol-usdc",
                 "stabble-weighted-20-80",
                 "stabble-weighted-25-75",
                 "stabble-weighted-50-50",
-                "stabble-weighted-usdc-sol"
+                "stabble-weighted-usdc-sol",
+                "stepn-sol-usdc",
+                "token-swap-constant-price",
             ]
         );
         let (mut routes, mut to_two_bps, mut furthest) = (0, 0, 0u16);
@@ -4783,7 +4946,7 @@ mod guard {
                 backward_less,
                 decided_otherwise
             ),
-            (21_429, 18_956, 9_999, 0, 356, 2_201, 0),
+            (60_958, 53_503, 9_999, 0, 1_046, 6_247, 0),
             "routes measured; those whose forward reading is its steps' to two bps; the largest \
              impact among them; routes with an answer cut at a u64, read backward; routes the \
              backward way does not measure; routes it reads less; and of those, the ones its \

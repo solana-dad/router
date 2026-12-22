@@ -86,6 +86,16 @@ pub fn modules() -> Vec<Module> {
             case: "archer-sol-usdc",
         },
         Module {
+            name: "bonkswap",
+            venue: &dad_venue_bonkswap::MODULE,
+            case: "bonkswap-bonk-sol",
+        },
+        Module {
+            name: "aldrin",
+            venue: &dad_venue_aldrin::MODULE,
+            case: "aldrin-sol-usdc",
+        },
+        Module {
             name: "bankineco",
             venue: &dad_venue_bankineco::MODULE,
             case: "bankineco-usd-star",
@@ -96,9 +106,19 @@ pub fn modules() -> Vec<Module> {
             case: "byreal-sol-usd1",
         },
         Module {
+            name: "crema",
+            venue: &dad_venue_crema::MODULE,
+            case: "crema-sol-usdc",
+        },
+        Module {
             name: "deriverse",
             venue: &dad_venue_deriverse::MODULE,
             case: "deriverse-sol-usdc",
+        },
+        Module {
+            name: "dexlab",
+            venue: &dad_venue_dexlab::MODULE,
+            case: "dexlab-sol-usdc",
         },
         Module {
             name: "dlmm-pro",
@@ -114,6 +134,11 @@ pub fn modules() -> Vec<Module> {
             name: "gavel",
             venue: &dad_venue_gavel::MODULE,
             case: "gavel-deep",
+        },
+        Module {
+            name: "guacswap",
+            venue: &dad_venue_guacswap::MODULE,
+            case: "guacswap-sol-usdc",
         },
         Module {
             name: "manifest",
@@ -171,6 +196,21 @@ pub fn modules() -> Vec<Module> {
             case: "moonit-product",
         },
         Module {
+            name: "omnipair",
+            venue: &dad_venue_omnipair::MODULE,
+            case: "omnipair-meta-usdc",
+        },
+        Module {
+            name: "orca-v1",
+            venue: &dad_venue_orca_v1::MODULE,
+            case: "orca-v1-sol-usdc",
+        },
+        Module {
+            name: "orca-v2",
+            venue: &dad_venue_orca_v2::MODULE,
+            case: "orca-v2-sol-usdc",
+        },
+        Module {
             name: "openbook-v2",
             venue: &dad_venue_openbook_v2::MODULE,
             case: "openbook-v2-deep",
@@ -184,6 +224,21 @@ pub fn modules() -> Vec<Module> {
             name: "pancakeswap",
             venue: &dad_venue_pancakeswap::MODULE,
             case: "pancakeswap-sol-usdc",
+        },
+        Module {
+            name: "scale-amm",
+            venue: &dad_venue_scale_amm::MODULE,
+            case: "scale-amm-sol",
+        },
+        Module {
+            name: "stabble-clmm",
+            venue: &dad_venue_stabble_clmm::MODULE,
+            case: "stabble-clmm-usdc-usdt",
+        },
+        Module {
+            name: "penguin",
+            venue: &dad_venue_penguin::MODULE,
+            case: "penguin-sol-usdc",
         },
         Module {
             name: "perena",
@@ -219,6 +274,26 @@ pub fn modules() -> Vec<Module> {
             name: "raydium-v4",
             venue: &dad_venue_raydium_v4::MODULE,
             case: "raydium-v4-sol-usdc",
+        },
+        Module {
+            name: "saros",
+            venue: &dad_venue_saros::MODULE,
+            case: "saros-sol-usdc",
+        },
+        Module {
+            name: "saros-dlmm",
+            venue: &dad_venue_saros_dlmm::MODULE,
+            case: "saros-dlmm-usdc-usdt",
+        },
+        Module {
+            name: "stepn",
+            venue: &dad_venue_stepn::MODULE,
+            case: "stepn-sol-usdc",
+        },
+        Module {
+            name: "token-swap",
+            venue: &dad_venue_token_swap::MODULE,
+            case: "token-swap-sol-usdt",
         },
         Module {
             name: "saber",
@@ -324,13 +399,20 @@ pub const MODULE_OPS: [&str; 22] = [
 /// the amount its spot answer is (`small_trade_bound.buy`,
 /// `small_trade_bound.sell`). A module that declares none answers it from
 /// the contract's default, which reads nothing.
-pub const DECLARES_A_BOUND: [&str; 8] = [
+pub const DECLARES_A_BOUND: [&str; 15] = [
+    "dexlab",
     "fluxbeam",
     "gavel",
     "heaven",
     "meteora-damm-v1",
     "moonit",
+    "orca-v1",
+    "orca-v2",
+    "penguin",
     "saber",
+    "saros",
+    "stepn",
+    "token-swap",
     "stabble-stable",
     "stabble-weighted",
 ];

@@ -349,13 +349,13 @@ fn the_module_registers_and_is_found_by_what_it_declares() {
         "Orca Whirlpool",
         "orca",
         "whirlpool",
-        "Orca V2",
-        "orca-v2",
         "ORCAWHIRLPOOL",
     ] {
         assert!(registry.by_name(spelling).is_some(), "{spelling}");
     }
     assert!(registry.by_name("orca-clmm").is_none());
+    // Orca V2 is the second token-swap program, its own module.
+    assert!(registry.by_name("Orca V2").is_none());
     assert!(registry.by_program(&PROGRAM).is_some());
     // The accounts a feed sends: a pool, its arrays of both layouts and
     // its oracle, each for what it is.
@@ -398,7 +398,7 @@ fn the_descriptor_says_what_the_venue_is() {
         (info.id, info.name, info.label),
         (VenueId(10), "OrcaWhirlpool", "Orca Whirlpool")
     );
-    assert_eq!(info.aliases, ["Orca", "whirlpool", "Orca V2", "OrcaV2"]);
+    assert_eq!(info.aliases, ["Orca", "whirlpool"]);
     assert_eq!(
         info.program.to_string(),
         "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc"

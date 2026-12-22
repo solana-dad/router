@@ -57,6 +57,7 @@ pub static MODULE: Concentrated = Concentrated {
     dynamic_arrays: None,
     jit: false,
     pins_withheld_output: false,
+    census: false,
     // Measured on the recorded pools, walks of 1 to 55 turns both ways and
     // both modes, against what the leg declares for this program's source
     // as Raydium builds it: the least line that holds each with the sixth a

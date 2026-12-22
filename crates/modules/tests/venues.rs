@@ -25,10 +25,22 @@ struct Row {
 }
 
 /// Each folder of `venues/`, and its row.
-const ROWS: [Row; 41] = [
+const ROWS: [Row; 56] = [
     Row {
         folder: "add-decimals",
         dex: "Saber (Decimals)",
+        aliases: &[],
+        words: [
+            "vault_cp",
+            "vault_balances",
+            "numeric",
+            "none",
+            "independent",
+        ],
+    },
+    Row {
+        folder: "aldrin",
+        dex: "Aldrin",
         aliases: &[],
         words: [
             "vault_cp",
@@ -57,9 +69,21 @@ const ROWS: [Row; 41] = [
         ],
     },
     Row {
+        folder: "bonkswap",
+        dex: "Bonkswap",
+        aliases: &[],
+        words: ["curve", "financials", "numeric", "none", "curve"],
+    },
+    Row {
         folder: "byreal",
         dex: "Byreal",
         aliases: &["byreal"],
+        words: ["walk", "tick_walk", "closed_form", "both", "walk"],
+    },
+    Row {
+        folder: "crema",
+        dex: "Crema",
+        aliases: &[],
         words: ["walk", "tick_walk", "closed_form", "both", "walk"],
     },
     Row {
@@ -67,6 +91,18 @@ const ROWS: [Row; 41] = [
         dex: "Deriverse",
         aliases: &[],
         words: ["walk", "walk", "numeric", "none", "walk"],
+    },
+    Row {
+        folder: "dexlab",
+        dex: "DexLab",
+        aliases: &[],
+        words: [
+            "vault_cp",
+            "vault_balances",
+            "numeric",
+            "none",
+            "independent",
+        ],
     },
     Row {
         folder: "dlmm-pro",
@@ -91,6 +127,12 @@ const ROWS: [Row; 41] = [
         dex: "Gavel",
         aliases: &["Plasma"],
         words: ["curve", "financials", "closed_form", "both", "independent"],
+    },
+    Row {
+        folder: "guacswap",
+        dex: "Guacswap",
+        aliases: &[],
+        words: ["curve", "financials", "numeric", "none", "curve"],
     },
     Row {
         folder: "heaven",
@@ -189,15 +231,45 @@ const ROWS: [Row; 41] = [
         words: ["curve", "financials", "closed_form", "both", "curve"],
     },
     Row {
+        folder: "omnipair",
+        dex: "Omnipair",
+        aliases: &[],
+        words: ["curve", "financials", "numeric", "none", "curve"],
+    },
+    Row {
         folder: "openbook-v2",
         dex: "OpenBook V2",
         aliases: &[],
         words: ["walk", "walk", "numeric", "none", "walk"],
     },
     Row {
+        folder: "orca-v1",
+        dex: "Orca V1",
+        aliases: &[],
+        words: [
+            "vault_cp",
+            "vault_balances",
+            "numeric",
+            "none",
+            "independent",
+        ],
+    },
+    Row {
+        folder: "orca-v2",
+        dex: "Orca V2",
+        aliases: &[],
+        words: [
+            "vault_cp",
+            "vault_balances",
+            "numeric",
+            "none",
+            "independent",
+        ],
+    },
+    Row {
         folder: "orca-whirlpool",
         dex: "Orca Whirlpool",
-        aliases: &["Orca", "OrcaWhirlpool", "whirlpool", "Orca V2", "OrcaV2"],
+        aliases: &["Orca", "OrcaWhirlpool", "whirlpool"],
         words: ["walk", "tick_walk", "closed_form", "both", "walk"],
     },
     Row {
@@ -205,6 +277,18 @@ const ROWS: [Row; 41] = [
         dex: "PancakeSwap",
         aliases: &["pancakeswap"],
         words: ["walk", "tick_walk", "closed_form", "both", "walk"],
+    },
+    Row {
+        folder: "penguin",
+        dex: "Penguin",
+        aliases: &[],
+        words: [
+            "vault_cp",
+            "vault_balances",
+            "numeric",
+            "none",
+            "independent",
+        ],
     },
     Row {
         folder: "perena",
@@ -323,6 +407,30 @@ const ROWS: [Row; 41] = [
         words: ["curve", "financials", "numeric", "none", "curve"],
     },
     Row {
+        folder: "saros",
+        dex: "Saros",
+        aliases: &["saros-amm"],
+        words: [
+            "vault_cp",
+            "vault_balances",
+            "numeric",
+            "none",
+            "independent",
+        ],
+    },
+    Row {
+        folder: "saros-dlmm",
+        dex: "Saros DLMM",
+        aliases: &[],
+        words: ["walk", "bin_walk", "closed_form", "both", "walk"],
+    },
+    Row {
+        folder: "scale-amm",
+        dex: "Scale Amm",
+        aliases: &[],
+        words: ["curve", "financials", "numeric", "none", "curve"],
+    },
+    Row {
         folder: "solayer",
         dex: "Solayer",
         aliases: &[],
@@ -333,6 +441,12 @@ const ROWS: [Row; 41] = [
             "none",
             "independent",
         ],
+    },
+    Row {
+        folder: "stabble-clmm",
+        dex: "Stabble CLMM",
+        aliases: &[],
+        words: ["walk", "tick_walk", "closed_form", "both", "walk"],
     },
     Row {
         folder: "stabble-stable",
@@ -363,6 +477,30 @@ const ROWS: [Row; 41] = [
         dex: "SPL Stake Pool",
         aliases: &[],
         words: ["curve", "financials", "numeric", "none", "curve"],
+    },
+    Row {
+        folder: "stepn",
+        dex: "StepN",
+        aliases: &[],
+        words: [
+            "vault_cp",
+            "vault_balances",
+            "numeric",
+            "none",
+            "independent",
+        ],
+    },
+    Row {
+        folder: "token-swap",
+        dex: "Token Swap",
+        aliases: &["spl-token-swap"],
+        words: [
+            "vault_cp",
+            "vault_balances",
+            "numeric",
+            "none",
+            "independent",
+        ],
     },
     Row {
         folder: "vault-liquid",
@@ -462,7 +600,7 @@ fn every_public_module_is_listed_in_todays_words() {
 /// go inside a route (`wireSafe`, as its module states a row of the `swap`
 /// program's config). Every one is `buildable` and `servable`, declines
 /// nothing, holds no pool, and has no verdict.
-const BEFORE_READY: [(&str, bool); 41] = [
+const BEFORE_READY: [(&str, bool); 56] = [
     ("PumpFun", true),
     ("PumpSwap", true),
     ("Raydium AMM V4", true),
@@ -502,6 +640,21 @@ const BEFORE_READY: [(&str, bool); 41] = [
     ("Jupiter Lend Earn", true),
     ("Huma", true),
     ("Voltr", true),
+    ("Orca V1", true),
+    ("Orca V2", true),
+    ("Token Swap", true),
+    ("Aldrin", true),
+    ("Crema", true),
+    ("Bonkswap", true),
+    ("DexLab", true),
+    ("StepN", true),
+    ("Penguin", true),
+    ("Guacswap", true),
+    ("Saros", true),
+    ("Saros DLMM", true),
+    ("Stabble CLMM", true),
+    ("Omnipair", true),
+    ("Scale Amm", true),
     ("Gavel", true),
     ("OpenBook V2", true),
 ];
@@ -540,8 +693,16 @@ fn a_deploy_slot_names_one_build() {
         .flat_map(|m| m.venue().info().proved)
         .collect();
     assert!(builds.len() >= public.len(), "{} builds", builds.len());
+    // A program of loader v2 has no header and no deploy slot: its build is
+    // taken by the hash of its code alone, and says slot 0.
+    let old_loader = |build: &dad_venue::ProgramBuild| {
+        (public.iter()).any(|m| {
+            let info = m.venue().info();
+            info.program == build.program && matches!(info.image, dad_venue::Image::Account(_))
+        })
+    };
     for build in &builds {
-        assert!(build.deployed_slot > 0, "{build:?}");
+        assert!(build.deployed_slot > 0 || old_loader(build), "{build:?}");
         let same = |b: &&&dad_venue::ProgramBuild| {
             b.program == build.program && b.deployed_slot == build.deployed_slot
         };

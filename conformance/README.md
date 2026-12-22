@@ -681,6 +681,45 @@ Also proved: the bytes other builds of the program read as a fee of the pool's o
 |---|---:|---|
 | PancakeSwap | 432,564,695 | `9ce4a4342cc1bf1dbc7f94da433811593ebd8bcb3ae47487c74421726c0d1978` |
 
+### Stabble CLMM
+
+`tests/stabble_clmm.rs`, on five pools, the few of the program's that hold liquidity. A swap pays the module's quote to the atom each way, exact input and exact output, and the program refuses the same swap asked for one atom more: 32 exact inputs and 7 exact outputs to the atom, and 88 amounts past a pool's depth refused by both.
+
+Also proved: the bytes other builds of the program read as a fee of the pool's own are padding to this one; another wallet named to pay and to be paid; a pool whose swaps are off, refused by both. Each recorded swap crosses no tick: the units a leg declares a turn and an array are those of PancakeSwap's build of the same older source, and the swap's own (83,157 to 94,351 burnt) are measured here.
+
+| Case | Recorded at slot | What it is for |
+|---|---:|---|
+| `stabble-clmm-sol-usdc` | 484,283,183 | SOL against USDC, thin |
+| `stabble-clmm-sol-usdt` | 484,283,339 | SOL against USDT, thin |
+| `stabble-clmm-stb-usdc` | 484,283,030 | the venue's deepest pool, liquidity on one side |
+| `stabble-clmm-stb-usdc-wide` | 484,283,659 | the same pair under another fee config |
+| `stabble-clmm-usdc-usdt` | 484,283,497 | two stablecoins |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---:|---|
+| Stabble CLMM | 377,879,224 | `263abe7bbb595b779e7be3be7a230758f7469740dfab31ddd985d49dccf41e82` |
+
+### Saros DLMM
+
+`tests/saros_dlmm.rs`, on seven pairs. A swap pays the module's quote to the atom each way, exact input and exact output, and the program refuses the same swap asked for one atom more (its errors 6004 and 6005): 77 exact inputs and 95 exact outputs run, and 164 amounts past a pair's depth or its bins refused by both.
+
+Also proved: the volatile fee carried from swap to swap, the clock moved between them, 57 in sequence each to the atom; another wallet named to pay and to be paid; a leg run with another input. The program sets no limit on the bins a swap crosses, but it logs each bin with an event of its own and its heap runs out between 29 and 36 bins (29 at the fewest, on a hook pair walking up): with every bin filled, 14 swaps of more bins than the module allows each run the program out of heap, and the module stops at 24.
+
+| Case | Recorded at slot | What it is for |
+|---|---:|---|
+| `saros-dlmm-debut-saros` | 484,317,894 | a young pair against SAROS |
+| `saros-dlmm-fee-usdc` | 484,314,153 | a coin whose Token-2022 mint withholds a transfer fee |
+| `saros-dlmm-saros-usdc` | 484,313,810 | liquidity far from the active bin: refusals only |
+| `saros-dlmm-sol-usdc` | 484,313,264 | SOL against USDC |
+| `saros-dlmm-t22-saros` | 484,318,063 | a Token-2022 mint on a pair with the rewarder hook |
+| `saros-dlmm-usdc-usdt` | 484,313,446 | two stablecoins, the rewarder hook |
+| `saros-dlmm-usds-usdc` | 484,313,618 | two stablecoins |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---:|---|
+| Saros DLMM | 376,317,878 | `2af807547c9a91c75a926ad13e6d03541cf3a0155a3a710f0ca799fd629e6aa1` |
+| Saros rewarder hook | 376,317,984 | `06b0f1ec586ac1641af77565ae71d698d4bae9a595f72be992d74563c694f794` |
+
 ### Saber
 
 `tests/saber.rs`, on seven pools: USDC against USDT, its amplification ramped down and the ramp over; one all on one side, 992 million of a coin against 0.67 USDC; one of a coin against less than a thousandth of a SOL; a paused one; two coins of nine decimals; an amplification of one with a fee of 6%, half of it the admin's; and two coins of eight decimals.
@@ -1216,3 +1255,82 @@ transaction the bench sends, one per line.
   with no lookup table, whatever their length.
 - Loaded bytes are not proved here (see `simulate` above); only that each
   program's image is as long on chain as declared.
+
+## Orca V1
+
+| Case | Slot | State |
+|---|---:|---|
+| `orca-v1-sol-usdc` | 483,922,113 | Wrapped SOL against USDC |
+| `orca-v1-usdc-usdt` | 483,922,177 | Two classic SPL stablecoins, no SOL |
+| `orca-v1-thin` | 483,922,235 | 4,793 lamports of wrapped SOL against 273 USDC atoms |
+| `orca-v1-empty` | 483,922,289 | Both vaults empty |
+
+The immutable program `DjVE6JNiYqPL2QXyCUUh8rNjHrbz9hXHNYt99MQ59qw1` is
+loaded from its mainnet executable (`4f316b5d1eb435105dc8166e77e9dc44569e9a30ed0d8ec8636f6a14e74b2739`). It pays 28 exact-input quotes to the atom both ways, refuses 28 other
+ladder points, and takes less than the input ceiling on 17 of the fills.
+The minimum one atom above a quote reverts. A recipient or payer other
+than the trader works in both directions. The largest measured swap
+burns 16,975 CU (21,000 declared). No output is pinned.
+
+
+## Classic AMM quote proofs
+
+The tests send swaps to the recorded mainnet builds in LiteSVM, in both
+mint directions. Amounts are compared in atoms, not basis points.
+
+| Test | Exact fills | Refused by both | Unsupported ladder points |
+|---|---:|---:|---:|
+| `token_swap` | 44 | 26 | 14 |
+| `orca_v1` | 28 | 28 | 0 |
+| `orca_v2` | 66 | 32 | 0 |
+| `penguin` | 28 | 28 | 0 |
+| `saros` | 41 | 15 | 14 |
+| `dexlab` | 86 | 40 | 0 |
+| `stepn` | 43 | 13 | 0 |
+| `bonkswap` | 37 | 19 | 0 |
+| `guacswap` | 34 | 8 | 0 |
+| `crema` | 208 | 80 | 0 |
+| `aldrin` | 44 | 26 | 0 |
+| `scale_amm` | 74 | 4 | 0 |
+
+Orca V2 covers its deployed stable curve as well as constant product.
+Other SPL Token Swap curves, including constant price and offset, are
+not quoted.
+Each case's `case.txt` names its pool, slot and executable build.
+
+## Crema
+
+Five pools with liquidity and one without; one of them has only dust at
+its price before a gap. The recorded build runs 101
+exact-input and 107 exact-output swaps to the atom, up to 57 turns, and
+refuses 80. A limit one atom past the quote is rejected. The program pays
+only its signer. A swap of one turn burns up to 103,372 CU, one of 57
+791,137; a leg declares 125,000 and 16,000 a turn past the first.
+
+## Aldrin
+
+Five pools of the first program, one of a coin of huge supply and one
+empty. The recorded build pays 44 exact-input swaps to the atom and
+refuses 26; on 25 it takes less than the input, as quoted. It pays only
+its signer. A swap burns 39,317-53,671 CU.
+
+## Scale AMM
+
+Five pools: against SOL, of a Token-2022 coin, of a coin in the platform's
+own, one never sold and one whose fee account is not there, which the
+module says is `inactive` and the program fails. The recorded build pays
+38 exact-input swaps to the atom, and 36 more on pools given from none to
+the five fee accounts one has room for. It pays only its signer. A swap
+burns 37,675-58,549 CU, 4,685 more for each fee account past the first.
+
+## Omnipair
+
+Seven mainnet pairs exercise empty debt, one and two borrowed reserves,
+fixed and growing rates, two stablecoins, and a shallow reserve. The
+recorded build pays 70 exact-input swaps to the atom and refuses 28.
+A minimum one atom above a quote is rejected. The clock test measures
+180 exact fills and 16 matched refusals, from one slot ahead to two
+years. The separate rate-model grid measures 616 exact fills and 344
+matched refusals, including interest that would overflow an amount.
+The recorded swaps burn 81,008–86,865 CU, and the time and interest grid
+burns up to 91,977 CU; a leg declares 100,000.

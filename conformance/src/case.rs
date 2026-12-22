@@ -404,13 +404,34 @@ pub fn cases(dir: &Path, prefix: &str) -> Result<Vec<(String, Case)>, String> {
         .filter_map(|entry| entry.ok())
         .filter(|entry| entry.path().join("case.txt").is_file())
         .filter_map(|entry| entry.file_name().into_string().ok())
-        .filter(|name| name.starts_with(prefix))
+        .filter(|name| name.starts_with(prefix) && !of_a_longer_venue(name, prefix))
         .collect();
     names.sort();
     names
         .into_iter()
         .map(|name| Case::load(&dir.join(&name)).map(|case| (name, case)))
         .collect()
+}
+
+/// **Whether `name` is a case of another venue than the one `prefix`
+/// names**: `saros-dlmm-sol-usdc` starts with `saros-`, and is a case of
+/// `venues/saros-dlmm`, not of `venues/saros`. A prefix that is not a
+/// venue's, `""` or `saros-sol-`, keeps every case it starts.
+fn of_a_longer_venue(name: &str, prefix: &str) -> bool {
+    let venues = Path::new(env!("CARGO_MANIFEST_DIR")).join("../venues");
+    let Ok(folders) = std::fs::read_dir(venues) else {
+        return false;
+    };
+    let prefixes: Vec<String> = folders
+        .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+        .map(|folder| format!("{folder}-"))
+        .collect();
+    prefixes.iter().any(|own| own == prefix)
+        && prefixes.iter().any(|longer| {
+            longer.len() > prefix.len()
+                && longer.starts_with(prefix)
+                && name.starts_with(longer.as_str())
+        })
 }
 
 #[cfg(test)]

@@ -74,6 +74,7 @@ pub static MODULE: Concentrated = Concentrated {
     }),
     jit: false,
     pins_withheld_output: false,
+    census: false,
     more: MoreUnits::NONE,
 };
 

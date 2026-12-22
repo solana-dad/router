@@ -1,0 +1,70 @@
+token-swap-empty false 1 no_depth
+token-swap-empty false 1000 no_depth
+token-swap-empty false 1000000 no_depth
+token-swap-empty false 10000000 no_depth
+token-swap-empty false 1000000000 no_depth
+token-swap-empty false 50000000000 no_depth
+token-swap-empty false 500000000000 no_depth
+token-swap-empty true 1 no_depth
+token-swap-empty true 1000 no_depth
+token-swap-empty true 1000000 no_depth
+token-swap-empty true 10000000 no_depth
+token-swap-empty true 1000000000 no_depth
+token-swap-empty true 50000000000 no_depth
+token-swap-empty true 500000000000 no_depth
+token-swap-owner-fee-only false 1 no_depth
+token-swap-owner-fee-only false 1000 39753 1 1000
+token-swap-owner-fee-only false 1000000 39754706 500 1000000
+token-swap-owner-fee-only false 10000000 395889816 5000 10000000
+token-swap-owner-fee-only false 1000000000 27142578999 500000 1000000000
+token-swap-owner-fee-only false 50000000000 81948541788 25000000 49999999986
+token-swap-owner-fee-only false 500000000000 85104835175 250000000 499999999309
+token-swap-owner-fee-only true 1 no_depth
+token-swap-owner-fee-only true 1000 25 1 996
+token-swap-owner-fee-only true 1000000 25117 500 999996
+token-swap-owner-fee-only true 10000000 251144 5000 9999968
+token-swap-owner-fee-only true 1000000000 24827088 500000 999999999
+token-swap-owner-fee-only true 50000000000 792495602 25000000 49999999920
+token-swap-owner-fee-only true 500000000000 1834180935 250000000 499999998757
+token-swap-sol-usdt false 1 no_depth
+token-swap-sol-usdt false 1000 16683 3 1000
+token-swap-sol-usdt false 1000000 16127155 3000 1000000
+token-swap-sol-usdt false 10000000 124013976 30000 10000000
+token-swap-sol-usdt false 1000000000 469525358 3000000 999999994
+token-swap-sol-usdt false 50000000000 482841776 150000000 49999841710
+token-swap-sol-usdt false 500000000000 483093432 1500000000 499997962010
+token-swap-sol-usdt true 1 no_depth
+token-swap-sol-usdt true 1000 59 3 991
+token-swap-sol-usdt true 1000000 59455 3000 999991
+token-swap-sol-usdt true 10000000 583736 30000 9999997
+token-swap-sol-usdt true 1000000000 19446736 3000000 999999866
+token-swap-sol-usdt true 50000000000 28593032 150000000 49999900531
+token-swap-sol-usdt true 500000000000 28842189 1500000000 499989572396
+token-swap-thin false 1 no_depth
+token-swap-thin false 1000 1386 3 1000
+token-swap-thin false 1000000 83791 3000 999924
+token-swap-thin false 10000000 88531 30000 9998907
+token-swap-thin false 1000000000 89085 3000000 939253655
+token-swap-thin false 50000000000 no_depth
+token-swap-thin false 500000000000 no_depth
+token-swap-thin true 1 no_depth
+token-swap-thin true 1000 697 3 999
+token-swap-thin true 1000000 57885 3000 999914
+token-swap-thin true 10000000 62499 30000 9990821
+token-swap-thin true 1000000000 63052 3000000 939227622
+token-swap-thin true 50000000000 no_depth
+token-swap-thin true 500000000000 no_depth
+token-swap-usdc-usdt false 1 no_depth
+token-swap-usdc-usdt false 1000 993 3 1000
+token-swap-usdc-usdt false 1000000 958016 3000 1000000
+token-swap-usdc-usdt false 10000000 7252742 30000 10000000
+token-swap-usdc-usdt false 1000000000 26160882 3000000 999998906
+token-swap-usdc-usdt false 50000000000 26853901 150000000 49999144519
+token-swap-usdc-usdt false 500000000000 26866973 1500000000 499753890281
+token-swap-usdc-usdt true 1 no_depth
+token-swap-usdc-usdt true 1000 1000 3 1000
+token-swap-usdc-usdt true 1000000 964774 3000 1000000
+token-swap-usdc-usdt true 10000000 7297774 30000 9999999
+token-swap-usdc-usdt true 1000000000 26257137 3000000 999999720
+token-swap-usdc-usdt true 50000000000 26950222 150000000 49999240840
+token-swap-usdc-usdt true 500000000000 26963294 1500000000 499753986602

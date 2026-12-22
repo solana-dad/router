@@ -44,13 +44,18 @@ use solana_account::Account as Stored;
 fn modules() -> Vec<(&'static str, &'static dyn Venue)> {
     vec![
         ("add-decimals", &dad_venue_add_decimals::MODULE),
+        ("aldrin", &dad_venue_aldrin::MODULE),
         ("archer", &dad_venue_archer::MODULE),
         ("bankineco", &dad_venue_bankineco::MODULE),
+        ("bonkswap", &dad_venue_bonkswap::MODULE),
         ("byreal", &dad_venue_byreal::MODULE),
+        ("crema", &dad_venue_crema::MODULE),
         ("deriverse", &dad_venue_deriverse::MODULE),
+        ("dexlab", &dad_venue_dexlab::MODULE),
         ("dlmm-pro", &dad_venue_dlmm_pro::MODULE),
         ("fluxbeam", &dad_venue_fluxbeam::MODULE),
         ("gavel", &dad_venue_gavel::MODULE),
+        ("guacswap", &dad_venue_guacswap::MODULE),
         ("heaven", &dad_venue_heaven::MODULE),
         ("helium", &dad_venue_helium::MODULE),
         ("huma", &dad_venue_huma::MODULE),
@@ -62,9 +67,13 @@ fn modules() -> Vec<(&'static str, &'static dyn Venue)> {
         ("meteora-dbc", &dad_venue_meteora_dbc::MODULE),
         ("meteora-dlmm", &dad_venue_meteora_dlmm::MODULE),
         ("moonit", &dad_venue_moonit::MODULE),
+        ("omnipair", &dad_venue_omnipair::MODULE),
         ("openbook-v2", &dad_venue_openbook_v2::MODULE),
+        ("orca-v1", &dad_venue_orca_v1::MODULE),
+        ("orca-v2", &dad_venue_orca_v2::MODULE),
         ("orca-whirlpool", &dad_venue_orca_whirlpool::MODULE),
         ("pancakeswap", &dad_venue_pancakeswap::MODULE),
+        ("penguin", &dad_venue_penguin::MODULE),
         ("perena", &dad_venue_perena::MODULE),
         ("pumpfun", &dad_venue_pumpfun::MODULE),
         ("pumpswap", &dad_venue_pumpswap::MODULE),
@@ -76,11 +85,17 @@ fn modules() -> Vec<(&'static str, &'static dyn Venue)> {
         ("sanctum-multi", &dad_venue_sanctum_multi::MODULE),
         ("sanctum-single", &dad_venue_sanctum_single::MODULE),
         ("sanctum-sols", &dad_venue_sanctum_sols::MODULE),
+        ("saros", &dad_venue_saros::MODULE),
+        ("saros-dlmm", &dad_venue_saros_dlmm::MODULE),
+        ("scale-amm", &dad_venue_scale_amm::MODULE),
         ("solayer", &dad_venue_solayer::MODULE),
+        ("stabble-clmm", &dad_venue_stabble_clmm::MODULE),
         ("stabble-stable", &dad_venue_stabble_stable::MODULE),
         ("stabble-weighted", &dad_venue_stabble_weighted::MODULE),
         ("stableswap", &dad_venue_stableswap::MODULE),
         ("stake-pool", &dad_venue_stake_pool::MODULE),
+        ("stepn", &dad_venue_stepn::MODULE),
+        ("token-swap", &dad_venue_token_swap::MODULE),
         ("vault-liquid", &dad_venue_vault_liquid::MODULE),
         ("voltr", &dad_venue_voltr::MODULE),
         ("xorca", &dad_venue_xorca::MODULE),
@@ -318,13 +333,18 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
         cases_held.into_iter().collect::<Vec<_>>(),
         [
             ("add-decimals", 4),
+            ("aldrin", 5),
             ("archer", 1),
             ("bankineco", 4),
+            ("bonkswap", 4),
             ("byreal", 2),
+            ("crema", 6),
             ("deriverse", 1),
+            ("dexlab", 9),
             ("dlmm-pro", 9),
             ("fluxbeam", 11),
             ("gavel", 6),
+            ("guacswap", 3),
             ("heaven", 5),
             ("helium", 2),
             ("huma", 2),
@@ -336,9 +356,13 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("meteora-dbc", 18),
             ("meteora-dlmm", 15),
             ("moonit", 9),
+            ("omnipair", 7),
             ("openbook-v2", 5),
+            ("orca-v1", 4),
+            ("orca-v2", 7),
             ("orca-whirlpool", 10),
             ("pancakeswap", 3),
+            ("penguin", 4),
             ("perena", 5),
             ("pumpfun", 12),
             ("pumpswap", 14),
@@ -350,11 +374,17 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("sanctum-multi", 2),
             ("sanctum-single", 4),
             ("sanctum-sols", 2),
+            ("saros", 5),
+            ("saros-dlmm", 7),
+            ("scale-amm", 5),
             ("solayer", 5),
+            ("stabble-clmm", 5),
             ("stabble-stable", 6),
             ("stabble-weighted", 7),
             ("stableswap", 6),
             ("stake-pool", 5),
+            ("stepn", 4),
+            ("token-swap", 6),
             ("vault-liquid", 5),
             ("voltr", 7),
             ("xorca", 1),
@@ -364,12 +394,17 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
         not_swapped.into_iter().collect::<Vec<_>>(),
         [
             ("add-decimals", 8),
+            ("aldrin", 12),
             ("archer", 2),
             ("bankineco", 8),
+            ("bonkswap", 10),
+            ("crema", 2),
             ("deriverse", 2),
+            ("dexlab", 21),
             ("dlmm-pro", 20),
             ("fluxbeam", 26),
             ("gavel", 4),
+            ("guacswap", 6),
             ("heaven", 10),
             ("helium", 6),
             ("huma", 4),
@@ -379,8 +414,12 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("meteora-dbc", 22),
             ("meteora-dlmm", 6),
             ("moonit", 12),
+            ("omnipair", 14),
             ("openbook-v2", 11),
+            ("orca-v1", 10),
+            ("orca-v2", 16),
             ("pancakeswap", 1),
+            ("penguin", 10),
             ("perena", 2),
             ("pumpfun", 19),
             ("pumpswap", 18),
@@ -392,11 +431,17 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("sanctum-multi", 5),
             ("sanctum-single", 13),
             ("sanctum-sols", 4),
+            ("saros", 12),
+            ("saros-dlmm", 8),
+            ("scale-amm", 14),
             ("solayer", 10),
+            ("stabble-clmm", 4),
             ("stabble-stable", 12),
             ("stabble-weighted", 16),
             ("stableswap", 14),
             ("stake-pool", 10),
+            ("stepn", 8),
+            ("token-swap", 16),
             ("vault-liquid", 17),
             ("voltr", 16),
             ("xorca", 3),
@@ -421,13 +466,18 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
         least_declared.into_iter().collect::<Vec<_>>(),
         [
             ("add-decimals", 17_000),
+            ("aldrin", 66_000),
             ("archer", 40_000),
             ("bankineco", 40_000),
+            ("bonkswap", 51_000),
             ("byreal", 81_066),
+            ("crema", 125_000),
             ("deriverse", 43_700),
+            ("dexlab", 100_000),
             ("dlmm-pro", 44_000),
             ("fluxbeam", 100_000),
             ("gavel", 20_000),
+            ("guacswap", 71_000),
             ("heaven", 43_070),
             ("helium", 166_000),
             ("huma", 52_000),
@@ -439,9 +489,13 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("meteora-dbc", 32_055),
             ("meteora-dlmm", 35_040),
             ("moonit", 33_000),
+            ("omnipair", 100_000),
             ("openbook-v2", 40_000),
+            ("orca-v1", 21_000),
+            ("orca-v2", 59_000),
             ("orca-whirlpool", 27_145),
             ("pancakeswap", 90_569),
+            ("penguin", 66_000),
             ("perena", 198_000),
             ("pumpfun", 62_528),
             ("pumpswap", 66_856),
@@ -453,11 +507,17 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("sanctum-multi", 20_000),
             ("sanctum-single", 20_000),
             ("sanctum-sols", 3_900),
+            ("saros", 48_000),
+            ("saros-dlmm", 47_000),
+            ("scale-amm", 56_400),
             ("solayer", 37_400),
+            ("stabble-clmm", 113_559),
             ("stabble-stable", 98_000),
             ("stabble-weighted", 58_000),
             ("stableswap", 38_000),
             ("stake-pool", 20_000),
+            ("stepn", 60_000),
+            ("token-swap", 66_000),
             ("vault-liquid", 70_000),
             ("voltr", 66_000),
             ("xorca", 8_000),
@@ -506,6 +566,27 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
                 room(11_908, 217),
                 0
             ),
+            (
+                "aldrin",
+                Before::There,
+                (16, 32, 0, 0),
+                room(28_433, 292),
+                0
+            ),
+            (
+                "aldrin",
+                Before::Absent,
+                (16, 16, 16, 0),
+                room(30_171, 279),
+                0
+            ),
+            (
+                "aldrin",
+                Before::Lamports,
+                (16, 16, 0, 16),
+                room(30_787, 275),
+                0
+            ),
             ("archer", Before::There, (4, 8, 0, 0), room(25_786, 390), 0),
             ("archer", Before::Absent, (4, 4, 4, 0), room(27_529, 358), 0),
             (
@@ -537,6 +618,27 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
                 0
             ),
             (
+                "bonkswap",
+                Before::There,
+                (12, 24, 0, 0),
+                room(21_215, 168),
+                0
+            ),
+            (
+                "bonkswap",
+                Before::Absent,
+                (12, 12, 12, 0),
+                room(22_953, 167),
+                0
+            ),
+            (
+                "bonkswap",
+                Before::Lamports,
+                (12, 12, 0, 12),
+                room(23_569, 167),
+                0
+            ),
+            (
                 "byreal",
                 Before::There,
                 (16, 32, 0, 0),
@@ -555,6 +657,21 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
                 Before::Lamports,
                 (16, 16, 0, 16),
                 room(37_395, 283),
+                0
+            ),
+            ("crema", Before::There, (42, 84, 0, 0), room(51_397, 316), 0),
+            (
+                "crema",
+                Before::Absent,
+                (42, 42, 42, 0),
+                room(53_135, 306),
+                0
+            ),
+            (
+                "crema",
+                Before::Lamports,
+                (42, 42, 0, 42),
+                room(53_751, 303),
                 0
             ),
             (
@@ -576,6 +693,27 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
                 Before::Lamports,
                 (4, 4, 0, 4),
                 room(21_232, 190),
+                0
+            ),
+            (
+                "dexlab",
+                Before::There,
+                (30, 60, 0, 0),
+                room(48_779, 367),
+                0
+            ),
+            (
+                "dexlab",
+                Before::Absent,
+                (30, 30, 30, 0),
+                room(54_566, 357),
+                0
+            ),
+            (
+                "dexlab",
+                Before::Lamports,
+                (30, 30, 0, 30),
+                room(55_182, 353),
                 0
             ),
             (
@@ -633,6 +771,27 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
                 Before::Lamports,
                 (40, 40, 0, 40),
                 room(10_788, 190),
+                0
+            ),
+            (
+                "guacswap",
+                Before::There,
+                (12, 24, 0, 0),
+                room(18_736, 169),
+                0
+            ),
+            (
+                "guacswap",
+                Before::Absent,
+                (12, 12, 12, 0),
+                room(20_479, 168),
+                0
+            ),
+            (
+                "guacswap",
+                Before::Lamports,
+                (12, 12, 0, 12),
+                room(21_095, 168),
                 0
             ),
             (
@@ -843,6 +1002,27 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
                 0
             ),
             (
+                "omnipair",
+                Before::There,
+                (28, 56, 0, 0),
+                room(34_840, 266),
+                0
+            ),
+            (
+                "omnipair",
+                Before::Absent,
+                (28, 28, 28, 0),
+                room(36_578, 258),
+                0
+            ),
+            (
+                "omnipair",
+                Before::Lamports,
+                (28, 28, 0, 28),
+                room(37_194, 255),
+                0
+            ),
+            (
                 "openbook-v2",
                 Before::There,
                 (18, 36, 0, 0),
@@ -861,6 +1041,48 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
                 Before::Lamports,
                 (18, 18, 0, 18),
                 room(22_251, 276),
+                0
+            ),
+            (
+                "orca-v1",
+                Before::There,
+                (12, 24, 0, 0),
+                room(11_143, 257),
+                0
+            ),
+            (
+                "orca-v1",
+                Before::Absent,
+                (12, 12, 12, 0),
+                room(12_886, 238),
+                0
+            ),
+            (
+                "orca-v1",
+                Before::Lamports,
+                (12, 12, 0, 12),
+                room(13_502, 233),
+                0
+            ),
+            (
+                "orca-v2",
+                Before::There,
+                (24, 48, 0, 0),
+                room(24_690, 277),
+                0
+            ),
+            (
+                "orca-v2",
+                Before::Absent,
+                (24, 24, 24, 0),
+                room(26_433, 265),
+                0
+            ),
+            (
+                "orca-v2",
+                Before::Lamports,
+                (24, 24, 0, 24),
+                room(27_049, 261),
                 0
             ),
             (
@@ -903,6 +1125,27 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
                 Before::Lamports,
                 (20, 20, 0, 20),
                 room(189_924, 314),
+                0
+            ),
+            (
+                "penguin",
+                Before::There,
+                (12, 24, 0, 0),
+                room(27_344, 281),
+                0
+            ),
+            (
+                "penguin",
+                Before::Absent,
+                (12, 12, 12, 0),
+                room(29_087, 269),
+                0
+            ),
+            (
+                "penguin",
+                Before::Lamports,
+                (12, 12, 0, 12),
+                room(29_703, 265),
                 0
             ),
             (
@@ -1130,6 +1373,63 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
                 room(6_936, 186),
                 0
             ),
+            ("saros", Before::There, (16, 32, 0, 0), room(21_391, 282), 0),
+            (
+                "saros",
+                Before::Absent,
+                (16, 16, 16, 0),
+                room(23_158, 267),
+                0
+            ),
+            (
+                "saros",
+                Before::Lamports,
+                (16, 16, 0, 16),
+                room(23_774, 263),
+                0
+            ),
+            (
+                "saros-dlmm",
+                Before::There,
+                (38, 76, 0, 0),
+                room(20_443, 274),
+                0
+            ),
+            (
+                "saros-dlmm",
+                Before::Absent,
+                (38, 38, 38, 0),
+                room(22_186, 260),
+                0
+            ),
+            (
+                "saros-dlmm",
+                Before::Lamports,
+                (38, 38, 0, 38),
+                room(22_802, 256),
+                0
+            ),
+            (
+                "scale-amm",
+                Before::There,
+                (12, 24, 0, 0),
+                room(25_044, 305),
+                0
+            ),
+            (
+                "scale-amm",
+                Before::Absent,
+                (12, 12, 12, 0),
+                room(26_819, 288),
+                0
+            ),
+            (
+                "scale-amm",
+                Before::Lamports,
+                (12, 12, 0, 12),
+                room(27_435, 283),
+                0
+            ),
             (
                 "solayer",
                 Before::There,
@@ -1149,6 +1449,27 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
                 Before::Lamports,
                 (19, 19, 0, 19),
                 room(20_957, 250),
+                0
+            ),
+            (
+                "stabble-clmm",
+                Before::There,
+                (24, 48, 0, 0),
+                room(43_625, 296),
+                0
+            ),
+            (
+                "stabble-clmm",
+                Before::Absent,
+                (24, 24, 24, 0),
+                room(45_362, 287),
+                0
+            ),
+            (
+                "stabble-clmm",
+                Before::Lamports,
+                (24, 24, 0, 24),
+                room(45_979, 284),
                 0
             ),
             (
@@ -1233,6 +1554,42 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
                 Before::Lamports,
                 (17, 7, 0, 10),
                 room(11_536, 262),
+                0
+            ),
+            ("stepn", Before::There, (16, 32, 0, 0), room(24_928, 288), 0),
+            (
+                "stepn",
+                Before::Absent,
+                (16, 16, 16, 0),
+                room(26_666, 274),
+                0
+            ),
+            (
+                "stepn",
+                Before::Lamports,
+                (16, 16, 0, 16),
+                room(27_282, 270),
+                0
+            ),
+            (
+                "token-swap",
+                Before::There,
+                (16, 32, 0, 0),
+                room(26_454, 293),
+                0
+            ),
+            (
+                "token-swap",
+                Before::Absent,
+                (16, 16, 16, 0),
+                room(28_192, 279),
+                0
+            ),
+            (
+                "token-swap",
+                Before::Lamports,
+                (16, 16, 0, 16),
+                room(28_808, 275),
                 0
             ),
             (
@@ -1463,6 +1820,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 (8, 725),
                 Some(175)
             ),
+            (
+                "found, and absent",
+                "aldrin",
+                16,
+                8_730,
+                (0, 0),
+                Some(18_853)
+            ),
             ("found, and absent", "archer", 4, 8_730, none, Some(16_712)),
             (
                 "found, and absent",
@@ -1474,6 +1839,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             ),
             (
                 "found, and absent",
+                "bonkswap",
+                12,
+                8730,
+                (0, 0),
+                Some(5358)
+            ),
+            (
+                "found, and absent",
                 "byreal",
                 16,
                 15_485,
@@ -1482,11 +1855,27 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             ),
             (
                 "found, and absent",
+                "crema",
+                42,
+                8_730,
+                (0, 0),
+                Some(42_318)
+            ),
+            (
+                "found, and absent",
                 "deriverse",
                 4,
                 8_730,
                 none,
                 Some(7_090)
+            ),
+            (
+                "found, and absent",
+                "dexlab",
+                30,
+                14265,
+                (0, 0),
+                Some(34772)
             ),
             (
                 "found, and absent",
@@ -1511,6 +1900,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 8_730,
                 (18, 1_470),
                 Some(32)
+            ),
+            (
+                "found, and absent",
+                "guacswap",
+                12,
+                8730,
+                (0, 0),
+                Some(8067)
             ),
             ("found, and absent", "heaven", 20, 13_332, none, Some(7_365)),
             ("found, and absent", "helium", 4, 8_728, none, Some(68_690)),
@@ -1574,11 +1971,28 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             ("found, and absent", "moonit", 24, 8_904, none, Some(2_971)),
             (
                 "found, and absent",
+                "omnipair",
+                28,
+                8730,
+                (0, 0),
+                Some(25_761)
+            ),
+            (
+                "found, and absent",
                 "openbook-v2",
                 18,
                 8_730,
                 none,
                 Some(9_311)
+            ),
+            ("found, and absent", "orca-v1", 12, 8_730, none, Some(860)),
+            (
+                "found, and absent",
+                "orca-v2",
+                24,
+                8730,
+                (0, 0),
+                Some(15616)
             ),
             (
                 "found, and absent",
@@ -1595,6 +2009,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 13_985,
                 none,
                 Some(35_778)
+            ),
+            (
+                "found, and absent",
+                "penguin",
+                12,
+                8730,
+                (0, 0),
+                Some(18270)
             ),
             (
                 "found, and absent",
@@ -1677,7 +2099,32 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 (8, 4_497),
                 None
             ),
+            ("found, and absent", "saros", 16, 8730, (0, 0), Some(10830)),
+            (
+                "found, and absent",
+                "saros-dlmm",
+                38,
+                13988,
+                (0, 0),
+                Some(8111)
+            ),
+            (
+                "found, and absent",
+                "scale-amm",
+                12,
+                13_352,
+                (0, 0),
+                Some(11_361)
+            ),
             ("found, and absent", "solayer", 19, 8_737, none, Some(7_656)),
+            (
+                "found, and absent",
+                "stabble-clmm",
+                24,
+                8729,
+                (0, 0),
+                Some(34_546)
+            ),
             (
                 "found, and absent",
                 "stabble-stable",
@@ -1710,6 +2157,15 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 none,
                 Some(103)
             ),
+            ("found, and absent", "stepn", 16, 8730, (0, 0), Some(15568)),
+            (
+                "found, and absent",
+                "token-swap",
+                16,
+                8730,
+                (0, 0),
+                Some(17375)
+            ),
             (
                 "found, and absent",
                 "vault-liquid",
@@ -1730,6 +2186,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             ),
             (
                 "found, and lamports",
+                "aldrin",
+                16,
+                11_811,
+                (0, 0),
+                Some(15_772)
+            ),
+            (
+                "found, and lamports",
                 "archer",
                 4,
                 11_811,
@@ -1746,6 +2210,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             ),
             (
                 "found, and lamports",
+                "bonkswap",
+                12,
+                11811,
+                (0, 0),
+                Some(2277)
+            ),
+            (
+                "found, and lamports",
                 "byreal",
                 16,
                 18_566,
@@ -1754,11 +2226,27 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             ),
             (
                 "found, and lamports",
+                "crema",
+                42,
+                11_811,
+                (0, 0),
+                Some(39_237)
+            ),
+            (
+                "found, and lamports",
                 "deriverse",
                 4,
                 11_811,
                 none,
                 Some(4_009)
+            ),
+            (
+                "found, and lamports",
+                "dexlab",
+                30,
+                17346,
+                (0, 0),
+                Some(31691)
             ),
             (
                 "found, and lamports",
@@ -1783,6 +2271,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 11_811,
                 (40, 4_551),
                 None
+            ),
+            (
+                "found, and lamports",
+                "guacswap",
+                12,
+                11811,
+                (0, 0),
+                Some(4986)
             ),
             (
                 "found, and lamports",
@@ -1867,11 +2363,35 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             ),
             (
                 "found, and lamports",
+                "omnipair",
+                28,
+                11_811,
+                (0, 0),
+                Some(22_680)
+            ),
+            (
+                "found, and lamports",
                 "openbook-v2",
                 18,
                 11_811,
                 none,
                 Some(6_230)
+            ),
+            (
+                "found, and lamports",
+                "orca-v1",
+                12,
+                11_811,
+                (12, 2_221),
+                None
+            ),
+            (
+                "found, and lamports",
+                "orca-v2",
+                24,
+                11811,
+                (0, 0),
+                Some(12535)
             ),
             (
                 "found, and lamports",
@@ -1888,6 +2408,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 17_066,
                 none,
                 Some(32_697)
+            ),
+            (
+                "found, and lamports",
+                "penguin",
+                12,
+                11811,
+                (0, 0),
+                Some(15189)
             ),
             (
                 "found, and lamports",
@@ -1979,11 +2507,43 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             ),
             (
                 "found, and lamports",
+                "saros",
+                16,
+                11811,
+                (0, 0),
+                Some(7749)
+            ),
+            (
+                "found, and lamports",
+                "saros-dlmm",
+                38,
+                17069,
+                (0, 0),
+                Some(5030)
+            ),
+            (
+                "found, and lamports",
+                "scale-amm",
+                12,
+                16_433,
+                (0, 0),
+                Some(8_280)
+            ),
+            (
+                "found, and lamports",
                 "solayer",
                 19,
                 11_818,
                 none,
                 Some(4_575)
+            ),
+            (
+                "found, and lamports",
+                "stabble-clmm",
+                24,
+                11_810,
+                (0, 0),
+                Some(31_465)
             ),
             (
                 "found, and lamports",
@@ -2019,6 +2579,22 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             ),
             (
                 "found, and lamports",
+                "stepn",
+                16,
+                11811,
+                (0, 0),
+                Some(12487)
+            ),
+            (
+                "found, and lamports",
+                "token-swap",
+                16,
+                11811,
+                (0, 0),
+                Some(14294)
+            ),
+            (
+                "found, and lamports",
                 "vault-liquid",
                 6,
                 11_806,
@@ -2044,6 +2620,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             ),
             (
                 "absent, and lamports",
+                "aldrin",
+                16,
+                2_797,
+                (0, 0),
+                Some(26_589)
+            ),
+            (
+                "absent, and lamports",
                 "archer",
                 4,
                 2_797,
@@ -2060,6 +2644,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             ),
             (
                 "absent, and lamports",
+                "bonkswap",
+                12,
+                2797,
+                (0, 0),
+                Some(13094)
+            ),
+            (
+                "absent, and lamports",
                 "byreal",
                 16,
                 2_815,
@@ -2068,11 +2660,27 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             ),
             (
                 "absent, and lamports",
+                "crema",
+                42,
+                2_797,
+                (0, 0),
+                Some(50_054)
+            ),
+            (
+                "absent, and lamports",
                 "deriverse",
                 4,
                 2_797,
                 none,
                 Some(14_826)
+            ),
+            (
+                "absent, and lamports",
+                "dexlab",
+                30,
+                2815,
+                (0, 0),
+                Some(49202)
             ),
             (
                 "absent, and lamports",
@@ -2097,6 +2705,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 2_797,
                 none,
                 Some(6_266)
+            ),
+            (
+                "absent, and lamports",
+                "guacswap",
+                12,
+                2797,
+                (0, 0),
+                Some(15803)
             ),
             (
                 "absent, and lamports",
@@ -2181,11 +2797,35 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             ),
             (
                 "absent, and lamports",
+                "omnipair",
+                28,
+                2797,
+                (0, 0),
+                Some(33_497)
+            ),
+            (
+                "absent, and lamports",
                 "openbook-v2",
                 18,
                 2_797,
                 none,
                 Some(17_047)
+            ),
+            (
+                "absent, and lamports",
+                "orca-v1",
+                12,
+                2_797,
+                none,
+                Some(8_596)
+            ),
+            (
+                "absent, and lamports",
+                "orca-v2",
+                24,
+                2797,
+                (0, 0),
+                Some(23352)
             ),
             (
                 "absent, and lamports",
@@ -2202,6 +2842,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 2_811,
                 none,
                 Some(43_513)
+            ),
+            (
+                "absent, and lamports",
+                "penguin",
+                12,
+                2797,
+                (0, 0),
+                Some(26006)
             ),
             (
                 "absent, and lamports",
@@ -2293,11 +2941,43 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             ),
             (
                 "absent, and lamports",
+                "saros",
+                16,
+                2797,
+                (0, 0),
+                Some(18566)
+            ),
+            (
+                "absent, and lamports",
+                "saros-dlmm",
+                38,
+                2815,
+                (0, 0),
+                Some(19105)
+            ),
+            (
+                "absent, and lamports",
+                "scale-amm",
+                12,
+                2_815,
+                (0, 0),
+                Some(23_738)
+            ),
+            (
+                "absent, and lamports",
                 "solayer",
                 19,
                 2_804,
                 none,
                 Some(15_392)
+            ),
+            (
+                "absent, and lamports",
+                "stabble-clmm",
+                24,
+                2796,
+                (0, 0),
+                Some(42_281)
             ),
             (
                 "absent, and lamports",
@@ -2330,6 +3010,22 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 2_968,
                 none,
                 Some(7_839)
+            ),
+            (
+                "absent, and lamports",
+                "stepn",
+                16,
+                2797,
+                (0, 0),
+                Some(23304)
+            ),
+            (
+                "absent, and lamports",
+                "token-swap",
+                16,
+                2797,
+                (0, 0),
+                Some(25111)
             ),
             (
                 "absent, and lamports",
@@ -2541,8 +3237,32 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
     assert_eq!(
         seen,
         [
+            (
+                "found, and absent",
+                "aldrin",
+                4,
+                17_804,
+                (0, 0),
+                Some(9_811)
+            ),
             ("found, and absent", "archer", 2, 17_804, none, Some(10_858)),
+            (
+                "found, and absent",
+                "bonkswap",
+                2,
+                17804,
+                (0, 0),
+                Some(2593)
+            ),
             ("found, and absent", "byreal", 4, 17_804, none, Some(18_146)),
+            (
+                "found, and absent",
+                "crema",
+                10,
+                17_804,
+                (0, 0),
+                Some(42_500)
+            ),
             (
                 "found, and absent",
                 "deriverse",
@@ -2550,6 +3270,14 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 17_804,
                 (1, 2_412),
                 Some(256)
+            ),
+            (
+                "found, and absent",
+                "dexlab",
+                10,
+                23056,
+                (0, 0),
+                Some(29122)
             ),
             ("found, and absent", "dlmm-pro", 14, 22_427, none, Some(748)),
             (
@@ -2561,6 +3289,7 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 Some(22_835)
             ),
             ("found, and absent", "gavel", 16, 17_804, (16, 10_188), None),
+            ("found, and absent", "guacswap", 4, 17804, (0, 0), Some(135)),
             (
                 "found, and absent",
                 "heaven",
@@ -2619,12 +3348,22 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
             ),
             (
                 "found, and absent",
+                "omnipair",
+                4,
+                17_804,
+                (0, 0),
+                Some(18_472)
+            ),
+            (
+                "found, and absent",
                 "openbook-v2",
                 2,
                 17_804,
                 none,
                 Some(1_275)
             ),
+            ("found, and absent", "orca-v1", 4, 17_804, (4, 7_493), None),
+            ("found, and absent", "orca-v2", 8, 17804, (0, 0), Some(6366)),
             (
                 "found, and absent",
                 "orca-whirlpool",
@@ -2641,6 +3380,7 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 none,
                 Some(28_063)
             ),
+            ("found, and absent", "penguin", 6, 17804, (0, 0), Some(8792)),
             (
                 "found, and absent",
                 "pumpswap",
@@ -2690,6 +3430,15 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 (4, 11_615),
                 None
             ),
+            ("found, and absent", "saros", 2, 17804, (0, 0), Some(2769)),
+            (
+                "found, and absent",
+                "scale-amm",
+                2,
+                17_804,
+                (0, 0),
+                Some(13_677)
+            ),
             (
                 "found, and absent",
                 "stabble-stable",
@@ -2706,7 +3455,24 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 none,
                 Some(20_141)
             ),
+            ("found, and absent", "stepn", 2, 17804, (0, 0), Some(7525)),
+            (
+                "found, and absent",
+                "token-swap",
+                2,
+                17804,
+                (0, 0),
+                Some(12575)
+            ),
             ("found, and absent", "voltr", 2, 17_801, none, Some(18_666)),
+            (
+                "found, and lamports",
+                "aldrin",
+                4,
+                23_966,
+                (0, 0),
+                Some(3_649)
+            ),
             (
                 "found, and lamports",
                 "archer",
@@ -2715,6 +3481,7 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 none,
                 Some(4_696)
             ),
+            ("found, and lamports", "bonkswap", 2, 23966, (2, 3569), None),
             (
                 "found, and lamports",
                 "byreal",
@@ -2725,11 +3492,27 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
             ),
             (
                 "found, and lamports",
+                "crema",
+                10,
+                23_966,
+                (0, 0),
+                Some(36_338)
+            ),
+            (
+                "found, and lamports",
                 "deriverse",
                 2,
                 23_966,
                 (2, 8_574),
                 None
+            ),
+            (
+                "found, and lamports",
+                "dexlab",
+                10,
+                29218,
+                (0, 0),
+                Some(22960)
             ),
             (
                 "found, and lamports",
@@ -2755,6 +3538,7 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 (16, 16_350),
                 None
             ),
+            ("found, and lamports", "guacswap", 4, 23966, (4, 6027), None),
             (
                 "found, and lamports",
                 "heaven",
@@ -2813,11 +3597,35 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
             ),
             (
                 "found, and lamports",
+                "omnipair",
+                4,
+                23_966,
+                (0, 0),
+                Some(12_310)
+            ),
+            (
+                "found, and lamports",
                 "openbook-v2",
                 2,
                 23_966,
                 (1, 4_887),
                 Some(8_891)
+            ),
+            (
+                "found, and lamports",
+                "orca-v1",
+                4,
+                23_966,
+                (4, 13_655),
+                None
+            ),
+            (
+                "found, and lamports",
+                "orca-v2",
+                8,
+                23966,
+                (0, 0),
+                Some(204)
             ),
             (
                 "found, and lamports",
@@ -2834,6 +3642,14 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 29_221,
                 none,
                 Some(21_901)
+            ),
+            (
+                "found, and lamports",
+                "penguin",
+                6,
+                23966,
+                (0, 0),
+                Some(2630)
             ),
             (
                 "found, and lamports",
@@ -2893,6 +3709,22 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
             ),
             (
                 "found, and lamports",
+                "saros",
+                2,
+                23966,
+                (1, 3393),
+                Some(1849)
+            ),
+            (
+                "found, and lamports",
+                "scale-amm",
+                2,
+                23_966,
+                (0, 0),
+                Some(7_515)
+            ),
+            (
+                "found, and lamports",
                 "stabble-stable",
                 4,
                 23_966,
@@ -2907,6 +3739,15 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 none,
                 Some(13_979)
             ),
+            ("found, and lamports", "stepn", 2, 23966, (0, 0), Some(1363)),
+            (
+                "found, and lamports",
+                "token-swap",
+                2,
+                23966,
+                (0, 0),
+                Some(6413)
+            ),
             (
                 "found, and lamports",
                 "voltr",
@@ -2914,6 +3755,14 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 23_963,
                 none,
                 Some(12_504)
+            ),
+            (
+                "absent, and lamports",
+                "aldrin",
+                4,
+                5_938,
+                (0, 0),
+                Some(25_282)
             ),
             (
                 "absent, and lamports",
@@ -2925,6 +3774,14 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
             ),
             (
                 "absent, and lamports",
+                "bonkswap",
+                2,
+                5938,
+                (0, 0),
+                Some(18064)
+            ),
+            (
+                "absent, and lamports",
                 "byreal",
                 4,
                 5_938,
@@ -2933,11 +3790,27 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
             ),
             (
                 "absent, and lamports",
+                "crema",
+                10,
+                5_938,
+                (0, 0),
+                Some(57_971)
+            ),
+            (
+                "absent, and lamports",
                 "deriverse",
                 2,
                 5_938,
                 none,
                 Some(13_059)
+            ),
+            (
+                "absent, and lamports",
+                "dexlab",
+                10,
+                5938,
+                (0, 0),
+                Some(53571)
             ),
             (
                 "absent, and lamports",
@@ -2962,6 +3835,14 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 5_938,
                 none,
                 Some(5_283)
+            ),
+            (
+                "absent, and lamports",
+                "guacswap",
+                4,
+                5938,
+                (0, 0),
+                Some(15606)
             ),
             (
                 "absent, and lamports",
@@ -3021,11 +3902,35 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
             ),
             (
                 "absent, and lamports",
+                "omnipair",
+                4,
+                5938,
+                (0, 0),
+                Some(33_943)
+            ),
+            (
+                "absent, and lamports",
                 "openbook-v2",
                 2,
                 5_938,
                 none,
                 Some(16_746)
+            ),
+            (
+                "absent, and lamports",
+                "orca-v1",
+                4,
+                5_938,
+                none,
+                Some(7_978)
+            ),
+            (
+                "absent, and lamports",
+                "orca-v2",
+                8,
+                5938,
+                (0, 0),
+                Some(21837)
             ),
             (
                 "absent, and lamports",
@@ -3042,6 +3947,14 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 5_938,
                 none,
                 Some(43_534)
+            ),
+            (
+                "absent, and lamports",
+                "penguin",
+                6,
+                5938,
+                (0, 0),
+                Some(24263)
             ),
             (
                 "absent, and lamports",
@@ -3101,6 +4014,22 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
             ),
             (
                 "absent, and lamports",
+                "saros",
+                2,
+                5938,
+                (0, 0),
+                Some(18240)
+            ),
+            (
+                "absent, and lamports",
+                "scale-amm",
+                2,
+                5_938,
+                (0, 0),
+                Some(29_148)
+            ),
+            (
+                "absent, and lamports",
                 "stabble-stable",
                 4,
                 5_938,
@@ -3114,6 +4043,22 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 5_938,
                 none,
                 Some(35_612)
+            ),
+            (
+                "absent, and lamports",
+                "stepn",
+                2,
+                5938,
+                (0, 0),
+                Some(22996)
+            ),
+            (
+                "absent, and lamports",
+                "token-swap",
+                2,
+                5938,
+                (0, 0),
+                Some(28046)
             ),
             (
                 "absent, and lamports",
@@ -3242,16 +4187,22 @@ struct Own {
 /// the memo it wants, hand the two accounts to a market that reads them
 /// again, or read both whole more than once, and burn more there than
 /// [`OWN_READ_UNITS`] counts; and OpenBook V2, whose program burns up to 49
-/// for each beside the calls. stabble's programs read both through
-/// Anchor's token interface, extensions and all.
-const READ_THEM_MORE: [&str; 9] = [
+/// for each beside the calls. Bonkswap and Guacswap also receive the
+/// trader's accounts as the referrer's. stabble's programs read both
+/// through Anchor's token interface, extensions and all.
+const READ_THEM_MORE: [&str; 14] = [
     "add-decimals",
+    "aldrin",
+    "bonkswap",
+    "crema",
     "dlmm-pro",
+    "guacswap",
     "jup-earn",
     "juplend",
     "meteora-dlmm",
     "openbook-v2",
     "orca-whirlpool",
+    "saros-dlmm",
     "stabble-stable",
     "stabble-weighted",
 ];
@@ -3479,13 +4430,18 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
         alone,
         [
             ("add-decimals", 53, 0),
+            ("aldrin", 53, 0),
             ("archer", 12, 0),
             ("bankineco", 15, 0),
+            ("bonkswap", 26, 0),
             ("byreal", 28, 0),
+            ("crema", 56, 0),
             ("deriverse", 0, 0),
+            ("dexlab", 2, 0),
             ("dlmm-pro", 134, 0),
             ("fluxbeam", 2, 0),
             ("gavel", 0, 0),
+            ("guacswap", 98, 0),
             ("heaven", 43, 0),
             ("helium", 26, 0),
             ("huma", 26, 0),
@@ -3497,9 +4453,13 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("meteora-dbc", 17, 0),
             ("meteora-dlmm", 150, 0),
             ("moonit", 12, 12),
+            ("omnipair", 13, 0),
             ("openbook-v2", 49, 0),
+            ("orca-v1", 0, 0),
+            ("orca-v2", 0, 0),
             ("orca-whirlpool", 214, 0),
             ("pancakeswap", 28, 0),
+            ("penguin", 0, 0),
             ("perena", 14, 0),
             ("pumpfun", 17, 15),
             ("pumpswap", 17, 0),
@@ -3511,11 +4471,17 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("sanctum-multi", 0, 0),
             ("sanctum-single", 0, 0),
             ("sanctum-sols", 0, 0),
+            ("saros", 0, 0),
+            ("saros-dlmm", 188, 0),
+            ("scale-amm", 14, 0),
             ("solayer", 12, 0),
+            ("stabble-clmm", 26, 0),
             ("stabble-stable", 273, 0),
             ("stabble-weighted", 273, 0),
             ("stableswap", 14, 0),
             ("stake-pool", 0, 0),
+            ("stepn", 0, 0),
+            ("token-swap", 0, 0),
             ("vault-liquid", 13, 0),
             ("voltr", 15, 0),
             ("xorca", 0, 0),
@@ -3551,13 +4517,18 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
         seen,
         [
             ("add-decimals", (16, 0), 115, 106, 2_834, 0),
+            ("aldrin", (16, 0), 112, 106, 12_217, 0),
             ("archer", (4, 0), 30, 24, 14_852, 0),
             ("bankineco", (16, 12), 210, 28, 7_024, 0),
+            ("bonkswap", (12, 0), 58, 52, 251, 0),
             ("byreal", (16, 8), 382, 48, 15_231, 0),
+            ("crema", (42, 0), 118, 112, 24_274, 0),
             ("deriverse", (4, 0), 6, 0, 2_808, 0),
+            ("dexlab", (30, 20), 607, 4, 26_205, 0),
             ("dlmm-pro", (31, 4), 425, 149, 10_784, 0),
             ("fluxbeam", (36, 24), 336, 2, 22_577, 0),
             ("gavel", (40, 0), 6, 0, 1_524, 0),
+            ("guacswap", (12, 0), 202, 196, 230, 0),
             ("heaven", (20, 20), 362, 56, 6_344, 0),
             ("helium", (4, 0), 48, 39, 42_515, 0),
             ("huma", (8, 0), 48, 39, 9_212, 0),
@@ -3569,9 +4540,13 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("meteora-dbc", (100, 24), 366, 32, 36, 0),
             ("meteora-dlmm", (107, 40), 441, 165, 1_359, 0),
             ("moonit", (48, 0), 19, 12, 2_097, 0),
+            ("omnipair", (28, 0), 33, 26, 13_102, 0),
             ("openbook-v2", (18, 0), 104, 98, 8_581, 0),
+            ("orca-v1", (12, 0), 6, 0, 4_019, 0),
+            ("orca-v2", (24, 0), 6, 0, 9_980, 0),
             ("orca-whirlpool", (79, 23), 503, 227, 2_216, 0),
             ("pancakeswap", (20, 14), 382, 48, 23_781, 0),
+            ("penguin", (12, 0), 6, 0, 11_234, 0),
             ("perena", (32, 16), 360, 26, 35_676, 0),
             ("pumpfun", (58, 58), 961, 32, 612, 0),
             ("pumpswap", (76, 62), 961, 32, 722, 0),
@@ -3583,11 +4558,17 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("sanctum-multi", (6, 0), 14, 0, 5_421, 0),
             ("sanctum-single", (6, 0), 14, 0, 5_491, 0),
             ("sanctum-sols", (8, 0), 9, 0, 883, 0),
+            ("saros", (16, 0), 6, 0, 8_598, 0),
+            ("saros-dlmm", (38, 10), 477, 201, 8_106, 0),
+            ("scale-amm", (12, 4), 360, 26, 11_155, 0),
             ("solayer", (19, 0), 33, 24, 6_625, 0),
+            ("stabble-clmm", (24, 0), 53, 46, 19_155, 0),
             ("stabble-stable", (24, 8), 622, 288, 16_834, 0),
             ("stabble-weighted", (21, 2), 349, 286, 14_106, 0),
             ("stableswap", (20, 16), 631, 28, 6_128, 0),
             ("stake-pool", (17, 0), 14, 0, 4_552, 0),
+            ("stepn", (16, 0), 6, 0, 10_617, 0),
+            ("token-swap", (16, 0), 6, 0, 11_543, 0),
             ("vault-liquid", (6, 0), 32, 26, 12_242, 0),
             ("voltr", (24, 4), 362, 28, 10_771, 0),
             ("xorca", (2, 0), 6, 0, 1_986, 0),

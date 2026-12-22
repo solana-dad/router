@@ -1,0 +1,56 @@
+orca-v1-empty false 1 no_depth
+orca-v1-empty false 1000 no_depth
+orca-v1-empty false 1000000 no_depth
+orca-v1-empty false 10000000 no_depth
+orca-v1-empty false 1000000000 no_depth
+orca-v1-empty false 50000000000 no_depth
+orca-v1-empty false 500000000000 no_depth
+orca-v1-empty true 1 no_depth
+orca-v1-empty true 1000 no_depth
+orca-v1-empty true 1000000 no_depth
+orca-v1-empty true 10000000 no_depth
+orca-v1-empty true 1000000000 no_depth
+orca-v1-empty true 50000000000 no_depth
+orca-v1-empty true 500000000000 no_depth
+orca-v1-sol-usdc false 1 no_depth
+orca-v1-sol-usdc false 1000 16532 3 1000
+orca-v1-sol-usdc false 1000000 16322766 3000 1000000
+orca-v1-sol-usdc false 10000000 146463250 30000 10000000
+orca-v1-sol-usdc false 1000000000 1190987535 3000000 999999998
+orca-v1-sol-usdc false 50000000000 1281453138 150000000 49999982646
+orca-v1-sol-usdc false 500000000000 1283243463 1500000000 499999482031
+orca-v1-sol-usdc true 1 no_depth
+orca-v1-sol-usdc true 1000 60 3 998
+orca-v1-sol-usdc true 1000000 60075 3000 999985
+orca-v1-sol-usdc true 10000000 596591 30000 9999990
+orca-v1-sol-usdc true 1000000000 33837253 3000000 999999996
+orca-v1-sol-usdc true 50000000000 75453472 150000000 49999975576
+orca-v1-sol-usdc true 500000000000 77197351 1500000000 499997521402
+orca-v1-thin false 1 no_depth
+orca-v1-thin false 1000 3762 3 1000
+orca-v1-thin false 1000000 4791 3000 656972
+orca-v1-thin false 10000000 no_depth
+orca-v1-thin false 1000000000 no_depth
+orca-v1-thin false 50000000000 no_depth
+orca-v1-thin false 500000000000 no_depth
+orca-v1-thin true 1 no_depth
+orca-v1-thin true 1000 47 3 1000
+orca-v1-thin true 1000000 271 3000 652452
+orca-v1-thin true 10000000 no_depth
+orca-v1-thin true 1000000000 no_depth
+orca-v1-thin true 50000000000 no_depth
+orca-v1-thin true 500000000000 no_depth
+orca-v1-usdc-usdt false 1 no_depth
+orca-v1-usdc-usdt false 1000 998 3 1000
+orca-v1-usdc-usdt false 1000000 981632 3000 1000000
+orca-v1-usdc-usdt false 10000000 8510644 30000 10000000
+orca-v1-usdc-usdt false 1000000000 54446363 3000000 999999811
+orca-v1-usdc-usdt false 50000000000 57519591 150000000 49999642803
+orca-v1-usdc-usdt false 500000000000 57579286 1500000000 499957731679
+orca-v1-usdc-usdt true 1 no_depth
+orca-v1-usdc-usdt true 1000 995 3 1000
+orca-v1-usdc-usdt true 1000000 978407 3000 1000000
+orca-v1-usdc-usdt true 10000000 8484519 30000 10000000
+orca-v1-usdc-usdt true 1000000000 54351148 3000000 999999708
+orca-v1-usdc-usdt true 50000000000 57424092 150000000 49999547304
+orca-v1-usdc-usdt true 500000000000 57483787 1500000000 499957636180
