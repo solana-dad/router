@@ -27,10 +27,12 @@ perf/tests/created.rs           # each module that opens a pool from its creatio
 venues/dexlab/Cargo.toml          # the module shares the newer token-swap implementation
 venues/dexlab/src/lib.rs          # the shared implementation the module is built on
 venues/add-decimals/            # the wrapper is a separate program of the same protocol
+venues/bankineco/              # its own name holds another module's
 venues/dlmm-pro/                # its own name holds another module's
 venues/guacswap/Cargo.toml        # the module states the implementation it is built on
 venues/guacswap/src/lib.rs        # the shared implementation the module is built on
 venues/heaven/tests/data/tx/71e0eb772cc2ffc88d3ac84708a395ba0997e82b5525f5379a6db52681d45296.dadtx  # a recorded transaction: it names the programs it calls (the Jupiter buy also calls an order book)
+venues/jup-earn/                # its own name holds another module's
 venues/meteora-damm-v2/tests/data/frames/swaps.jsonl  # the feed's frames of recorded swaps: a transaction's signature spells another module's short name
 venues/meteora-dbc/src/lib.rs   # the page: where a complete curve moves
 venues/meteora-dbc/src/program.rs  # the programs its complete curves move to
@@ -55,3 +57,4 @@ venues/saros/Cargo.toml           # the module states the implementation it is b
 venues/saros/src/lib.rs           # the shared implementation and an example deploy
 venues/saros-dlmm/              # its own name holds another module's
 venues/stepn/Cargo.toml           # the module states the implementation it is built on
+venues/xorca/                   # its own name holds another module's

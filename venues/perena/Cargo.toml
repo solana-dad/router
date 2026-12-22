@@ -1,0 +1,19 @@
+# dad-venue-perena: Perena's Numeraire, pools of stablecoins that trade
+# through a unit of account each coin has its own curve against.
+[package]
+name = "dad-venue-perena"
+description = "The Perena module: Numeraire's pools of two stablecoins, each on a curve of its own against the pool's unit of account."
+version = "0.1.0"
+edition.workspace = true
+rust-version = "1.98"
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+
+[dependencies]
+# The curve's arithmetic past 128 bits.
+dad-num = { version = "0.1.1", path = "../../crates/num" }
+# Token accounts, mints and the addresses derived from them.
+dad-token = { version = "0.1.1", path = "../../crates/token" }
+# The contract.
+dad-venue = { version = "0.1.1", path = "../../crates/venue" }

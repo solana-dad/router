@@ -332,7 +332,9 @@ leg:
   (`Pool::quotes_exact_out`): a kind of pool the module does not invert
   answers `unsupported` and still builds the pinned leg. Where the pool
   says yes, the mode is never why a query has no number: a swap an exact-in
-  query prices is not `unsupported` asked the other way;
+  query prices is not `unsupported` asked the other way. A venue that only
+  pins on that side, with no instruction that takes an input whole, is
+  `unsupported` as an exact-in query, and its exact-in leg declined;
 - on a side that does not, `leg` declines with `exact_out_shape` and `quote`
   answers `unsupported`. Whoever must deliver an exact output there searches
   for the smallest input whose exact-in quote reaches it, and sends an

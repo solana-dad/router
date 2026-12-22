@@ -1,0 +1,17 @@
+# dad-venue-sanctum-single: Sanctum's deploy of the SPL stake pool program for
+# the stake pools of one validator each.
+[package]
+name = "dad-venue-sanctum-single"
+description = "Sanctum's deploy of the SPL stake pool program for the stake pools of one validator each, over the stake pool module."
+version = "0.1.0"
+edition.workspace = true
+rust-version = "1.98"
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+
+[dependencies]
+# The program's module: accounts, prices, instructions, pools.
+dad-venue-stake-pool = { version = "0.1.0", path = "../stake-pool" }
+# The contract.
+dad-venue = { version = "0.1.1", path = "../../crates/venue" }

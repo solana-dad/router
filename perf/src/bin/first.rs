@@ -47,7 +47,7 @@ fn run() -> Result<(), String> {
         .find(|module| module.name == name)
         .ok_or_else(|| format!("`{name}` is not a module that is measured"))?;
     let counts = ops::first_calls(&module, &known)?;
-    for (call, counts) in FIRST_CALLS.iter().zip(counts) {
+    for (call, counts) in ops::calls_of(module.name, &FIRST_CALLS).iter().zip(counts) {
         println!(
             "{call} {} {} {} {}",
             counts.allocations, counts.bytes, counts.reads, counts.derivations

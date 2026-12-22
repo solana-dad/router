@@ -65,10 +65,11 @@ fn in_a_new_process(module: &Module, known: &Known) -> Vec<Counts> {
     );
     let text = String::from_utf8(out.stdout).expect("numbers and names");
     let lines: Vec<&str> = text.lines().collect();
-    assert_eq!(lines.len(), FIRST_CALLS.len(), "{text}");
+    let calls = ops::calls_of(module.name, &FIRST_CALLS);
+    assert_eq!(lines.len(), calls.len(), "{text}");
     lines
         .iter()
-        .zip(FIRST_CALLS)
+        .zip(calls)
         .map(|(line, call)| {
             let words: Vec<&str> = line.split_whitespace().collect();
             let number = |at: usize| words[at].parse::<u64>().expect("a count");
@@ -93,7 +94,8 @@ fn a_modules_first_calls_cost_what_its_later_ones_do() {
         // and this process are past their first calls from here on.
         let known = ops::known(&module).unwrap();
         let here = ops::first_calls(&module, &known).unwrap();
-        assert_eq!(here.len(), FIRST_CALLS.len());
+        let calls = ops::calls_of(module.name, &FIRST_CALLS);
+        assert_eq!(here.len(), calls.len());
         assert_eq!(
             ops::first_calls(&module, &known).unwrap(),
             here,
@@ -106,7 +108,7 @@ fn a_modules_first_calls_cost_what_its_later_ones_do() {
             .unwrap();
         let process = in_a_new_process(&module, &known);
         for (place, first) in [("thread", thread), ("process", process)] {
-            for ((call, first), later) in FIRST_CALLS.iter().zip(first).zip(&here) {
+            for ((call, first), later) in calls.iter().zip(first).zip(&here) {
                 if first != *later {
                     wrong.push(format!(
                         "{}.{call}: the first of a {place} is {first:?}; here, where the module \
@@ -145,7 +147,13 @@ fn the_first_calls_are_the_calls_of_the_table() {
         // A quote reads the accounts the table's quote of a pool just
         // opened reads, which on a pool whose own account holds all it is
         // priced on is none, and allocates nothing.
-        for (quote, side) in [(&first[2], "buy"), (&first[3], "sell")] {
+        let ways = ops::ways(module.name);
+        let first_of = |call: String| {
+            let calls = ops::calls_of(module.name, &FIRST_CALLS);
+            &first[calls.iter().position(|of| **of == call).unwrap()]
+        };
+        for side in ways {
+            let quote = first_of(format!("quote.{side}"));
             let opened = ops
                 .iter_mut()
                 .find(|op| op.name == format!("{}.quote.{side}.opened", module.name))
@@ -155,12 +163,14 @@ fn the_first_calls_are_the_calls_of_the_table() {
             assert_eq!(quote.allocations, 0, "{}", module.name);
         }
         // A leg is an instruction: it allocates.
-        for leg in [&first[4], &first[5]] {
+        for side in ways {
+            let leg = first_of(format!("leg.{side}"));
             assert!(leg.allocations >= 1, "{}", module.name);
         }
         // What an amount is worth at the spot rate is the table's row,
         // the first time too: it allocates and derives nothing.
-        for (worth, side) in [(&first[7], "buy"), (&first[8], "sell")] {
+        for side in ways {
+            let worth = first_of(format!("at_spot.{side}"));
             let row = ops
                 .iter_mut()
                 .find(|op| op.name == format!("{}.at_spot.{side}", module.name))

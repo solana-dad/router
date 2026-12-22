@@ -310,6 +310,10 @@ impl Bench {
         clock.leader_schedule_epoch = case.clock.leader_schedule_epoch;
         clock.unix_timestamp = case.clock.unix_timestamp;
         svm.set_sysvar(&clock);
+        // Every epoch of mainnet has as many slots: the library's own
+        // schedule starts with short ones, and a program that asks how far
+        // an epoch is gone would read another part of it.
+        svm.set_sysvar(&solana_epoch_schedule::EpochSchedule::without_warmup());
         // The rate matters: a venue that tops an account up to its rent
         // exemption charges the difference, and at another rate than the
         // one the recorded accounts were funded at a proof measures the

@@ -807,6 +807,250 @@ Not proved: a pool of more than two tokens, which the module does not open; a mi
 | Stabble Weighted Swap | 471,391,464 | `729ca2c3fbfe4c1f4e878533332cc25000b321dd7456499caa6ccb07bbf63315` |
 | Stabble Vault | 346,353,426 | `3f4a951238225053fd9f7abc4f292b2da2e2ff9ae18df84864395615997aabbc` |
 
+### Stableswap
+
+`tests/stableswap.rs`, on the six pairs of its four coins: USDC, USDT, CASH and xoUSD, the last two of Token-2022.
+
+Also proved: every account a swap reads and names; another wallet paid, another payer; the input written where the leg says; a frozen exchange and a fee past what the program takes, refused by both; the vault's last atom and every fee rounded as the program rounds it; a mint its issuer paused, refused by both.
+
+Not proved: a swap with the proof the exchange's router signs, which the module does not build; a mint that withholds a transfer fee (`unsupported`, none recorded). No exact output (the program pins only the input). No trade decoder.
+
+| Case | Slot | What it holds |
+|---|---:|---|
+| `stableswap-usdc-usdt` | 484,439,173 | 53,247.96 USDC against 33,965.12 USDT |
+| `stableswap-xousd-usdt` | 484,439,248 | 417,384.68 xoUSD against 33,965.12 USDT |
+| `stableswap-xousd-cash` | 484,439,342 | 418,180.68 xoUSD against 38,211.23 CASH, both of Token-2022 |
+| `stableswap-cash-usdc` | 484,439,420 | 38,211.23 CASH against 53,167.96 USDC |
+| `stableswap-cash-usdt` | 484,439,494 | 38,211.23 CASH against 33,965.27 USDT |
+| `stableswap-xousd-usdc` | 484,439,573 | 417,464.68 xoUSD against 53,167.96 USDC |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---:|---|
+| Stableswap | 425,370,986 | `45d0063bc7a98d62989f182378937da3b9be60da4c2aafcefb3243c5cfebd7b6` |
+
+### Perena
+
+`tests/perena.rs`, on the five pools of two coins that trade: USDC against USDG, FDUSD, MOVEUSD, wM and AUSD. The program solves its curve in floating point and holds the answer to it in integers; the module's answer is the integer one, and the program pays it at every size, input pinned and output pinned.
+
+Also proved: every account a swap reads and names; another wallet paid, another payer; the input written where the leg says; the last atom of a reserve; a paused pool, refused by both.
+
+Not proved: the program's pools of three coins, which the module does not open; a coin whose rate is not one (`unsupported`; every pool of one is paused). No trade decoder.
+
+| Case | Slot | What it holds |
+|---|---:|---|
+| `perena-usdc-usdg` | 484,439,671 | 3,982.77 USDC against 3,861.72 USDG of Token-2022 |
+| `perena-usdc-fdusd` | 484,439,740 | 534.95 USDC against 1,147.74 FDUSD |
+| `perena-usdc-moveusd` | 484,439,807 | 3.00 USDC against 194.47 MOVEUSD |
+| `perena-usdc-wm` | 484,439,875 | 0.05 USDC against 0.05 wM of Token-2022 |
+| `perena-usdc-ausd` | 484,439,966 | 11.83 USDC against 7,482.97 AUSD |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---:|---|
+| Perena Numeraire | 329,553,166 | `177325c4ccc46e85c4584a10d6c7a7d15fd83d9f5949bbe554e45570227e8775` |
+
+### Perena Star V2
+
+`tests/bankineco.rs`, on four of its vaults, each of which mints and burns its share for USDC. The instructions carry no minimum, so what reaches the trader is compared with the quote at every size; alone, a leg is built through the `swap` program.
+
+Also proved: every account a swap reads and names; another wallet named to receive, refused by both; another payer; the input written where the leg says; a halted vault, a price too old, the window of withdrawals and the vault's most value, held to the atom.
+
+Not proved: the shares of a tranche, which are other mints; what a vault has lent or invested (`no_depth` past what it holds). No exact output (no instruction). No trade decoder.
+
+| Case | Slot | What it holds |
+|---|---:|---|
+| `bankineco-usd-star` | 484,440,035 | 7,236,287.43 shares of USD*, two tranches beside them, 43,288.73 USDC held |
+| `bankineco-susd-fr` | 484,440,105 | 4,566,459.15 shares, 20,861.97 USDC held |
+| `bankineco-perena-credit` | 484,440,204 | 5,801,959.60 shares, 83.55 USDC held |
+| `bankineco-coalesce-credit` | 484,440,274 | 15 shares, 14.50 USDC held |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---:|---|
+| Perena Star V2 | 476,035,109 | `1a00869f937734887774aa3bf5bb3a17f5b78cc1be15c03506c82426da04ee6d` |
+
+### Sanctum SOLS
+
+`tests/sanctum_sols.rs`, on both pools there are, which mint their token for wrapped SOL one for one and give it back. Neither instruction carries a minimum and the rate never moves: a leg asked for an atom more is declined.
+
+Also proved: every account a swap reads and names; another wallet paid, another payer; the input written where the leg says; a pool gives what it holds over its rent, and no more, by both.
+
+Not proved: native SOL in or out, which other instructions of the program move. No exact output (no instruction). No trade decoder.
+
+| Case | Slot | What it holds |
+|---|---:|---|
+| `sanctum-sols-swsol` | 484,440,334 | 2,040.29 of the token out |
+| `sanctum-sols-small` | 484,440,398 | 20.06 out |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---:|---|
+| Sanctum SOLS | 451,354,174 | `84694df6a52f948f8d45acf79a989de2699bd056038d61056cbbfa746dac46da` |
+
+### SPL Stake Pool, Sanctum Single, Sanctum Multi
+
+`tests/stake_pool.rs`, on eleven pools of the stake pool program's three deploys, SOL in for the pool's token and out of its reserve. All three run one executable, and one module's code. SOL is the trader's own lamports either way, held to the lamport.
+
+Also proved: every account a swap reads and names; another wallet paid; another payer; the input written where the leg says; a pool of another epoch, refused by both; a way that wants a signature, `inactive`; the referral's share, a fee whose account is closed, and the reserve to its last lamport, as the program has them.
+
+Not proved: a pool whose token withholds a transfer fee (`unsupported`); stake accounts in and out, which are no swap of two tokens; a deposit the pool's own authority signs. No exact output (no instruction). No trade decoder.
+
+| Case | Slot | What it holds |
+|---|---:|---|
+| `stake-pool-free` | 484,441,950 | 144.70 of the token out, no fee either way |
+| `stake-pool-fee-in` | 484,441,698 | 1,596.49 out, a fee on the way in |
+| `stake-pool-fee-out` | 484,441,778 | 66,065.10 out, a fee on the way out |
+| `stake-pool-21-validators` | 484,441,857 | 63.92 out, over 21 validators |
+| `stake-pool-referral` | 484,442,027 | 3.70 out, a share of the fee to the referrer |
+| `sanctum-single-bybit` | 484,442,108 | 797,746.78 out, on one validator |
+| `sanctum-single-token-2022` | 484,442,187 | 0.10 out of a token of Token-2022 that withholds a fee of its transfers, which the module does not price |
+| `sanctum-single-no-fee-account` | 484,442,268 | 251.09 out, the account of the fee closed |
+| `sanctum-single-signed` | 484,442,342 | 1,477,661.94 out, its deposits signed |
+| `sanctum-multi-39-validators` | 484,442,419 | 289,520.13 out, over 39 validators |
+| `sanctum-multi-deposits-only` | 484,442,502 | 94,288.54 out, its withdrawals signed |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---:|---|
+| SPL Stake Pool | 469,669,929 | `40ff077967f1616ea2e14088dbb13c918a93f185ea1a60f87b8025f198f844c7` |
+| Sanctum Single | 469,964,062 | `40ff077967f1616ea2e14088dbb13c918a93f185ea1a60f87b8025f198f844c7` |
+| Sanctum Multi | 469,964,029 | `40ff077967f1616ea2e14088dbb13c918a93f185ea1a60f87b8025f198f844c7` |
+
+### Solayer
+
+`tests/solayer.rs`, on five of its endogenous vaults, each of which gives a token for sSOL one for one and takes it back. Neither instruction carries a minimum and the rate never moves: a leg asked for an atom more is declined.
+
+Also proved: every account a swap reads and names; another wallet named to receive, refused by both; another payer; the input written where the leg says; a vault gives what it holds, and no more, by both.
+
+Not proved: SOL into sSOL itself, which is a stake pool's. No exact output (no instruction). No trade decoder.
+
+| Case | Slot | What it holds |
+|---|---:|---|
+| `solayer-sonic` | 484,443,463 | 20,434.13 sSOL held |
+| `solayer-hashkey` | 484,443,820 | 1,139.79 held |
+| `solayer-bitget` | 484,444,102 | 1,100.18 held |
+| `solayer-bybit` | 484,444,371 | 0.42 held |
+| `solayer-okx` | 484,444,644 | a thousand atoms held |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---:|---|
+| Solayer Endogenous | 302,204,161 | `1ff1b7ffec13ef06b8d4d6858877b3bbb2333a4db5bf97f7cff22b6fc7f150b8` |
+
+### xORCA
+
+`tests/xorca.rs`, on the one staking vault. A stake carries no minimum, so what reaches the trader is compared with the quote at every size; alone, a leg is built through the `swap` program.
+
+Also proved: every account a swap reads and names; another wallet named to receive, refused by both; another payer; the input written where the leg says; xORCA is not swapped back, since an unstake waits; what the vault owes to those who wait is not counted, by both.
+
+Not proved: an unstake, which pays after a wait and is no swap. No exact output (no instruction). No trade decoder.
+
+| Case | Slot | What it holds |
+|---|---:|---|
+| `xorca-vault` | 484,455,571 | 10,388,319.65 ORCA held, 5,894,988.10 xORCA out |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---:|---|
+| xORCA | 370,039,372 | `44d5ac6e34b4584890c44d72ea3f9af5ab2f8fcf2874a5f3a78ab6bc264f786b` |
+
+### VaultLiquid Unstake
+
+`tests/vault_liquid.rs`, on five markets of its one pool of SOL. A sale of a stake pool's token pins what goes in, a purchase what comes out, both to the atom.
+
+Also proved: every account a swap reads and names; another wallet paid; the input written where the leg says; a market that is off, a stake pool of another epoch and a pool short of SOL, refused by both; the markets of a token that does not trade, `inactive`.
+
+Not proved: a purchase that pins its input and a sale that pins its output (no instruction). No trade decoder.
+
+| Case | Slot | What it holds |
+|---|---:|---|
+| `vault-liquid-jupsol` | 484,455,999 | 113.27 JupSOL held |
+| `vault-liquid-bybit` | 484,456,130 | 2,276.75 bbSOL held |
+| `vault-liquid-bnsol` | 484,456,266 | 16.52 BNSOL held |
+| `vault-liquid-disabled` | 484,456,402 | a market that does not trade |
+| `vault-liquid-stale` | 484,456,541 | a token whose stake pool is an epoch behind |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---:|---|
+| VaultLiquid Unstake | 419,656,198 | `d34380ae5125b096ebd6c518aa89f9614a486d5b8fb00d7d2e62b46250f42296` |
+
+### Helium Network
+
+`tests/helium.rs`, on both treasuries, MOBILE and IOT redeemed for HNT. The program ignores the least output it is given, so what reaches the trader is compared with the quote at every size; alone, a leg is built through the `swap` program.
+
+Also proved: every account a swap reads and names; another wallet paid, another payer; the input written where the leg says; HNT is not swapped back; the circuit breaker lets out in its window what the module says, to the atom.
+
+Not proved: a treasury of another curve than the two there are. No exact output (no instruction). No trade decoder.
+
+| Case | Slot | What it holds |
+|---|---:|---|
+| `helium-mobile` | 484,455,671 | 5,274,239.06 HNT against 39,417,321,593.72 MOBILE |
+| `helium-iot` | 484,455,833 | 2,223,118.66 HNT against 14,690,478,146.91 IOT |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---:|---|
+| Helium Treasury Management | 339,861,344 | `bbf6488f8e10e220c2b05704dbaa60ed1fc715ca2134c0f565d22b3455a86cbe` |
+| Helium Circuit Breaker | 339,861,292 | `41ba5e90d421afaa295a7677f4702bfe2fbf6f6a47113bb526a0b2b7dfa798ec` |
+
+### Jupiter Lend Earn
+
+`tests/jup_earn.rs`, on seven of its markets. A deposit pins what goes in, a withdrawal what goes in or what comes out, all to the atom.
+
+Also proved: every account a swap reads and names; another payer; another wallet named to receive, declined; the input written where the leg says; the rate a second, an hour, a month and a year later; the lending market's withdrawal limit, written a thousand tokens away, to the atom; a market the lending market paused, refused by both.
+
+Not proved: a deposit that pins its output (the program can pay an atom less); what the lending market's vault holds past what is not lent, which the module leaves out (`no_depth`) and the program pays on six of the seven; a market of USDGO, whose token account costs more to create than the heaviest mint recorded here, which the margin pays. No trade decoder.
+
+| Case | Slot | What it holds |
+|---|---:|---|
+| `jup-earn-usdc` | 484,472,259 | 351,293,316.74 jlUSDC, 50,907,422.23 USDC held by the lending market |
+| `jup-earn-usdt` | 484,472,364 | 14,516,748.38 jlUSDT, 3,226,556.26 USDT held |
+| `jup-earn-sol` | 484,472,467 | 312,571.77 jlWSOL, 521,048.37 SOL held |
+| `jup-earn-jupusd` | 484,472,570 | 32,446,941.84 jlJupUSD, 4,479,977.88 JupUSD held |
+| `jup-earn-usds` | 484,472,676 | 1,433,315.10 jlUSDS, 117,008.34 USDS of Token-2022 held |
+| `jup-earn-eurc` | 484,472,778 | 2,714,857.52 jlEURC, 423,217.68 EURC held |
+| `jup-earn-usdg` | 484,472,887 | 3,748,730.88 jlUSDG, 833,291.71 USDG of Token-2022 held |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---:|---|
+| Jupiter Lend Earn | 453,954,884 | `043ec5c874ddfbe0a9338620a788de96523c0c0b16df619710c53f66f0d4b473` |
+| Jupiter Lend Earn, the rewards | 453,954,509 | `58a18fe98d5e59a57e3af8ee49a41369bd60d96c5ad6302243f9d40bf87cbde8` |
+| JupLend, the market | 453,953,579 | `afc2ffb48042500766b47dada39603d2aeb36caab3751ad37b4ffafcd437883b` |
+
+### Huma
+
+`tests/huma.rs`, on both modes of its one open pool, USDC deposited for PST and for the mode that earns nothing, and withdrawn at once. The instructions carry no minimum, so what reaches the trader is compared with the quote at every size; alone, a leg is built through the `swap` program.
+
+Also proved: every account a swap reads and names; another payer; another wallet named to receive, declined; the input written where the leg says; the largest withdrawal, to the atom, and those around what the pool's own account can pay, where the rest comes out of Jupiter Lend Earn; the rate of a later second; the five days after which a withdrawal waits for the other mode's count, to the second; the lender's account, opened by the first withdrawal alone.
+
+Not proved: a withdrawal while the pool lends elsewhere (`unsupported`). No exact output (no instruction). No trade decoder.
+
+| Case | Slot | What it holds |
+|---|---:|---|
+| `huma-pst` | 484,473,124 | 375,291,219.04 PST, 601,899.93 USDC at hand and 11,004,431.86 jlUSDC |
+| `huma-maxi` | 484,473,261 | 380,520.24 tokens of the mode that earns nothing, the same USDC and jlUSDC |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---:|---|
+| Huma | 426,862,901 | `c74e82486deee0ae0a4dadc2df39c8e5c77b6e31b087664b2d9ac2d3594c7d8d` |
+| Jupiter Lend Earn | 453,954,884 | `043ec5c874ddfbe0a9338620a788de96523c0c0b16df619710c53f66f0d4b473` |
+| JupLend, the market | 453,953,579 | `afc2ffb48042500766b47dada39603d2aeb36caab3751ad37b4ffafcd437883b` |
+
+### Voltr
+
+`tests/voltr.rs`, on seven vaults, each of which mints a share for its asset and burns it. The instructions carry no minimum, so what reaches the trader is compared with the quote at every size; alone, a leg is built through the `swap` program.
+
+Also proved: every account a swap reads and names; another payer; another wallet named to receive, declined; the input written where the leg says; the largest withdrawal a vault pays, to the atom of what it holds idle; the rate of a later second, with a yearly fee and with a profit given out over time; each way stopped by the vault's admin and by the program's, refused by both.
+
+Not proved: a withdrawal of a vault where it waits (`unsupported`); an asset that withholds a transfer fee (`unsupported`, none recorded). No exact output (no instruction). No trade decoder.
+
+| Case | Slot | What it holds |
+|---|---:|---|
+| `voltr-usdc` | 484,473,379 | 24,572.18 shares, 0.57 USDC idle |
+| `voltr-charges` | 484,473,450 | 0.08 shares, 1,390.38 USDC idle, a charge on what is deposited or withdrawn |
+| `voltr-yearly-fee` | 484,473,525 | 0.04 shares, 0.05 SOL idle, a yearly fee |
+| `voltr-profit-over-time` | 484,473,598 | 14,615.96 shares, 0.49 USDC idle, a profit given out over time |
+| `voltr-sol-lst` | 484,473,677 | 435.19 shares, 8.01 of a stake pool's token idle |
+| `voltr-token-2022` | 484,473,748 | 146.16 shares, 120.75 USDG of Token-2022 idle |
+| `voltr-waits` | 484,473,823 | 1,318,745.71 shares, 1,559.41 USDC idle, withdrawals that wait |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---:|---|
+| Voltr Vault | 445,223,838 | `084add59613719efc87260ed24d83fa4f61638bcac242aa413d8d16e84cd4df9` |
+
 ## A route through the `swap` program
 
 `tests/route.rs` runs what `dad-assembler` builds for a route, unchanged, on

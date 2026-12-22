@@ -1,6 +1,7 @@
 add-decimals 137
 aldrin 163
 archer 130
+bankineco 142
 bonkswap 166
 byreal 129
 crema 164
@@ -11,6 +12,9 @@ fluxbeam 128
 gavel 196
 guacswap 171
 heaven 11
+helium 150
+huma 152
+jup-earn 151
 juplend 135
 manifest 131
 meteora-damm-v1 6
@@ -25,6 +29,7 @@ orca-v2 161
 orca-whirlpool 10
 pancakeswap 133
 penguin 169
+perena 141
 pumpfun 0
 pumpswap 1
 raydium-clmm 4
@@ -32,11 +37,20 @@ raydium-cpmm 3
 raydium-launchlab 5
 raydium-v4 2
 saber 136
+sanctum-multi 146
+sanctum-single 145
+sanctum-sols 143
 saros 172
 saros-dlmm 173
 scale-amm 179
+solayer 147
 stabble-clmm 175
 stabble-stable 138
 stabble-weighted 139
+stableswap 140
+stake-pool 144
 stepn 168
 token-swap 162
+vault-liquid 149
+voltr 153
+xorca 148

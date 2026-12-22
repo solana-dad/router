@@ -1,0 +1,17 @@
+# dad-venue-stableswap: the exchange of stablecoins whose pairs trade one
+# for one, less a fee of the pair's each way.
+[package]
+name = "dad-venue-stableswap"
+description = "The Stableswap module: pairs of stablecoins that trade one for one out of shared vaults, less a fee in basis points that is the pair's each way."
+version = "0.1.0"
+edition.workspace = true
+rust-version = "1.98"
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+
+[dependencies]
+# Token accounts, mints and the addresses derived from them.
+dad-token = { version = "0.1.1", path = "../../crates/token" }
+# The contract.
+dad-venue = { version = "0.1.1", path = "../../crates/venue" }

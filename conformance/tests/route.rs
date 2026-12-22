@@ -833,6 +833,170 @@ fn a_stabble_weighted_swap_then_a_stable_swap_pay_the_two_quotes() {
     assert!(outcome.compute_units <= u64::from(route.compute_units));
 }
 
+/// **Each venue's row, written by the admin's `set_venue`, carries its
+/// venue's legs through the `swap` program and pays the quotes**: a chain
+/// of one or two recorded pools a venue, the mint that goes in being the
+/// first pool's other side of what its next one takes, or the one named.
+/// The venues whose instruction carries no minimum go alone here, as they
+/// always do.
+#[test]
+fn a_row_written_by_the_admin_carries_its_venues_legs() {
+    use dad_token::address::WRAPPED_SOL_MINT as SOL;
+    const USDC: Address = Address::from_str_const("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
+    const SSOL: Address = Address::from_str_const("sSo14endRuUbvQaJS3dq36Q829a3A6BEfoeeRGJywEh");
+    const HNT: Address = Address::from_str_const("hntyVP6YFm1Hg25TN9WGLqM12b8TQmcknKrdu1oxWux");
+    const XORCA: Address = Address::from_str_const("xorcaYqbXUNz3474ubUMJAdu2xgPsew3rUCe5ughT3N");
+    let perena = ("perena-usdc-usdg", &dad_venue_perena::MODULE as &dyn Venue);
+    /// The mint between the legs (or paid out by the one leg), and what
+    /// goes in.
+    type Chain<'a> = (Address, u64, Vec<(&'a str, &'a dyn Venue)>);
+    let chains: Vec<Chain<'_>> = vec![
+        (
+            USDC,
+            1_000_000,
+            vec![
+                perena,
+                ("stableswap-usdc-usdt", &dad_venue_stableswap::MODULE),
+            ],
+        ),
+        (
+            USDC,
+            1_000_000,
+            vec![perena, ("bankineco-usd-star", &dad_venue_bankineco::MODULE)],
+        ),
+        (
+            USDC,
+            1_000_000,
+            vec![perena, ("jup-earn-usdc", &dad_venue_jup_earn::MODULE)],
+        ),
+        (
+            USDC,
+            5_000_000,
+            vec![perena, ("huma-pst", &dad_venue_huma::MODULE)],
+        ),
+        (
+            USDC,
+            1_000_000,
+            vec![perena, ("voltr-usdc", &dad_venue_voltr::MODULE)],
+        ),
+        (
+            SOL,
+            10_000_000,
+            vec![
+                ("sanctum-sols-swsol", &dad_venue_sanctum_sols::MODULE),
+                ("stake-pool-free", &dad_venue_stake_pool::MODULE),
+            ],
+        ),
+        (
+            SOL,
+            10_000_000,
+            vec![
+                ("sanctum-single-bybit", &dad_venue_sanctum_single::MODULE),
+                (
+                    "sanctum-multi-39-validators",
+                    &dad_venue_sanctum_multi::MODULE,
+                ),
+            ],
+        ),
+        (
+            SOL,
+            10_000_000,
+            vec![
+                ("vault-liquid-jupsol", &dad_venue_vault_liquid::MODULE),
+                ("stake-pool-fee-in", &dad_venue_stake_pool::MODULE),
+            ],
+        ),
+        (
+            SSOL,
+            10_000_000,
+            vec![
+                ("solayer-sonic", &dad_venue_solayer::MODULE),
+                ("solayer-bitget", &dad_venue_solayer::MODULE),
+            ],
+        ),
+        (
+            HNT,
+            1_000_000_000,
+            vec![("helium-mobile", &dad_venue_helium::MODULE)],
+        ),
+        (
+            XORCA,
+            1_000_000,
+            vec![("xorca-vault", &dad_venue_xorca::MODULE)],
+        ),
+    ];
+    for (through, amount, legs) in chains {
+        let what = legs[legs.len() - 1].0;
+        // On the clock of the case recorded last.
+        let (first, mut bench) = (legs.iter())
+            .map(|(name, _)| case(name))
+            .max_by_key(|(case, _)| case.slot)
+            .unwrap();
+        for (name, _) in &legs {
+            let (other, _) = case(name);
+            if other.slot != first.slot {
+                add(&mut bench, &other, &first);
+            }
+        }
+        add(&mut bench, &case("swap-deploy").0, &first);
+        let mut deploy = deploy(&mut bench, &[]);
+        let admin = dad_swap_admin::Deploy::at(deploy.program);
+        let mut rows: Vec<&dyn Venue> = legs.iter().map(|(_, venue)| *venue).collect();
+        rows.dedup_by_key(|venue| venue.info().id);
+        for (slot, venue) in rows.into_iter().enumerate() {
+            let row = venue.row().of(venue.info()).unwrap().encode();
+            bench
+                .send(&[admin.set_venue(bench.trader, slot as u8, &row)])
+                .unwrap_or_else(|why| panic!("{what}: its row: {why:?}"));
+        }
+        deploy.config_data = bench.account(&deploy.config).unwrap().data;
+
+        let pools: Vec<Arc<dyn Pool>> = legs
+            .iter()
+            .map(|(name, venue)| pool_of(&case(name).0, &bench, *venue))
+            .collect();
+        let given = pools[0].pair().other(&through).unwrap();
+        let mut steps = vec![step(&bench, &*pools[0], given.mint, amount, Mode::ExactIn)];
+        for pool in &pools[1..] {
+            let fed = steps[steps.len() - 1].amount_out;
+            steps.push(step(&bench, &**pool, through, fed, Mode::ExactIn));
+        }
+        let last = &steps[steps.len() - 1];
+        let paid = pools[pools.len() - 1].pair().side(&last.output).unwrap();
+        let trader = bench.trader;
+        let source = bench
+            .fund(&trader, &given.mint, &given.token_program, amount)
+            .unwrap();
+        let destination = dad_token::pda::ata(&trader, &paid.token_program, &paid.mint).unwrap();
+        let held: Vec<&dyn Pool> = pools.iter().map(|pool| &**pool).collect();
+        let route = built_on(
+            &bench,
+            first.rent_lamports_per_byte,
+            &deploy,
+            &held,
+            &steps,
+            Mode::ExactIn,
+        )
+        .unwrap_or_else(|why| panic!("{what}: {why:?}"));
+        assert_eq!(route.form, Form::Route, "{what}");
+        let outcome = bench
+            .send(&route.instructions)
+            .unwrap_or_else(|why| panic!("{what}: {why:?}"));
+        assert_eq!(outcome.token_delta(&source), -i128::from(amount), "{what}");
+        assert_eq!(
+            outcome.token_delta(&destination),
+            i128::from(last.amount_out),
+            "{what}"
+        );
+        assert!(
+            outcome.compute_units <= u64::from(route.compute_units),
+            "{what}: {} of {}",
+            outcome.compute_units,
+            route.compute_units
+        );
+    }
+}
+
 /// **A split as built runs, and pays its two quotes to the atom**: SOL to
 /// USDC, three fifths on the DLMM pool and two on a Raydium CPMM pool
 /// (recorded on its own and put on the same bench), built as one

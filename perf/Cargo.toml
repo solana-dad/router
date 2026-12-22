@@ -78,6 +78,7 @@ dad-venue-meteora-damm-v1 = { path = "../venues/meteora-damm-v1" }
 dad-venue-aldrin = { path = "../venues/aldrin" }
 dad-venue-scale-amm = { path = "../venues/scale-amm" }
 dad-venue-archer = { path = "../venues/archer" }
+dad-venue-bankineco = { path = "../venues/bankineco" }
 dad-venue-byreal = { path = "../venues/byreal" }
 dad-venue-crema = { path = "../venues/crema" }
 dad-venue-deriverse = { path = "../venues/deriverse" }
@@ -85,6 +86,9 @@ dad-venue-dlmm-pro = { path = "../venues/dlmm-pro" }
 dad-venue-fluxbeam = { path = "../venues/fluxbeam" }
 dad-venue-gavel = { path = "../venues/gavel" }
 dad-venue-heaven = { path = "../venues/heaven" }
+dad-venue-helium = { path = "../venues/helium" }
+dad-venue-huma = { path = "../venues/huma" }
+dad-venue-jup-earn = { path = "../venues/jup-earn" }
 dad-venue-juplend = { path = "../venues/juplend" }
 dad-venue-manifest = { path = "../venues/manifest" }
 dad-venue-meteora-damm-v2 = { path = "../venues/meteora-damm-v2" }
@@ -97,8 +101,9 @@ dad-venue-orca-v2 = { path = "../venues/orca-v2" }
 dad-venue-openbook-v2 = { path = "../venues/openbook-v2" }
 dad-venue-orca-whirlpool = { path = "../venues/orca-whirlpool", features = ["count"] }
 dad-venue-pancakeswap = { path = "../venues/pancakeswap" }
-dad-venue-stabble-clmm = { path = "../venues/stabble-clmm" }
 dad-venue-penguin = { path = "../venues/penguin" }
+dad-venue-perena = { path = "../venues/perena" }
+dad-venue-stabble-clmm = { path = "../venues/stabble-clmm" }
 dad-venue-pumpfun = { path = "../venues/pumpfun" }
 dad-venue-pumpswap = { path = "../venues/pumpswap" }
 dad-venue-raydium-clmm = { path = "../venues/raydium-clmm", features = ["count"] }
@@ -110,8 +115,17 @@ dad-venue-saros-dlmm = { path = "../venues/saros-dlmm" }
 dad-venue-stepn = { path = "../venues/stepn" }
 dad-venue-token-swap = { path = "../venues/token-swap" }
 dad-venue-saber = { path = "../venues/saber" }
+dad-venue-sanctum-multi = { path = "../venues/sanctum-multi" }
+dad-venue-sanctum-single = { path = "../venues/sanctum-single" }
+dad-venue-sanctum-sols = { path = "../venues/sanctum-sols" }
+dad-venue-solayer = { path = "../venues/solayer" }
 dad-venue-stabble-stable = { path = "../venues/stabble-stable" }
 dad-venue-stabble-weighted = { path = "../venues/stabble-weighted" }
+dad-venue-stableswap = { path = "../venues/stableswap" }
+dad-venue-stake-pool = { path = "../venues/stake-pool" }
+dad-venue-vault-liquid = { path = "../venues/vault-liquid" }
+dad-venue-voltr = { path = "../venues/voltr" }
+dad-venue-xorca = { path = "../venues/xorca" }
 
 # The release's own, so that a time read here is of the same code.
 [profile.release]

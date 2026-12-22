@@ -1,0 +1,17 @@
+# dad-venue-solayer: Solayer's vaults, which wrap a token one for one in a
+# token of their own.
+[package]
+name = "dad-venue-solayer"
+description = "The Solayer module: vaults whose token is minted for the token they hold and burnt for it, one for one."
+version = "0.1.0"
+edition.workspace = true
+rust-version = "1.98"
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+
+[dependencies]
+# Token accounts, mints and the addresses derived from them.
+dad-token = { version = "0.1.1", path = "../../crates/token" }
+# The contract.
+dad-venue = { version = "0.1.1", path = "../../crates/venue" }

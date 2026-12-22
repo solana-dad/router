@@ -10,10 +10,11 @@
 use std::path::Path;
 
 /// Each folder of `venues/`, its module's identifier and its label.
-const MODULES: [(&str, &str, &str); 42] = [
+const MODULES: [(&str, &str, &str); 56] = [
     ("add-decimals", "SaberDecimals", "Saber (Decimals)"),
     ("aldrin", "Aldrin", "Aldrin"),
     ("archer", "Archer", "Archer"),
+    ("bankineco", "PerenaStar", "Perena Star V2"),
     ("bonkswap", "Bonkswap", "Bonkswap"),
     ("byreal", "Byreal", "Byreal"),
     ("crema", "Crema", "Crema"),
@@ -24,6 +25,9 @@ const MODULES: [(&str, &str, &str); 42] = [
     ("gavel", "Gavel", "Gavel"),
     ("guacswap", "Guacswap", "Guacswap"),
     ("heaven", "Heaven", "Heaven"),
+    ("helium", "Helium", "Helium Network"),
+    ("huma", "Huma", "Huma"),
+    ("jup-earn", "JupLendEarn", "Jupiter Lend Earn"),
     ("juplend", "JupLend", "JupLend AMM"),
     ("manifest", "Manifest", "Manifest"),
     ("meteora-damm-v1", "MeteoraDammV1", "Meteora DAMM V1"),
@@ -38,6 +42,7 @@ const MODULES: [(&str, &str, &str); 42] = [
     ("orca-whirlpool", "OrcaWhirlpool", "Orca Whirlpool"),
     ("pancakeswap", "PancakeSwap", "PancakeSwap"),
     ("penguin", "Penguin", "Penguin"),
+    ("perena", "Perena", "Perena"),
     ("pumpfun", "PumpFunBc", "PumpFun"),
     ("pumpswap", "PumpSwap", "PumpSwap"),
     ("raydium-clmm", "RaydiumClmm", "Raydium CLMM"),
@@ -45,9 +50,13 @@ const MODULES: [(&str, &str, &str); 42] = [
     ("raydium-launchlab", "RaydiumLaunchLab", "RaydiumLaunchpad"),
     ("raydium-v4", "RaydiumV4", "Raydium AMM V4"),
     ("saber", "Saber", "Saber"),
+    ("sanctum-multi", "SanctumMulti", "Sanctum Multi"),
+    ("sanctum-single", "SanctumSingle", "Sanctum Single"),
+    ("sanctum-sols", "SanctumSols", "Sanctum SOLS"),
     ("saros", "Saros", "Saros"),
     ("saros-dlmm", "SarosDlmm", "Saros DLMM"),
     ("scale-amm", "ScaleAmm", "Scale Amm"),
+    ("solayer", "Solayer", "Solayer"),
     ("stabble-clmm", "StabbleClmm", "Stabble CLMM"),
     ("stabble-stable", "StabbleStableSwap", "Stabble Stable Swap"),
     (
@@ -55,8 +64,13 @@ const MODULES: [(&str, &str, &str); 42] = [
         "StabbleWeightedSwap",
         "Stabble Weighted Swap",
     ),
+    ("stableswap", "Stableswap", "Stableswap"),
+    ("stake-pool", "SplStakePool", "SPL Stake Pool"),
     ("stepn", "StepN", "StepN"),
     ("token-swap", "TokenSwap", "Token Swap"),
+    ("vault-liquid", "VaultLiquidUnstake", "VaultLiquidUnstake"),
+    ("voltr", "Voltr", "Voltr"),
+    ("xorca", "XOrca", "XOrca"),
 ];
 
 /// The folders of `venues/` that hold a crate, in the order of their
@@ -135,7 +149,7 @@ fn public_registry_numbers_are_unique_and_pinned() {
 /// `includeDex`, `excludeDex` or a step's `label`. A spelling that named
 /// a venue and names none any more would make `excludeDex` let the venue
 /// through.
-const SPELLINGS: [(&str, &[&str]); 37] = [
+const SPELLINGS: [(&str, &[&str]); 51] = [
     ("Aldrin", &["Aldrin"]),
     ("Scale Amm", &["Scale Amm", "ScaleAmm"]),
     ("Archer", &["Archer"]),
@@ -241,6 +255,20 @@ const SPELLINGS: [(&str, &[&str]); 37] = [
         "Stabble Weighted Swap",
         &["Stabble Weighted Swap", "StabbleWeightedSwap"],
     ),
+    ("Stableswap", &["Stableswap"]),
+    ("Perena", &["Perena"]),
+    ("Perena Star V2", &["Perena Star V2", "PerenaStar"]),
+    ("Sanctum SOLS", &["Sanctum SOLS", "SanctumSols"]),
+    ("SPL Stake Pool", &["SPL Stake Pool", "SplStakePool"]),
+    ("Sanctum Single", &["Sanctum Single", "SanctumSingle"]),
+    ("Sanctum Multi", &["Sanctum Multi", "SanctumMulti"]),
+    ("Solayer", &["Solayer"]),
+    ("XOrca", &["XOrca"]),
+    ("VaultLiquidUnstake", &["VaultLiquidUnstake"]),
+    ("Helium Network", &["Helium Network", "Helium"]),
+    ("Jupiter Lend Earn", &["Jupiter Lend Earn", "JupLendEarn"]),
+    ("Huma", &["Huma"]),
+    ("Voltr", &["Voltr"]),
 ];
 
 #[test]
