@@ -302,10 +302,10 @@ program holds less than the others:
 |---|---|
 | `Pool::requires_swap_program()` | `true` where the venue's program holds no minimum: it fills what it can and succeeds. Its legs are then built only inside the `swap` program, which holds the route's floor; a direct swap is declined, and so is every route while no row of the config names the venue. |
 | `Pool::amount_in_divisor(input)` | The atoms in one lot of the input, where the number at `amount_in_at` is of lots. The route divides what reaches the leg by it. `None`: the number is of atoms. |
-| `Pool::keeps_input(input)` | `true` where the leg may leave a part of its input in its source: what is under a lot, or under the price of one. The route then holds its source to spend at most the input, not all of it, and an account in the middle that the leg takes from is not closed. |
+| `Pool::keeps_input(query)` | What the leg may leave of the query's amount in its source: `Kept::Dust`, atoms worth less than an atom of the output, or `Kept::Lots`, what is under a lot or under the price of one. The route then holds its source to spend at most the input, not all of it. An account in the middle that the leg takes from closes over dust where it is wrapped SOL, and over nothing else: dust in another mint is routed only through an account the wallet has, since one made for the route would stay open and cost its rent. Asked of one amount, it answers for the reserves the swap may land on, not only for those it reads. |
 
 A module that answers one of them says why in the page of its crate; the
-others keep the defaults (`false`, `None`, `false`).
+others keep the defaults (`false`, `None`, `Kept::Nothing`).
 
 ## Two facts a route depends on
 

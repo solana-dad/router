@@ -18,7 +18,7 @@ use dad_conformance::proof::{
     with_input,
 };
 use dad_conformance::{Bench, Case};
-use dad_venue::{check, Address, Candidate, Mode, Pool, Query, Refusal, Role, Venue, Walk};
+use dad_venue::{check, Address, Candidate, Kept, Mode, Pool, Query, Refusal, Role, Venue, Walk};
 use dad_venue_fluxbeam::{program, FluxBeamPool, MODULE};
 
 const CASES: &str = "fluxbeam-";
@@ -320,7 +320,7 @@ fn a_swap_another_wallet_pays_for_costs_the_trader_its_amounts_only() {
 /// pays what the module quotes for that amount.
 #[test]
 fn another_amount_written_where_the_leg_says_is_the_amount_traded() {
-    let (mut ran_all, mut no_price, mut no_place) = (0, 0, 0);
+    let (mut ran_all, mut no_price, mut left) = (0, 0, 0);
     for (name, case, fresh) in priced_cases() {
         let pool = open(&fresh, &case);
         let pair = pool.pair();
@@ -345,18 +345,21 @@ fn another_amount_written_where_the_leg_says_is_the_amount_traded() {
             };
             let mut bench = fresh.clone();
             let req = request(&bench, &*pool, &input, built_for, 1, Mode::ExactIn);
-            // A leg the program would not take whole names no place: it
-            // goes alone, its data verbatim.
-            let leg = pool
-                .leg(&req, &bench.chain(), &bench.clock())
-                .unwrap_or_else(|why| panic!("{what}: {why}"));
-            if leg.amount_in_at.is_none() {
-                assert!(
-                    takes(&fresh, &case, &input, built_for) < built_for,
-                    "{what}: no place, and the input is taken whole"
+            // What the program does not take, the pool says it may leave.
+            if takes(&fresh, &case, &input, written) < written {
+                assert_eq!(
+                    pool.keeps_input(&Query {
+                        accounts: &fresh.chain(),
+                        clock: &fresh.clock(),
+                        input,
+                        amount: written,
+                        mode: Mode::ExactIn,
+                        walk: Walk::WIDEST,
+                    }),
+                    Kept::Dust,
+                    "{what}"
                 );
-                no_place += 1;
-                continue;
+                left += 1;
             }
             let ran = with_input(&mut bench, &*pool, &req, written)
                 .unwrap_or_else(|why| panic!("{what}: {why}"));
@@ -376,9 +379,9 @@ fn another_amount_written_where_the_leg_says_is_the_amount_traded() {
         }
     }
     assert_eq!(
-        (ran_all, no_price, no_place),
-        (8, 4, 8),
-        "legs run with another input, without a price, naming no place"
+        (ran_all, no_price, left),
+        (16, 4, 0),
+        "legs run with another input, without a price, leaving some of it"
     );
 }
 

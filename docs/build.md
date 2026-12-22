@@ -103,7 +103,7 @@ wallet the instruction writes, and holds each change to a box.
 
 | Account | Box | Checks |
 |---|---|---|
-| The source | exact-in `[-A, -A]`; exact-out `[-M, 0]` | its associated account of the input mint, or the payer's lamports on a native leg |
+| The source | exact-in `[-A, -A]`, or `[-A, 0]` where the first leg may leave some of its input (`Pool::keeps_input`); exact-out `[-M, 0]` | its associated account of the input mint, or the payer's lamports on a native leg |
 | The destination | `[R, +∞)` | the recipient's associated account of the output mint, held to the recipient's wallet where it is another; the payer's lamports on a native leg, never another wallet's |
 | A route back to its own mint | `[R − A, +∞)`, that returns an atom | one account for both ends |
 | The payer, where no end is native | `[-allowance, +∞)` | the rent the venues may take in their calls, at most 0.1 SOL: the legs' `Leg::rent_in_swap`, never what a leg's `before` paid ahead, which the program does not see |
@@ -537,6 +537,12 @@ it walks fed that, runs where declared from its quote it would not.
   the venue's own instruction alone.
 - An account the request knows to exist is not created. The creations go
   leg by leg, the account the leg takes from, then the one it pays into.
+- An account in the middle of a route that the next leg may leave dust in
+  (`Kept::Dust`) closes over it where it is wrapped SOL. In another mint
+  the route is declined unless the request knows the account exists: one
+  made for the route would stay open, and its rent is more than the dust
+  is worth. The search asks the same without a wallet, so it serves no such
+  route.
 - An account in the middle of a route, read absent in the request, is
   closed after the route on a mint of the token program also where the
   mint's bytes are not held: such a mint carries no extension and keeps

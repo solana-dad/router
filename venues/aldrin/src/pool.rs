@@ -170,15 +170,16 @@ impl Pool for AldrinPool {
     }
 
     /// The program takes back the least input that keeps its product
-    /// ([`price::may_leave`]).
+    /// ([`price::may_leave`]); of a pool whose vaults are not held,
+    /// nothing is ruled out.
     fn keeps_input(&self, q: &Query<'_>) -> Kept {
         match self.sides(q) {
             Ok((reserve_in, reserve_out))
-                if price::may_leave(q.amount, reserve_in, reserve_out, &self.state.fees) =>
+                if !price::may_leave(q.amount, reserve_in, reserve_out, &self.state.fees) =>
             {
-                Kept::Dust
+                Kept::Nothing
             }
-            _ => Kept::Nothing,
+            _ => Kept::Dust,
         }
     }
 

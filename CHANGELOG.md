@@ -170,6 +170,12 @@ follow [semantic versioning](https://semver.org/).
 
 ### Quotes and builds
 
+- A leg whose program may leave atoms of its input with the trader
+  (FluxBeam, the token-swap deploys, Aldrin) joins routes and splits. The
+  source may keep the atoms; a wrapped SOL account in the middle closes
+  over them; another mint in the middle is routed only through an account
+  the wallet has, since one made for the route would stay open and cost
+  its rent.
 - A pool that refuses is asked for its spot answer once a request. Where a
   pool of a pair had no published spot, the look through every middle mint
   halved an amount and asked the pool again at each step, up to a hundred
@@ -362,6 +368,10 @@ follow [semantic versioning](https://semver.org/).
 
 ### For whoever builds on the crates, or proves them
 
+- `Pool::keeps_input` takes the query and answers `Kept::Nothing`,
+  `Kept::Dust` or `Kept::Lots`, no longer a mint and a `bool`: the answer
+  is of the amount too, and says which remainder a wrapped SOL account can
+  close over. A module that answered `true` answers `Kept::Lots`.
 - `check::spot` asks every pool at one atom, at 2^32 and at `u64::MAX`
   (`check::SPOT_ENDS`), whatever amounts it is given, and fails a module
   whose spot answer refuses for the amount. `check::spot_ends` asks that

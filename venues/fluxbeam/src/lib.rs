@@ -46,11 +46,9 @@
 //!   an atom: the program takes back the least input that keeps its product,
 //!   and the rest (less than one output atom's cost at the post-swap price,
 //!   `⌈R_in' / R_out'⌉` input atoms) stays with the trader. A route step reads
-//!   what actually left the source ([`FluxBeamPool::priced`]). A route of
-//!   the `swap` program holds its source to the whole input, so a leg
-//!   that would leave atoms there names no place for its input: alone, it
-//!   goes as its own instruction; in a route of several steps or a split,
-//!   it is declined.
+//!   what actually left the source ([`FluxBeamPool::priced`]). The
+//!   pool says where a swap may leave some ([`dad_venue::Pool::keeps_input`]),
+//!   and a route lets its source keep them.
 
 #![forbid(unsafe_code)]
 #![doc(test(attr(forbid(unsafe_code))))]

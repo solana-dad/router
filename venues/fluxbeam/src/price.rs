@@ -280,6 +280,42 @@ mod tests {
         assert_eq!(swapped.takes, 9_025_082);
     }
 
+    /// **Wherever the program takes less than the amount, the pool says it
+    /// may**, over every small pool; and a pool that says it takes all
+    /// still does with an atom moved in either reserve since.
+    #[test]
+    fn a_swap_that_leaves_a_remainder_was_said_to() {
+        let (mut left, mut said, mut whole) = (0, 0, 0);
+        for reserve_in in 1..=48u64 {
+            for reserve_out in 1..=48u64 {
+                for amount in 1..=48u64 {
+                    let Some(swapped) = swap(amount, reserve_in, reserve_out, &FEES) else {
+                        continue;
+                    };
+                    let may = may_leave(amount, reserve_in, reserve_out, &FEES);
+                    if may {
+                        said += 1;
+                        left += u32::from(swapped.takes < amount);
+                        continue;
+                    }
+                    for (more_in, less_out) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+                        let (moved_in, moved_out) = (reserve_in + more_in, reserve_out - less_out);
+                        if let Some(later) = swap(amount, moved_in, moved_out, &FEES) {
+                            assert_eq!(later.takes, amount, "{amount} into {moved_in}/{moved_out}");
+                        }
+                    }
+                    whole += 1;
+                }
+            }
+        }
+        assert!(left > 500 && whole > 500, "{left} of {said}, {whole}");
+        // The pool of the test above, each way.
+        assert!(may_leave(10_000_000, 1_000_000_000_000, 1_000_000, &FEES));
+        assert!(!may_leave(10_000, 1_000_000, 1_000_000_000_000, &FEES));
+        // One the program would not swap may be another by the time.
+        assert!(may_leave(1, 1_000, 2_000, &FEES));
+    }
+
     /// A swap that pays nothing, or whose fees are all of it, is refused.
     #[test]
     fn a_swap_of_nothing_is_refused() {

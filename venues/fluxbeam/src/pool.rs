@@ -366,12 +366,12 @@ impl Pool for FluxBeamPool {
     }
 
     /// The program takes back the least input that keeps its product
-    /// ([`price::may_leave`]); and of an
-    /// input whose mint withholds a fee, what the fee on the smaller
-    /// transfer rounds to.
+    /// ([`price::may_leave`]), and of an input whose mint withholds a fee,
+    /// what the fee on the smaller transfer rounds to. Of a pool whose
+    /// sides are not held, nothing is ruled out.
     fn keeps_input(&self, q: &Query<'_>) -> Kept {
         let Ok((reserve_in, reserve_out, fee_in, _)) = self.sides(q) else {
-            return Kept::Nothing;
+            return Kept::Dust;
         };
         let withheld = fee_in.map_or(Some(0), |fee| fee.fee(q.amount, q.clock.epoch));
         if withheld != Some(0)

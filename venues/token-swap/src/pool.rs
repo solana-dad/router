@@ -338,15 +338,20 @@ impl Pool for SwapPool {
     }
 
     /// The program takes back the least input that keeps its product
-    /// ([`price::may_leave`]). A stable curve takes its input whole.
+    /// ([`price::may_leave`]). A stable curve takes its input whole. Of a
+    /// pool whose vaults are not held, nothing is ruled out.
     fn keeps_input(&self, q: &Query<'_>) -> Kept {
         match self.sides(q) {
             Ok(Sides {
                 reserve_in,
                 reserve_out,
-                stable: None,
-            }) if price::may_leave(q.amount, reserve_in, reserve_out, self.fees()) => Kept::Dust,
-            _ => Kept::Nothing,
+                stable,
+            }) if stable.is_some()
+                || !price::may_leave(q.amount, reserve_in, reserve_out, self.fees()) =>
+            {
+                Kept::Nothing
+            }
+            _ => Kept::Dust,
         }
     }
 
