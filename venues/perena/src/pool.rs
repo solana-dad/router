@@ -1,4 +1,4 @@
-//! **A pool of two stablecoins, opened**: its reserves and its curves, as
+//! **Two coins of a pool of stablecoins, opened**: its reserves and its curves, as
 //! its account said them when it was written. A quote reads the program's
 //! config (a coin's rate) and a Token-2022 mint (what its transfers do),
 //! once for a state that stands ([`Pool::work_out`]); a leg reads nothing
@@ -37,6 +37,8 @@ const TRANSFER_FEE: &str = "a mint that withholds a fee on transfers";
 #[derive(Debug, Clone)]
 pub struct PerenaPool {
     key: Address,
+    /// Which two of its coins.
+    pair: u16,
     state: PoolState,
     sides: [Side; 2],
     /// `None` where the module's arithmetic does not hold a curve.
@@ -47,22 +49,23 @@ pub struct PerenaPool {
 }
 
 impl PerenaPool {
-    /// **The pool at `key`, from what `accounts` hold of it**: its own
-    /// account and its two mints. What [`dad_venue::Venue::open`] opens,
+    /// **A pair of the pool at `key`, from what `accounts` hold of it**: its
+    /// own account and the pair's two mints. What [`dad_venue::Venue::open`] opens,
     /// as its own type.
-    pub fn at(key: Address, accounts: &dyn Accounts) -> Result<PerenaPool, Refusal> {
-        PerenaPool::open(key, accounts, None)
+    pub fn at(key: Address, pair: u16, accounts: &dyn Accounts) -> Result<PerenaPool, Refusal> {
+        PerenaPool::open(key, pair, accounts, None)
     }
 
     fn open(
         key: Address,
+        pair: u16,
         accounts: &dyn Accounts,
         kept: Option<&PerenaPool>,
     ) -> Result<PerenaPool, Refusal> {
         // Only an account the venue's program owns is opened.
         let account = accounts.owned(&key, &PROGRAM)?;
-        let state = PoolState::decode(&account.data).ok_or(Refusal::Degenerate(
-            "the account is not a pool of two coins",
+        let state = PoolState::decode(&account.data, pair).ok_or(Refusal::Degenerate(
+            "the account is not a pool of two coins, or three, or not of that pair",
         ))?;
         let [first, second] = &state.coins;
         if first.mint == second.mint {
@@ -82,6 +85,7 @@ impl PerenaPool {
         };
         Ok(PerenaPool {
             key,
+            pair,
             sides: [side(first.mint)?, side(second.mint)?],
             priced: Priced::of(first).zip(Priced::of(second)).map(Into::into),
             state,
@@ -232,7 +236,7 @@ impl Pool for PerenaPool {
 
     fn reopen(&self, accounts: &dyn Accounts) -> Option<Result<Arc<dyn Pool>, Refusal>> {
         Some(
-            PerenaPool::open(self.key, accounts, Some(self))
+            PerenaPool::open(self.key, self.pair, accounts, Some(self))
                 .map(|pool| Arc::new(pool) as Arc<dyn Pool>),
         )
     }
@@ -265,7 +269,7 @@ impl Pool for PerenaPool {
         let swap = trade::swap(
             &trade::Accounts {
                 pool: self.key,
-                places: [input as u8, output as u8],
+                places: [input, output].map(|side| self.state.places[side]),
                 mint_in: gives.mint,
                 mint_out: receives.mint,
                 trader: req.trader,

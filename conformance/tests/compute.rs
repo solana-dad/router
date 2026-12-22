@@ -27,6 +27,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
 
+use dad_conformance::pairs::held_by;
 use dad_conformance::proof::{
     creation_model, creations_burn_to_the_unit, holds, moves_what_the_leg_says, quote, recorded,
     request, swap,
@@ -36,7 +37,7 @@ use dad_token::address::{is_token_program, SYSTEM_PROGRAM, TOKEN_PROGRAM, WRAPPE
 use dad_token::compute::{cleared_units, own_units, OWN_READ_UNITS};
 use dad_tx::budget::{compute_limit, Creation, LegUnits, COMPUTE_UNITS_MOST, LOADED_BYTES_MOST};
 use dad_tx::ix;
-use dad_venue::{Address, Candidate, LegReq, Mode, Pool, Role, Side, Venue, Walk};
+use dad_venue::{Address, LegReq, Mode, Pool, Role, Side, Venue, Walk};
 use solana_account::Account as Stored;
 
 /// The modules, each under the name of its folder in `venues/`, which is
@@ -60,6 +61,7 @@ fn modules() -> Vec<(&'static str, &'static dyn Venue)> {
         ("heaven", &dad_venue_heaven::MODULE),
         ("helium", &dad_venue_helium::MODULE),
         ("huma", &dad_venue_huma::MODULE),
+        ("hylo-exchange", &dad_venue_hylo_exchange::MODULE),
         ("jup-earn", &dad_venue_jup_earn::MODULE),
         ("juplend", &dad_venue_juplend::MODULE),
         ("manifest", &dad_venue_manifest::MODULE),
@@ -86,6 +88,7 @@ fn modules() -> Vec<(&'static str, &'static dyn Venue)> {
         ("raydium-v4", &dad_venue_raydium_v4::MODULE),
         ("rise", &dad_venue_rise::MODULE),
         ("saber", &dad_venue_saber::MODULE),
+        ("sanctum-infinity", &dad_venue_sanctum_infinity::MODULE),
         ("sanctum-multi", &dad_venue_sanctum_multi::MODULE),
         ("sanctum-single", &dad_venue_sanctum_single::MODULE),
         ("sanctum-sols", &dad_venue_sanctum_sols::MODULE),
@@ -132,7 +135,8 @@ fn lamports_sent(bench: &Bench) -> u64 {
 
 /// The pools of a case: every account the module calls a pool, opened
 /// from its address, or from the mint whose pool it is where the account
-/// does not name its mint.
+/// does not name its mint; and one a pair, where the account trades more
+/// than one.
 fn pools(venue: &dyn Venue, case: &Case, bench: &Bench) -> Vec<Arc<dyn Pool>> {
     let info = venue.info();
     let mut found = Vec::new();
@@ -140,16 +144,18 @@ fn pools(venue: &dyn Venue, case: &Case, bench: &Bench) -> Vec<Arc<dyn Pool>> {
         if info.role(&account.owner, &account.data) != Some(Role::Pool) {
             continue;
         }
-        let from_a_mint = case
-            .accounts
-            .keys()
-            .flat_map(|mint| venue.derive(mint))
-            .filter(|candidate| candidate.pool == *key);
-        let pool = std::iter::once(Candidate::account(*key))
-            .chain(from_a_mint)
-            .find_map(|candidate| venue.open(&candidate, &bench.chain()).ok())
-            .unwrap_or_else(|| panic!("{key}: a pool that does not open"));
-        found.push(pool);
+        for own in held_by(venue, case, key) {
+            let from_a_mint = case
+                .accounts
+                .keys()
+                .flat_map(|mint| venue.derive(mint))
+                .filter(|candidate| candidate.pool == *key);
+            let pool = std::iter::once(own)
+                .chain(from_a_mint)
+                .find_map(|candidate| venue.open(&candidate, &bench.chain()).ok())
+                .unwrap_or_else(|| panic!("{key}: a pool that does not open"));
+            found.push(pool);
+        }
     }
     found
 }
@@ -362,6 +368,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("heaven", 5),
             ("helium", 2),
             ("huma", 2),
+            ("hylo-exchange", 6),
             ("jup-earn", 7),
             ("juplend", 4),
             ("manifest", 3),
@@ -379,7 +386,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("orca-whirlpool", 10),
             ("pancakeswap", 3),
             ("penguin", 4),
-            ("perena", 5),
+            ("perena", 6),
             ("pumpfun", 12),
             ("pumpswap", 14),
             ("raydium-clmm", 5),
@@ -388,6 +395,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("raydium-v4", 9),
             ("rise", 7),
             ("saber", 7),
+            ("sanctum-infinity", 7),
             ("sanctum-multi", 2),
             ("sanctum-single", 4),
             ("sanctum-sols", 2),
@@ -430,6 +438,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("heaven", 10),
             ("helium", 6),
             ("huma", 4),
+            ("hylo-exchange", 32),
             ("jup-earn", 7),
             ("manifest", 6),
             ("memefun", 9),
@@ -453,6 +462,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("raydium-v4", 12),
             ("rise", 14),
             ("saber", 18),
+            ("sanctum-infinity", 8),
             ("sanctum-multi", 5),
             ("sanctum-single", 13),
             ("sanctum-sols", 4),
@@ -511,6 +521,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("heaven", 43_070),
             ("helium", 166_000),
             ("huma", 52_000),
+            ("hylo-exchange", 74_000),
             ("jup-earn", 90_000),
             ("juplend", 260_000),
             ("manifest", 16_000),
@@ -537,6 +548,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("raydium-v4", 20_000),
             ("rise", 95_000),
             ("saber", 43_600),
+            ("sanctum-infinity", 26_000),
             ("sanctum-multi", 20_000),
             ("sanctum-single", 20_000),
             ("sanctum-sols", 3_900),
@@ -889,6 +901,27 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
                 Before::Lamports,
                 (8, 12, 0, 8),
                 room(24_607, 264),
+                0
+            ),
+            (
+                "hylo-exchange",
+                Before::There,
+                (24, 48, 0, 0),
+                room(32_610, 300),
+                0
+            ),
+            (
+                "hylo-exchange",
+                Before::Absent,
+                (24, 24, 24, 0),
+                room(34_350, 287),
+                0
+            ),
+            (
+                "hylo-exchange",
+                Before::Lamports,
+                (24, 24, 0, 24),
+                room(34_966, 283),
                 0
             ),
             (
@@ -1251,22 +1284,22 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             (
                 "perena",
                 Before::There,
-                (32, 64, 0, 0),
-                room(77_866, 308),
+                (56, 112, 0, 0),
+                room(74_749, 300),
                 0
             ),
             (
                 "perena",
                 Before::Absent,
-                (32, 32, 32, 0),
-                room(81_585, 300),
+                (56, 56, 56, 0),
+                room(78_468, 292),
                 0
             ),
             (
                 "perena",
                 Before::Lamports,
-                (32, 32, 0, 32),
-                room(82_201, 298),
+                (56, 56, 0, 56),
+                room(79_084, 290),
                 0
             ),
             (
@@ -1423,6 +1456,27 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
                 Before::Lamports,
                 (20, 20, 0, 20),
                 room(23_500, 302),
+                0
+            ),
+            (
+                "sanctum-infinity",
+                Before::There,
+                (40, 80, 0, 0),
+                room(13_080, 265),
+                0
+            ),
+            (
+                "sanctum-infinity",
+                Before::Absent,
+                (40, 40, 40, 0),
+                room(14_823, 246),
+                0
+            ),
+            (
+                "sanctum-infinity",
+                Before::Lamports,
+                (40, 40, 0, 40),
+                room(15_439, 242),
                 0
             ),
             (
@@ -2114,6 +2168,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             ("found, and absent", "huma", 8, 8_726, none, Some(13_174)),
             (
                 "found, and absent",
+                "hylo-exchange",
+                24,
+                8_728,
+                none,
+                Some(22_556)
+            ),
+            (
+                "found, and absent",
                 "jup-earn",
                 42,
                 15_764,
@@ -2230,10 +2292,10 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             (
                 "found, and absent",
                 "perena",
-                32,
+                56,
                 15_742,
                 none,
-                Some(61_791)
+                Some(58_674)
             ),
             (
                 "found, and absent",
@@ -2285,6 +2347,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             ),
             ("found, and absent", "rise", 27, 13_350, none, Some(17_923)),
             ("found, and absent", "saber", 20, 8_730, none, Some(12_067)),
+            (
+                "found, and absent",
+                "sanctum-infinity",
+                40,
+                8_730,
+                none,
+                Some(4_006)
+            ),
             (
                 "found, and absent",
                 "sanctum-multi",
@@ -2542,6 +2612,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             ("found, and lamports", "huma", 8, 11_807, none, Some(10_093)),
             (
                 "found, and lamports",
+                "hylo-exchange",
+                24,
+                11_809,
+                none,
+                Some(19_475)
+            ),
+            (
+                "found, and lamports",
                 "jup-earn",
                 42,
                 18_845,
@@ -2679,10 +2757,10 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             (
                 "found, and lamports",
                 "perena",
-                32,
+                56,
                 18_823,
                 none,
-                Some(58_710)
+                Some(55_593)
             ),
             (
                 "found, and lamports",
@@ -2747,6 +2825,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 11_811,
                 none,
                 Some(8_986)
+            ),
+            (
+                "found, and lamports",
+                "sanctum-infinity",
+                40,
+                11_811,
+                none,
+                Some(925)
             ),
             (
                 "found, and lamports",
@@ -3033,6 +3119,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             ("absent, and lamports", "huma", 8, 2_793, none, Some(20_910)),
             (
                 "absent, and lamports",
+                "hylo-exchange",
+                24,
+                2_795,
+                none,
+                Some(30_292)
+            ),
+            (
+                "absent, and lamports",
                 "jup-earn",
                 42,
                 2_795,
@@ -3170,10 +3264,10 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             (
                 "absent, and lamports",
                 "perena",
-                32,
+                56,
                 2_811,
                 none,
-                Some(76_890)
+                Some(73_477)
             ),
             (
                 "absent, and lamports",
@@ -3238,6 +3332,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 2_797,
                 none,
                 Some(19_803)
+            ),
+            (
+                "absent, and lamports",
+                "sanctum-infinity",
+                40,
+                2_797,
+                none,
+                Some(11_742)
             ),
             (
                 "absent, and lamports",
@@ -3782,6 +3884,14 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
             ("found, and absent", "saber", 2, 17_804, none, Some(75_969)),
             (
                 "found, and absent",
+                "sanctum-infinity",
+                20,
+                17_804,
+                (4, 5_134),
+                Some(8_701)
+            ),
+            (
+                "found, and absent",
                 "sanctum-sols",
                 4,
                 17_801,
@@ -4089,6 +4199,14 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 23_966,
                 none,
                 Some(69_807)
+            ),
+            (
+                "found, and lamports",
+                "sanctum-infinity",
+                20,
+                23_966,
+                (4, 11_296),
+                Some(2_539)
             ),
             (
                 "found, and lamports",
@@ -4437,6 +4555,14 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
             ),
             (
                 "absent, and lamports",
+                "sanctum-infinity",
+                20,
+                5_938,
+                none,
+                Some(10_337)
+            ),
+            (
+                "absent, and lamports",
                 "sanctum-sols",
                 4,
                 5_935,
@@ -4614,6 +4740,68 @@ fn prepare(bench: &mut Bench, pool: &dyn Pool, req: &LegReq, before: Before, wha
     }
 }
 
+/// What rent-exemption asked of a token account before it was cut.
+const OLD_RESERVE: u64 = 2_039_280;
+
+/// **A pool says whether its program syncs the account it pays wrapped
+/// SOL into** ([`Pool::syncs_output`]), on every module: each swap from or
+/// to the trader's wrapped SOL is run on an account that records the
+/// reserve of before rent was cut. A program that syncs the account
+/// writes today's there; every other leaves it, and none touches the one
+/// the input is taken from.
+#[test]
+fn a_pool_says_when_its_program_syncs_the_account_it_pays() {
+    let mut ran: BTreeMap<(&'static str, bool), u32> = BTreeMap::new();
+    let mut synced: BTreeMap<&'static str, u32> = BTreeMap::new();
+    for (module, venue) in modules() {
+        for (name, case, fresh) in recorded(&format!("{module}-")) {
+            for pool in pools(venue, &case, &fresh) {
+                let pair = pool.pair();
+                for side in [pair.quote, pair.base] {
+                    let other = pair.other(&side.mint).unwrap();
+                    let of_sol = |side: &Side| side.mint == WRAPPED_SOL_MINT && !side.native;
+                    if !of_sol(&side) && !of_sol(&other) {
+                        continue;
+                    }
+                    for mode in [Mode::ExactIn, Mode::ExactOut] {
+                        for (req, asked, _) in requests(&fresh, &*pool, &side.mint, mode) {
+                            let what = format!("{name}: {asked} of {}, {mode:?}", side.mint);
+                            let mut bench = fresh.clone();
+                            prepare(&mut bench, &*pool, &req, Before::There, &what);
+                            let leg = pool.leg(&req, &bench.chain(), &bench.clock()).unwrap();
+                            let pays = of_sol(&other);
+                            let account = if pays { leg.destination } else { leg.source };
+                            bench.made_at_reserve(&account, OLD_RESERVE);
+                            let sent = swap(&mut bench, &*pool, &req).unwrap();
+                            // A walk no transaction has the compute for.
+                            if sent.limit(&*pool, &req).is_err() {
+                                continue;
+                            }
+                            sent.ran().unwrap_or_else(|why| panic!("{what}: {why}"));
+                            let changed = bench.reserve(&account) != Some(OLD_RESERVE);
+                            assert_eq!(
+                                changed,
+                                pays && pool.syncs_output(&req.output),
+                                "{what}: the reserve is {:?}",
+                                bench.reserve(&account)
+                            );
+                            *ran.entry((module, pays)).or_default() += 1;
+                            if changed {
+                                *synced.entry(module).or_default() += 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    println!("{ran:?}");
+    assert_eq!(
+        synced.into_iter().collect::<Vec<_>>(),
+        [("sanctum-sols", 4), ("vault-liquid", 6)]
+    );
+}
+
 /// What the swaps of one module came to, with the trader's own token
 /// accounts at their costliest and as the token programs make them.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -4664,13 +4852,15 @@ const READ_THEM_MORE: [&str; 15] = [
 ];
 
 /// The modules whose programs burn the base out of the trader's account
-/// where the others transfer it.
-const BURN_THE_BASE: [&str; 11] = [
+/// where the others transfer it: Sanctum Infinity's does of INF alone.
+const BURN_THE_BASE: [&str; 13] = [
     "add-decimals",
     "bankineco",
     "helium",
     "huma",
+    "hylo-exchange",
     "jup-earn",
+    "sanctum-infinity",
     "sanctum-multi",
     "sanctum-single",
     "sanctum-sols",
@@ -4907,6 +5097,7 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("heaven", 43, 0),
             ("helium", 26, 0),
             ("huma", 26, 0),
+            ("hylo-exchange", 12, 0),
             ("jup-earn", 299, 0),
             ("juplend", 312, 0),
             ("manifest", 2, 0),
@@ -4933,6 +5124,7 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("raydium-v4", 15, 0),
             ("rise", 17, 0),
             ("saber", 0, 0),
+            ("sanctum-infinity", 0, 0),
             ("sanctum-multi", 0, 0),
             ("sanctum-single", 0, 0),
             ("sanctum-sols", 0, 0),
@@ -5002,6 +5194,7 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("heaven", (20, 20), 362, 56, 6_344, 0),
             ("helium", (4, 0), 48, 39, 42_515, 0),
             ("huma", (8, 0), 48, 39, 9_212, 0),
+            ("hylo-exchange", (24, 0), 37, 24, 14_567, 0),
             ("jup-earn", (42, 6), 496, 314, 18_280, 0),
             ("juplend", (24, 6), 388, 325, 48_068, 0),
             ("manifest", (12, 4), 336, 2, 4_657, 0),
@@ -5019,7 +5212,7 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("orca-whirlpool", (79, 23), 503, 227, 2_216, 0),
             ("pancakeswap", (20, 14), 382, 48, 23_781, 0),
             ("penguin", (12, 0), 6, 0, 11_234, 0),
-            ("perena", (32, 16), 360, 26, 35_676, 0),
+            ("perena", (56, 32), 360, 26, 33_159, 0),
             ("pumpfun", (58, 58), 961, 32, 612, 0),
             ("pumpswap", (76, 62), 961, 32, 722, 0),
             ("raydium-clmm", (32, 14), 389, 55, 2_732, 0),
@@ -5028,6 +5221,7 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("raydium-v4", (48, 0), 36, 30, 3_631, 0),
             ("rise", (27, 27), 214, 32, 4_297, 0),
             ("saber", (20, 0), 6, 0, 10_715, 0),
+            ("sanctum-infinity", (40, 0), 9, 0, 4_966, 0),
             ("sanctum-multi", (6, 0), 14, 0, 5_421, 0),
             ("sanctum-single", (6, 0), 14, 0, 5_491, 0),
             ("sanctum-sols", (8, 0), 9, 0, 883, 0),

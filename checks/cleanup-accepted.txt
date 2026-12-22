@@ -26,6 +26,7 @@ unused venues/raydium-launchlab/src/pool.rs pub fn quote_with_budget: only tests
 unused venues/raydium-launchlab/src/program.rs pub const AMM_V4_PROGRAM: named nowhere else  # the program a migrated curve's pool may be on, named beside the other
 dupe crates/router/src/tasks/cold.rs = crates/router/src/tasks/cold.rs (15 lines)  # the same awaited call at two points of the fetch loop, each with its own `break`
 dupe conformance/src/case.rs = perf/src/chain.rs (14 lines)  # two workspaces that do not depend on each other read the same manifest format
+dupe crates/index/src/several.rs = perf/src/router/build.rs (11 lines)  # an ask spelled out in full, in two workspaces
 dupe perf/src/router/memory.rs = perf/src/router/search.rs (14 lines)  # a request spelled out in full where each measurement makes it
 dupe perf/src/router/memory.rs = replay/src/bin/oracle.rs (14 lines)  # a request spelled out in full, in two workspaces
 dupe venues/deriverse/src/price.rs = venues/deriverse/src/price.rs (14 lines)  # the matching loop follows the program's, branch for branch

@@ -73,10 +73,12 @@ impl Coin {
     }
 }
 
-/// A pool's account, decoded: a pool of two coins.
+/// A pool's account, decoded for two of its coins.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PoolState {
     pub coins: [Coin; 2],
+    /// Their places among the pool's coins.
+    pub places: [u8; 2],
     pub paused: bool,
     /// The part of an input that trades, a numerator and a denominator:
     /// the rest is the fee.
@@ -88,26 +90,40 @@ pub struct PoolState {
 impl PoolState {
     pub const LEN: usize = 4024;
     pub const COINS_AT: usize = 152;
-    /// Where a pool of two names its mints.
-    pub const MINT_A_AT: usize = PoolState::COINS_AT + 144;
-    pub const MINT_B_AT: usize = PoolState::MINT_A_AT + Coin::LEN;
+    /// The most coins a pool on chain has, and where one names their mints.
+    pub const MOST: u8 = 3;
+    pub const MINTS_AT: [usize; 3] = [
+        PoolState::COINS_AT + 144,
+        PoolState::COINS_AT + 144 + Coin::LEN,
+        PoolState::COINS_AT + 144 + 2 * Coin::LEN,
+    ];
     /// Its first bit pauses the pool's swaps.
     pub const STATUS_AT: usize = 3880;
     pub const FEE_AT: usize = 3884;
     pub const COUNT_AT: usize = 3893;
 
-    /// The pool an account's bytes say. `None` where they are no pool, or
-    /// one of another number of coins than two.
-    pub fn decode(d: &[u8]) -> Option<PoolState> {
-        if d.len() != PoolState::LEN || !d.starts_with(&PREFIX) || *d.get(PoolState::COUNT_AT)? != 2
-        {
+    /// How many pairs the coins make: one of two, three of three. `None`
+    /// where the bytes are no pool, or one of another number of coins.
+    pub fn pairs(d: &[u8]) -> Option<u16> {
+        let pool = d.len() == PoolState::LEN && d.starts_with(&PREFIX);
+        let coins = *d.get(PoolState::COUNT_AT).filter(|_| pool)?;
+        (2..=PoolState::MOST)
+            .contains(&coins)
+            .then(|| u16::from(coins) * (u16::from(coins) - 1) / 2)
+    }
+
+    /// The pool an account's bytes say, on one of its pairs: the first two
+    /// coins, then the first and the third, then the last two. `None` where
+    /// the bytes are no pool the module knows, or it has no such pair.
+    pub fn decode(d: &[u8], pair: u16) -> Option<PoolState> {
+        if pair >= PoolState::pairs(d)? {
             return None;
         }
+        let places = [[0u8, 1], [0, 2], [1, 2]][usize::from(pair)];
+        let coin = |place: u8| Coin::at(d, PoolState::COINS_AT + Coin::LEN * usize::from(place));
         Some(PoolState {
-            coins: [
-                Coin::at(d, PoolState::COINS_AT)?,
-                Coin::at(d, PoolState::COINS_AT + Coin::LEN)?,
-            ],
+            coins: [coin(places[0])?, coin(places[1])?],
+            places,
             paused: u32_at(d, PoolState::STATUS_AT)? & 1 != 0,
             kept: (
                 u32_at(d, PoolState::FEE_AT)?,
@@ -156,16 +172,14 @@ impl Rates {
 mod tests {
     use super::*;
 
-    /// A pool of two reads its fields where the IDL puts them; one of
-    /// three is not opened.
+    /// A pool reads its fields where the IDL puts them, on each of its
+    /// pairs; one of four coins is not opened.
     #[test]
-    fn a_pool_of_two_reads_its_fields() {
+    fn a_pool_reads_its_fields() {
         let mut d = vec![0u8; PoolState::LEN];
         d[..8].copy_from_slice(&PREFIX);
-        for (i, at) in [PoolState::COINS_AT, PoolState::COINS_AT + Coin::LEN]
-            .into_iter()
-            .enumerate()
-        {
+        for i in 0..3 {
+            let at = PoolState::COINS_AT + Coin::LEN * i;
             let n = i as u64 + 1;
             for (field, value) in [(32, 10 * n), (40, 20 * n)] {
                 d[at + field..at + field + 8].copy_from_slice(&value.to_le_bytes());
@@ -184,21 +198,32 @@ mod tests {
         d[PoolState::FEE_AT + 4..PoolState::FEE_AT + 8].copy_from_slice(&10_000u32.to_le_bytes());
         d[PoolState::COUNT_AT - 1] = 6;
         d[PoolState::COUNT_AT] = 2;
-        let pool = PoolState::decode(&d).unwrap();
+        let pool = PoolState::decode(&d, 0).unwrap();
         let [first, second] = pool.coins;
         assert_eq!((first.x, first.y, second.x, second.y), (10, 20, 20, 40));
         assert_eq!((first.amp, first.a, first.b), (50_000, 3, 4));
         assert_eq!((first.liquidity, first.rate), (5, (7, 8)));
         assert_eq!(first.mint, Address::new_from_array([1; 32]));
         assert_eq!(second.vault, Address::new_from_array([12; 32]));
-        assert_eq!(d[PoolState::MINT_A_AT..][..32], [1; 32]);
-        assert_eq!(d[PoolState::MINT_B_AT..][..32], [2; 32]);
+        for (at, n) in PoolState::MINTS_AT.into_iter().zip(1..) {
+            assert_eq!(d[at..][..32], [n; 32]);
+        }
         assert_eq!((pool.paused, pool.kept), (false, (9_999, 10_000)));
         assert_eq!((pool.decimals, second.decimals), (6, 6));
         d[PoolState::STATUS_AT] = 17;
-        assert!(PoolState::decode(&d).unwrap().paused);
+        assert!(PoolState::decode(&d, 0).unwrap().paused);
+        assert!(PoolState::decode(&d, 1).is_none());
         d[PoolState::COUNT_AT] = 3;
-        assert!(PoolState::decode(&d).is_none());
+        assert_eq!(PoolState::pairs(&d), Some(3));
+        for (pair, places) in [(0, [0, 1]), (1, [0, 2]), (2, [1, 2])] {
+            let pool = PoolState::decode(&d, pair).unwrap();
+            assert_eq!(pool.places, places);
+            let xs = places.map(|place| 10 * (u64::from(place) + 1));
+            assert_eq!(pool.coins.map(|coin| coin.x), xs);
+        }
+        assert!(PoolState::decode(&d, 3).is_none());
+        d[PoolState::COUNT_AT] = 4;
+        assert!(PoolState::decode(&d, 0).is_none());
     }
 
     /// The config's rate of a mint it lists, and none of another.

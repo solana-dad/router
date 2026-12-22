@@ -114,6 +114,17 @@ impl Program {
         }
     }
 
+    /// The account the chain keeps the code of the program at `address` in,
+    /// where that is not the program's own.
+    pub fn data_account(&self, address: &Address) -> Option<Address> {
+        let loader = crate::rpc::UPGRADEABLE_LOADER;
+        let apart = self.loader == loader;
+        apart
+            .then(|| dad_token::pda::find(&[address.as_ref()], &loader))
+            .flatten()
+            .map(|(key, _)| key)
+    }
+
     pub fn sha256_hex(&self) -> String {
         hex(&self.sha256)
     }

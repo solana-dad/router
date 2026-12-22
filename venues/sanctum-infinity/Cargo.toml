@@ -1,0 +1,21 @@
+# dad-venue-sanctum-infinity: Sanctum's Infinity pool, which holds some two
+# hundred stake pools' tokens and wrapped SOL, and trades each at its worth.
+[package]
+name = "dad-venue-sanctum-infinity"
+description = "The Sanctum Infinity module: INF and each staked SOL the pool holds, against wrapped SOL, at what each is worth less the pool's fee."
+version = "0.1.0"
+edition.workspace = true
+rust-version = "1.98"
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+
+[dependencies]
+# A rate past 128 bits.
+dad-num = { version = "0.1.1", path = "../../crates/num" }
+# Token accounts, mints and the addresses derived from them.
+dad-token = { version = "0.1.1", path = "../../crates/token" }
+# The contract.
+dad-venue = { version = "0.1.1", path = "../../crates/venue" }
+# The account of a stake pool.
+dad-venue-stake-pool = { version = "0.1.0", path = "../stake-pool" }

@@ -126,6 +126,11 @@ impl Pool for SolsPool {
         self.key
     }
 
+    /// The program syncs the account it pays SOL into.
+    fn syncs_output(&self, output: &Address) -> bool {
+        *output == WRAPPED_SOL_MINT
+    }
+
     fn pair(&self) -> Pair {
         Pair {
             base: side(self.state.mint),

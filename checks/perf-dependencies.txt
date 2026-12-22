@@ -42,6 +42,7 @@ dad-venue-guacswap      # a module that is measured
 dad-venue-heaven        # a module that is measured
 dad-venue-helium          # a module that is measured
 dad-venue-huma            # a module that is measured
+dad-venue-hylo-exchange   # a module that is measured
 dad-venue-jup-earn        # a module that is measured
 dad-venue-juplend       # a module that is measured
 dad-venue-manifest      # a module that is measured
@@ -67,6 +68,7 @@ dad-venue-raydium-launchlab  # a module that is measured
 dad-venue-raydium-v4    # a module that is measured
 dad-venue-rise         # a module that is measured
 dad-venue-saber         # a module that is measured
+dad-venue-sanctum-infinity  # a module that is measured
 dad-venue-sanctum-multi   # a module that is measured
 dad-venue-sanctum-single  # a module that is measured
 dad-venue-sanctum-sols    # a module that is measured

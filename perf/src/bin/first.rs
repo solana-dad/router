@@ -30,13 +30,10 @@ fn run() -> Result<(), String> {
         word.parse::<Address>()
             .map_err(|_| format!("`{word}` is not an address"))
     };
-    let known = Known {
-        candidate: Candidate {
-            pool: address(pool)?,
-            mint: match mint.as_str() {
-                "-" => None,
-                mint => Some(address(mint)?),
-            },
+    let mut known = Known {
+        candidate: match mint.as_str() {
+            "-" => Candidate::account(address(pool)?),
+            mint => Candidate::of_mint(address(pool)?, address(mint)?),
         },
         spend: spend
             .parse()
@@ -46,6 +43,7 @@ fn run() -> Result<(), String> {
         .into_iter()
         .find(|module| module.name == name)
         .ok_or_else(|| format!("`{name}` is not a module that is measured"))?;
+    known.candidate.pair = ops::pair_of(module.venue);
     let counts = ops::first_calls(&module, &known)?;
     for (call, counts) in ops::calls_of(module.name, &FIRST_CALLS).iter().zip(counts) {
         println!(

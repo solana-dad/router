@@ -48,6 +48,8 @@ pub(crate) type Moved = (PoolId, Option<[MintId; 2]>, Option<[MintId; 2]>);
 /// **A pool, as the writer keeps it.**
 pub(crate) struct Entry {
     pub(crate) key: Address,
+    /// Which of its account's pairs it is ([`Venue::pairs`]).
+    pub(crate) pair: u16,
     pub(crate) text: Arc<str>,
     pub(crate) order: u32,
     /// The place of its venue in the registry.
@@ -87,14 +89,15 @@ pub(crate) struct Entry {
 impl Entry {
     /// A place no pool holds.
     pub(crate) fn free() -> Entry {
-        Entry::of(Address::default(), Arc::from(""))
+        Entry::of(Address::default(), 0, Arc::from(""))
     }
 
     /// The entry of the pool at `key`, whose text is `text`, known of
     /// nothing else yet.
-    fn of(key: Address, text: Arc<str>) -> Entry {
+    fn of(key: Address, pair: u16, text: Arc<str>) -> Entry {
         Entry {
             key,
+            pair,
             order: order(&text),
             text,
             place: 0,
@@ -133,6 +136,9 @@ pub(crate) struct Graph {
     pub(crate) registry: Arc<Registry>,
     pub(crate) pools: Vec<Entry>,
     pub(crate) pool_ids: BTreeMap<Address, PoolId>,
+    /// The other pairs of the accounts that trade more than one
+    /// ([`Venue::pairs`]), by the account and the pair's place, from 1.
+    pub(crate) siblings: BTreeMap<(Address, u16), PoolId>,
     pub(crate) mints: Vec<MintEntry>,
     /// The mints' numbers, by the shard a reader finds them in.
     pub(crate) shards: Vec<BTreeMap<Address, MintId>>,
@@ -267,6 +273,7 @@ impl Graph {
             registry: index.registry.clone(),
             pools: Vec::new(),
             pool_ids: BTreeMap::new(),
+            siblings: BTreeMap::new(),
             mints: Vec::new(),
             shards: vec![BTreeMap::new(); crate::graph::SHARDS],
             shards_dirty: BTreeSet::new(),
@@ -345,13 +352,27 @@ impl Graph {
     /// it. A place past the store's units is counted: its pool is no unit
     /// of the store, which never forgets it whole.
     pub(crate) fn pool_id(&mut self, index: &Index, key: Address) -> Option<PoolId> {
-        if let Some(&id) = self.pool_ids.get(&key) {
+        self.pair_id(index, key, 0)
+    }
+
+    /// [`Graph::pool_id`] for the account's pair at the place `pair`.
+    fn pair_id(&mut self, index: &Index, key: Address, pair: u16) -> Option<PoolId> {
+        let had = match pair {
+            0 => self.pool_ids.get(&key),
+            _ => self.siblings.get(&(key, pair)),
+        };
+        if let Some(&id) = had {
             return Some(id);
         }
-        let text: Arc<str> = key.to_string().into();
+        // The pairs of one account in one mint's list, each at a place of
+        // its own.
+        let text: Arc<str> = match pair {
+            0 => key.to_string().into(),
+            _ => format!("{key}#{pair}").into(),
+        };
         let id = match self.free.pop() {
             Some(id) => {
-                let entry = Entry::of(key, text);
+                let entry = Entry::of(key, pair, text);
                 self.held += entry.held();
                 let was = std::mem::replace(&mut self.pools[id.0 as usize], entry);
                 self.held -= was.held();
@@ -365,7 +386,7 @@ impl Graph {
             }
             None => {
                 let id = PoolId(self.pools.len() as u32);
-                let entry = Entry::of(key, text);
+                let entry = Entry::of(key, pair, text);
                 self.held += entry.held();
                 // Its room is counted: grown by an eighth, not doubled.
                 if self.pools.len() == self.pools.capacity() {
@@ -385,9 +406,25 @@ impl Graph {
         let entry = &mut self.pools[id.0 as usize];
         entry.coin = self.memo.coins_of(&key).next();
         entry.derived = self.memo.derives(&key);
+        if pair > 0 {
+            self.siblings.insert((key, pair), id);
+            return Some(id);
+        }
         self.pool_ids.insert(key, id);
         self.memo.number(&key, id);
         Some(id)
+    }
+
+    /// **The numbers of the other pairs of the account at `key`**, where it
+    /// trades more than one.
+    pub(crate) fn siblings_of(&self, key: &Address) -> Vec<PoolId> {
+        if self.siblings.is_empty() {
+            return Vec::new();
+        }
+        self.siblings
+            .range((*key, 1)..=(*key, u16::MAX))
+            .map(|(_, id)| *id)
+            .collect()
     }
 
     /// **The number of the mint at `key`**, given now if it had none: its
@@ -499,12 +536,17 @@ impl Graph {
         data: &[u8],
         wants: &mut Vec<Want>,
     ) {
-        let numbered = match self.pool_venue(owner, data) {
-            Some((place, venue)) => self.pool_id(index, key).map(|id| (place, venue, id)),
-            None => None,
-        };
-        if let Some((place, venue, id)) = numbered {
-            let named = venue.names(Role::Pool, data);
+        let venue = self.pool_venue(owner, data);
+        let first = venue.and_then(|_| self.pool_id(index, key));
+        for pair in 0..venue.map_or(0, |(_, venue)| venue.pairs(data)) {
+            let id = match pair {
+                0 => first,
+                _ => self.pair_id(index, key, pair),
+            };
+            let (Some((place, venue)), Some(id)) = (venue, id) else {
+                break;
+            };
+            let named = venue.names_pair(Role::Pool, data, pair);
             let entry = &mut self.pools[id.0 as usize];
             entry.known = true;
             entry.place = place;
@@ -535,11 +577,10 @@ impl Graph {
             if self.pools[id.0 as usize].derived && unopened {
                 self.looks.extend(self.memo.coins_of(&key));
             }
-        } else if let Some(&id) = self.pool_ids.get(&key) {
+        }
+        if first.is_none() {
             // Its venue calls it a pool no more: opened again, and refused.
-            if self.pools[id.0 as usize].known {
-                self.mark(id);
-            }
+            self.mark_known(&key);
         }
         self.mark_readers(&key);
         self.shared.touch(&key);
@@ -561,7 +602,44 @@ impl Graph {
             .registry
             .roles(owner, data)
             .find_map(|(venue, role)| venue.pool_of(role, data));
-        if let Some(&id) = named.and_then(|pool| self.pool_ids.get(&pool)) {
+        if let Some(pool) = named {
+            self.mark_known(&pool);
+        }
+    }
+
+    /// **The other pairs of the pool at `key`, known** as the account the
+    /// store holds says, each numbered and marked: where a request opened
+    /// the pool's first pair, and no write of the account told them.
+    pub(crate) fn know_siblings(
+        &mut self,
+        index: &Index,
+        store: &Store,
+        key: Address,
+        place: usize,
+    ) {
+        let Some(venue) = self.registry.venues().get(place).copied() else {
+            return;
+        };
+        let Got::Present(account, ..) = store.get(&key) else {
+            return;
+        };
+        for pair in 1..venue.pairs(&account.data) {
+            let Some(id) = self.pair_id(index, key, pair) else {
+                break;
+            };
+            let named = venue.names_pair(Role::Pool, &account.data, pair);
+            let entry = &mut self.pools[id.0 as usize];
+            entry.known = true;
+            entry.place = place;
+            entry.named = named.map(|n| n.mints);
+            self.mark(id);
+        }
+    }
+
+    /// Marks every pair of the pool at `key` that is known.
+    fn mark_known(&mut self, key: &Address) {
+        let first = self.pool_ids.get(key).copied();
+        for id in first.into_iter().chain(self.siblings_of(key)) {
             if self.pools[id.0 as usize].known {
                 self.mark(id);
             }
@@ -664,7 +742,8 @@ impl Graph {
     pub(crate) fn own_bytes(&self) -> u64 {
         self.pools.capacity() as u64 * crate::POOL_BYTES
             + self.held
-            + (self.pool_ids.len() + self.readers.len()) as u64 * POOL_ID_BYTES
+            + (self.pool_ids.len() + 2 * self.siblings.len() + self.readers.len()) as u64
+                * POOL_ID_BYTES
     }
 
     /// **The places of the pools, what their entries hold, and the maps of

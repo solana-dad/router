@@ -170,6 +170,13 @@ impl Prices {
             + self.ceilings.held()
     }
 
+    /// **Whether two prices are of one account**: one pool, or two pairs of
+    /// an account that trades more than one, where a swap on either moves
+    /// the other.
+    pub(super) fn one_account(&self, a: &Priced, b: &Priced) -> bool {
+        a.pool == b.pool || (a.order == b.order && self.paid(a).key == self.paid(b).key)
+    }
+
     /// What a step says of a price.
     pub(super) fn paid(&self, priced: &Priced) -> &Paid {
         &self.paid[priced.at as usize]

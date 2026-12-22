@@ -1000,7 +1000,7 @@ fn a_groups_reads_are_checked_where_spec_4_6_1_says() {
 }
 
 /// The public modules this bench builds.
-fn public_modules() -> [&'static dyn dad_venue::Venue; 64] {
+fn public_modules() -> [&'static dyn dad_venue::Venue; 66] {
     [
         &dad_venue_add_decimals::MODULE,
         &dad_venue_aldrin::MODULE,
@@ -1019,6 +1019,7 @@ fn public_modules() -> [&'static dyn dad_venue::Venue; 64] {
         &dad_venue_heaven::MODULE,
         &dad_venue_helium::MODULE,
         &dad_venue_huma::MODULE,
+        &dad_venue_hylo_exchange::MODULE,
         &dad_venue_jup_earn::MODULE,
         &dad_venue_juplend::MODULE,
         &dad_venue_manifest::MODULE,
@@ -1045,6 +1046,7 @@ fn public_modules() -> [&'static dyn dad_venue::Venue; 64] {
         &dad_venue_raydium_v4::MODULE,
         &dad_venue_rise::MODULE,
         &dad_venue_saber::MODULE,
+        &dad_venue_sanctum_infinity::MODULE,
         &dad_venue_sanctum_multi::MODULE,
         &dad_venue_sanctum_single::MODULE,
         &dad_venue_sanctum_sols::MODULE,
@@ -1072,7 +1074,7 @@ fn public_modules() -> [&'static dyn dad_venue::Venue; 64] {
 /// The modules the reference deploy has no row for yet: a row is written
 /// once its module is merged (`program/README.md`). Until then their pools
 /// are swapped on directly, and not inside a route.
-const NO_ROW_YET: [&str; 8] = [
+const NO_ROW_YET: [&str; 10] = [
     "BoopFun",
     "MemeFun",
     "Trends",
@@ -1081,6 +1083,8 @@ const NO_ROW_YET: [&str; 8] = [
     "SendFunLaunchpad",
     "MetaDAO",
     "Rise",
+    "SanctumInfinity",
+    "HyloExchange",
 ];
 
 /// **Each public module's row is the reference deploy's.** The swap

@@ -30,6 +30,7 @@ reference](docs/reference/http.md) and [the settings](docs/settings.md).
 | `venues/heaven` | Heaven: launchpad pools that trade from their first slot, with fees set by market cap |
 | `venues/helium` | Helium's treasuries: MOBILE and IOT redeemed for the HNT held for them, one way |
 | `venues/huma` | Huma: USDC deposited for PST, or for the mode that earns none, and withdrawn at once |
+| `venues/hylo-exchange` | Hylo Exchange: hyUSD and a leveraged token against each token that backs them, at Pyth's price less a fee, and hyUSD against USDC |
 | `venues/jup-earn` | Jupiter Lend Earn: a token lent for its interest-bearing token and back, at the rate of the lending market JupLend's pools share |
 | `venues/juplend` | JupLend: pools whose reserves are positions in a lending market, inside a range around a center price |
 | `venues/manifest` | Manifest: an order book, quoted by walking the resting orders |
@@ -47,7 +48,7 @@ reference](docs/reference/http.md) and [the settings](docs/settings.md).
 | `venues/orca-whirlpool` | Orca Whirlpool: concentrated liquidity under a fixed or adaptive fee |
 | `venues/pancakeswap` | PancakeSwap: concentrated liquidity, a fixed fee taken from the input |
 | `venues/penguin` | Penguin: constant-product pools on a deploy of SPL Token Swap |
-| `venues/perena` | Perena: Numeraire's pools of two stablecoins, each coin on a curve of its own against the pool's unit of account, the input or the output pinned |
+| `venues/perena` | Perena: Numeraire's pools of two stablecoins or three, each coin on a curve of its own against the pool's unit of account, the input or the output pinned |
 | `venues/pumpfun` | Pump.fun: the bonding curve |
 | `venues/pumpswap` | PumpSwap: the constant-product pools Pump.fun curves migrate into |
 | `venues/raydium-clmm` | Raydium CLMM: concentrated liquidity, with Token-2022 transfer fees |
@@ -56,6 +57,7 @@ reference](docs/reference/http.md) and [the settings](docs/settings.md).
 | `venues/raydium-v4` | Raydium AMM v4: constant-product pools priced on their vaults |
 | `venues/rise` | Rise: one floor-price market per coin, minted and burnt on its curve against a collateral |
 | `venues/saber` | Saber: stable-swap pools of two vaults, the amplification's ramp, the trade fee on the output and the admin's share of it |
+| `venues/sanctum-infinity` | Sanctum Infinity: INF and each stake pool's token of its one pool, against wrapped SOL, at what each is worth |
 | `venues/sanctum-multi` | Sanctum Multi: the same program on Sanctum's deploy for stake pools of several validators |
 | `venues/sanctum-single` | Sanctum Single: the same program on Sanctum's deploy for stake pools of one validator |
 | `venues/sanctum-sols` | Sanctum SOLS: pools that mint their token for SOL and give the SOL back for it, one for one, out of the lamports the pool holds |

@@ -1,32 +1,33 @@
 //! **The Perena module against Perena's Numeraire program.**
 //!
-//! Every pool of two coins that trades (USDC against USDG, FDUSD, MOVEUSD,
-//! wM and AUSD) is opened by the module from the bench's accounts. The
-//! module quotes, builds, and the program runs what it built with a
+//! Every pool that trades (USDC against USDG, FDUSD, MOVEUSD, wM and AUSD,
+//! and the three pairs of USDC, USDT and PYUSD) is opened by the module from
+//! the bench's accounts. The module quotes, builds, and the program runs what it built with a
 //! slippage of zero: a quote one atom above what the program pays reverts,
 //! one atom below fails the comparison; the same of an output pinned.
 
 use std::sync::Arc;
 
 use dad_conformance::bench::{wallet, WALLETS};
+use dad_conformance::pairs::held_by;
 use dad_conformance::proof::{
     holds, names, one_atom_short, quote, recorded, request, swap, unaccounted, venue_refuses,
     with_input,
 };
 use dad_conformance::{Bench, Case};
-use dad_venue::{check, Address, Candidate, Mode, Pool, Refusal, Role, Venue, Walk};
+use dad_venue::{check, Address, Mode, Pool, Refusal, Role, Venue, Walk};
 use dad_venue_perena::accounts::PoolState;
 use dad_venue_perena::{program, MODULE};
 
 // COUNTS
 
 const SLIPPAGE_CODE: u32 = 6018;
-const READ_NAMED: (usize, usize) = (16, 1440);
-const RAN_REFUSED: (usize, usize) = (26, 54);
-const ANOTHER_WALLET: usize = 9;
-const WRITTEN: (usize, usize) = (6, 4);
-const IMAGES: usize = 20;
-const PINNED: (usize, usize) = (55, 45);
+const READ_NAMED: (usize, usize) = (26, 2304);
+const RAN_REFUSED: (usize, usize) = (54, 74);
+const ANOTHER_WALLET: usize = 15;
+const WRITTEN: (usize, usize) = (12, 4);
+const IMAGES: usize = 24;
+const PINNED: (usize, usize) = (101, 59);
 
 /// The program's own error for an input over its maximum.
 const EXCEEDED_INPUT: u32 = 6017;
@@ -64,12 +65,18 @@ fn pool_of(case: &Case) -> Address {
     pool
 }
 
-/// The case's pool, opened from the bench as it is now.
-fn open(bench: &Bench, case: &Case) -> Arc<dyn Pool> {
-    let key = pool_of(case);
-    MODULE
-        .open(&Candidate::account(key), &bench.chain())
-        .unwrap_or_else(|refusal| panic!("{key}: {refusal}"))
+/// Every pair of the pool of every case, opened from a bench of its own.
+fn pools() -> Vec<(String, Case, Bench, Arc<dyn Pool>)> {
+    let mut all = Vec::new();
+    for (name, case, fresh) in recorded(CASES) {
+        for candidate in held_by(&MODULE, &case, &pool_of(&case)) {
+            let pool = MODULE
+                .open(&candidate, &fresh.chain())
+                .unwrap_or_else(|refusal| panic!("{name}: {candidate:?}: {refusal}"));
+            all.push((name.clone(), case.clone(), fresh.clone(), pool));
+        }
+    }
+    all
 }
 
 /// **A case holds what its swaps read and name**: every account the
@@ -79,8 +86,7 @@ fn open(bench: &Bench, case: &Case) -> Arc<dyn Pool> {
 #[test]
 fn a_case_accounts_for_every_account_a_swap_reads() {
     let (mut read, mut named) = (0, 0);
-    for (name, case, fresh) in recorded(CASES) {
-        let pool = open(&fresh, &case);
+    for (name, case, fresh, pool) in pools() {
         let pair = pool.pair();
         for input in [pair.quote.mint, pair.base.mint] {
             let what = format!("{name}: {input}");
@@ -119,8 +125,7 @@ fn a_swap_pays_what_the_module_quoted_to_the_atom() {
     // The swaps that burnt more than a fifth under what their leg
     // declares, and those that burnt more than it: none.
     let mut short = Vec::new();
-    for (name, case, fresh) in recorded(CASES) {
-        let pool = open(&fresh, &case);
+    for (name, case, fresh, pool) in pools() {
         let pair = pool.pair();
         for input in [pair.quote.mint, pair.base.mint] {
             for amount in LADDER {
@@ -208,8 +213,7 @@ fn priced(bench: &Bench, pool: &dyn Pool, input: &Address) -> Option<(u64, u64)>
 #[test]
 fn a_leg_for_another_wallet_pays_that_wallet() {
     let mut paid_all = 0;
-    for (name, case, fresh) in recorded(CASES) {
-        let pool = open(&fresh, &case);
+    for (name, case, fresh, pool) in pools() {
         let pair = pool.pair();
         for input in [pair.quote.mint, pair.base.mint] {
             assert!(
@@ -258,8 +262,7 @@ fn a_leg_for_another_wallet_pays_that_wallet() {
 #[test]
 fn a_swap_another_wallet_pays_for_costs_the_trader_its_amounts_only() {
     let mut ran_all = 0;
-    for (name, case, fresh) in recorded(CASES) {
-        let pool = open(&fresh, &case);
+    for (name, case, fresh, pool) in pools() {
         let pair = pool.pair();
         for input in [pair.quote.mint, pair.base.mint] {
             let Some((amount, pays)) = priced(&fresh, &*pool, &input) else {
@@ -294,8 +297,7 @@ fn a_swap_another_wallet_pays_for_costs_the_trader_its_amounts_only() {
 #[test]
 fn another_amount_written_where_the_leg_says_is_the_amount_traded() {
     let (mut ran_all, mut no_price) = (0, 0);
-    for (name, case, fresh) in recorded(CASES) {
-        let pool = open(&fresh, &case);
+    for (name, case, fresh, pool) in pools() {
         let pair = pool.pair();
         for (input, built_for, written) in [
             (pair.quote.mint, 10_000_000u64, 3_333_333u64),
@@ -350,8 +352,7 @@ fn another_amount_written_where_the_leg_says_is_the_amount_traded() {
 #[test]
 fn a_pinned_swap_takes_what_the_module_quoted_to_the_atom() {
     let (mut ran_all, mut refused) = (0, 0);
-    for (name, case, fresh) in recorded(CASES) {
-        let pool = open(&fresh, &case);
+    for (name, case, fresh, pool) in pools() {
         let pair = pool.pair();
         for input in [pair.quote.mint, pair.base.mint] {
             for out in LADDER.into_iter().chain([2, 3]) {
@@ -406,8 +407,7 @@ fn a_pinned_swap_takes_what_the_module_quoted_to_the_atom() {
 /// is refused by both.
 #[test]
 fn the_last_atom_of_a_reserve_is_the_programs() {
-    for (name, case, fresh) in recorded(CASES) {
-        let pool = open(&fresh, &case);
+    for (name, _, fresh, pool) in pools() {
         let pair = pool.pair();
         for input in [pair.quote.mint, pair.base.mint] {
             let priced =
@@ -448,8 +448,7 @@ fn the_last_atom_of_a_reserve_is_the_programs() {
 /// its first bit down trades, whatever the others say.
 #[test]
 fn a_paused_pool_is_refused_by_both() {
-    for (name, case, fresh) in recorded(CASES) {
-        let pool = open(&fresh, &case);
+    for (name, _, fresh, pool) in pools() {
         let input = pool.pair().base.mint;
         for status in [1u8, 119, 0, 16, 118] {
             let what = format!("{name}: status {status}");
@@ -463,7 +462,7 @@ fn a_paused_pool_is_refused_by_both() {
                 "{what}"
             );
             bench.svm.set_account(pool.key(), account).unwrap();
-            let written = open(&bench, &case);
+            let written = pool.reopen(&bench.chain()).unwrap().unwrap();
             let amount = 50;
             let answer = quote(
                 &bench,

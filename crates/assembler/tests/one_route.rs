@@ -647,47 +647,48 @@ fn a_venue_with_no_row_is_sent_alone_or_not_at_all() {
     assert_eq!(routed.form, Form::Route);
 }
 
+/// A pool whose instruction holds no minimum and syncs the wrapped SOL it
+/// pays; `false`, one whose leg says no place for its input.
+struct Guarded(Arc<dyn Pool>, bool);
+impl Pool for Guarded {
+    fn info(&self) -> &'static Info {
+        self.0.info()
+    }
+    fn key(&self) -> Address {
+        self.0.key()
+    }
+    fn pair(&self) -> Pair {
+        self.0.pair()
+    }
+    fn reads(&self, input: &Address, walk: Walk, accounts: &dyn Accounts) -> Vec<Address> {
+        self.0.reads(input, walk, accounts)
+    }
+    fn quote(&self, q: &Query<'_>) -> Result<Quoted, Refusal> {
+        self.0.quote(q)
+    }
+    fn at_spot(&self, q: &Query<'_>) -> Result<u64, Refusal> {
+        self.0.at_spot(q)
+    }
+    fn requires_swap_program(&self) -> bool {
+        true
+    }
+    fn syncs_output(&self, output: &Address) -> bool {
+        *output == WRAPPED_SOL_MINT
+    }
+    fn leg(&self, req: &LegReq, accounts: &dyn Accounts, clock: &Clock) -> Result<Leg, Decline> {
+        let mut leg = self.0.leg(req, accounts, clock)?;
+        if !self.1 {
+            leg.amount_in_at = None;
+        }
+        Ok(leg)
+    }
+}
+
 /// A venue without its own minimum can never use either direct fallback.
 /// The second fallback is reachable even with a row, when a leg cannot be
 /// fed input by the program. A regular leg still builds with a row.
 #[test]
 fn a_pool_that_needs_the_swap_program_cannot_fall_back_to_direct() {
-    struct Guarded(Arc<dyn Pool>, bool);
-    impl Pool for Guarded {
-        fn info(&self) -> &'static Info {
-            self.0.info()
-        }
-        fn key(&self) -> Address {
-            self.0.key()
-        }
-        fn pair(&self) -> Pair {
-            self.0.pair()
-        }
-        fn reads(&self, input: &Address, walk: Walk, accounts: &dyn Accounts) -> Vec<Address> {
-            self.0.reads(input, walk, accounts)
-        }
-        fn quote(&self, q: &Query<'_>) -> Result<Quoted, Refusal> {
-            self.0.quote(q)
-        }
-        fn at_spot(&self, q: &Query<'_>) -> Result<u64, Refusal> {
-            self.0.at_spot(q)
-        }
-        fn requires_swap_program(&self) -> bool {
-            true
-        }
-        fn leg(
-            &self,
-            req: &LegReq,
-            accounts: &dyn Accounts,
-            clock: &Clock,
-        ) -> Result<Leg, Decline> {
-            let mut leg = self.0.leg(req, accounts, clock)?;
-            if !self.1 {
-                leg.amount_in_at = None;
-            }
-            Ok(leg)
-        }
-    }
     let m = market();
     let none = deploy(&[]);
     let row = deploy(&[&KIT_VAULTS]);
@@ -715,6 +716,39 @@ fn a_pool_that_needs_the_swap_program_cannot_fall_back_to_direct() {
             "the venue's own instruction cannot enforce the minimum output",
         ))
     );
+}
+
+/// **A wrapped SOL account a pool syncs as it pays it is synced before the
+/// swap**, once, after its creation where it has one, unless the request
+/// read it absent: the transaction then makes it.
+#[test]
+fn an_account_a_pool_syncs_is_synced_before_the_swap() {
+    let m = market();
+    let syncs = Guarded(m.sol_x.clone(), true);
+    let row = deploy(&[&KIT_VAULTS]);
+    let sale = [step(&syncs, &m.chain, X, 1_000_000_000, Mode::ExactIn)];
+    let paid = ata(&TRADER, &WRAPPED_SOL_MINT);
+    let sync = dad_tx::ix::sync_native(&TOKEN_PROGRAM, &paid);
+    for (pool, fact, synced) in [
+        (&syncs as &dyn Pool, Fact::NotKnown, true),
+        (&syncs, Fact::Exists, true),
+        (&syncs, Fact::Lamports(1_000), true),
+        (&syncs, Fact::Absent, false),
+        (&*m.sol_x, Fact::Exists, false),
+    ] {
+        let facts = Facts(vec![(paid, fact)]);
+        let plan = planned(&[pool], &m.chain, &sale);
+        let built = run(&plan, &request(&row, &facts, Mode::ExactIn)).unwrap();
+        let ixs = &built.instructions;
+        let at: Vec<usize> = (0..ixs.len()).filter(|at| ixs[*at] == sync).collect();
+        assert_eq!(at.len(), usize::from(synced), "{fact:?}");
+        let made = ixs.iter().position(|ix| creates(ix, &paid));
+        assert!(at.iter().all(|at| made < Some(*at)), "{fact:?}");
+        assert!(
+            at.iter().all(|at| *at < usize::from(built.swaps[0])),
+            "{fact:?}"
+        );
+    }
 }
 
 /// **A row at another number is no row of the venue.** The config's row

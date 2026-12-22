@@ -306,7 +306,8 @@ impl Graph {
         if !entry.known {
             return;
         }
-        let (key, place, named, coin) = (entry.key, entry.place, entry.named, entry.coin);
+        let (key, pair, place) = (entry.key, entry.pair, entry.place);
+        let (named, coin) = (entry.named, entry.coin);
         // A pool a request opened is reopened from that pool, and one
         // derived from a coin opened with it ([`crate::open`]).
         let posted = self.posted.remove(&id);
@@ -355,6 +356,7 @@ impl Graph {
                         &Candidate {
                             pool: key,
                             mint: coin,
+                            pair,
                         },
                         &opening,
                     ),
@@ -579,7 +581,8 @@ impl Graph {
         // A write of that vault marks the pool, whether or not its quotes
         // read it: its depth is of its state's moment.
         let mut depth = [0u64; 2];
-        if let Some(named) = venue.names(Role::Pool, &own.0.data) {
+        let pair = self.pools[id.0 as usize].pair;
+        if let Some(named) = venue.names_pair(Role::Pool, &own.0.data, pair) {
             for (side, vault) in named.vaults.iter().enumerate() {
                 if let Some(vault) = vault {
                     depth[side] = dad_token::account::balance(store, vault).unwrap_or(0);
@@ -737,9 +740,19 @@ impl Graph {
         };
         let new = Arc::new(state);
         let old = cell.replace_state(Some(new.clone()));
-        let key = self.pools[id.0 as usize].key;
-        self.before
-            .published(index, store, &self.shared, id, key, old.clone(), &new);
+        let (key, pair) = (
+            self.pools[id.0 as usize].key,
+            self.pools[id.0 as usize].pair,
+        );
+        self.before.published(
+            index,
+            store,
+            &self.shared,
+            id,
+            (key, pair),
+            old.clone(),
+            &new,
+        );
         if !self.forgot.is_empty() && self.forgot.contains_key(&key) {
             self.returned.push(key);
         }

@@ -255,6 +255,22 @@ impl Venue for Allowed {
     fn names(&self, role: Role, data: &[u8]) -> Option<Named> {
         self.inner.names(role, data).filter(|n| self.admits(n))
     }
+    fn pairs(&self, data: &[u8]) -> u16 {
+        self.inner.pairs(data)
+    }
+    fn names_pair(&self, role: Role, data: &[u8], pair: u16) -> Option<Named> {
+        self.inner
+            .names_pair(role, data, pair)
+            .filter(|n| self.admits(n))
+    }
+    fn known(&self, mint: &Address) -> Vec<Address> {
+        if !self.allow.mint(mint) {
+            return Vec::new();
+        }
+        let mut found = self.inner.known(mint);
+        found.retain(|pool| self.allow.pool(pool));
+        found
+    }
     fn trading(&self, role: Role, data: &[u8]) -> Option<bool> {
         self.inner.trading(role, data)
     }

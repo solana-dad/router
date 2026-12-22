@@ -130,7 +130,7 @@ impl Graph {
     ) {
         for p in index.posts.take() {
             for (coin, cands) in p.derived {
-                for cand in cands.iter() {
+                for cand in cands.iter().filter(|cand| !cand.known) {
                     if let Some(&id) = self.pool_ids.get(&cand.pool) {
                         let entry = &mut self.pools[id.0 as usize];
                         entry.derived = true;
@@ -179,6 +179,7 @@ impl Graph {
                 entry.place = usize::from(opened.place);
                 self.posted.insert(id, opened.pool);
                 self.mark(id);
+                self.know_siblings(index, store, key, usize::from(opened.place));
             }
             for key in p.fetch {
                 if self.alone(index, store, key) {
@@ -347,6 +348,15 @@ impl Graph {
     /// directory for it ([`Index::relist`]).
     pub(crate) fn forget_pool(&mut self, index: &Index, key: Address, mints: [MintId; 2]) {
         if self.forgot.contains_key(&key) {
+            // Another pair of the account, whose own count stands for it:
+            // its mints are read from the directory again.
+            if !self.siblings_of(&key).is_empty() {
+                for row in mints.iter().filter_map(|m| index.mints.get(m.0)) {
+                    if row.left.fetch_add(1, Ordering::AcqRel) == 0 {
+                        index.left.coins.fetch_add(1, Ordering::Relaxed);
+                    }
+                }
+            }
             return;
         }
         for mint in mints {

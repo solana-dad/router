@@ -232,6 +232,7 @@ impl Graph {
                 second.push(Cand {
                     pool: c.pool,
                     place: place as u16,
+                    known: false,
                 });
                 if c.pool != pool && !successors.contains(&c.pool) {
                     successors.push(c.pool);
@@ -322,6 +323,7 @@ impl Graph {
                             second.push(Cand {
                                 pool: c.pool,
                                 place: place as u16,
+                                known: false,
                             });
                         }
                     }

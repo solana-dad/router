@@ -50,6 +50,7 @@ use solana_instruction::Instruction;
 
 use crate::bench::Bench;
 use crate::case::{sha256, Case};
+use crate::pairs::held_by;
 use crate::proof::{holds, quote, request, swap};
 
 /// **The variable that runs a new build in place of a proved one**:
@@ -64,7 +65,7 @@ pub const TRANSCRIPT: &str = "DAD_CONFORMANCE_TRANSCRIPT";
 
 /// The modules, each under the name of its folder in `venues/`, which is
 /// what its cases' names start with and its proofs are named by.
-pub fn modules() -> [(&'static str, &'static dyn Venue); 64] {
+pub fn modules() -> [(&'static str, &'static dyn Venue); 66] {
     [
         ("add-decimals", &dad_venue_add_decimals::MODULE),
         ("aldrin", &dad_venue_aldrin::MODULE),
@@ -83,6 +84,7 @@ pub fn modules() -> [(&'static str, &'static dyn Venue); 64] {
         ("heaven", &dad_venue_heaven::MODULE),
         ("helium", &dad_venue_helium::MODULE),
         ("huma", &dad_venue_huma::MODULE),
+        ("hylo-exchange", &dad_venue_hylo_exchange::MODULE),
         ("jup-earn", &dad_venue_jup_earn::MODULE),
         ("juplend", &dad_venue_juplend::MODULE),
         ("manifest", &dad_venue_manifest::MODULE),
@@ -109,6 +111,7 @@ pub fn modules() -> [(&'static str, &'static dyn Venue); 64] {
         ("raydium-v4", &dad_venue_raydium_v4::MODULE),
         ("rise", &dad_venue_rise::MODULE),
         ("saber", &dad_venue_saber::MODULE),
+        ("sanctum-infinity", &dad_venue_sanctum_infinity::MODULE),
         ("sanctum-multi", &dad_venue_sanctum_multi::MODULE),
         ("sanctum-single", &dad_venue_sanctum_single::MODULE),
         ("sanctum-sols", &dad_venue_sanctum_sols::MODULE),
@@ -634,6 +637,12 @@ fn drawn(state: &mut u64) -> u64 {
 /// opens it from that, else the mint whose pool it is, as [`pools`] opens
 /// it (a Pump.fun curve names no mint: it opens from its mint only).
 pub fn recorded_by(venue: &dyn Venue, case: &Case, bench: &Bench, pool: &Address) -> Address {
+    // A pair after an account's first is found from its base's mint.
+    if let [Candidate { pair: 1.., .. }] = held_by(venue, case, pool)[..] {
+        if let Ok([opened]) = pools(venue, case, bench).as_deref() {
+            return opened.pair().base.mint;
+        }
+    }
     if venue
         .open(&Candidate::account(*pool), &bench.chain())
         .is_ok()
@@ -692,7 +701,8 @@ pub fn record_again(
 
 /// **The pools of a case**: every account the module calls a pool,
 /// opened from its address, or from the mint whose pool it is where the
-/// account does not name its mint; `Err` names one that does not open.
+/// account does not name its mint, and a pool for each pair the case holds
+/// of an account that trades several; `Err` names one that does not open.
 pub fn pools(venue: &dyn Venue, case: &Case, bench: &Bench) -> Result<Vec<Arc<dyn Pool>>, String> {
     let info = venue.info();
     let mut found = Vec::new();
@@ -705,11 +715,23 @@ pub fn pools(venue: &dyn Venue, case: &Case, bench: &Bench) -> Result<Vec<Arc<dy
             .keys()
             .flat_map(|mint| venue.derive(mint))
             .filter(|candidate| candidate.pool == *key);
-        let pool = std::iter::once(Candidate::account(*key))
-            .chain(from_a_mint)
-            .find_map(|candidate| venue.open(&candidate, &bench.chain()).ok())
-            .ok_or_else(|| format!("{key}: a pool the module does not open"))?;
-        found.push(pool);
+        let held = held_by(venue, case, key);
+        // An account of several pairs, none of them of the case: read for
+        // another pool's swaps.
+        if held.is_empty() {
+            continue;
+        }
+        let before = found.len();
+        found.extend(
+            held.into_iter()
+                .filter_map(|candidate| venue.open(&candidate, &bench.chain()).ok()),
+        );
+        if found.len() == before {
+            let pool = { from_a_mint }
+                .find_map(|candidate| venue.open(&candidate, &bench.chain()).ok())
+                .ok_or_else(|| format!("{key}: a pool the module does not open"))?;
+            found.push(pool);
+        }
     }
     Ok(found)
 }

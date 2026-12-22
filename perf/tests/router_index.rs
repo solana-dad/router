@@ -24,8 +24,9 @@ static ONE: Mutex<()> = Mutex::new(());
 /// its module reads at the widest walk and the two near its price, the
 /// keys merged, the state's accounts (gathered, then shared), the state.
 /// The state holds what its status rests on beside its list and the
-/// slot it began to miss an account at, and the place of its ladders (8
-/// bytes, none allocated where the index keeps none); a pool with nothing
+/// slot it began to miss an account at, the place of its ladders (8
+/// bytes, none allocated where the index keeps none) and which of its
+/// account's pairs it is; a pool with nothing
 /// beside its list shares the process's one empty list and allocates none.
 const HELD: [(&str, u64, u64); 8] = [
     ("index.state.load", 0, 0),
@@ -33,7 +34,7 @@ const HELD: [(&str, u64, u64); 8] = [
     ("index.quote.vaults", 0, 0),
     ("index.edges", 0, 0),
     ("index.near", 0, 0),
-    ("index.republish.vaults", 10, 1_856),
+    ("index.republish.vaults", 10, 1_864),
     ("index.republish.wide.20", 10, 8_768),
     ("index.republish.wide.40", 10, 16_768),
 ];
