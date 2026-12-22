@@ -1,0 +1,26 @@
+# dad-venue-huma: Huma's PST and its other mode, USDC deposited and withdrawn
+# at once.
+[package]
+name = "dad-venue-huma"
+description = "The Huma module: USDC deposited for a mode's token (PST) and withdrawn at once."
+version = "0.1.0"
+edition.workspace = true
+rust-version = "1.98"
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+
+[dependencies]
+# The spot rate, exact in 256 bits.
+dad-num = { version = "0.1.1", path = "../../crates/num" }
+# Token accounts, mints, rent and the addresses derived from them.
+dad-token = { version = "0.1.1", path = "../../crates/token" }
+# The contract.
+dad-venue = { version = "0.1.1", path = "../../crates/venue" }
+# The market a withdrawal takes from what the pool's account lacks.
+dad-venue-jup-earn = { version = "0.1.0", path = "../jup-earn" }
+dad-venue-juplend = { version = "0.1.0", path = "../juplend" }
+
+[dev-dependencies]
+# SHA-256: a discriminator is the hash of its name.
+dad-wire = { path = "../../crates/wire", features = ["alloc"] }
