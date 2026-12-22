@@ -71,6 +71,7 @@ crates=(
     "dad-venue-hylo-exchange|-"
     "dad-venue-jup-earn|-"
     "dad-venue-juplend|-"
+    "dad-venue-m-swap|-"
     "dad-venue-manifest|-"
     "dad-venue-memefun|-"
     "dad-venue-metadao|-"

@@ -921,6 +921,22 @@ fn hylo_exchange() {
     );
 }
 
+/// The program's one account trades whatever its bytes say, and names no
+/// vault: what it holds is M, which is of no pair.
+#[test]
+fn m_swap() {
+    assert_eq!(
+        said("m-swap-", &dad_venue_m_swap::MODULE),
+        Said {
+            pools: 10,
+            named: 10,
+            vaults: 0,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
 #[test]
 fn jup_earn() {
     assert_eq!(

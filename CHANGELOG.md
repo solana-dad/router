@@ -60,6 +60,11 @@ follow [semantic versioning](https://semver.org/).
   alone.
 - `venues/perena` quotes the pools of three coins, each of their pairs a
   pool of its own: USDC, USDT and PYUSD.
+- A protocol module, experimental: `venues/m-swap`, the dollars backed by
+  M0's M (Wrapped M, USDK, USDKY, USDSF and USD.infra), swapped one for
+  another at what each is worth, with no fee. Exact in and exact out, both
+  ways. Its program holds no minimum, so it is built only through the `swap`
+  program, and only once the config names the venue.
 - A protocol module, experimental: `venues/openbook-v2`, an order book. A
   quote walks the resting orders, expired ones and the room of the event
   heap included, in whole lots. Its program holds no minimum, so it is

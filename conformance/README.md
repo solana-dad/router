@@ -1239,6 +1239,27 @@ Not proved: the swaps against USDC that rebalance a pair, which the module does 
 |---|---:|---|
 | Hylo Exchange | 484,009,318 | `a201e7c87edcd8a8226e1d28096820165ba016f04f956642e67dce5a3a9c37eb` |
 
+### M Swap
+
+`tests/m_swap.rs`, on the ten pairs of the five dollars its one account trades. The instruction carries no minimum: what is burnt and what is minted are compared with the quote, and the least a request takes is the `swap` program's to hold. `tests/route_cases.rs` runs every pair through that program, both ways, and routes of two steps with an Orca Whirlpool pool of USDC and USD.infra, M Swap first and last (`routes/usdc-usd-infra-dollars`): each is paid its quote to the atom, and asked one atom more is refused.
+
+Also proved: every account a swap reads and names; a pinned output; another wallet paid; another payer; the input written where the leg says, which on a sale of USDKY its program does not read; every quote with M worth from a millionth to a quarter more than recorded; the last atom of the M that backs a dollar; whatever stops a swap (a dollar off the list, or no longer letting the program in, a mint paused, an account frozen), refused by both; a fee kept by USDKY's issuer, `unsupported` once M has earned.
+
+Not proved: xoUSD, which does not let the program in; M itself, which the program gives to a few wallets alone; a dollar into another through a third, which is two pairs of one account and no route crosses it twice; so also USDKY in the middle of a route: no pool that pays it out was found. No trade decoder.
+
+| Case | Slot | What it holds |
+|---|---:|---|
+| `m-swap-dollars` | 484,744,152 | USDKY, Wrapped M, USDK, USDSF and USD.infra |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---:|---|
+| M Swap | 401,360,913 | `1145aa6e8ca98ab8fdbd07c610b1bbf99763d28fb131c581cf4f1f8cb0c75471` |
+| USDKY | 401,378,485 | `8682431bf7e0cd2d3fb96efbf78ff04cb7f029d987dc49eff2525bcd7c5fb00f` |
+| Wrapped M | 401,380,624 | `cb205c82ca1434ce5ebfa877d2c2be5dbb3ad2e9da7aa1903804e3a71ecb203b` |
+| USDK | 401,369,371 | `e379fd279f6f1f4fab8d7b97274eec4f024b9bd54b1dc2dea751d1e447f7631d` |
+| USDSF | 401,367,257 | `b162c35782b784419eb9947682cb9f75f63d9bfc43eb8a171dba7c8326324e7a` |
+| USD.infra | 479,079,193 | `717ada6af609299c535e3dc1a2c4e4b14057d55873efede3d07325219deba647` |
+
 ### Voltr
 
 `tests/voltr.rs`, on seven vaults, each of which mints a share for its asset and burns it. The instructions carry no minimum, so what reaches the trader is compared with the quote at every size; alone, a leg is built through the `swap` program.

@@ -4120,6 +4120,36 @@ mod hylo_exchange {
     const SMALL: (u32, u32) = (12, 10);
 }
 
+mod m_swap {
+    use dad_venue_m_swap::MODULE;
+
+    use super::*;
+
+    const CASES: &str = "m-swap-";
+
+    #[test]
+    fn no_swap_is_quoted_more_than_the_spot_answer() {
+        assert_eq!(ladders(CASES, &MODULE), LADDERS);
+    }
+
+    #[test]
+    fn a_small_swap_is_paid_the_spot_answer_by_the_program() {
+        assert_eq!(small_swaps(CASES, &MODULE, 1_000_000, 1_000_000), SMALL);
+    }
+
+    const LADDERS: Ladders = Ladders {
+        ways: 20,
+        answered: 1960,
+        refused: 0,
+        quoted: 1284,
+        pinned: 1284,
+        within_10_ppm: 20,
+        within_100_ppm: 20,
+        told: 20,
+    };
+    const SMALL: (u32, u32) = (20, 0);
+}
+
 mod jup_earn {
     use dad_venue_jup_earn::MODULE;
 
@@ -4549,7 +4579,7 @@ mod guard {
     };
 
     /// The modules of the repository, each with the prefix of its cases.
-    fn modules() -> [(&'static str, &'static dyn Venue); 62] {
+    fn modules() -> [(&'static str, &'static dyn Venue); 63] {
         [
             ("add-decimals-", &dad_venue_add_decimals::MODULE),
             ("aldrin-", &dad_venue_aldrin::MODULE),
@@ -4570,6 +4600,7 @@ mod guard {
             ("hylo-exchange-", &dad_venue_hylo_exchange::MODULE),
             ("jup-earn-", &dad_venue_jup_earn::MODULE),
             ("juplend-", &dad_venue_juplend::MODULE),
+            ("m-swap-", &dad_venue_m_swap::MODULE),
             ("meteora-damm-v1-", &dad_venue_meteora_damm_v1::MODULE),
             ("meteora-damm-v2-", &dad_venue_meteora_damm_v2::MODULE),
             ("meteora-dbc-", &dad_venue_meteora_dbc::MODULE),
@@ -5189,31 +5220,31 @@ mod guard {
         assert_eq!(
             all,
             Measures {
-                trades: 45_836,
-                measured: 45_481,
+                trades: 47_100,
+                measured: 46_745,
                 unmeasured: 355,
                 cut_across_a_mint_that_withholds: 277,
                 cut: 2_467,
                 cut_and_served_as_a_number: 128,
                 most_read_as_a_number: 4_890,
                 least_read_now: 6_238,
-                forward_alone: 515,
-                backward_less: 4_550,
+                forward_alone: 519,
+                backward_less: 4_582,
                 decided_otherwise_backward: 1,
-                by_the_probe: 35_887,
-                not_by_the_probe: 9_594,
-                served: 32_490,
+                by_the_probe: 36_895,
+                not_by_the_probe: 9_850,
+                served: 33_754,
                 over_the_fee: 897,
                 over_the_impact: 12_094,
                 furthest_under: 8_292,
                 furthest_under_of_a_large_probe: 1_148,
                 over_ten_on_the_thin_ways: 360,
                 furthest_under_of_a_large_probe_that_moves_nothing: 6,
-                dust: 7_048,
-                dust_not_by_the_probe: 6_334,
-                beaten: 603,
-                probes_beaten: 1_540,
-                at_the_answer: 2_486,
+                dust: 7_336,
+                dust_not_by_the_probe: 6_562,
+                beaten: 623,
+                probes_beaten: 1_552,
+                at_the_answer: 3_268,
             }
         );
         let per_way: Vec<_> = per_way
@@ -5242,6 +5273,8 @@ mod guard {
                 (("heaven-", "sale"), (18, 64, 0)),
                 (("hylo-exchange-", "buy"), (96, 96, u64::MAX)),
                 (("jup-earn-", "sale"), (30, 0, u64::MAX)),
+                (("m-swap-", "buy"), (392, 296, u64::MAX)),
+                (("m-swap-", "sale"), (390, 522, 0)),
                 (("memefun-", "buy"), (0, 14, 489)),
                 (("memefun-", "sale"), (0, 6, 3)),
                 (("meteora-damm-v1-", "buy"), (0, 0, 3)),

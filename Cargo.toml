@@ -55,6 +55,7 @@ members = [
     "venues/juplend",
     "venues/meteora-damm-v2",
     "venues/meteora-dbc",
+    "venues/m-swap",
     "venues/manifest",
     "venues/memefun",
     "venues/metadao",

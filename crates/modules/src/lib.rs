@@ -93,6 +93,9 @@ pub fn public() -> Vec<Module> {
             .swap_calls(LENDINGS)
             .experimental(),
         Module::new(&dad_venue_juplend::MODULE).swap_calls(MARKET_POOLS),
+        Module::new(&dad_venue_m_swap::MODULE)
+            .swap_calls(DOLLAR_SWAPS)
+            .experimental(),
         Module::new(&dad_venue_manifest::MODULE)
             .swap_calls(MANIFEST_SWAP)
             .experimental(),
@@ -467,6 +470,13 @@ const INFINITY_SWAPS: SwapCalls = {
         exact_out: &[&i::SWAP_EXACT_OUT, &i::SWAP_EXACT_OUT_V1],
         ..NONE
     }
+};
+
+/// **A swap of one dollar for another**, which pins an amount of dollars:
+/// the input, but where that is worth more than a dollar an atom.
+const DOLLAR_SWAPS: SwapCalls = SwapCalls {
+    exact_in: &[&dad_venue_m_swap::program::instruction::SWAP],
+    ..NONE
 };
 
 /// **Hylo's swaps**, each pinning its input: hyUSD and the leveraged tokens

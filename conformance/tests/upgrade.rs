@@ -240,13 +240,13 @@ fn the_token_programs_builds_are_the_ones_every_case_runs() {
             "{name}"
         );
     }
-    assert_eq!((held, all.len()), (413, 414), "the cases that run them");
+    assert_eq!((held, all.len()), (414, 415), "the cases that run them");
     assert!(TOKEN_BUILDS.iter().all(|b| b.program != ata));
 }
 
 /// The modules, by the name of their folder, which their cases' names
 /// start with.
-fn modules() -> [(&'static str, &'static dyn Venue); 66] {
+fn modules() -> [(&'static str, &'static dyn Venue); 67] {
     [
         ("add-decimals", &dad_venue_add_decimals::MODULE),
         ("aldrin", &dad_venue_aldrin::MODULE),
@@ -268,6 +268,7 @@ fn modules() -> [(&'static str, &'static dyn Venue); 66] {
         ("hylo-exchange", &dad_venue_hylo_exchange::MODULE),
         ("jup-earn", &dad_venue_jup_earn::MODULE),
         ("juplend", &dad_venue_juplend::MODULE),
+        ("m-swap", &dad_venue_m_swap::MODULE),
         ("manifest", &dad_venue_manifest::MODULE),
         ("memefun", &dad_venue_memefun::MODULE),
         ("metadao", &dad_venue_metadao::MODULE),
@@ -353,5 +354,5 @@ fn an_upgraded_token_program_holds_out_the_pools_that_move_its_tokens() {
         }
     }
     println!("{pools} pools: SPL Token holds out {spl}, Token-2022 {t22}");
-    assert_eq!((pools, spl, t22), (418, 403, 117));
+    assert_eq!((pools, spl, t22), (419, 403, 118));
 }

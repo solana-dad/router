@@ -10,7 +10,7 @@
 use std::path::Path;
 
 /// Each folder of `venues/`, its module's identifier and its label.
-const MODULES: [(&str, &str, &str); 66] = [
+const MODULES: [(&str, &str, &str); 67] = [
     ("add-decimals", "SaberDecimals", "Saber (Decimals)"),
     ("aldrin", "Aldrin", "Aldrin"),
     ("archer", "Archer", "Archer"),
@@ -31,6 +31,7 @@ const MODULES: [(&str, &str, &str); 66] = [
     ("hylo-exchange", "HyloExchange", "Hylo Exchange"),
     ("jup-earn", "JupLendEarn", "Jupiter Lend Earn"),
     ("juplend", "JupLend", "JupLend AMM"),
+    ("m-swap", "MSwap", "M Swap"),
     ("manifest", "Manifest", "Manifest"),
     ("memefun", "MemeFun", "MemeFun"),
     ("metadao", "MetaDAO", "MetaDAO"),
@@ -163,7 +164,7 @@ fn public_registry_numbers_are_unique_and_pinned() {
 /// `includeDex`, `excludeDex` or a step's `label`. A spelling that named
 /// a venue and names none any more would make `excludeDex` let the venue
 /// through.
-const SPELLINGS: [(&str, &[&str]); 61] = [
+const SPELLINGS: [(&str, &[&str]); 62] = [
     ("Aldrin", &["Aldrin"]),
     ("Scale Amm", &["Scale Amm", "ScaleAmm"]),
     ("Archer", &["Archer"]),
@@ -259,6 +260,7 @@ const SPELLINGS: [(&str, &[&str]); 61] = [
     ),
     ("MemeFun", &["MemeFun", "memefun"]),
     ("Rise", &["Rise", "rise"]),
+    ("M Swap", &["M Swap", "MSwap", "m-swap"]),
     (
         "send.fun AMM",
         &["send.fun AMM", "SendFunAmm", "sendfun-amm"],

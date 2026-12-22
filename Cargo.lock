@@ -315,6 +315,7 @@ dependencies = [
  "dad-venue-hylo-exchange",
  "dad-venue-jup-earn",
  "dad-venue-juplend",
+ "dad-venue-m-swap",
  "dad-venue-manifest",
  "dad-venue-memefun",
  "dad-venue-metadao",
@@ -761,6 +762,16 @@ dependencies = [
 
 [[package]]
 name = "dad-venue-juplend"
+version = "0.1.0"
+dependencies = [
+ "dad-num",
+ "dad-token",
+ "dad-venue",
+ "dad-wire",
+]
+
+[[package]]
+name = "dad-venue-m-swap"
 version = "0.1.0"
 dependencies = [
  "dad-num",

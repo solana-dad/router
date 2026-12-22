@@ -34,6 +34,7 @@ dad-venue-huma = { version = "0.1.0", path = "../../venues/huma" }
 dad-venue-hylo-exchange = { version = "0.1.0", path = "../../venues/hylo-exchange" }
 dad-venue-jup-earn = { version = "0.1.0", path = "../../venues/jup-earn" }
 dad-venue-juplend = { version = "0.1.0", path = "../../venues/juplend" }
+dad-venue-m-swap = { version = "0.1.0", path = "../../venues/m-swap" }
 dad-venue-manifest = { version = "0.1.0", path = "../../venues/manifest" }
 dad-venue-memefun = { version = "0.1.0", path = "../../venues/memefun" }
 dad-venue-metadao = { version = "0.1.0", path = "../../venues/metadao" }

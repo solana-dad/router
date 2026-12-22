@@ -64,6 +64,7 @@ fn modules() -> Vec<(&'static str, &'static dyn Venue)> {
         ("hylo-exchange", &dad_venue_hylo_exchange::MODULE),
         ("jup-earn", &dad_venue_jup_earn::MODULE),
         ("juplend", &dad_venue_juplend::MODULE),
+        ("m-swap", &dad_venue_m_swap::MODULE),
         ("manifest", &dad_venue_manifest::MODULE),
         ("memefun", &dad_venue_memefun::MODULE),
         ("metadao", &dad_venue_metadao::MODULE),
@@ -384,6 +385,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("hylo-exchange", 6),
             ("jup-earn", 7),
             ("juplend", 4),
+            ("m-swap", 1),
             ("manifest", 3),
             ("memefun", 4),
             ("metadao", 5),
@@ -537,6 +539,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("hylo-exchange", 74_000),
             ("jup-earn", 90_000),
             ("juplend", 260_000),
+            ("m-swap", 175_000),
             ("manifest", 16_000),
             ("memefun", 29_500),
             ("metadao", 42_200),
@@ -977,6 +980,27 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
                 Before::Lamports,
                 (24, 24, 0, 24),
                 room(104_186, 308),
+                0
+            ),
+            (
+                "m-swap",
+                Before::There,
+                (80, 160, 0, 0),
+                room(68_657, 303),
+                0
+            ),
+            (
+                "m-swap",
+                Before::Absent,
+                (80, 80, 80, 0),
+                room(73_488, 298),
+                0
+            ),
+            (
+                "m-swap",
+                Before::Lamports,
+                (80, 80, 0, 80),
+                room(74_104, 296),
                 0
             ),
             (
@@ -2205,6 +2229,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             ),
             (
                 "found, and absent",
+                "m-swap",
+                80,
+                14_667,
+                none,
+                Some(53_676)
+            ),
+            (
+                "found, and absent",
                 "manifest",
                 12,
                 13_353,
@@ -2646,6 +2678,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 18_827,
                 none,
                 Some(89_672)
+            ),
+            (
+                "found, and lamports",
+                "m-swap",
+                80,
+                17_748,
+                none,
+                Some(50_595)
             ),
             (
                 "found, and lamports",
@@ -3153,6 +3193,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 2_815,
                 none,
                 Some(100_489)
+            ),
+            (
+                "absent, and lamports",
+                "m-swap",
+                80,
+                2_811,
+                none,
+                Some(70_389)
             ),
             (
                 "absent, and lamports",
@@ -4845,8 +4893,10 @@ struct Own {
 /// [`OWN_READ_UNITS`] counts; and OpenBook V2, whose program burns up to 49
 /// for each beside the calls. Bonkswap and Guacswap also receive the
 /// trader's accounts as the referrer's. stabble's programs read both
-/// through Anchor's token interface, extensions and all.
-const READ_THEM_MORE: [&str; 15] = [
+/// through Anchor's token interface, extensions and all. M Swap has each
+/// dollar's own program burn and mint it, whose calls are counted here
+/// with the rest.
+const READ_THEM_MORE: [&str; 16] = [
     "add-decimals",
     "aldrin",
     "bonkswap",
@@ -4855,6 +4905,7 @@ const READ_THEM_MORE: [&str; 15] = [
     "guacswap",
     "jup-earn",
     "juplend",
+    "m-swap",
     "metadao",
     "meteora-dlmm",
     "openbook-v2",
@@ -5113,6 +5164,7 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("hylo-exchange", 12, 0),
             ("jup-earn", 299, 0),
             ("juplend", 312, 0),
+            ("m-swap", 212, 0),
             ("manifest", 2, 0),
             ("memefun", 2, 0),
             ("metadao", 49, 0),
@@ -5210,6 +5262,7 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("hylo-exchange", (24, 0), 37, 24, 14_567, 0),
             ("jup-earn", (42, 6), 496, 314, 18_280, 0),
             ("juplend", (24, 6), 388, 325, 48_068, 0),
+            ("m-swap", (80, 80), 242, 242, 30_828, 0),
             ("manifest", (12, 4), 336, 2, 4_657, 0),
             ("memefun", (14, 14), 336, 2, 901, 0),
             ("metadao", (16, 0), 104, 98, 722, 0),
