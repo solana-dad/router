@@ -205,6 +205,11 @@ pub fn modules() -> Vec<Module> {
             venue: &dad_venue_stabble_stable::MODULE,
             case: "stabble-stable-usdt-usdc",
         },
+        Module {
+            name: "stabble-weighted",
+            venue: &dad_venue_stabble_weighted::MODULE,
+            case: "stabble-weighted-usdc-sol",
+        },
     ]
 }
 
@@ -248,7 +253,7 @@ pub const MODULE_OPS: [&str; 22] = [
 /// the amount its spot answer is (`small_trade_bound.buy`,
 /// `small_trade_bound.sell`). A module that declares none answers it from
 /// the contract's default, which reads nothing.
-pub const DECLARES_A_BOUND: [&str; 7] = [
+pub const DECLARES_A_BOUND: [&str; 8] = [
     "fluxbeam",
     "gavel",
     "heaven",
@@ -256,6 +261,7 @@ pub const DECLARES_A_BOUND: [&str; 7] = [
     "moonit",
     "saber",
     "stabble-stable",
+    "stabble-weighted",
 ];
 
 /// **The calls a module's first use is counted on**, in the order they are

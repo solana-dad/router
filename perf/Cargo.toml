@@ -96,6 +96,7 @@ dad-venue-raydium-launchlab = { path = "../venues/raydium-launchlab" }
 dad-venue-raydium-v4 = { path = "../venues/raydium-v4" }
 dad-venue-saber = { path = "../venues/saber" }
 dad-venue-stabble-stable = { path = "../venues/stabble-stable" }
+dad-venue-stabble-weighted = { path = "../venues/stabble-weighted" }
 
 # The release's own, so that a time read here is of the same code.
 [profile.release]

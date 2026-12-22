@@ -25,7 +25,7 @@ struct Row {
 }
 
 /// Each folder of `venues/`, and its row.
-const ROWS: [Row; 25] = [
+const ROWS: [Row; 27] = [
     Row {
         folder: "add-decimals",
         dex: "Saber (Decimals)",
@@ -262,6 +262,12 @@ const ROWS: [Row; 25] = [
         aliases: &[],
         words: ["curve", "financials", "numeric", "none", "independent"],
     },
+    Row {
+        folder: "stabble-weighted",
+        dex: "Stabble Weighted Swap",
+        aliases: &[],
+        words: ["curve", "financials", "numeric", "none", "independent"],
+    },
 ];
 
 /// What the router knows of a venue, which no word of the table reads.
@@ -330,7 +336,7 @@ fn every_public_module_is_listed_in_todays_words() {
 /// go inside a route (`wireSafe`, as its module states a row of the `swap`
 /// program's config). Every one is `buildable` and `servable`, declines
 /// nothing, holds no pool, and has no verdict.
-const BEFORE_READY: [(&str, bool); 25] = [
+const BEFORE_READY: [(&str, bool); 27] = [
     ("PumpFun", true),
     ("PumpSwap", true),
     ("Raydium AMM V4", true),
@@ -355,6 +361,7 @@ const BEFORE_READY: [(&str, bool); 25] = [
     ("Saber", true),
     ("Saber (Decimals)", true),
     ("Stabble Stable Swap", true),
+    ("Stabble Weighted Swap", true),
     ("Gavel", true),
     ("OpenBook V2", true),
 ];

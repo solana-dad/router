@@ -203,6 +203,7 @@ dependencies = [
  "dad-venue-raydium-v4",
  "dad-venue-saber",
  "dad-venue-stabble-stable",
+ "dad-venue-stabble-weighted",
 ]
 
 [[package]]
@@ -635,6 +636,16 @@ dependencies = [
  "dad-num",
  "dad-token",
  "dad-venue",
+]
+
+[[package]]
+name = "dad-venue-stabble-weighted"
+version = "0.1.0"
+dependencies = [
+ "dad-num",
+ "dad-token",
+ "dad-venue",
+ "dad-venue-stabble-stable",
 ]
 
 [[package]]

@@ -495,6 +495,22 @@ fn stabble_stable() {
     );
 }
 
+/// Every pool trades, an empty one too; the vault is shared, as the
+/// stable pools' is.
+#[test]
+fn stabble_weighted() {
+    assert_eq!(
+        said("stabble-weighted-", &dad_venue_stabble_weighted::MODULE),
+        Said {
+            pools: 7,
+            named: 7,
+            vaults: 0,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
 /// Nothing in a wrapper's bytes stops it; the wrapped token has no vault.
 #[test]
 fn add_decimals() {
