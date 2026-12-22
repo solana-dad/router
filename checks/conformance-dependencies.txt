@@ -13,12 +13,16 @@ dad-venue               # the contract the modules are held to
 dad-venue-add-decimals  # a module under proof
 dad-venue-meteora-damm-v1  # a module under proof
 dad-venue-archer       # a module under proof
+dad-venue-bankineco     # a module under proof
 dad-venue-byreal       # a module under proof
 dad-venue-deriverse    # a module under proof
 dad-venue-dlmm-pro  # a module under proof
 dad-venue-fluxbeam      # a module under proof
 dad-venue-gavel         # a module under proof
 dad-venue-heaven        # a module under proof
+dad-venue-helium          # a module under proof
+dad-venue-huma            # a module under proof
+dad-venue-jup-earn        # a module under proof
 dad-venue-juplend       # a module under proof
 dad-venue-manifest      # a module under proof
 dad-venue-meteora-damm-v2  # a module under proof
@@ -28,6 +32,7 @@ dad-venue-moonit        # a module under proof
 dad-venue-openbook-v2   # a module under proof
 dad-venue-orca-whirlpool  # a module under proof
 dad-venue-pancakeswap   # a module under proof
+dad-venue-perena          # a module under proof
 dad-venue-pumpfun       # a module under proof
 dad-venue-pumpswap      # a module under proof
 dad-venue-raydium-clmm  # a module under proof
@@ -35,8 +40,17 @@ dad-venue-raydium-cpmm  # a module under proof
 dad-venue-raydium-launchlab  # a module under proof
 dad-venue-raydium-v4    # a module under proof
 dad-venue-saber         # a module under proof
+dad-venue-sanctum-multi   # a module under proof
+dad-venue-sanctum-single  # a module under proof
+dad-venue-sanctum-sols    # a module under proof
+dad-venue-solayer         # a module under proof
 dad-venue-stabble-stable  # a module under proof
 dad-venue-stabble-weighted  # a module under proof
+dad-venue-stableswap      # a module under proof
+dad-venue-stake-pool      # a module under proof
+dad-venue-vault-liquid    # a module under proof
+dad-venue-voltr           # a module under proof
+dad-venue-xorca           # a module under proof
 dad-verify              # the guard on upgrades: a program's build read where the chain keeps it, held to the executables the bench runs
 dad-wire                # SHA-256 with no dependency: an executable is named by its hash
 litesvm                 # the bench: an SVM in the process, running the venues' own programs
@@ -44,6 +58,7 @@ serde_json              # the two tools read a node's answers
 solana-account          # an account as the SVM stores it
 solana-address          # an account's address
 solana-clock            # the chain's clock, set to a case's
+solana-epoch-schedule   # the slots of an epoch, as mainnet has them
 solana-instruction      # the instructions a transaction is made of
 solana-rent             # the chain's rent, set to a case's
 solana-transaction      # the transaction as the runtime reads it

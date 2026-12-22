@@ -743,7 +743,8 @@ pub fn creations_burn_what_is_declared(ran: &Ran) -> Result<(), String> {
         )
     })?;
     // An account found burns a unit less where the leg writes its mint, as
-    // one that mints or burns does (`dad_tx::budget`).
+    // one that mints or burns does (`dad_tx::budget`), and one created up to
+    // three: each program it calls is handed the mint.
     let writes = |mint: &Address| {
         (ran.leg.before.iter().chain([&ran.leg.swap]))
             .flat_map(|ix| &ix.accounts)
@@ -754,9 +755,13 @@ pub fn creations_burn_what_is_declared(ran: &Ran) -> Result<(), String> {
         let under = declared.checked_sub(*burnt).ok_or_else(|| {
             format!("a creation burnt {burnt} compute units, and {declared} is declared for it: {creation:?}")
         })?;
-        let of_a_mint_written = matches!(creation, Creation::Found { .. })
-            && (ran.leg.token_accounts.get(at)).is_some_and(|account| writes(&account.mint));
-        let most = creation_may_be_under(creation) + u64::from(of_a_mint_written);
+        let written = (ran.leg.token_accounts.get(at)).is_some_and(|account| writes(&account.mint));
+        let of_a_mint_written = match creation {
+            _ if !written => 0,
+            Creation::Found { .. } => 1,
+            Creation::Made { .. } | Creation::Funded { .. } => 3,
+        };
+        let most = creation_may_be_under(creation) + of_a_mint_written;
         if under > most {
             return Err(format!(
                 "a creation burnt {burnt} compute units, {under} under the {declared} declared \

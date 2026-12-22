@@ -37,12 +37,16 @@ dad-tx = { path = "../crates/tx" }
 dad-venue = { path = "../crates/venue" }
 dad-venue-add-decimals = { path = "../venues/add-decimals" }
 dad-venue-archer = { path = "../venues/archer" }
+dad-venue-bankineco = { path = "../venues/bankineco" }
 dad-venue-byreal = { path = "../venues/byreal" }
 dad-venue-deriverse = { path = "../venues/deriverse" }
 dad-venue-dlmm-pro = { path = "../venues/dlmm-pro" }
 dad-venue-fluxbeam = { path = "../venues/fluxbeam" }
 dad-venue-gavel = { path = "../venues/gavel" }
 dad-venue-heaven = { path = "../venues/heaven" }
+dad-venue-helium = { path = "../venues/helium" }
+dad-venue-huma = { path = "../venues/huma" }
+dad-venue-jup-earn = { path = "../venues/jup-earn" }
 dad-venue-juplend = { path = "../venues/juplend" }
 dad-venue-pumpfun = { path = "../venues/pumpfun" }
 dad-venue-manifest = { path = "../venues/manifest" }
@@ -54,14 +58,24 @@ dad-venue-moonit = { path = "../venues/moonit" }
 dad-venue-openbook-v2 = { path = "../venues/openbook-v2" }
 dad-venue-orca-whirlpool = { path = "../venues/orca-whirlpool" }
 dad-venue-pancakeswap = { path = "../venues/pancakeswap" }
+dad-venue-perena = { path = "../venues/perena" }
 dad-venue-pumpswap = { path = "../venues/pumpswap" }
 dad-venue-raydium-clmm = { path = "../venues/raydium-clmm" }
 dad-venue-raydium-cpmm = { path = "../venues/raydium-cpmm" }
 dad-venue-raydium-launchlab = { path = "../venues/raydium-launchlab" }
 dad-venue-raydium-v4 = { path = "../venues/raydium-v4" }
 dad-venue-saber = { path = "../venues/saber" }
+dad-venue-sanctum-multi = { path = "../venues/sanctum-multi" }
+dad-venue-sanctum-single = { path = "../venues/sanctum-single" }
+dad-venue-sanctum-sols = { path = "../venues/sanctum-sols" }
+dad-venue-solayer = { path = "../venues/solayer" }
 dad-venue-stabble-stable = { path = "../venues/stabble-stable" }
 dad-venue-stabble-weighted = { path = "../venues/stabble-weighted" }
+dad-venue-stableswap = { path = "../venues/stableswap" }
+dad-venue-stake-pool = { path = "../venues/stake-pool" }
+dad-venue-vault-liquid = { path = "../venues/vault-liquid" }
+dad-venue-voltr = { path = "../venues/voltr" }
+dad-venue-xorca = { path = "../venues/xorca" }
 # The guard on upgrades: a program's build read where the chain keeps it,
 # held here to the executables the bench runs, and a program upgraded in
 # the SVM flagged in its slot.
@@ -73,6 +87,7 @@ litesvm = "0.16.0"
 solana-account = "4.3"
 solana-address = { version = "~2.6.1", default-features = false, features = ["std", "copy"] }
 solana-clock = "~3.1.1"
+solana-epoch-schedule = "3.2"
 solana-instruction = { version = "~3.4", default-features = false, features = ["std"] }
 solana-rent = "4.3"
 # The two tools read a node's answers.

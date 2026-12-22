@@ -1,0 +1,19 @@
+# dad-venue-xorca: xORCA, Orca's staked token, minted for ORCA at the rate of
+# the staking vault.
+[package]
+name = "dad-venue-xorca"
+description = "The xORCA module: ORCA staked for xORCA at the rate of the vault that backs it."
+version = "0.1.0"
+edition.workspace = true
+rust-version = "1.98"
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+
+[dependencies]
+# The spot rate, exact in 256 bits.
+dad-num = { version = "0.1.1", path = "../../crates/num" }
+# Token accounts, mints and the addresses derived from them.
+dad-token = { version = "0.1.1", path = "../../crates/token" }
+# The contract.
+dad-venue = { version = "0.1.1", path = "../../crates/venue" }

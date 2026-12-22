@@ -179,12 +179,16 @@ dependencies = [
  "dad-router",
  "dad-venue-add-decimals",
  "dad-venue-archer",
+ "dad-venue-bankineco",
  "dad-venue-byreal",
  "dad-venue-deriverse",
  "dad-venue-dlmm-pro",
  "dad-venue-fluxbeam",
  "dad-venue-gavel",
  "dad-venue-heaven",
+ "dad-venue-helium",
+ "dad-venue-huma",
+ "dad-venue-jup-earn",
  "dad-venue-juplend",
  "dad-venue-manifest",
  "dad-venue-meteora-damm-v1",
@@ -195,6 +199,7 @@ dependencies = [
  "dad-venue-openbook-v2",
  "dad-venue-orca-whirlpool",
  "dad-venue-pancakeswap",
+ "dad-venue-perena",
  "dad-venue-pumpfun",
  "dad-venue-pumpswap",
  "dad-venue-raydium-clmm",
@@ -202,8 +207,17 @@ dependencies = [
  "dad-venue-raydium-launchlab",
  "dad-venue-raydium-v4",
  "dad-venue-saber",
+ "dad-venue-sanctum-multi",
+ "dad-venue-sanctum-single",
+ "dad-venue-sanctum-sols",
+ "dad-venue-solayer",
  "dad-venue-stabble-stable",
  "dad-venue-stabble-weighted",
+ "dad-venue-stableswap",
+ "dad-venue-stake-pool",
+ "dad-venue-vault-liquid",
+ "dad-venue-voltr",
+ "dad-venue-xorca",
 ]
 
 [[package]]
@@ -236,12 +250,16 @@ dependencies = [
  "dad-venue",
  "dad-venue-add-decimals",
  "dad-venue-archer",
+ "dad-venue-bankineco",
  "dad-venue-byreal",
  "dad-venue-deriverse",
  "dad-venue-dlmm-pro",
  "dad-venue-fluxbeam",
  "dad-venue-gavel",
  "dad-venue-heaven",
+ "dad-venue-helium",
+ "dad-venue-huma",
+ "dad-venue-jup-earn",
  "dad-venue-juplend",
  "dad-venue-manifest",
  "dad-venue-meteora-damm-v1",
@@ -252,6 +270,7 @@ dependencies = [
  "dad-venue-openbook-v2",
  "dad-venue-orca-whirlpool",
  "dad-venue-pancakeswap",
+ "dad-venue-perena",
  "dad-venue-pumpfun",
  "dad-venue-pumpswap",
  "dad-venue-raydium-clmm",
@@ -259,8 +278,17 @@ dependencies = [
  "dad-venue-raydium-launchlab",
  "dad-venue-raydium-v4",
  "dad-venue-saber",
+ "dad-venue-sanctum-multi",
+ "dad-venue-sanctum-single",
+ "dad-venue-sanctum-sols",
+ "dad-venue-solayer",
  "dad-venue-stabble-stable",
  "dad-venue-stabble-weighted",
+ "dad-venue-stableswap",
+ "dad-venue-stake-pool",
+ "dad-venue-vault-liquid",
+ "dad-venue-voltr",
+ "dad-venue-xorca",
  "dad-wire",
  "serde_json",
 ]
@@ -435,6 +463,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "dad-venue-bankineco"
+version = "0.1.0"
+dependencies = [
+ "dad-num",
+ "dad-token",
+ "dad-venue",
+]
+
+[[package]]
 name = "dad-venue-byreal"
 version = "0.2.0"
 dependencies = [
@@ -487,6 +524,36 @@ dependencies = [
  "dad-num",
  "dad-token",
  "dad-venue",
+]
+
+[[package]]
+name = "dad-venue-helium"
+version = "0.1.0"
+dependencies = [
+ "dad-num",
+ "dad-token",
+ "dad-venue",
+]
+
+[[package]]
+name = "dad-venue-huma"
+version = "0.1.0"
+dependencies = [
+ "dad-num",
+ "dad-token",
+ "dad-venue",
+ "dad-venue-jup-earn",
+ "dad-venue-juplend",
+]
+
+[[package]]
+name = "dad-venue-jup-earn"
+version = "0.1.0"
+dependencies = [
+ "dad-num",
+ "dad-token",
+ "dad-venue",
+ "dad-venue-juplend",
 ]
 
 [[package]]
@@ -591,6 +658,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "dad-venue-perena"
+version = "0.1.0"
+dependencies = [
+ "dad-num",
+ "dad-token",
+ "dad-venue",
+]
+
+[[package]]
 name = "dad-venue-pumpfun"
 version = "0.1.0"
 dependencies = [
@@ -670,6 +746,38 @@ dependencies = [
 ]
 
 [[package]]
+name = "dad-venue-sanctum-multi"
+version = "0.1.0"
+dependencies = [
+ "dad-venue",
+ "dad-venue-stake-pool",
+]
+
+[[package]]
+name = "dad-venue-sanctum-single"
+version = "0.1.0"
+dependencies = [
+ "dad-venue",
+ "dad-venue-stake-pool",
+]
+
+[[package]]
+name = "dad-venue-sanctum-sols"
+version = "0.1.0"
+dependencies = [
+ "dad-token",
+ "dad-venue",
+]
+
+[[package]]
+name = "dad-venue-solayer"
+version = "0.1.0"
+dependencies = [
+ "dad-token",
+ "dad-venue",
+]
+
+[[package]]
 name = "dad-venue-stabble-stable"
 version = "0.1.0"
 dependencies = [
@@ -686,6 +794,50 @@ dependencies = [
  "dad-token",
  "dad-venue",
  "dad-venue-stabble-stable",
+]
+
+[[package]]
+name = "dad-venue-stableswap"
+version = "0.1.0"
+dependencies = [
+ "dad-token",
+ "dad-venue",
+]
+
+[[package]]
+name = "dad-venue-stake-pool"
+version = "0.1.0"
+dependencies = [
+ "dad-num",
+ "dad-token",
+ "dad-venue",
+]
+
+[[package]]
+name = "dad-venue-vault-liquid"
+version = "0.1.0"
+dependencies = [
+ "dad-num",
+ "dad-token",
+ "dad-venue",
+]
+
+[[package]]
+name = "dad-venue-voltr"
+version = "0.1.0"
+dependencies = [
+ "dad-num",
+ "dad-token",
+ "dad-venue",
+]
+
+[[package]]
+name = "dad-venue-xorca"
+version = "0.1.0"
+dependencies = [
+ "dad-num",
+ "dad-token",
+ "dad-venue",
 ]
 
 [[package]]

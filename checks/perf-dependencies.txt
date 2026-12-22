@@ -28,12 +28,16 @@ dad-venue               # the contract the measured calls are made through
 dad-venue-add-decimals  # a module that is measured
 dad-venue-meteora-damm-v1  # a module that is measured
 dad-venue-archer       # a module that is measured
+dad-venue-bankineco     # a module that is measured
 dad-venue-byreal       # a module that is measured
 dad-venue-deriverse    # a module that is measured
 dad-venue-dlmm-pro  # a module that is measured
 dad-venue-fluxbeam      # a module that is measured
 dad-venue-gavel         # a module that is measured
 dad-venue-heaven        # a module that is measured
+dad-venue-helium          # a module that is measured
+dad-venue-huma            # a module that is measured
+dad-venue-jup-earn        # a module that is measured
 dad-venue-juplend       # a module that is measured
 dad-venue-manifest      # a module that is measured
 dad-venue-meteora-damm-v2  # a module that is measured
@@ -43,6 +47,7 @@ dad-venue-moonit        # a module that is measured
 dad-venue-openbook-v2   # a module that is measured
 dad-venue-orca-whirlpool  # a module that is measured
 dad-venue-pancakeswap   # a module that is measured
+dad-venue-perena          # a module that is measured
 dad-venue-pumpfun       # a module that is measured
 dad-venue-pumpswap      # a module that is measured
 dad-venue-raydium-clmm  # a module that is measured
@@ -50,7 +55,16 @@ dad-venue-raydium-cpmm  # a module that is measured
 dad-venue-raydium-launchlab  # a module that is measured
 dad-venue-raydium-v4    # a module that is measured
 dad-venue-saber         # a module that is measured
+dad-venue-sanctum-multi   # a module that is measured
+dad-venue-sanctum-single  # a module that is measured
+dad-venue-sanctum-sols    # a module that is measured
+dad-venue-solayer         # a module that is measured
 dad-venue-stabble-stable  # a module that is measured
 dad-venue-stabble-weighted  # a module that is measured
+dad-venue-stableswap      # a module that is measured
+dad-venue-stake-pool      # a module that is measured
+dad-venue-vault-liquid    # a module that is measured
+dad-venue-voltr           # a module that is measured
+dad-venue-xorca           # a module that is measured
 dad-wire                # the `swap` program's config a measured build is built against
 serde_json              # a quote's answer written to its bytes, as the service writes it

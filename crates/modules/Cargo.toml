@@ -16,12 +16,16 @@ dad-router = { version = "0.2.0", path = "../router" }
 # The modules, one a folder of `venues/`.
 dad-venue-add-decimals = { version = "0.1.0", path = "../../venues/add-decimals" }
 dad-venue-archer = { version = "0.1.0", path = "../../venues/archer" }
+dad-venue-bankineco = { version = "0.1.0", path = "../../venues/bankineco" }
 dad-venue-byreal = { version = "0.2.0", path = "../../venues/byreal" }
 dad-venue-deriverse = { version = "0.1.1", path = "../../venues/deriverse" }
 dad-venue-dlmm-pro = { version = "0.1.0", path = "../../venues/dlmm-pro" }
 dad-venue-fluxbeam = { version = "0.1.0", path = "../../venues/fluxbeam" }
 dad-venue-gavel = { version = "0.1.0", path = "../../venues/gavel" }
 dad-venue-heaven = { version = "0.1.0", path = "../../venues/heaven" }
+dad-venue-helium = { version = "0.1.0", path = "../../venues/helium" }
+dad-venue-huma = { version = "0.1.0", path = "../../venues/huma" }
+dad-venue-jup-earn = { version = "0.1.0", path = "../../venues/jup-earn" }
 dad-venue-juplend = { version = "0.1.0", path = "../../venues/juplend" }
 dad-venue-manifest = { version = "0.1.0", path = "../../venues/manifest" }
 dad-venue-meteora-damm-v1 = { version = "0.1.0", path = "../../venues/meteora-damm-v1" }
@@ -32,6 +36,7 @@ dad-venue-moonit = { version = "0.1.0", path = "../../venues/moonit" }
 dad-venue-openbook-v2 = { version = "0.1.0", path = "../../venues/openbook-v2" }
 dad-venue-orca-whirlpool = { version = "0.1.1", path = "../../venues/orca-whirlpool" }
 dad-venue-pancakeswap = { version = "0.1.0", path = "../../venues/pancakeswap" }
+dad-venue-perena = { version = "0.1.0", path = "../../venues/perena" }
 dad-venue-pumpfun = { version = "0.1.0", path = "../../venues/pumpfun" }
 dad-venue-pumpswap = { version = "0.1.0", path = "../../venues/pumpswap" }
 dad-venue-raydium-clmm = { version = "0.2.0", path = "../../venues/raydium-clmm" }
@@ -39,8 +44,17 @@ dad-venue-raydium-cpmm = { version = "0.1.0", path = "../../venues/raydium-cpmm"
 dad-venue-raydium-launchlab = { version = "0.1.1", path = "../../venues/raydium-launchlab" }
 dad-venue-raydium-v4 = { version = "0.1.0", path = "../../venues/raydium-v4" }
 dad-venue-saber = { version = "0.1.0", path = "../../venues/saber" }
+dad-venue-sanctum-multi = { version = "0.1.0", path = "../../venues/sanctum-multi" }
+dad-venue-sanctum-single = { version = "0.1.0", path = "../../venues/sanctum-single" }
+dad-venue-sanctum-sols = { version = "0.1.0", path = "../../venues/sanctum-sols" }
+dad-venue-solayer = { version = "0.1.0", path = "../../venues/solayer" }
 dad-venue-stabble-stable = { version = "0.1.0", path = "../../venues/stabble-stable" }
 dad-venue-stabble-weighted = { version = "0.1.0", path = "../../venues/stabble-weighted" }
+dad-venue-stableswap = { version = "0.1.0", path = "../../venues/stableswap" }
+dad-venue-stake-pool = { version = "0.1.0", path = "../../venues/stake-pool" }
+dad-venue-vault-liquid = { version = "0.1.0", path = "../../venues/vault-liquid" }
+dad-venue-voltr = { version = "0.1.0", path = "../../venues/voltr" }
+dad-venue-xorca = { version = "0.1.0", path = "../../venues/xorca" }
 
 
 [dev-dependencies]

@@ -1,0 +1,17 @@
+# dad-venue-sanctum-sols: pools that mint a token for SOL and give the SOL
+# back, one for one.
+[package]
+name = "dad-venue-sanctum-sols"
+description = "The Sanctum SOLS module: pools that mint their token for wrapped SOL and burn it for wrapped SOL, one atom for one, out of the lamports the pool holds."
+version = "0.1.0"
+edition.workspace = true
+rust-version = "1.98"
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+
+[dependencies]
+# Mints and the addresses of token accounts.
+dad-token = { version = "0.1.1", path = "../../crates/token" }
+# The contract.
+dad-venue = { version = "0.1.1", path = "../../crates/venue" }

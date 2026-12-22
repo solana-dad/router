@@ -43,6 +43,13 @@ venues/pancakeswap -> dad-venue-raydium-clmm
 # Stabble's weighted pools share the stable ones' vault program and its
 # reads.
 venues/stabble-weighted -> dad-venue-stabble-stable
+# The stake pool program's other two deploys.
+venues/sanctum-single -> dad-venue-stake-pool
+venues/sanctum-multi -> dad-venue-stake-pool
+# What Jupiter's lending market holds is its liquidity program's to say,
+# and a credit pool lends its idle dollars there.
+venues/jup-earn -> dad-venue-juplend
+venues/huma     -> dad-venue-jup-earn dad-venue-juplend
 
 # Layer 0.
 dad-cells       ->

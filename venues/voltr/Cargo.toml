@@ -1,0 +1,23 @@
+# dad-venue-voltr: Voltr's vaults, an asset deposited for shares and withdrawn
+# at once.
+[package]
+name = "dad-venue-voltr"
+description = "The Voltr module: an asset deposited for a vault's shares and withdrawn at once."
+version = "0.1.0"
+edition.workspace = true
+rust-version = "1.98"
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+
+[dependencies]
+# The share arithmetic, exact in 256 bits.
+dad-num = { version = "0.1.1", path = "../../crates/num" }
+# Token accounts, mints and the addresses derived from them.
+dad-token = { version = "0.1.1", path = "../../crates/token" }
+# The contract.
+dad-venue = { version = "0.1.1", path = "../../crates/venue" }
+
+[dev-dependencies]
+# SHA-256: a discriminator is the hash of its name.
+dad-wire = { path = "../../crates/wire", features = ["alloc"] }

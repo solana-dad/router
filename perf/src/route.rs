@@ -125,7 +125,7 @@ fn wallet(n: u64) -> Address {
 
 /// **Adds the route's operations of the module `name`**: its shape and
 /// its build each way, and the buy's build for a new wallet. `sides` are
-/// the two steps, the buy's first; each is shaped and built once here,
+/// the steps, the buy's first; each is shaped and built once here,
 /// and a route that does not is said.
 pub(crate) fn ops(
     ops: &mut Vec<Op>,
@@ -134,17 +134,17 @@ pub(crate) fn ops(
     chain: &Rc<Chain>,
     venue: &'static dyn Venue,
     pool: &Arc<dyn Pool>,
-    sides: [(&'static str, Step); 2],
+    sides: impl Iterator<Item = (&'static str, Step)>,
 ) -> Result<(), String> {
-    for (side, step) in sides {
-        shaped_and_built(ops, name, side, case, chain, venue, pool, step)?;
+    for (at, (side, step)) in sides.enumerate() {
+        shaped_and_built(ops, name, side, case, chain, venue, pool, step, at == 0)?;
     }
     Ok(())
 }
 
 /// **Adds the shape and the build of the one step `step` on `pool`**,
-/// named `{name}.shape.{side}` and `{name}.build.{side}`, and for the
-/// buy the build for a new wallet.
+/// named `{name}.shape.{side}` and `{name}.build.{side}`, and where
+/// `new_wallet` the build for a new wallet.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn shaped_and_built(
     ops: &mut Vec<Op>,
@@ -155,6 +155,7 @@ pub(crate) fn shaped_and_built(
     venue: &'static dyn Venue,
     pool: &Arc<dyn Pool>,
     step: Step,
+    new_wallet: bool,
 ) -> Result<(), String> {
     let deploy = Rc::new(deploy(venue));
     let clock = chain.clock();
@@ -221,7 +222,7 @@ pub(crate) fn shaped_and_built(
             .on(chain),
         );
     }
-    if side != "buy" {
+    if !new_wallet {
         return Ok(());
     }
     let (pool, deploy) = (Arc::clone(pool), Rc::clone(&deploy));
@@ -230,7 +231,7 @@ pub(crate) fn shaped_and_built(
     ops.push(
         Op::fresh(
             format!("{name}.build.new-wallet"),
-            format!("{case}: the buy for a wallet the thread never built for"),
+            format!("{case}: the {side} for a wallet the thread never built for"),
             move |_| {
                 made.set(made.get() + 1);
                 let (pool, deploy, scratch) =
