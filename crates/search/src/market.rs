@@ -378,11 +378,21 @@ const LATER: [(u64, i64, u64); 4] = [
     (150, 60, 0),
 ];
 
+/// The slot after a state's own, slots and seconds on: a pool whose price
+/// steps with the slot can pay more there than at its state's clock and at
+/// every clock of [`LATER`].
+const NEXT: (u64, i64) = (1, 1);
+
+/// The amounts a pool's small-trade bound is read at ([`Spot::of`]): one
+/// under each power of two to this one, where a fraction's floor leaves
+/// about the most.
+const SMALL_BITS: u32 = 23;
+
 /// **What a pool can pay, worked out once a state**: its spot answer for
 /// `2^shift` atoms of one of its mints in, exact in
 /// ([`Pool::at_spot`]), the most of it at the
-/// clock of its moment and at the latest later clock it answers at, of ten
-/// years and an epoch on, a day, an hour or a minute. A market
+/// clock of its moment, a slot on, and at the latest later clock it answers
+/// at, of ten years and an epoch on, a day, an hour or a minute. A market
 /// keeps one each side with the state ([`Market::spot`]), so that a search
 /// bounds what the pool pays at any amount up to `2^shift` with one
 /// multiplication ([`Spot::ceiling`]) and reads no account.
@@ -393,7 +403,9 @@ const LATER: [(u64, i64, u64); 4] = [
 /// taken at the later clock. What a swap is paid over its spot answer, the
 /// rounding of a fee ([`Pool::small_trade_bound`]),
 /// is less than an atom in of the fee: the ceiling adds two atoms in's
-/// worth and three atoms, the rounding of the answer kept included.
+/// worth and three atoms, the rounding of the answer kept included. An
+/// atom of a fee that takes most of a swap is worth many of those: such a
+/// pool has no bound, and a search reads it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Spot(u64);
 
@@ -424,9 +436,9 @@ impl Spot {
         (self.0 & Spot::WORTH) * 128
     }
 
-    /// **Whether the answer moves with time**: read at a later clock it was
-    /// a basis point or more over the state's (a fee that falls with time).
-    /// The bound is the later clock's, and a pool read now pays less.
+    /// **Whether the answer moves with time**: read a slot on or at a later
+    /// clock it was a basis point or more over the state's (a price that
+    /// steps with the slot, a fee that falls with time). The bound is the later clock's, and a pool read now pays less.
     pub const fn moves(self) -> bool {
         self.known() && self.0 != Spot::NOTHING.0 && self.0 & Spot::MOVES != 0
     }
@@ -437,8 +449,8 @@ impl Spot {
     }
 
     /// **The spot of `pool` for `input` in**, on `accounts` at `clock`
-    /// and at the latest later clock it answers at (ten years on, a day,
-    /// an hour or a minute);
+    /// a slot on, and at the latest later clock it answers at (ten years
+    /// on, a day, an hour or a minute);
     /// [`Spot::NONE`] where it refuses at `clock`: a pool reads some
     /// accounts live, and the refusal may be lifted while the state stands. Read at the largest
     /// amount, a power of two, whose answer is under `2^63`: an amount past
@@ -465,18 +477,21 @@ impl Spot {
                 epoch: clock.epoch.saturating_add(epochs),
             })
             .find(|later| read(later, Spot::PROBE).is_ok());
+        let next = Clock {
+            slot: clock.slot.saturating_add(NEXT.0),
+            unix_timestamp: clock.unix_timestamp.saturating_add(NEXT.1),
+            epoch: clock.epoch,
+        };
         let at = |shift: u8| -> Option<(u64, bool)> {
             let now = read(clock, shift).ok()?;
-            Some(match &later {
-                Some(later) => {
-                    let then = read(later, shift).ok()?;
-                    // Moving, where the later answer is a basis point or
-                    // more over now's: under that, the bound is as tight.
-                    let moves = u128::from(then) * 10_000 > u128::from(now) * 10_001;
-                    (now.max(then), moves)
-                }
-                None => (now, false),
-            })
+            let mut then = read(&next, shift).unwrap_or(0);
+            if let Some(later) = &later {
+                then = then.max(read(later, shift).ok()?);
+            }
+            // Moving, where a later answer is a basis point or more over
+            // now's: under that, the bound is as tight.
+            let moves = u128::from(then) * 10_000 > u128::from(now) * 10_001;
+            Some((now.max(then), moves))
         };
         // Refused at the state's own clock: not known. A pool reads its
         // mints, its venue's config and the sysvars live, with no new
@@ -494,7 +509,20 @@ impl Spot {
                 return Spot::NONE;
             };
             if worth < Spot::MOST {
-                return Spot::new(worth, shift, moves);
+                let spot = Spot::new(worth, shift, moves);
+                // What the rounding of a fee leaves a small swap, over the
+                // atoms the ceiling adds for it: no bound holds it.
+                let beaten = (1..=SMALL_BITS).any(|bits| {
+                    pool.small_trade_bound(&dad_venue::Query {
+                        accounts,
+                        clock,
+                        input,
+                        amount: (1 << bits) - 1,
+                        mode: dad_venue::Mode::ExactIn,
+                        walk: dad_venue::Walk::WIDEST,
+                    }) > spot.slack()
+                });
+                return if beaten { Spot::NONE } else { spot };
             }
             if shift == 0 {
                 return Spot::NONE;
@@ -526,9 +554,15 @@ impl Spot {
         }
         let worth = u128::from(self.worth());
         let scaled = (u128::from(amount) * worth).div_ceil(1u128 << shift);
-        let atom = worth.div_ceil(1u128 << shift);
-        let bound = scaled + 2 * atom + 3;
+        let bound = scaled + u128::from(self.slack());
         Some(u64::try_from(bound).unwrap_or(u64::MAX))
+    }
+
+    /// What the ceiling adds to the spot's line: two atoms in's worth and
+    /// three atoms.
+    const fn slack(self) -> u64 {
+        let atom = self.worth().div_ceil(1u64 << self.shift());
+        atom.saturating_mul(2).saturating_add(3)
     }
 }
 
@@ -546,6 +580,14 @@ const LADDER_FLAT: f64 = 0.001;
 /// The share of what its vault holds out past which the ladder stops
 /// going up: past it the vault bounds the pool as well.
 const LADDER_FULL: f64 = 0.98;
+
+/// **What a bound by the rungs of a [`Ladder`] adds to it**, as a share. A
+/// quote is not quite on a concave line: an order book fills whole lots, a
+/// curve rounds to an atom, a price steps between two sizes, so that a rung
+/// can lie under the line and the lines through it under a quote. The most
+/// a recorded pool paid over them is 463 parts in a million
+/// (`conformance/tests/ceilings.rs` holds every module to the bound).
+const LADDER_SLACK: f64 = 0.001;
 
 /// **What a pool pays for amounts in, with the impact of the swap**,
 /// worked out once a state beside its [`Spot`]: its exact-in quotes at
@@ -705,13 +747,13 @@ impl Ladder {
     /// rung and the lines of the rungs on each side; under the first, the
     /// first rung and the line of the first two; past the last, the line
     /// of the last two (of the origin and the last, where it holds one).
-    /// A rung's rounding and an atom on each side kept included.
+    /// a thousandth and four atoms over them.
     pub fn ceiling(&self, amount: u64) -> Option<u64> {
         if self.len == 0 {
             return None;
         }
         let bound = chord_bound(self.first, &self.out[..self.len()], amount as f64);
-        let bound = bound * (1.0 + 1e-6) + 4.0;
+        let bound = bound * (1.0 + LADDER_SLACK) + 4.0;
         Some(if bound >= u64::MAX as f64 {
             u64::MAX
         } else {
@@ -906,7 +948,7 @@ impl Side {
             ((over - 2.0 * rate.ceil() - 4.0) / (rate * (1.0 + 1e-9))).clamp(0.0, limit)
         };
         if self.len > 0 {
-            let over = (over - 4.0) / (1.0 + 1e-6);
+            let over = (over - 4.0) / (1.0 + LADDER_SLACK);
             let step = |at: usize| {
                 (
                     (1u64 << (self.first as usize + at)) as f64,
@@ -991,7 +1033,7 @@ impl Side {
                     step(at + 1).1.min(amount * y / x)
                 }
             };
-            paid = paid.min(bound * (1.0 + 1e-6) + 4.0);
+            paid = paid.min(bound * (1.0 + LADDER_SLACK) + 4.0);
         }
         paid
     }
@@ -1641,6 +1683,113 @@ mod tests {
             Mint::read(&chain, &plain),
             Err(Refusal::Degenerate(_))
         ));
+    }
+
+    /// A pool of the kit's vaults that pays three thousandths more a slot
+    /// after the kit's clock and as before from the slot after that, and
+    /// whose fees' rounding leaves a small swap `small` atoms.
+    struct Stepping {
+        pool: std::sync::Arc<dyn Pool>,
+        small: u64,
+    }
+
+    impl Stepping {
+        fn stepped(q: &dad_venue::Query<'_>, paid: u64) -> u64 {
+            let next = q.clock.slot == dad_testkit::CLOCK.slot + 1;
+            paid + if next { paid / 1_000 * 3 } else { 0 }
+        }
+    }
+
+    impl Pool for Stepping {
+        fn info(&self) -> &'static dad_venue::Info {
+            self.pool.info()
+        }
+
+        fn key(&self) -> Address {
+            self.pool.key()
+        }
+
+        fn pair(&self) -> dad_venue::Pair {
+            self.pool.pair()
+        }
+
+        fn reads(
+            &self,
+            input: &Address,
+            walk: dad_venue::Walk,
+            accounts: &dyn Accounts,
+        ) -> Vec<Address> {
+            self.pool.reads(input, walk, accounts)
+        }
+
+        fn quote(&self, q: &dad_venue::Query<'_>) -> Result<dad_venue::Quoted, Refusal> {
+            let mut quoted = self.pool.quote(q)?;
+            quoted.amount = Stepping::stepped(q, quoted.amount);
+            Ok(quoted)
+        }
+
+        fn at_spot(&self, q: &dad_venue::Query<'_>) -> Result<u64, Refusal> {
+            Ok(Stepping::stepped(q, self.pool.at_spot(q)?))
+        }
+
+        fn small_trade_bound(&self, _: &dad_venue::Query<'_>) -> u64 {
+            self.small
+        }
+
+        fn quotes_exact_out(&self, _: &Address) -> bool {
+            false
+        }
+
+        fn leg(
+            &self,
+            req: &dad_venue::LegReq,
+            accounts: &dyn Accounts,
+            clock: &Clock,
+        ) -> Result<dad_venue::Leg, dad_venue::Decline> {
+            self.pool.leg(req, accounts, clock)
+        }
+    }
+
+    /// A price that steps up for one slot is under the state's ceiling: it
+    /// is read a slot on, moves, and leaves the pool no ladder. A fee whose
+    /// rounding is worth more than the ceiling adds leaves it no bound.
+    #[test]
+    fn a_ceiling_holds_a_slot_on_and_a_fee_past_it_has_none() {
+        use dad_testkit::{vaults::VaultsSpec, CLOCK, KIT_VAULTS};
+        use dad_venue::Venue as _;
+        let (a, b) = (address("stepping a"), address("stepping b"));
+        let mut chain = Chain::default();
+        let spec = VaultsSpec::new(address("stepping pool"), a, b, [1 << 40, 1 << 41]);
+        spec.put(&mut chain);
+        let pool = |small| Stepping {
+            pool: KIT_VAULTS.open(&spec.candidate(), &chain).unwrap(),
+            small,
+        };
+        let next = Clock {
+            slot: CLOCK.slot + 1,
+            ..CLOCK
+        };
+        let stepping = pool(0);
+        let spot = Spot::of(&stepping, &chain, &CLOCK, a);
+        assert!(spot.known() && spot.moves());
+        for shift in 10..50 {
+            let quoted = stepping.quote(&dad_venue::Query {
+                accounts: &chain,
+                clock: &next,
+                input: a,
+                amount: 1 << shift,
+                mode: dad_venue::Mode::ExactIn,
+                walk: dad_venue::Walk::WIDEST,
+            });
+            let ceiling = spot.ceiling(1 << shift).unwrap();
+            assert!(quoted.unwrap().amount <= ceiling, "2^{shift}");
+        }
+        let ladder = Ladder::of(&stepping, &chain, &CLOCK, a, spot, 1 << 41);
+        assert_eq!(ladder, Ladder::NONE);
+
+        assert!(Spot::of(&pool(spot.slack()), &chain, &CLOCK, a).known());
+        let past = pool(spot.slack() + 1);
+        assert_eq!(Spot::of(&past, &chain, &CLOCK, a), Spot::NONE);
     }
 
     #[test]

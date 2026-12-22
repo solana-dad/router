@@ -202,6 +202,19 @@ follow [semantic versioning](https://semver.org/).
 
 ### Quotes and builds
 
+- No pool pays more than the ceilings a market publishes for it, by which a
+  search passes over pools. Three kinds did, and could be passed over while
+  they paid the most. Between two amounts of a ladder, an order book that
+  fills whole lots, a small swap whose fee rounds to an atom and a price
+  that steps paid up to 463 parts in a million over the lines through the
+  rungs: the bound now has a thousandth of slack. A price that steps with
+  the slot paid up to 3,037 parts in a million over a slot later: a spot
+  answer is read a slot on too, and a pool that moves a basis point there
+  has no ladder. Where fees take most of a swap, the atom their rounding
+  leaves is worth more than the bound adds: such a pool is read and not
+  bounded. `conformance/tests/ceilings.rs` asks every module's recorded
+  pools between those amounts, at their own slot and later ones.
+
 - A pool that refuses is asked for its spot answer once a request. Where a
   pool of a pair had no published spot, the look through every middle mint
   halved an amount and asked the pool again at each step, up to a hundred
