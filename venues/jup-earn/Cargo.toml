@@ -1,0 +1,26 @@
+# dad-venue-jup-earn: Jupiter Lend Earn, a token lent for its interest-bearing
+# token and back, at the rate of the lending market.
+[package]
+name = "dad-venue-jup-earn"
+description = "The Jupiter Lend Earn module: a token lent for its jlToken and back."
+version = "0.1.0"
+edition.workspace = true
+rust-version = "1.98"
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+
+[dependencies]
+# The spot rate, exact in 256 bits.
+dad-num = { version = "0.1.1", path = "../../crates/num" }
+# Token accounts, mints and the addresses derived from them.
+dad-token = { version = "0.1.1", path = "../../crates/token" }
+# The contract.
+dad-venue = { version = "0.1.1", path = "../../crates/venue" }
+# The lending market both venues supply to: its accounts, what a unit
+# supplied is worth, and its limits.
+dad-venue-juplend = { version = "0.1.0", path = "../juplend" }
+
+[dev-dependencies]
+# SHA-256: a discriminator is the hash of its name.
+dad-wire = { path = "../../crates/wire", features = ["alloc"] }
