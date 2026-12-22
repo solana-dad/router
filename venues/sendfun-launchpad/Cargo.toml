@@ -1,0 +1,25 @@
+# dad-venue-sendfun-launchpad: send.fun's launch curves, one per coin, as a
+# protocol module. See docs/add-a-protocol.md.
+[package]
+name = "dad-venue-sendfun-launchpad"
+description = "send.fun Launchpad as a protocol module: one launch curve per coin, a Token-2022 coin against wrapped SOL, priced from the curve's account and its platform's rate."
+version = "0.1.0"
+edition.workspace = true
+rust-version = "1.98"
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+# The trade decoder's contract.
+dad-decode = { path = "../../crates/decode" }
+# One division in 256 bits: an amount at the curve's rate.
+dad-num = { path = "../../crates/num" }
+# Token accounts, mints and the addresses derived from them.
+dad-token = { path = "../../crates/token" }
+# The contract.
+dad-venue = { path = "../../crates/venue" }
+
+[dev-dependencies]
+# The discriminators hashed again from their names in the tests.
+dad-wire = { path = "../../crates/wire" }

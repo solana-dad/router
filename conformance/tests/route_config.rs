@@ -274,6 +274,89 @@ fn a_row_added_to_the_config_carries_a_two_hop_route() {
     }
 }
 
+/// A venue's row is written by the admin before its pools can be called
+/// through the swap program. Exercise each venue's sale, which pins its
+/// input, against both real executables on a local deploy. A
+/// Boop.fun sale pays out of a System account, which the swap program
+/// holds never to go down: with its row written it is still sent alone.
+#[test]
+fn a_venues_row_carries_its_sale() {
+    let cases: [(&str, &dyn Venue); 8] = [
+        ("boop-fun-deep", &dad_venue_boop_fun::MODULE),
+        ("memefun-tapered", &dad_venue_memefun::MODULE),
+        ("trends-deep", &dad_venue_trends::MODULE),
+        ("virtuals-deep", &dad_venue_virtuals::MODULE),
+        ("metadao-deep", &dad_venue_metadao::MODULE),
+        ("sendfun-amm-deep", &dad_venue_sendfun_amm::MODULE),
+        (
+            "sendfun-launchpad-deep",
+            &dad_venue_sendfun_launchpad::MODULE,
+        ),
+        ("rise-deep", &dad_venue_rise::MODULE),
+    ];
+    for (name, venue) in cases {
+        let mut market = Market::of(&[name]);
+        let reference = market.deploy(&[]);
+        let (deploy, admin) = own_deploy(&mut market, &reference);
+        let params = Params {
+            fee_authority: [0; 32],
+            max_fee_bps: 0,
+            max_slack_bps: 10_000,
+            flags: 0,
+            t22_denied_ext: CANONICAL_T22_DENIED,
+        };
+        let bench = &mut market.bench;
+        bench
+            .send(&[deploy.init_config(admin, &params).unwrap()])
+            .unwrap();
+        let ours = row(venue).unwrap();
+        let slot = next_slot(&bench.account(&deploy.config).unwrap().data).unwrap();
+        bench.send(&[deploy.set_venue(admin, slot, &ours)]).unwrap();
+        let written = bench.account(&deploy.config).unwrap();
+        assert_eq!(held_row(&written.data, usize::from(slot)), Some(ours));
+        let on_it = dad_assembler::Deploy {
+            program: deploy.program,
+            config: deploy.config,
+            config_data: written.data,
+            program_bytes: reference.program_bytes,
+        };
+        let pool = market.pool(venue);
+        let pair = pool.pair();
+        let trader = market.bench.trader;
+        let amount = 1_000_000_000_000;
+        let source = market
+            .bench
+            .fund(&trader, &pair.base.mint, &pair.base.token_program, amount)
+            .unwrap();
+        let steps = chain(&market.bench, &[&*pool], pair.base.mint, amount);
+        let route: Vec<(&dyn Pool, Step)> = vec![(&*pool, steps[0])];
+        let built = market
+            .build(
+                &on_it,
+                &[(&route, 10_000)],
+                &Ask::EXACT_IN,
+                &market.bench.chain(),
+            )
+            .unwrap_or_else(|why| panic!("{name}: {why:?}"));
+        let alone = pool.debits_a_system_account(&pair.base.mint);
+        assert_eq!(alone, name.starts_with("boop-fun"), "{name}");
+        let form = if alone { Form::Direct } else { Form::Route };
+        assert_eq!(built.form, form, "{name}");
+        let landed = land(&market, &built, &built.instructions)
+            .unwrap_or_else(|why| panic!("{name}: {why}"));
+        let outcome = landed.outcome;
+        assert_eq!(outcome.token_delta(&source), -i128::from(amount), "{name}");
+        let gained = if pair.quote.mint == WRAPPED_SOL_MINT {
+            outcome.lamport_delta(&trader) + i128::from(outcome.fee)
+        } else {
+            let dest =
+                dad_token::pda::ata(&trader, &pair.quote.token_program, &pair.quote.mint).unwrap();
+            outcome.token_delta(&dest)
+        };
+        assert_eq!(gained, i128::from(steps[0].amount_out), "{name}");
+    }
+}
+
 /// **The same executable at a second address**, the bench's payer its
 /// upgrade authority and so the admin its `INIT_CONFIG` makes.
 fn own_deploy(market: &mut Market, reference: &dad_assembler::Deploy) -> (Deploy, Address) {

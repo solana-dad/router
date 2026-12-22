@@ -343,6 +343,430 @@ fn ceil(n: u128, d: u128) -> u128 {
     n.div_ceil(d)
 }
 
+mod boop_fun {
+    use dad_venue_boop_fun::MODULE;
+
+    use super::*;
+
+    const CASES: &str = "boop-fun-";
+
+    /// **No trade on a recorded curve is quoted more than its amount is
+    /// worth at the spot rate and the bound the curve declares for it**
+    /// (`Pool::small_trade_bound`: the program's floors of the tokens
+    /// and lamports a curve holds, and of its fee), each way, from an atom to the largest the
+    /// curve fills; and the answer is linear, one rate both ways, and
+    /// refused for the curve's state alone. The module's own tests hold
+    /// the bound under its page's; the small trades on the program are
+    /// its own proof on its bench.
+    #[test]
+    fn no_trade_is_quoted_more_than_the_spot_answer_and_its_declared_bound() {
+        let mut all = Ladders::default();
+        let mut beaten = 0;
+        for Opened {
+            name, bench, pool, ..
+        } in opened(CASES, &MODULE)
+        {
+            for input in ways(&*pool) {
+                let held = held(&bench, &*pool, &input)
+                    .unwrap_or_else(|why| panic!("{name}, {input} in: {why}"));
+                all.ways += 1;
+                all.answered += held.answered;
+                all.refused += held.refused;
+                all.quoted += held.quoted;
+                all.pinned += held.pinned;
+                all.within_10_ppm += u32::from(held.nearest_ppm.is_some_and(|ppm| ppm <= 10));
+                all.within_100_ppm += u32::from(held.nearest_ppm.is_some_and(|ppm| ppm <= 100));
+                all.told += u32::from(held.pointed != 0);
+                beaten += held.beaten;
+            }
+        }
+        assert_eq!(
+            (all, beaten),
+            (
+                Ladders {
+                    ways: 10,
+                    answered: 686,
+                    refused: 288,
+                    quoted: 425,
+                    pinned: 0,
+                    within_10_ppm: 7,
+                    within_100_ppm: 7,
+                    told: 7,
+                },
+                54
+            ),
+            "the ladders, and the quotes that beat their answer within the bound"
+        );
+    }
+}
+
+mod virtuals {
+    use dad_venue_virtuals::MODULE;
+
+    use super::*;
+
+    const CASES: &str = "virtuals-";
+
+    /// **No trade on a recorded curve is quoted more than its amount is
+    /// worth at the spot rate and the bound the curve declares for it**
+    /// (`Pool::small_trade_bound`: its program's roundings), each way, from
+    /// an atom to the largest it fills; and the answer is linear, one rate
+    /// both ways, and refused for the curve's state alone. The module's own tests hold
+    /// the bound under its page's; the small trades on the program are
+    /// its own proof on its bench.
+    #[test]
+    fn no_trade_is_quoted_more_than_the_spot_answer_and_its_declared_bound() {
+        let mut all = Ladders::default();
+        let mut beaten = 0;
+        for Opened {
+            name, bench, pool, ..
+        } in opened(CASES, &MODULE)
+        {
+            for input in ways(&*pool) {
+                let held = held(&bench, &*pool, &input)
+                    .unwrap_or_else(|why| panic!("{name}, {input} in: {why}"));
+                all.ways += 1;
+                all.answered += held.answered;
+                all.refused += held.refused;
+                all.quoted += held.quoted;
+                all.pinned += held.pinned;
+                all.within_10_ppm += u32::from(held.nearest_ppm.is_some_and(|ppm| ppm <= 10));
+                all.within_100_ppm += u32::from(held.nearest_ppm.is_some_and(|ppm| ppm <= 100));
+                all.told += u32::from(held.pointed != 0);
+                beaten += held.beaten;
+            }
+        }
+        assert_eq!(
+            (all, beaten),
+            (
+                Ladders {
+                    ways: 10,
+                    answered: 585,
+                    refused: 384,
+                    quoted: 494,
+                    pinned: 194,
+                    within_10_ppm: 6,
+                    within_100_ppm: 6,
+                    told: 6,
+                },
+                160
+            ),
+            "the ladders, and the quotes that beat their answer within the bound"
+        );
+    }
+}
+
+mod metadao {
+    use dad_venue_metadao::MODULE;
+
+    use super::*;
+
+    const CASES: &str = "metadao-";
+
+    /// **No swap on a recorded pool is quoted more than its amount is
+    /// worth at the spot rate**, each way, from an atom to the largest it
+    /// pays, a proposal's markets' gain in it: the rate is the better of
+    /// the spot market's and the lesser conditional one's, after the fee,
+    /// so it declares no bound; and the answer is linear, one rate both
+    /// ways, and refused for the pool's state alone.
+    #[test]
+    fn no_trade_is_quoted_more_than_the_spot_answer_and_its_declared_bound() {
+        let mut all = Ladders::default();
+        let mut beaten = 0;
+        for Opened {
+            name, bench, pool, ..
+        } in opened(CASES, &MODULE)
+        {
+            for input in ways(&*pool) {
+                let held = held(&bench, &*pool, &input)
+                    .unwrap_or_else(|why| panic!("{name}, {input} in: {why}"));
+                all.ways += 1;
+                all.answered += held.answered;
+                all.refused += held.refused;
+                all.quoted += held.quoted;
+                all.pinned += held.pinned;
+                all.within_10_ppm += u32::from(held.nearest_ppm.is_some_and(|ppm| ppm <= 10));
+                all.within_100_ppm += u32::from(held.nearest_ppm.is_some_and(|ppm| ppm <= 100));
+                all.told += u32::from(held.pointed != 0);
+                beaten += held.beaten;
+            }
+        }
+        assert_eq!(
+            (all, beaten),
+            (
+                Ladders {
+                    ways: 10,
+                    answered: 776,
+                    refused: 192,
+                    quoted: 707,
+                    pinned: 0,
+                    within_10_ppm: 3,
+                    within_100_ppm: 4,
+                    told: 4,
+                },
+                0
+            ),
+            "the ladders, and the quotes that beat their answer within the bound"
+        );
+    }
+}
+
+mod rise {
+    use dad_venue_rise::MODULE;
+
+    use super::*;
+
+    const CASES: &str = "rise-";
+
+    /// The market that stands at the end of its ramp, three thousandths of
+    /// its coins wide: a sale the quotes can tell a rate from is past it.
+    const PAST_THE_RAMP: [(&str, &str); 1] =
+        [("rise-ramp", "GYmcee8a2P7ExzJpuPYYb6hcJbNGPqzSVyFeNDTSrise")];
+
+    /// **No trade on a recorded market is quoted more than its amount is
+    /// worth at the spot rate**, each way, from the market's least to the
+    /// largest it pays: its price never falls as its supply grows, its fees
+    /// round up and its amounts down, so it declares no bound; and the
+    /// answer is linear, one rate both ways, and refused for the market's
+    /// state alone.
+    #[test]
+    fn no_trade_is_quoted_more_than_the_spot_answer() {
+        assert_eq!(
+            ladders_but(CASES, &MODULE, &PAST_THE_RAMP),
+            Ladders {
+                ways: 13,
+                answered: 1_267,
+                refused: 0,
+                quoted: 662,
+                pinned: 0,
+                within_10_ppm: 7,
+                within_100_ppm: 12,
+                told: 11,
+            }
+        );
+    }
+}
+
+mod sendfun_amm {
+    use dad_venue_sendfun_amm::MODULE;
+
+    use super::*;
+
+    const CASES: &str = "sendfun-amm-";
+
+    /// **No trade on a recorded pool is quoted more than its amount is
+    /// worth at the spot rate**, each way, from an atom to the largest it
+    /// pays: its fees round up and its product down, so it declares no
+    /// bound; and the answer is linear, one rate both ways, and refused
+    /// for the pool's state alone.
+    #[test]
+    fn no_trade_is_quoted_more_than_the_spot_answer_and_its_declared_bound() {
+        let mut all = Ladders::default();
+        let mut beaten = 0;
+        for Opened {
+            name, bench, pool, ..
+        } in opened(CASES, &MODULE)
+        {
+            for input in ways(&*pool) {
+                let held = held(&bench, &*pool, &input)
+                    .unwrap_or_else(|why| panic!("{name}, {input} in: {why}"));
+                all.ways += 1;
+                all.answered += held.answered;
+                all.refused += held.refused;
+                all.quoted += held.quoted;
+                all.pinned += held.pinned;
+                all.within_10_ppm += u32::from(held.nearest_ppm.is_some_and(|ppm| ppm <= 10));
+                all.within_100_ppm += u32::from(held.nearest_ppm.is_some_and(|ppm| ppm <= 100));
+                all.told += u32::from(held.pointed != 0);
+                beaten += held.beaten;
+            }
+        }
+        assert_eq!(
+            (all, beaten),
+            (
+                Ladders {
+                    ways: 4,
+                    answered: 388,
+                    refused: 0,
+                    quoted: 352,
+                    pinned: 0,
+                    within_10_ppm: 4,
+                    within_100_ppm: 4,
+                    told: 4,
+                },
+                0
+            ),
+            "the ladders, and the quotes that beat their answer within the bound"
+        );
+    }
+}
+
+mod sendfun_launchpad {
+    use dad_venue_sendfun_launchpad::MODULE;
+
+    use super::*;
+
+    const CASES: &str = "sendfun-launchpad-";
+
+    /// **No trade on a recorded curve is quoted more than its amount is
+    /// worth at the spot rate**, each way, from an atom to the largest it
+    /// pays: its fees round up and its product down, so it declares no
+    /// bound; and the answer is linear, one rate both ways, and refused
+    /// for the curve's state alone.
+    #[test]
+    fn no_trade_is_quoted_more_than_the_spot_answer_and_its_declared_bound() {
+        let mut all = Ladders::default();
+        let mut beaten = 0;
+        for Opened {
+            name, bench, pool, ..
+        } in opened(CASES, &MODULE)
+        {
+            for input in ways(&*pool) {
+                let held = held(&bench, &*pool, &input)
+                    .unwrap_or_else(|why| panic!("{name}, {input} in: {why}"));
+                all.ways += 1;
+                all.answered += held.answered;
+                all.refused += held.refused;
+                all.quoted += held.quoted;
+                all.pinned += held.pinned;
+                all.within_10_ppm += u32::from(held.nearest_ppm.is_some_and(|ppm| ppm <= 10));
+                all.within_100_ppm += u32::from(held.nearest_ppm.is_some_and(|ppm| ppm <= 100));
+                all.told += u32::from(held.pointed != 0);
+                beaten += held.beaten;
+            }
+        }
+        assert_eq!(
+            (all, beaten),
+            (
+                Ladders {
+                    ways: 6,
+                    answered: 490,
+                    refused: 96,
+                    quoted: 269,
+                    pinned: 0,
+                    within_10_ppm: 5,
+                    within_100_ppm: 5,
+                    told: 5,
+                },
+                0
+            ),
+            "the ladders, and the quotes that beat their answer within the bound"
+        );
+    }
+}
+
+mod trends {
+    use dad_venue_trends::MODULE;
+
+    use super::*;
+
+    const CASES: &str = "trends-";
+
+    /// **No trade on a recorded curve is quoted more than its amount is
+    /// worth at the spot rate and the bound the curve declares for it**
+    /// (`Pool::small_trade_bound`: its
+    /// program's roundings), each way, from an atom to the largest it fills; and the answer is linear, one rate both ways, and
+    /// refused for the curve's state alone. The module's own tests hold
+    /// the bound under its page's; the small trades on the program are
+    /// its own proof on its bench.
+    #[test]
+    fn no_trade_is_quoted_more_than_the_spot_answer_and_its_declared_bound() {
+        let mut all = Ladders::default();
+        let mut beaten = 0;
+        for Opened {
+            name, bench, pool, ..
+        } in opened(CASES, &MODULE)
+        {
+            for input in ways(&*pool) {
+                let held = held(&bench, &*pool, &input)
+                    .unwrap_or_else(|why| panic!("{name}, {input} in: {why}"));
+                all.ways += 1;
+                all.answered += held.answered;
+                all.refused += held.refused;
+                all.quoted += held.quoted;
+                all.pinned += held.pinned;
+                all.within_10_ppm += u32::from(held.nearest_ppm.is_some_and(|ppm| ppm <= 10));
+                all.within_100_ppm += u32::from(held.nearest_ppm.is_some_and(|ppm| ppm <= 100));
+                all.told += u32::from(held.pointed != 0);
+                beaten += held.beaten;
+            }
+        }
+        assert_eq!(
+            (all, beaten),
+            (
+                Ladders {
+                    ways: 8,
+                    answered: 490,
+                    refused: 288,
+                    quoted: 265,
+                    pinned: 0,
+                    within_10_ppm: 5,
+                    within_100_ppm: 5,
+                    told: 5,
+                },
+                40
+            ),
+            "the ladders, and the quotes that beat their answer within the bound"
+        );
+    }
+}
+
+mod memefun {
+    use dad_venue_memefun::MODULE;
+
+    use super::*;
+
+    const CASES: &str = "memefun-";
+
+    /// **No trade on a recorded curve is quoted more than its amount is
+    /// worth at the spot rate and the bound the curve declares for it**
+    /// (`Pool::small_trade_bound`: its program's roundings, and on the
+    /// linear shape the better rate past the point where its drain stops),
+    /// each way, from an atom to the largest it fills; and the answer is
+    /// linear, one rate both ways, and refused for the curve's state alone.
+    /// The small trades on the program are its own proof on its bench.
+    #[test]
+    fn no_trade_is_quoted_more_than_the_spot_answer_and_its_declared_bound() {
+        let mut all = Ladders::default();
+        let mut beaten = 0;
+        for Opened {
+            name, bench, pool, ..
+        } in opened(CASES, &MODULE)
+        {
+            for input in ways(&*pool) {
+                let held = held(&bench, &*pool, &input)
+                    .unwrap_or_else(|why| panic!("{name}, {input} in: {why}"));
+                all.ways += 1;
+                all.answered += held.answered;
+                all.refused += held.refused;
+                all.quoted += held.quoted;
+                all.pinned += held.pinned;
+                all.within_10_ppm += u32::from(held.nearest_ppm.is_some_and(|ppm| ppm <= 10));
+                all.within_100_ppm += u32::from(held.nearest_ppm.is_some_and(|ppm| ppm <= 100));
+                all.told += u32::from(held.pointed != 0);
+                beaten += held.beaten;
+            }
+        }
+        assert_eq!(
+            (all, beaten),
+            (
+                Ladders {
+                    ways: 8,
+                    answered: 682,
+                    refused: 96,
+                    quoted: 545,
+                    pinned: 0,
+                    within_10_ppm: 7,
+                    within_100_ppm: 7,
+                    told: 7
+                },
+                24
+            ),
+            "the ladders, and the quotes that beat their answer within the bound"
+        );
+    }
+}
+
 mod byreal {
     use dad_venue_byreal::MODULE;
 
@@ -4065,12 +4489,14 @@ mod guard {
     };
 
     /// The modules of the repository, each with the prefix of its cases.
-    fn modules() -> [(&'static str, &'static dyn Venue); 52] {
+    fn modules() -> [(&'static str, &'static dyn Venue); 60] {
         [
             ("add-decimals-", &dad_venue_add_decimals::MODULE),
             ("aldrin-", &dad_venue_aldrin::MODULE),
             ("bankineco-", &dad_venue_bankineco::MODULE),
             ("bonkswap-", &dad_venue_bonkswap::MODULE),
+            ("boop-fun-", &dad_venue_boop_fun::MODULE),
+            ("memefun-", &dad_venue_memefun::MODULE),
             ("byreal-", &dad_venue_byreal::MODULE),
             ("crema-", &dad_venue_crema::MODULE),
             ("dexlab-", &dad_venue_dexlab::MODULE),
@@ -4101,6 +4527,8 @@ mod guard {
             ("raydium-cpmm-", &dad_venue_raydium_cpmm::MODULE),
             ("raydium-launchlab-", &dad_venue_raydium_launchlab::MODULE),
             ("raydium-v4-", &dad_venue_raydium_v4::MODULE),
+            ("metadao-", &dad_venue_metadao::MODULE),
+            ("rise-", &dad_venue_rise::MODULE),
             ("saber-", &dad_venue_saber::MODULE),
             ("sanctum-multi-", &dad_venue_sanctum_multi::MODULE),
             ("sanctum-single-", &dad_venue_sanctum_single::MODULE),
@@ -4108,6 +4536,8 @@ mod guard {
             ("saros-", &dad_venue_saros::MODULE),
             ("saros-dlmm-", &dad_venue_saros_dlmm::MODULE),
             ("scale-amm-", &dad_venue_scale_amm::MODULE),
+            ("sendfun-amm-", &dad_venue_sendfun_amm::MODULE),
+            ("sendfun-launchpad-", &dad_venue_sendfun_launchpad::MODULE),
             ("solayer-", &dad_venue_solayer::MODULE),
             ("stabble-clmm-", &dad_venue_stabble_clmm::MODULE),
             ("stabble-stable-", &dad_venue_stabble_stable::MODULE),
@@ -4116,7 +4546,9 @@ mod guard {
             ("stake-pool-", &dad_venue_stake_pool::MODULE),
             ("stepn-", &dad_venue_stepn::MODULE),
             ("token-swap-", &dad_venue_token_swap::MODULE),
+            ("trends-", &dad_venue_trends::MODULE),
             ("vault-liquid-", &dad_venue_vault_liquid::MODULE),
+            ("virtuals-", &dad_venue_virtuals::MODULE),
             ("voltr-", &dad_venue_voltr::MODULE),
             ("xorca-", &dad_venue_xorca::MODULE),
         ]
@@ -4153,8 +4585,31 @@ mod guard {
     /// coin against 0.80 USDC, and by 11 on its pool of 0.22 SOL, SOL in,
     /// where the probe of a 7 SOL trade is 3% of the pool's SOL. Crema's two pools of bSOL are as shallow; its pool
     /// of stSOL has some thousand atoms of depth at its price and the next
-    /// a hundredth below, and the probe is past them.
-    const THIN: [(&str, &str); 22] = [
+    /// a hundredth below, and the probe is past them. On MemeFun's linear
+    /// curves, SOL in, the largest buys cross the point where the drain
+    /// stops: the trade's own price has the better rate past it, the probe's
+    /// has not. On Rise's markets, the collateral in, the price climbs with
+    /// every coin sold: the probe of a buy of more than the market holds
+    /// climbs it by itself, and underreads by 11 to 58.
+    const THIN: [(&str, &str); 31] = [
+        ("rise-deep", "So11111111111111111111111111111111111111112"),
+        ("rise-floor", "So11111111111111111111111111111111111111112"),
+        ("rise-ramp", "So11111111111111111111111111111111111111112"),
+        (
+            "rise-reserve",
+            "So11111111111111111111111111111111111111112",
+        ),
+        ("rise-second", "So11111111111111111111111111111111111111112"),
+        ("rise-taxed", "So11111111111111111111111111111111111111112"),
+        ("rise-usdc", "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"),
+        (
+            "memefun-fresh",
+            "So11111111111111111111111111111111111111112",
+        ),
+        (
+            "memefun-linear",
+            "So11111111111111111111111111111111111111112",
+        ),
         (
             "crema-bsol-sol",
             "bSo13r4TkiE4KumL71LsHTPpL2euBYLFx6h9HP3piy1",
@@ -4662,31 +5117,31 @@ mod guard {
         assert_eq!(
             all,
             Measures {
-                trades: 40_465,
-                measured: 40_151,
-                unmeasured: 314,
+                trades: 44_146,
+                measured: 43_791,
+                unmeasured: 355,
                 cut_across_a_mint_that_withholds: 277,
-                cut: 2_146,
+                cut: 2_443,
                 cut_and_served_as_a_number: 128,
                 most_read_as_a_number: 4_890,
                 least_read_now: 6_238,
-                forward_alone: 345,
-                backward_less: 4_088,
+                forward_alone: 487,
+                backward_less: 4_370,
                 decided_otherwise_backward: 2,
-                by_the_probe: 31_707,
-                not_by_the_probe: 8_444,
-                served: 28_292,
+                by_the_probe: 34_570,
+                not_by_the_probe: 9_221,
+                served: 30_828,
                 over_the_fee: 895,
-                over_the_impact: 10_964,
+                over_the_impact: 12_068,
                 furthest_under: 8_292,
                 furthest_under_of_a_large_probe: 1_148,
-                over_ten_on_the_thin_ways: 188,
+                over_ten_on_the_thin_ways: 364,
                 furthest_under_of_a_large_probe_that_moves_nothing: 6,
-                dust: 6_315,
-                dust_not_by_the_probe: 5_645,
-                beaten: 353,
-                probes_beaten: 1_045,
-                at_the_answer: 2_301
+                dust: 6_704,
+                dust_not_by_the_probe: 6_019,
+                beaten: 603,
+                probes_beaten: 1_540,
+                at_the_answer: 2_344,
             }
         );
         let per_way: Vec<_> = per_way
@@ -4703,6 +5158,8 @@ mod guard {
                 (("aldrin-", "buy"), (0, 35, 1)),
                 (("aldrin-", "sale"), (0, 1, u64::MAX)),
                 (("bankineco-", "sale"), (22, 28, 1)),
+                (("boop-fun-", "buy"), (0, 144, 1)),
+                (("boop-fun-", "sale"), (0, 136, 1)),
                 (("dexlab-", "buy"), (0, 74, 1)),
                 (("dexlab-", "sale"), (0, 22, 1)),
                 (("fluxbeam-", "buy"), (0, 56, 4)),
@@ -4712,6 +5169,8 @@ mod guard {
                 (("heaven-", "buy"), (0, 194, 1)),
                 (("heaven-", "sale"), (18, 64, 0)),
                 (("jup-earn-", "sale"), (30, 0, u64::MAX)),
+                (("memefun-", "buy"), (0, 14, 489)),
+                (("memefun-", "sale"), (0, 6, 3)),
                 (("meteora-damm-v1-", "buy"), (0, 0, 3)),
                 (("meteora-damm-v1-", "sale"), (0, 8, 1)),
                 (("moonit-", "buy"), (8, 247, 0)),
@@ -4746,7 +5205,11 @@ mod guard {
                 (("stepn-", "sale"), (0, 1, u64::MAX)),
                 (("token-swap-", "buy"), (0, 9, 1)),
                 (("token-swap-", "sale"), (0, 1, 1)),
+                (("trends-", "buy"), (0, 123, 1)),
+                (("trends-", "sale"), (10, 29, 0)),
                 (("vault-liquid-", "sale"), (24, 15, u64::MAX)),
+                (("virtuals-", "buy"), (0, 144, 1)),
+                (("virtuals-", "sale"), (33, 172, 0)),
             ],
             "each way of a module where the atom of the answer is taken off a trade, a probe is \
              capped at its answer, or a trade has a bound: those trades, those probes, and how \

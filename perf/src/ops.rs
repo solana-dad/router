@@ -86,6 +86,11 @@ pub fn modules() -> Vec<Module> {
             case: "archer-sol-usdc",
         },
         Module {
+            name: "boop-fun",
+            venue: &dad_venue_boop_fun::MODULE,
+            case: "boop-fun-deep",
+        },
+        Module {
             name: "bonkswap",
             venue: &dad_venue_bonkswap::MODULE,
             case: "bonkswap-bonk-sol",
@@ -144,6 +149,16 @@ pub fn modules() -> Vec<Module> {
             name: "manifest",
             venue: &dad_venue_manifest::MODULE,
             case: "manifest-sol-usdc",
+        },
+        Module {
+            name: "memefun",
+            venue: &dad_venue_memefun::MODULE,
+            case: "memefun-tapered",
+        },
+        Module {
+            name: "metadao",
+            venue: &dad_venue_metadao::MODULE,
+            case: "metadao-deep",
         },
         Module {
             name: "meteora-damm-v1",
@@ -276,6 +291,11 @@ pub fn modules() -> Vec<Module> {
             case: "raydium-v4-sol-usdc",
         },
         Module {
+            name: "rise",
+            venue: &dad_venue_rise::MODULE,
+            case: "rise-deep",
+        },
+        Module {
             name: "saros",
             venue: &dad_venue_saros::MODULE,
             case: "saros-sol-usdc",
@@ -299,6 +319,26 @@ pub fn modules() -> Vec<Module> {
             name: "saber",
             venue: &dad_venue_saber::MODULE,
             case: "saber-usdc-usdt",
+        },
+        Module {
+            name: "sendfun-amm",
+            venue: &dad_venue_sendfun_amm::MODULE,
+            case: "sendfun-amm-deep",
+        },
+        Module {
+            name: "sendfun-launchpad",
+            venue: &dad_venue_sendfun_launchpad::MODULE,
+            case: "sendfun-launchpad-deep",
+        },
+        Module {
+            name: "trends",
+            venue: &dad_venue_trends::MODULE,
+            case: "trends-deep",
+        },
+        Module {
+            name: "virtuals",
+            venue: &dad_venue_virtuals::MODULE,
+            case: "virtuals-deep",
         },
         Module {
             name: "sanctum-multi",
@@ -399,11 +439,13 @@ pub const MODULE_OPS: [&str; 22] = [
 /// the amount its spot answer is (`small_trade_bound.buy`,
 /// `small_trade_bound.sell`). A module that declares none answers it from
 /// the contract's default, which reads nothing.
-pub const DECLARES_A_BOUND: [&str; 15] = [
+pub const DECLARES_A_BOUND: [&str; 19] = [
+    "boop-fun",
     "dexlab",
     "fluxbeam",
     "gavel",
     "heaven",
+    "memefun",
     "meteora-damm-v1",
     "moonit",
     "orca-v1",
@@ -415,6 +457,8 @@ pub const DECLARES_A_BOUND: [&str; 15] = [
     "token-swap",
     "stabble-stable",
     "stabble-weighted",
+    "trends",
+    "virtuals",
 ];
 
 /// **The calls a module's first use is counted on**, in the order they are

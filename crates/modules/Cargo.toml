@@ -19,6 +19,7 @@ dad-venue-add-decimals = { version = "0.1.0", path = "../../venues/add-decimals"
 dad-venue-archer = { version = "0.1.0", path = "../../venues/archer" }
 dad-venue-bankineco = { version = "0.1.0", path = "../../venues/bankineco" }
 dad-venue-bonkswap = { version = "0.1.0", path = "../../venues/bonkswap" }
+dad-venue-boop-fun = { version = "0.1.0", path = "../../venues/boop-fun" }
 dad-venue-byreal = { version = "0.2.0", path = "../../venues/byreal" }
 dad-venue-crema = { version = "0.1.0", path = "../../venues/crema" }
 dad-venue-deriverse = { version = "0.1.1", path = "../../venues/deriverse" }
@@ -33,6 +34,8 @@ dad-venue-huma = { version = "0.1.0", path = "../../venues/huma" }
 dad-venue-jup-earn = { version = "0.1.0", path = "../../venues/jup-earn" }
 dad-venue-juplend = { version = "0.1.0", path = "../../venues/juplend" }
 dad-venue-manifest = { version = "0.1.0", path = "../../venues/manifest" }
+dad-venue-memefun = { version = "0.1.0", path = "../../venues/memefun" }
+dad-venue-metadao = { version = "0.1.0", path = "../../venues/metadao" }
 dad-venue-meteora-damm-v1 = { version = "0.1.0", path = "../../venues/meteora-damm-v1" }
 dad-venue-meteora-damm-v2 = { version = "0.1.1", path = "../../venues/meteora-damm-v2" }
 dad-venue-meteora-dbc = { version = "0.1.0", path = "../../venues/meteora-dbc" }
@@ -53,6 +56,7 @@ dad-venue-raydium-clmm = { version = "0.2.0", path = "../../venues/raydium-clmm"
 dad-venue-raydium-cpmm = { version = "0.1.0", path = "../../venues/raydium-cpmm" }
 dad-venue-raydium-launchlab = { version = "0.1.1", path = "../../venues/raydium-launchlab" }
 dad-venue-raydium-v4 = { version = "0.1.0", path = "../../venues/raydium-v4" }
+dad-venue-rise = { version = "0.1.0", path = "../../venues/rise" }
 dad-venue-saros = { version = "0.1.0", path = "../../venues/saros" }
 dad-venue-saros-dlmm = { version = "0.1.0", path = "../../venues/saros-dlmm" }
 dad-venue-scale-amm = { version = "0.1.0", path = "../../venues/scale-amm" }
@@ -62,12 +66,16 @@ dad-venue-saber = { version = "0.1.0", path = "../../venues/saber" }
 dad-venue-sanctum-multi = { version = "0.1.0", path = "../../venues/sanctum-multi" }
 dad-venue-sanctum-single = { version = "0.1.0", path = "../../venues/sanctum-single" }
 dad-venue-sanctum-sols = { version = "0.1.0", path = "../../venues/sanctum-sols" }
+dad-venue-sendfun-amm = { version = "0.1.0", path = "../../venues/sendfun-amm" }
+dad-venue-sendfun-launchpad = { version = "0.1.0", path = "../../venues/sendfun-launchpad" }
 dad-venue-solayer = { version = "0.1.0", path = "../../venues/solayer" }
 dad-venue-stabble-stable = { version = "0.1.0", path = "../../venues/stabble-stable" }
 dad-venue-stabble-weighted = { version = "0.1.0", path = "../../venues/stabble-weighted" }
 dad-venue-stableswap = { version = "0.1.0", path = "../../venues/stableswap" }
 dad-venue-stake-pool = { version = "0.1.0", path = "../../venues/stake-pool" }
+dad-venue-trends = { version = "0.1.0", path = "../../venues/trends" }
 dad-venue-vault-liquid = { version = "0.1.0", path = "../../venues/vault-liquid" }
+dad-venue-virtuals = { version = "0.1.0", path = "../../venues/virtuals" }
 dad-venue-voltr = { version = "0.1.0", path = "../../venues/voltr" }
 dad-venue-xorca = { version = "0.1.0", path = "../../venues/xorca" }
 

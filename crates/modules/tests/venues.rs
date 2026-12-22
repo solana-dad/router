@@ -25,7 +25,7 @@ struct Row {
 }
 
 /// Each folder of `venues/`, and its row.
-const ROWS: [Row; 56] = [
+const ROWS: [Row; 64] = [
     Row {
         folder: "add-decimals",
         dex: "Saber (Decimals)",
@@ -72,6 +72,12 @@ const ROWS: [Row; 56] = [
         folder: "bonkswap",
         dex: "Bonkswap",
         aliases: &[],
+        words: ["curve", "financials", "numeric", "none", "curve"],
+    },
+    Row {
+        folder: "boop-fun",
+        dex: "Boop.fun",
+        aliases: &["Boop"],
         words: ["curve", "financials", "numeric", "none", "curve"],
     },
     Row {
@@ -187,6 +193,18 @@ const ROWS: [Row; 56] = [
         dex: "Manifest",
         aliases: &[],
         words: ["walk", "walk", "numeric", "none", "walk"],
+    },
+    Row {
+        folder: "memefun",
+        dex: "MemeFun",
+        aliases: &[],
+        words: ["curve", "financials", "numeric", "none", "curve"],
+    },
+    Row {
+        folder: "metadao",
+        dex: "MetaDAO",
+        aliases: &[],
+        words: ["curve", "financials", "numeric", "none", "curve"],
     },
     Row {
         folder: "meteora-damm-v1",
@@ -377,6 +395,12 @@ const ROWS: [Row; 56] = [
         ],
     },
     Row {
+        folder: "rise",
+        dex: "Rise",
+        aliases: &[],
+        words: ["curve", "financials", "numeric", "none", "curve"],
+    },
+    Row {
         folder: "saber",
         dex: "Saber",
         aliases: &[],
@@ -427,6 +451,18 @@ const ROWS: [Row; 56] = [
     Row {
         folder: "scale-amm",
         dex: "Scale Amm",
+        aliases: &[],
+        words: ["curve", "financials", "numeric", "none", "curve"],
+    },
+    Row {
+        folder: "sendfun-amm",
+        dex: "send.fun AMM",
+        aliases: &[],
+        words: ["curve", "financials", "numeric", "none", "curve"],
+    },
+    Row {
+        folder: "sendfun-launchpad",
+        dex: "send.fun Launchpad",
         aliases: &[],
         words: ["curve", "financials", "numeric", "none", "curve"],
     },
@@ -503,10 +539,28 @@ const ROWS: [Row; 56] = [
         ],
     },
     Row {
+        folder: "trends",
+        dex: "Trends",
+        aliases: &[],
+        words: ["curve", "financials", "numeric", "none", "curve"],
+    },
+    Row {
         folder: "vault-liquid",
         dex: "VaultLiquidUnstake",
         aliases: &[],
         words: ["curve", "financials", "closed_form", "buy_only", "curve"],
+    },
+    Row {
+        folder: "virtuals",
+        dex: "Virtuals",
+        aliases: &[],
+        words: [
+            "vault_cp",
+            "vault_balances",
+            "closed_form",
+            "buy_only",
+            "independent",
+        ],
     },
     Row {
         folder: "voltr",
@@ -600,7 +654,7 @@ fn every_public_module_is_listed_in_todays_words() {
 /// go inside a route (`wireSafe`, as its module states a row of the `swap`
 /// program's config). Every one is `buildable` and `servable`, declines
 /// nothing, holds no pool, and has no verdict.
-const BEFORE_READY: [(&str, bool); 56] = [
+const BEFORE_READY: [(&str, bool); 64] = [
     ("PumpFun", true),
     ("PumpSwap", true),
     ("Raydium AMM V4", true),
@@ -655,6 +709,14 @@ const BEFORE_READY: [(&str, bool); 56] = [
     ("Stabble CLMM", true),
     ("Omnipair", true),
     ("Scale Amm", true),
+    ("Boop.fun", true),
+    ("MemeFun", true),
+    ("Trends", true),
+    ("Virtuals", true),
+    ("MetaDAO", true),
+    ("send.fun AMM", true),
+    ("send.fun Launchpad", true),
+    ("Rise", true),
     ("Gavel", true),
     ("OpenBook V2", true),
 ];

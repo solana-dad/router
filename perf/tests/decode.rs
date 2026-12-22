@@ -17,7 +17,7 @@ use dad_perf::ops::Counts;
 
 /// The operation, its allocations and their bytes; it reads no account
 /// and derives no address.
-const HELD: [(&str, u64, u64); 58] = [
+const HELD: [(&str, u64, u64); 78] = [
     ("decode.route", 0, 0),
     ("decode.route.without_heights", 0, 0),
     ("decode.transfers", 0, 0),
@@ -75,6 +75,26 @@ const HELD: [(&str, u64, u64); 58] = [
     ("decode.heaven.buy", 0, 0),
     ("decode.heaven.pro_sale", 0, 0),
     ("decode.heaven.create", 0, 0),
+    ("decode.boop-fun.first_buy", 0, 0),
+    ("decode.boop-fun.routed_sale", 0, 0),
+    ("decode.boop-fun.create", 0, 0),
+    ("decode.memefun.buy", 0, 0),
+    ("decode.memefun.routed_sale", 0, 0),
+    ("decode.memefun.create", 0, 0),
+    ("decode.metadao.routed_swap", 0, 0),
+    ("decode.trends.sale", 0, 0),
+    ("decode.trends.routed_buy", 0, 0),
+    ("decode.trends.create", 0, 0),
+    ("decode.virtuals.buy", 0, 0),
+    ("decode.virtuals.routed_sale", 0, 0),
+    ("decode.rise.buy", 0, 0),
+    ("decode.rise.sale", 0, 0),
+    ("decode.rise.routed_buy", 0, 0),
+    ("decode.rise.routed_sale", 0, 0),
+    ("decode.sendfun-amm.buy", 0, 0),
+    ("decode.sendfun-amm.routed_sale", 0, 0),
+    ("decode.sendfun-launchpad.routed_buy", 0, 0),
+    ("decode.sendfun-launchpad.routed_sale", 0, 0),
     // Each list of the scratch grows from nothing to the route's size,
     // some more than once: its calls and their places, lines, payloads
     // and their bytes, balances' places, transfers, lamports and tokens
@@ -206,6 +226,26 @@ fn the_recorded_transactions_are_read_whole() {
             ("decode.heaven.buy", 1, 1),
             ("decode.heaven.pro_sale", 1, 1),
             ("decode.heaven.create", 1, 2),
+            ("decode.boop-fun.first_buy", 1, 1),
+            ("decode.boop-fun.routed_sale", 1, 1),
+            ("decode.boop-fun.create", 0, 1),
+            ("decode.memefun.buy", 1, 1),
+            ("decode.memefun.routed_sale", 1, 1),
+            ("decode.memefun.create", 1, 2),
+            ("decode.metadao.routed_swap", 2, 0),
+            ("decode.trends.sale", 1, 1),
+            ("decode.trends.routed_buy", 1, 1),
+            ("decode.trends.create", 1, 2),
+            ("decode.virtuals.buy", 1, 1),
+            ("decode.virtuals.routed_sale", 2, 1),
+            ("decode.rise.buy", 1, 0),
+            ("decode.rise.sale", 1, 0),
+            ("decode.rise.routed_buy", 1, 0),
+            ("decode.rise.routed_sale", 1, 0),
+            ("decode.sendfun-amm.buy", 1, 0),
+            ("decode.sendfun-amm.routed_sale", 1, 0),
+            ("decode.sendfun-launchpad.routed_buy", 1, 0),
+            ("decode.sendfun-launchpad.routed_sale", 1, 0),
         ]
     );
 }

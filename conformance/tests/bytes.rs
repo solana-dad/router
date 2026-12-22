@@ -291,6 +291,128 @@ fn archer() {
     );
 }
 
+/// A curve names its coin and not SOL, and only the graduated one is
+/// stopped.
+#[test]
+fn boop_fun() {
+    assert_eq!(
+        said("boop-fun-", &dad_venue_boop_fun::MODULE),
+        Said {
+            pools: 5,
+            named: 0,
+            vaults: 0,
+            stopped: names(&["boop-fun-graduated"]),
+            held_back: Vec::new(),
+        }
+    );
+}
+
+/// A curve names its coin and not SOL, and none is ever stopped.
+#[test]
+fn memefun() {
+    assert_eq!(
+        said("memefun-", &dad_venue_memefun::MODULE),
+        Said {
+            pools: 4,
+            named: 0,
+            vaults: 0,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
+/// A DAO's account names both mints and both vaults of its pool.
+#[test]
+fn metadao() {
+    assert_eq!(
+        said("metadao-", &dad_venue_metadao::MODULE),
+        Said {
+            pools: 5,
+            named: 5,
+            vaults: 10,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
+/// A market names both mints and the vault of its collateral, the coin being
+/// minted and burnt, and trades.
+#[test]
+fn rise() {
+    assert_eq!(
+        said("rise-", &dad_venue_rise::MODULE),
+        Said {
+            pools: 7,
+            named: 7,
+            vaults: 7,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
+/// A pool names both mints and both vaults, and trades.
+#[test]
+fn sendfun_amm() {
+    assert_eq!(
+        said("sendfun-amm-", &dad_venue_sendfun_amm::MODULE),
+        Said {
+            pools: 2,
+            named: 2,
+            vaults: 4,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
+/// A curve names both mints and both vaults, and trades.
+#[test]
+fn sendfun_launchpad() {
+    assert_eq!(
+        said("sendfun-launchpad-", &dad_venue_sendfun_launchpad::MODULE),
+        Said {
+            pools: 3,
+            named: 3,
+            vaults: 6,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
+/// A curve names its coin and not SOL; one that moved to its pool is stopped.
+#[test]
+fn trends() {
+    assert_eq!(
+        said("trends-", &dad_venue_trends::MODULE),
+        Said {
+            pools: 4,
+            named: 0,
+            vaults: 0,
+            stopped: names(&["trends-migrated"]),
+            held_back: Vec::new(),
+        }
+    );
+}
+
+/// A curve names its coin and not VIRTUAL; one that never opened and one that moved to its pool are stopped.
+#[test]
+fn virtuals() {
+    assert_eq!(
+        said("virtuals-", &dad_venue_virtuals::MODULE),
+        Said {
+            pools: 5,
+            named: 0,
+            vaults: 0,
+            stopped: names(&["virtuals-moved", "virtuals-unlaunched"]),
+            held_back: Vec::new(),
+        }
+    );
+}
+
 /// A pool trades by its bytes: the decay fee is off, and nothing in the
 /// account stops a swap before the walk.
 #[test]

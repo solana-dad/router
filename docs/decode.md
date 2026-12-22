@@ -375,6 +375,60 @@ spelling with no letter or digit, and a decoder of no program.
   of the logs: the curve pays its lamports out of its own account, which
   no transfer says.
 
+- **A curve's face whose trades are both what moved**
+  (`venues/boop-fun/src/decode.rs`): a trade's event line gives its leg and
+  fee; without its lines a buy and a sale alike are the same leg from the
+  moves under the call, as the program pays a sale by transfers out of an
+  account it signs for. A create is one record of two calls: the texts of
+  the one that makes the coin, the curve and the creator of the one that
+  deploys its curve. A curve's move into a pool is not read. Its read-back
+  on the bench holds each trade with its lines and without them.
+
+- **A curve's face that reads its trades from their two transfers**
+  (`venues/memefun/src/decode.rs`): one `swap` with its way in a byte, and
+  a `buy` and a `sell` that name the trader's own accounts. The event's
+  line gives the curve's reserves alone, which the curve's trade states
+  where the lines are there; the leg is the transfers' with them or without.
+  The fees stay in the curve's vault, so a leg lists none.
+
+- **A curve's face whose event states a buy with its fees off**
+  (`venues/trends/src/decode.rs`): one `swap`, either way, and the event the
+  program logs by calling itself. A buy's leg is what the trader gave, the
+  event's amount and its three fees together; the third is a share paid to
+  an account the call may name.
+
+- **A pool's face read from its transfers alone**
+  (`venues/metadao/src/decode.rs`): a DAO's `spot_swap`, its two transfers
+  under the call, the token balances naming the mints a plain transfer does
+  not. The output has what a proposal's markets gained in it; the fee, half a
+  percent of the input, stays in the vault and is worked out.
+
+- **A market's face that states a sale's worth between its amounts**
+  (`venues/rise/src/decode.rs`): `buy` and `sell`, and the event the program
+  logs by calling itself, its fee in three parts: the creator's, the team's
+  and the floor's. A sale's holders' tax is what is left between what the
+  coins were worth, the fee and what was paid; a buy's event states none,
+  and it is what the buy moves into the market's reflection vault. A market
+  mints and burns its coin, so no reserves are stated.
+
+- **A pool's face that reads its four trades from one event**
+  (`venues/sendfun-amm/src/decode.rs`): `buy_exact_in`, `sell_exact_in`
+  and their exact-out twins, and the event the program logs by calling
+  itself. A buy's leg is what the trader gave, the fees in it; a sale's is
+  what it was paid, the fees off. Its reserves after the trade are the
+  event's.
+
+- **A launch curve's face that reads its four trades from one event**
+  (`venues/sendfun-launchpad/src/decode.rs`): the same four trades and
+  event shape as the pools' face, its two fees the creator's and the
+  program's; its reserves after the trade are the curve's virtual ones.
+
+- **A curve's face whose sale pays its fee after it**
+  (`venues/virtuals/src/decode.rs`): the program's event states two amounts
+  and no fee, so a trade is its three transfers. A sale's VIRTUAL goes whole
+  to the trader, who pays the fee from it: the leg's output is what is left,
+  and the fee is listed.
+
 - **A face that reads its swaps from their transfers**
   (`venues/raydium-v4/src/decode.rs`): the program's line (`Program log:
   ray_log: `, one a call) states a swap's amounts, way and the reserves it

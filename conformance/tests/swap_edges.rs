@@ -1000,13 +1000,14 @@ fn a_groups_reads_are_checked_where_spec_4_6_1_says() {
 }
 
 /// The public modules this bench builds.
-fn public_modules() -> [&'static dyn dad_venue::Venue; 56] {
+fn public_modules() -> [&'static dyn dad_venue::Venue; 64] {
     [
         &dad_venue_add_decimals::MODULE,
         &dad_venue_aldrin::MODULE,
         &dad_venue_archer::MODULE,
         &dad_venue_bankineco::MODULE,
         &dad_venue_bonkswap::MODULE,
+        &dad_venue_boop_fun::MODULE,
         &dad_venue_byreal::MODULE,
         &dad_venue_crema::MODULE,
         &dad_venue_deriverse::MODULE,
@@ -1021,6 +1022,8 @@ fn public_modules() -> [&'static dyn dad_venue::Venue; 56] {
         &dad_venue_jup_earn::MODULE,
         &dad_venue_juplend::MODULE,
         &dad_venue_manifest::MODULE,
+        &dad_venue_memefun::MODULE,
+        &dad_venue_metadao::MODULE,
         &dad_venue_meteora_damm_v1::MODULE,
         &dad_venue_meteora_damm_v2::MODULE,
         &dad_venue_meteora_dbc::MODULE,
@@ -1040,6 +1043,7 @@ fn public_modules() -> [&'static dyn dad_venue::Venue; 56] {
         &dad_venue_raydium_cpmm::MODULE,
         &dad_venue_raydium_launchlab::MODULE,
         &dad_venue_raydium_v4::MODULE,
+        &dad_venue_rise::MODULE,
         &dad_venue_saber::MODULE,
         &dad_venue_sanctum_multi::MODULE,
         &dad_venue_sanctum_single::MODULE,
@@ -1047,6 +1051,8 @@ fn public_modules() -> [&'static dyn dad_venue::Venue; 56] {
         &dad_venue_saros::MODULE,
         &dad_venue_saros_dlmm::MODULE,
         &dad_venue_scale_amm::MODULE,
+        &dad_venue_sendfun_amm::MODULE,
+        &dad_venue_sendfun_launchpad::MODULE,
         &dad_venue_solayer::MODULE,
         &dad_venue_stabble_clmm::MODULE,
         &dad_venue_stabble_stable::MODULE,
@@ -1055,7 +1061,9 @@ fn public_modules() -> [&'static dyn dad_venue::Venue; 56] {
         &dad_venue_stake_pool::MODULE,
         &dad_venue_stepn::MODULE,
         &dad_venue_token_swap::MODULE,
+        &dad_venue_trends::MODULE,
         &dad_venue_vault_liquid::MODULE,
+        &dad_venue_virtuals::MODULE,
         &dad_venue_voltr::MODULE,
         &dad_venue_xorca::MODULE,
     ]
@@ -1064,22 +1072,15 @@ fn public_modules() -> [&'static dyn dad_venue::Venue; 56] {
 /// The modules the reference deploy has no row for yet: a row is written
 /// once its module is merged (`program/README.md`). Until then their pools
 /// are swapped on directly, and not inside a route.
-const NO_ROW_YET: [&str; 15] = [
-    "OrcaV1",
-    "OrcaV2",
-    "TokenSwap",
-    "Aldrin",
-    "Crema",
-    "Bonkswap",
-    "DexLab",
-    "StepN",
-    "Penguin",
-    "Guacswap",
-    "Saros",
-    "SarosDlmm",
-    "StabbleClmm",
-    "Omnipair",
-    "ScaleAmm",
+const NO_ROW_YET: [&str; 8] = [
+    "BoopFun",
+    "MemeFun",
+    "Trends",
+    "Virtuals",
+    "SendFunAmm",
+    "SendFunLaunchpad",
+    "MetaDAO",
+    "Rise",
 ];
 
 /// **Each public module's row is the reference deploy's.** The swap
@@ -1091,20 +1092,7 @@ const NO_ROW_YET: [&str; 15] = [
 /// [`NO_ROW_YET`] has none to compare, and leaves that list with its row.
 #[test]
 fn each_public_module_row_is_the_one_the_reference_deploy_holds() {
-    let path = cases_dir().join(SWAP_CASE).join("rows.txt");
-    let text = std::fs::read_to_string(&path).expect("the recorded rows");
-    let held: Vec<(usize, Vec<u8>)> = text
-        .lines()
-        .filter(|line| !line.starts_with('#') && !line.trim().is_empty())
-        .map(|line| {
-            let (slot, hex) = line.split_once(' ').expect("a slot and a row");
-            let bytes = (0..hex.len())
-                .step_by(2)
-                .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).expect("hex"))
-                .collect();
-            (slot.parse().expect("a slot"), bytes)
-        })
-        .collect();
+    let held = reference_rows();
     let modules = public_modules();
     assert_eq!(
         held.len() + NO_ROW_YET.len(),
@@ -1122,5 +1110,87 @@ fn each_public_module_row_is_the_one_the_reference_deploy_holds() {
             .find(|(_, bytes)| bytes[..32] == row[..32])
             .unwrap_or_else(|| panic!("{name}: no recorded row for its program"));
         assert_eq!(bytes[..], row[..], "{name}: slot {slot}");
+    }
+}
+
+fn reference_rows() -> Vec<(usize, [u8; dad_wire::config::ROW_LEN])> {
+    let path = cases_dir().join(SWAP_CASE).join("rows.txt");
+    let text = std::fs::read_to_string(&path).expect("the recorded rows");
+    text.lines()
+        .filter(|line| !line.starts_with('#') && !line.trim().is_empty())
+        .map(|line| {
+            let (slot, hex) = line.split_once(' ').expect("a slot and a row");
+            let bytes: Vec<_> = (0..hex.len())
+                .step_by(2)
+                .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).expect("hex"))
+                .collect();
+            (
+                slot.parse().expect("a slot"),
+                bytes.try_into().expect("a 96-byte row"),
+            )
+        })
+        .collect()
+}
+
+/// The admin instructions for modules not yet in the deployed config
+/// append their exact bytes to the recorded rows on the local SVM.
+#[test]
+fn each_new_public_row_lands_on_the_swap_program() {
+    let case = Case::load(&cases_dir().join(SWAP_CASE)).expect("the swap deploy's case");
+    let mut bench = Bench::new(&case, &programs_dir()).expect("the swap program");
+    let deploy = dad_swap_admin::Deploy::at(SWAP);
+    assert_eq!(deploy.config, CONFIG);
+    let mut data = config();
+    let mut view = ConfigMut::new(&mut data).expect("the config");
+    let held = reference_rows();
+    let next = held.iter().map(|(slot, _)| slot + 1).max().unwrap();
+    for (slot, row) in held {
+        assert!(view.set_row(slot, &row));
+    }
+    view.set_n_slots(u16::try_from(next).unwrap());
+    let rent = bench.svm.minimum_balance_for_rent_exemption(data.len());
+    bench
+        .svm
+        .set_account(
+            CONFIG,
+            solana_account::Account {
+                data,
+                owner: SWAP,
+                lamports: rent,
+                ..solana_account::Account::default()
+            },
+        )
+        .expect("the config");
+    bench
+        .svm
+        .set_account(
+            ADMIN,
+            solana_account::Account {
+                lamports: 1_000_000_000,
+                owner: SYSTEM_PROGRAM,
+                ..solana_account::Account::default()
+            },
+        )
+        .expect("fund the local admin");
+
+    for venue in public_modules()
+        .into_iter()
+        .filter(|v| NO_ROW_YET.contains(&v.info().name))
+    {
+        let config = bench.svm.get_account(&CONFIG).expect("the config");
+        let slot = dad_swap_admin::next_slot(&config.data).unwrap();
+        let row = dad_swap_admin::row(venue).unwrap();
+        let ix = deploy.set_venue(ADMIN, slot, &row);
+        let run = send(&mut bench.svm, &ADMIN, &[ix]);
+        assert!(run.landed, "{}: {:?}", venue.info().name, run.logs);
+        let config = bench.svm.get_account(&CONFIG).expect("the config");
+        assert_eq!(
+            dad_swap_admin::held_row(&config.data, usize::from(slot)),
+            Some(row)
+        );
+        assert_eq!(
+            dad_swap_admin::slot_of(&config.data, &venue.info().program),
+            Some(usize::from(slot))
+        );
     }
 }

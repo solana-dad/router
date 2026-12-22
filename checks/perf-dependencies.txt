@@ -30,6 +30,7 @@ dad-venue-aldrin       # a module that is measured
 dad-venue-archer       # a module that is measured
 dad-venue-bankineco     # a module that is measured
 dad-venue-bonkswap      # a module that is measured
+dad-venue-boop-fun     # a module that is measured
 dad-venue-byreal       # a module that is measured
 dad-venue-crema        # a module that is measured
 dad-venue-deriverse    # a module that is measured
@@ -44,6 +45,8 @@ dad-venue-huma            # a module that is measured
 dad-venue-jup-earn        # a module that is measured
 dad-venue-juplend       # a module that is measured
 dad-venue-manifest      # a module that is measured
+dad-venue-memefun      # a module that is measured
+dad-venue-metadao      # a module that is measured
 dad-venue-meteora-damm-v1  # a module that is measured
 dad-venue-meteora-damm-v2  # a module that is measured
 dad-venue-meteora-dbc   # a module that is measured
@@ -62,6 +65,7 @@ dad-venue-raydium-clmm  # a module that is measured
 dad-venue-raydium-cpmm  # a module that is measured
 dad-venue-raydium-launchlab  # a module that is measured
 dad-venue-raydium-v4    # a module that is measured
+dad-venue-rise         # a module that is measured
 dad-venue-saber         # a module that is measured
 dad-venue-sanctum-multi   # a module that is measured
 dad-venue-sanctum-single  # a module that is measured
@@ -69,6 +73,8 @@ dad-venue-sanctum-sols    # a module that is measured
 dad-venue-saros         # a module that is measured
 dad-venue-saros-dlmm    # a module that is measured
 dad-venue-scale-amm    # a module that is measured
+dad-venue-sendfun-amm  # a module that is measured
+dad-venue-sendfun-launchpad  # a module that is measured
 dad-venue-solayer         # a module that is measured
 dad-venue-stabble-clmm  # a module that is measured
 dad-venue-stabble-stable  # a module that is measured
@@ -77,7 +83,9 @@ dad-venue-stableswap      # a module that is measured
 dad-venue-stake-pool      # a module that is measured
 dad-venue-stepn         # a module that is measured
 dad-venue-token-swap    # a module that is measured
+dad-venue-trends       # a module that is measured
 dad-venue-vault-liquid    # a module that is measured
+dad-venue-virtuals     # a module that is measured
 dad-venue-voltr           # a module that is measured
 dad-venue-xorca           # a module that is measured
 dad-wire                # the `swap` program's config a measured build is built against

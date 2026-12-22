@@ -723,3 +723,208 @@ fn a_swap_of_the_whirlpools_and_a_buy_of_the_curves_are_read_by_their_decoders()
     let sale = "7c1809700f2246cd7d1b8ef43ccb3573605d607bdafca947cbaf74ab5e471cd7";
     assert_eq!(fills("moonit", sale).0, []);
 }
+
+/// **A buy and a sale of the curves whose program moves both by transfers
+/// are read by their module's decoder without logs**, top level and in a
+/// route, each judged on its input, which its call pins.
+#[test]
+fn a_buy_and_a_sale_of_the_curves_paid_by_transfers_are_read_by_their_decoder() {
+    held(
+        "boop-fun",
+        dad_venue_boop_fun::MODULE.info().name,
+        &[
+            (
+                "7d324df7feec31134b87eba2dfe2bf1e8fdc4e1465a238cb7786bdb3b4a16687",
+                vec![(Some(Mode::ExactIn), 50_000_000, 1_662_139_390_716_380)],
+                1,
+            ),
+            (
+                "10919ef8b3d9ac95767726efd4616b82a90c90fa3757e8897dba159490c1c82c",
+                vec![(Some(Mode::ExactIn), 1_308_887_262_756_759, 38_849_025)],
+                1,
+            ),
+            (
+                "e671799033e12fe0a6926bedad4f38503e1f08789595b5501ea8d72f99d71a1c",
+                vec![(Some(Mode::ExactIn), 33_255_592_870_289, 979_120)],
+                1,
+            ),
+        ],
+    );
+    held(
+        "memefun",
+        dad_venue_memefun::MODULE.info().name,
+        &[
+            (
+                "5fcee4aeeb4f2a7cc88b0f62f47cbc8a179732549831eec99de7d8bd04b0177e",
+                vec![(Some(Mode::ExactIn), 495_026_476, 5_850_902_316_526)],
+                1,
+            ),
+            (
+                "54a4a5534ac4e05281d9c1f2fbda7d2a195cda13baab0923a80be498c326d66b",
+                vec![(Some(Mode::ExactIn), 23_356_814_899_832, 1_310_094_994)],
+                1,
+            ),
+            (
+                "33bca71945893d7afff7cd9dd52ed13995e2a3b1f02202d7769719aca7ed5396",
+                vec![(Some(Mode::ExactIn), 72_116_682, 1_280_680_732_739)],
+                1,
+            ),
+            (
+                "e4228924e3a606928a0d1b8acbec71e32139ded20b274df15608062b370c4f37",
+                vec![(Some(Mode::ExactIn), 1_299_474_913, 90_868)],
+                1,
+            ),
+        ],
+    );
+    held(
+        "trends",
+        dad_venue_trends::MODULE.info().name,
+        &[
+            (
+                "b14e17c05b82260bf71357a850005953b48377ea949a116938875c9ec6c91227",
+                vec![(Some(Mode::ExactIn), 1_326_300, 43_498_710_969)],
+                1,
+            ),
+            (
+                "f4702f914ce340edec9d8344b83e4ef0966b58b34c393224433381599ef070d8",
+                vec![(Some(Mode::ExactIn), 700_568_961_611, 19_215_622)],
+                1,
+            ),
+            (
+                "4f4f24b46c4a46390e8c18d6126b26e367922541ce46e2160c5e046832e39e23",
+                vec![(Some(Mode::ExactIn), 2_582_028_466_704, 75_746_929)],
+                1,
+            ),
+        ],
+    );
+    held(
+        "virtuals",
+        dad_venue_virtuals::MODULE.info().name,
+        &[
+            (
+                "7515dd36b961e802d5535c10203f15653bfc9ee6bd361aed7a8f43c398bd3037",
+                vec![(Some(Mode::ExactOut), 681_647_329_449, 101_109_906_162_727)],
+                1,
+            ),
+            (
+                "b6b7146f819af53eb54485cb28f93824b160e59294e0d1798a1f783f4afe75b3",
+                vec![(Some(Mode::ExactIn), 90_132_905_298_383, 590_833_439_195)],
+                1,
+            ),
+        ],
+    );
+}
+
+/// A routed sale also contains another venue's leg. The self-check reads
+/// the sale on the curve from its own transfers.
+#[test]
+fn a_routed_virtuals_sale_is_judged_on_its_own_leg() {
+    let name = "07474575d0d875def88c7e65a5a7933942b05600fbcc023ab9cdc0d554237f34";
+    let (fills, _) = fills("virtuals", name);
+    let venue = dad_venue_virtuals::MODULE.info().name;
+    let pools = dad_venue_meteora_damm_v1::MODULE.info().name;
+    assert!(fills.iter().any(|(v, _)| *v == pools));
+    let legs: Vec<_> = fills.iter().filter(|(v, _)| *v == venue).collect();
+    let [(_, sale)] = legs.as_slice() else {
+        panic!("expected one sale on the curve, got {legs:?}");
+    };
+    assert_eq!((sale.source, sale.unquoted), (Source::Decoder, None));
+    assert_eq!(sale.side, Some(Mode::ExactIn));
+    assert_eq!(
+        (sale.amount_in, sale.amount_out),
+        (40_925_960_332_425, 264_313_518_494)
+    );
+}
+
+/// A buy on a pool called at the top level, and a sale in a route, are
+/// read by the pools' decoder from the event the program logs by calling itself.
+#[test]
+fn a_sendfun_amm_buy_and_routed_sale_are_read_by_its_decoder() {
+    held(
+        "sendfun-amm",
+        dad_venue_sendfun_amm::MODULE.info().name,
+        &[
+            (
+                "c49468c250f179e313047255767315f0f0a23f172f5aa91effde400543fc347e",
+                vec![(Some(Mode::ExactIn), 4_000_000_000, 3_680_740_062_652)],
+                1,
+            ),
+            (
+                "2eb5523271da87171e9f0f169242107a1d443ec239a81022cf526f88017fd8bc",
+                vec![(Some(Mode::ExactIn), 70_605_397_716, 86_214_630)],
+                1,
+            ),
+        ],
+    );
+}
+
+/// A buy and a sale on a floor-price market, called at the top level and in a
+/// route, are read by the markets' decoder from the event the program logs by
+/// calling itself.
+#[test]
+fn a_rise_buy_and_sale_alone_and_routed_are_read_by_its_decoder() {
+    held(
+        "rise",
+        dad_venue_rise::MODULE.info().name,
+        &[
+            (
+                "5f535253f15d7323ffde86a238b2398ca8ded9d60b5388f079384af8baf9c7d1",
+                vec![(Some(Mode::ExactIn), 500_000_000, 951_023_218_755)],
+                1,
+            ),
+            (
+                "7ffc4009b1aaf8989ebcec4edd30164a78f726c0775b3c21799eb2bedda268bb",
+                vec![(Some(Mode::ExactIn), 13_491_648_165_846, 5_510_250_597)],
+                1,
+            ),
+            (
+                "134fbb7c61c2e5fa61093989c8b78b22fa1abeea6bd1dfbe1c7fe8d0eb066872",
+                vec![(Some(Mode::ExactIn), 3_396_600_000, 6_501_632_233_296)],
+                1,
+            ),
+            (
+                "8f936e1b1d0daed95bac862b32dc3f34956a305ce0b9090b9f2213747119b75d",
+                vec![(Some(Mode::ExactIn), 50_000_000_000_000, 19_210_228_797)],
+                1,
+            ),
+        ],
+    );
+}
+
+/// A buy on a launch curve and a sale, both in a route, are read by the
+/// curves' decoder from the event the program logs by calling itself.
+#[test]
+fn a_sendfun_launchpad_routed_buy_and_sale_are_read_by_its_decoder() {
+    held(
+        "sendfun-launchpad",
+        dad_venue_sendfun_launchpad::MODULE.info().name,
+        &[
+            (
+                "99153234607e827061b33882baffb46cfb4847f9811d2db9e68426f318598b83",
+                vec![(Some(Mode::ExactIn), 509_026_711, 1_956_042_227_972)],
+                1,
+            ),
+            (
+                "6546313465c50406a1cecf64318020aed2797f0a68ef8613f0a28298bc0659b1",
+                vec![(Some(Mode::ExactIn), 3_881_739_611_252, 1_012_260_967)],
+                1,
+            ),
+        ],
+    );
+}
+
+/// A swap on a DAO's pool in a route, while a proposal is decided, is read
+/// by the pools' decoder: the trader's side, the markets' trades apart.
+#[test]
+fn a_routed_metadao_swap_is_read_by_its_decoder() {
+    let name = "773ec4544577d72a502e3fb8545bd7dc2b1899acfca3dcac9371a00d6bfea823";
+    let (fills, _) = fills("metadao", name);
+    let venue = dad_venue_metadao::MODULE.info().name;
+    let legs: Vec<_> = fills.iter().filter(|(v, _)| *v == venue).collect();
+    let [(_, swap)] = legs.as_slice() else {
+        panic!("expected one swap on the pool, got {legs:?}");
+    };
+    assert_eq!((swap.source, swap.unquoted), (Source::Decoder, None));
+    assert_eq!(swap.side, Some(Mode::ExactIn));
+    assert_eq!((swap.amount_in, swap.amount_out), (53_402_551, 35_614_631));
+}

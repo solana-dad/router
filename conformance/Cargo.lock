@@ -776,6 +776,7 @@ dependencies = [
  "dad-venue-archer",
  "dad-venue-bankineco",
  "dad-venue-bonkswap",
+ "dad-venue-boop-fun",
  "dad-venue-byreal",
  "dad-venue-crema",
  "dad-venue-deriverse",
@@ -790,6 +791,8 @@ dependencies = [
  "dad-venue-jup-earn",
  "dad-venue-juplend",
  "dad-venue-manifest",
+ "dad-venue-memefun",
+ "dad-venue-metadao",
  "dad-venue-meteora-damm-v1",
  "dad-venue-meteora-damm-v2",
  "dad-venue-meteora-dbc",
@@ -809,6 +812,7 @@ dependencies = [
  "dad-venue-raydium-cpmm",
  "dad-venue-raydium-launchlab",
  "dad-venue-raydium-v4",
+ "dad-venue-rise",
  "dad-venue-saber",
  "dad-venue-sanctum-multi",
  "dad-venue-sanctum-single",
@@ -816,6 +820,8 @@ dependencies = [
  "dad-venue-saros",
  "dad-venue-saros-dlmm",
  "dad-venue-scale-amm",
+ "dad-venue-sendfun-amm",
+ "dad-venue-sendfun-launchpad",
  "dad-venue-solayer",
  "dad-venue-stabble-clmm",
  "dad-venue-stabble-stable",
@@ -824,7 +830,9 @@ dependencies = [
  "dad-venue-stake-pool",
  "dad-venue-stepn",
  "dad-venue-token-swap",
+ "dad-venue-trends",
  "dad-venue-vault-liquid",
+ "dad-venue-virtuals",
  "dad-venue-voltr",
  "dad-venue-xorca",
  "dad-verify",
@@ -947,6 +955,16 @@ dependencies = [
 
 [[package]]
 name = "dad-venue-bonkswap"
+version = "0.1.0"
+dependencies = [
+ "dad-decode",
+ "dad-num",
+ "dad-token",
+ "dad-venue",
+]
+
+[[package]]
+name = "dad-venue-boop-fun"
 version = "0.1.0"
 dependencies = [
  "dad-decode",
@@ -1082,6 +1100,26 @@ dependencies = [
 name = "dad-venue-manifest"
 version = "0.1.0"
 dependencies = [
+ "dad-token",
+ "dad-venue",
+]
+
+[[package]]
+name = "dad-venue-memefun"
+version = "0.1.0"
+dependencies = [
+ "dad-decode",
+ "dad-num",
+ "dad-token",
+ "dad-venue",
+]
+
+[[package]]
+name = "dad-venue-metadao"
+version = "0.1.0"
+dependencies = [
+ "dad-decode",
+ "dad-num",
  "dad-token",
  "dad-venue",
 ]
@@ -1287,6 +1325,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "dad-venue-rise"
+version = "0.1.0"
+dependencies = [
+ "dad-decode",
+ "dad-num",
+ "dad-token",
+ "dad-venue",
+]
+
+[[package]]
 name = "dad-venue-saber"
 version = "0.1.0"
 dependencies = [
@@ -1340,6 +1388,26 @@ dependencies = [
 
 [[package]]
 name = "dad-venue-scale-amm"
+version = "0.1.0"
+dependencies = [
+ "dad-decode",
+ "dad-num",
+ "dad-token",
+ "dad-venue",
+]
+
+[[package]]
+name = "dad-venue-sendfun-amm"
+version = "0.1.0"
+dependencies = [
+ "dad-decode",
+ "dad-num",
+ "dad-token",
+ "dad-venue",
+]
+
+[[package]]
+name = "dad-venue-sendfun-launchpad"
 version = "0.1.0"
 dependencies = [
  "dad-decode",
@@ -1422,9 +1490,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "dad-venue-trends"
+version = "0.1.0"
+dependencies = [
+ "dad-decode",
+ "dad-num",
+ "dad-token",
+ "dad-venue",
+]
+
+[[package]]
 name = "dad-venue-vault-liquid"
 version = "0.1.0"
 dependencies = [
+ "dad-num",
+ "dad-token",
+ "dad-venue",
+]
+
+[[package]]
+name = "dad-venue-virtuals"
+version = "0.1.0"
+dependencies = [
+ "dad-decode",
  "dad-num",
  "dad-token",
  "dad-venue",
