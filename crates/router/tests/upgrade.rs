@@ -47,15 +47,20 @@ fn build_body(plan: Value) -> Value {
     body
 }
 
-/// **Every program the router follows runs a build it accepts**: the
-/// venues' as the guard has them, the token programs' as readiness says.
-/// Each starts unverified, so a view that warns of none is one kept since;
-/// a router that kept none yet is red `internal`, and warns of nothing.
+/// **Every program the router follows runs a build it accepts**, the
+/// venues' and the token programs', by what routes are held to: the
+/// guard's word reaches it a moment after the guard, and `/ready` later
+/// still. Each program starts there unverified.
 fn accepted(w: &World) -> bool {
-    let ready = w.router.ready();
-    w.router.held().unverified.is_empty()
-        && !ready.reds.iter().any(|s| s.code == Code::Internal)
-        && !(ready.warnings.iter()).any(|s| s.code == dad_api::Warning::Unverified)
+    let mut text = dad_metrics::Text::new("t_");
+    w.router.report(&mut text);
+    let text = text.finish().expect("a scrape's text");
+    let mut tokens = text
+        .lines()
+        .filter(|line| line.starts_with("t_token_program_unverified{"))
+        .peekable();
+    assert!(tokens.peek().is_some(), "no token program followed");
+    w.router.held().unverified.is_empty() && tokens.all(|line| line.ends_with(" 0"))
 }
 
 /// **The kit's venues under `settings`**, each one's program running the
