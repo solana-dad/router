@@ -76,6 +76,11 @@ pub struct Module {
 pub fn modules() -> Vec<Module> {
     vec![
         Module {
+            name: "add-decimals",
+            venue: &dad_venue_add_decimals::MODULE,
+            case: "add-decimals-usdc",
+        },
+        Module {
             name: "archer",
             venue: &dad_venue_archer::MODULE,
             case: "archer-sol-usdc",
@@ -260,6 +265,11 @@ pub fn modules() -> Vec<Module> {
             venue: &dad_venue_token_swap::MODULE,
             case: "token-swap-sol-usdt",
         },
+        Module {
+            name: "saber",
+            venue: &dad_venue_saber::MODULE,
+            case: "saber-usdc-usdt",
+        },
     ]
 }
 
@@ -303,7 +313,7 @@ pub const MODULE_OPS: [&str; 22] = [
 /// the amount its spot answer is (`small_trade_bound.buy`,
 /// `small_trade_bound.sell`). A module that declares none answers it from
 /// the contract's default, which reads nothing.
-pub const DECLARES_A_BOUND: [&str; 12] = [
+pub const DECLARES_A_BOUND: [&str; 13] = [
     "dexlab",
     "fluxbeam",
     "gavel",
@@ -313,6 +323,7 @@ pub const DECLARES_A_BOUND: [&str; 12] = [
     "orca-v1",
     "orca-v2",
     "penguin",
+    "saber",
     "saros",
     "stepn",
     "token-swap",

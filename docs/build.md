@@ -82,7 +82,9 @@ instruction after it.
 it, at its row's slot:
 
 - the running input written where the leg says
-  (`Leg::amount_in_at`): what the step before delivered, or the seed;
+  (`Leg::amount_in_at`): what the step before delivered, or the seed,
+  XORed with `Leg::amount_in_mask` where the venue reads its amount
+  masked (the patch carries the mask, 8 bytes more in the step);
 - the leg's floor written over the venue's own minimum only where the
   chain's row admits a minimum at that place in those bytes; elsewhere the
   leg's defence is the rate;

@@ -462,6 +462,7 @@ impl Pool for Crema {
                 Mode::ExactIn => Some(trade::AMOUNT_AT),
                 Mode::ExactOut => None,
             },
+            amount_in_mask: None,
             source,
             destination,
             input_token_program: TOKEN_PROGRAM,

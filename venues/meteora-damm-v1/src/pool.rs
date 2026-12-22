@@ -714,6 +714,7 @@ impl Pool for DammV1Pool {
         Ok(Leg {
             swap,
             amount_in_at: Some(trade::AMOUNT_IN_AT),
+            amount_in_mask: None,
             source,
             destination,
             input_token_program: TOKEN_PROGRAM,

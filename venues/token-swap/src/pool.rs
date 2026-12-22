@@ -486,6 +486,7 @@ impl Pool for SwapPool {
         Ok(Leg {
             swap,
             amount_in_at: whole.then_some(trade::AMOUNT_IN_AT),
+            amount_in_mask: None,
             source,
             destination,
             input_token_program: gives.token_program,

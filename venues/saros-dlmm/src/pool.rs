@@ -576,6 +576,7 @@ impl Pool for SarosDlmm {
                 Mode::ExactIn => Some(trade::AMOUNT_AT),
                 Mode::ExactOut => None,
             },
+            amount_in_mask: None,
             source,
             destination,
             input_token_program: input.token_program,

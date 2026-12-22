@@ -386,6 +386,7 @@ impl Pool for Opened {
                 data,
             },
             amount_in_at,
+            amount_in_mask: None,
             source,
             destination,
             input_token_program: input.token_program,
@@ -975,6 +976,29 @@ fn a_leg_that_betrays_its_descriptor_fails_the_check() {
         },
         QUOTE,
         "sent verbatim",
+    );
+    // Names a mask for the input of a pinned-output instruction.
+    failed_on(
+        |pool, req, accounts, clock| {
+            let mut leg = pool.leg(req, accounts, clock)?;
+            if req.mode == Mode::ExactOut {
+                leg.amount_in_mask = Some(1);
+            }
+            Ok(leg)
+        },
+        QUOTE,
+        "sent verbatim",
+    );
+    // Names a mask for its input amount, and no place for it.
+    failed_on(
+        |pool, req, accounts, clock| {
+            let mut leg = pool.leg(req, accounts, clock)?;
+            leg.amount_in_at = None;
+            leg.amount_in_mask = Some(1);
+            Ok(leg)
+        },
+        QUOTE,
+        "no place for it",
     );
     // Declines under another label, on the side that does not pin.
     failed_on(

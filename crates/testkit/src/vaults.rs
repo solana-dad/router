@@ -607,6 +607,7 @@ impl Opened {
                 data,
             },
             amount_in_at,
+            amount_in_mask: None,
             source,
             destination,
             input_token_program: gives.token_program,

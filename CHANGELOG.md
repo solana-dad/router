@@ -336,6 +336,16 @@ follow [semantic versioning](https://semver.org/).
 
 ### For whoever builds on the crates, or proves them
 
+- `Leg::amount_in_mask`: a venue whose program reads its input amount
+  through a mask, its data carrying `amount ^ mask` at `amount_in_at`,
+  says the mask, and the assembler writes the running input masked the
+  same way (`RUNNING_IN` with XOR, the patch's `expect` read back from
+  the data unmasked, 8 bytes more in the step). `None` on every module
+  here, whose steps are written as before, to the byte. A field more in
+  `Leg` and `SwapLeg`: a module that builds a leg writes it.
+  `check::descriptor` refuses a mask with no place for it, and an
+  exact-out leg that names one.
+
 - `Pool::prices_caller` and `Pool::quote_called(query, called)`: a pool
   whose program prices its caller says so, and answers for the call that
   ran a swap, `Called`: the instructions sysvar's data as the swap read

@@ -802,6 +802,7 @@ impl Pool for DammV2Pool {
                 Mode::ExactIn => Some(trade::FIRST_AMOUNT_AT),
                 Mode::ExactOut => None,
             },
+            amount_in_mask: None,
             source,
             destination,
             input_token_program: gives.token_program,

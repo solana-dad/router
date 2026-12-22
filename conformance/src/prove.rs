@@ -64,8 +64,9 @@ pub const TRANSCRIPT: &str = "DAD_CONFORMANCE_TRANSCRIPT";
 
 /// The modules, each under the name of its folder in `venues/`, which is
 /// what its cases' names start with and its proofs are named by.
-pub fn modules() -> [(&'static str, &'static dyn Venue); 37] {
+pub fn modules() -> [(&'static str, &'static dyn Venue); 39] {
     [
+        ("add-decimals", &dad_venue_add_decimals::MODULE),
         ("aldrin", &dad_venue_aldrin::MODULE),
         ("archer", &dad_venue_archer::MODULE),
         ("bonkswap", &dad_venue_bonkswap::MODULE),
@@ -90,7 +91,6 @@ pub fn modules() -> [(&'static str, &'static dyn Venue); 37] {
         ("orca-v2", &dad_venue_orca_v2::MODULE),
         ("orca-whirlpool", &dad_venue_orca_whirlpool::MODULE),
         ("pancakeswap", &dad_venue_pancakeswap::MODULE),
-        ("stabble-clmm", &dad_venue_stabble_clmm::MODULE),
         ("penguin", &dad_venue_penguin::MODULE),
         ("pumpfun", &dad_venue_pumpfun::MODULE),
         ("pumpswap", &dad_venue_pumpswap::MODULE),
@@ -98,9 +98,11 @@ pub fn modules() -> [(&'static str, &'static dyn Venue); 37] {
         ("raydium-cpmm", &dad_venue_raydium_cpmm::MODULE),
         ("raydium-launchlab", &dad_venue_raydium_launchlab::MODULE),
         ("raydium-v4", &dad_venue_raydium_v4::MODULE),
+        ("saber", &dad_venue_saber::MODULE),
         ("saros", &dad_venue_saros::MODULE),
         ("saros-dlmm", &dad_venue_saros_dlmm::MODULE),
         ("scale-amm", &dad_venue_scale_amm::MODULE),
+        ("stabble-clmm", &dad_venue_stabble_clmm::MODULE),
         ("stepn", &dad_venue_stepn::MODULE),
         ("token-swap", &dad_venue_token_swap::MODULE),
     ]

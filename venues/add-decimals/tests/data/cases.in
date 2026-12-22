@@ -1,0 +1,25 @@
+// The recorded pools: a name, the pool's address, the clock of the slot
+// they were read at (the slot, the seconds, the epoch), and the accounts a
+// quote reads, each with its address, its owner and its bytes.
+[
+    ("usdc", "AnKLLfpMcceM6YXtJ9nGxYekVXqfWy8WNsMZXoQTCVQk", (484147061, 1797844484, 1120), &[
+        ("AnKLLfpMcceM6YXtJ9nGxYekVXqfWy8WNsMZXoQTCVQk", "DecZY86MU5Gj7kppfUCEmd4LbXXuyZH1yHaP2NTqdiZB", include_bytes!("usdc-wrapper.bin")),
+        ("77XHXCWYQ76E9Q3uCuz1geTaxsqJZf9RfX5ZY7yyLDYt", "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", include_bytes!("usdc-vault.bin")),
+        ("JEFFSQ3s8T3wKsvp4tnRAsUBW7Cqgnf8ukBZC4C8XBm1", "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", include_bytes!("usdc-wrapped.bin")),
+    ]),
+    ("usdt", "GiLSv94Wwyd6suH57Fu6HjEKsMxhNGfEwKn9vT22me1p", (484147112, 1797844495, 1120), &[
+        ("GiLSv94Wwyd6suH57Fu6HjEKsMxhNGfEwKn9vT22me1p", "DecZY86MU5Gj7kppfUCEmd4LbXXuyZH1yHaP2NTqdiZB", include_bytes!("usdt-wrapper.bin")),
+        ("3cjAWoyDcco8UVCN17keNUNHoyz37ctgDa7G6zkeb81Y", "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", include_bytes!("usdt-vault.bin")),
+        ("T8KdT8hDzNhbGx5sjpEUxepnbDB1TZoCa7vtC5JjsMw", "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", include_bytes!("usdt-wrapped.bin")),
+    ]),
+    ("times-ten", "EhQqUmkUXXnxmV7yA6PDrQWvLgSd9HkrwdDKk1B5m6Tc", (484147162, 1797844505, 1120), &[
+        ("EhQqUmkUXXnxmV7yA6PDrQWvLgSd9HkrwdDKk1B5m6Tc", "DecZY86MU5Gj7kppfUCEmd4LbXXuyZH1yHaP2NTqdiZB", include_bytes!("times-ten-wrapper.bin")),
+        ("8YC5eCS99umbK9K9LnHnTMMjnr7EWg1gam5maNB6uf9d", "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", include_bytes!("times-ten-vault.bin")),
+        ("EU9aLffrTckFCs16da6CppHy63fAxMPF9ih1erQTuuRt", "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", include_bytes!("times-ten-wrapped.bin")),
+    ]),
+    ("times-a-million", "8zooyPZrq2mth917VrHLtNTk6GvAhc2KgdB4DGBXYyke", (484147212, 1797844516, 1120), &[
+        ("8zooyPZrq2mth917VrHLtNTk6GvAhc2KgdB4DGBXYyke", "DecZY86MU5Gj7kppfUCEmd4LbXXuyZH1yHaP2NTqdiZB", include_bytes!("times-a-million-wrapper.bin")),
+        ("7ZZyhVde6ZmnVMuFnrg3mRPHhvfBixLdEo7RnwxTtpF7", "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", include_bytes!("times-a-million-vault.bin")),
+        ("EY3s4nXTzHDiiysmjvj7zWP6yAX3n4xHmXkJWD1w1tGP", "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", include_bytes!("times-a-million-wrapped.bin")),
+    ]),
+]

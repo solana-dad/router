@@ -33,6 +33,7 @@ members = [
     "crates/wire",
     "venues/_template",
     "venues/aldrin",
+    "venues/add-decimals",
     "venues/archer",
     "venues/bonkswap",
     "venues/byreal",
@@ -69,6 +70,7 @@ members = [
     "venues/saros",
     "venues/saros-dlmm",
     "venues/scale-amm",
+    "venues/saber",
 ]
 # The fuzz targets need a nightly toolchain and are a workspace of their own.
 exclude = ["crates/wire/fuzz"]

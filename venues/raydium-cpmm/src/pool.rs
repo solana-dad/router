@@ -957,6 +957,7 @@ impl Pool for CpmmPool {
                 Mode::ExactIn => Some(trade::FIRST_AMOUNT_AT),
                 Mode::ExactOut => None,
             },
+            amount_in_mask: None,
             source,
             destination,
             input_token_program: gives.token_program,

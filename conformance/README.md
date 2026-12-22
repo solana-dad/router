@@ -698,6 +698,47 @@ Also proved: the volatile fee carried from swap to swap, the clock moved between
 | Saros DLMM | 376,317,878 | `2af807547c9a91c75a926ad13e6d03541cf3a0155a3a710f0ca799fd629e6aa1` |
 | Saros rewarder hook | 376,317,984 | `06b0f1ec586ac1641af77565ae71d698d4bae9a595f72be992d74563c694f794` |
 
+### Saber
+
+`tests/saber.rs`, on seven pools: USDC against USDT, its amplification ramped down and the ramp over; one all on one side, 992 million of a coin against 0.67 USDC; one of a coin against less than a thousandth of a SOL; a paused one; two coins of nine decimals; an amplification of one with a fee of 6%, half of it the admin's; and two coins of eight decimals.
+
+Also proved: a frozen vault, either one; an admin-fee account closed, which stops the swaps that pay out of its side though the admin's share is nothing; another wallet paid, another payer; the invariant and the new reserve turn for turn as the program's Newton's method settles them, which the compute declared counts.
+
+Not proved: a swap on the clock while an amplification ramps (no pool ramped when the cases were recorded; the crate's tests hold the formula); a swap whose invariant takes so many turns that no transaction holds what the leg would declare: the module refuses it (`unsupported`) where the program alone would run it, thirteen sizes of the ladder on the pool all on one side. No exact output (no instruction). No trade decoder.
+
+| Case | Slot | What it holds |
+|---|---:|---|
+| `saber-usdc-usdt` | 483,925,711 | USDC against USDT, 198,013 and 828,488, the ramp from 8,000 to 5,000 over |
+| `saber-imbalanced` | 483,925,830 | 992,300,016 of a coin against 0.67 USDC, all 256 turns for the invariant from the coin's side |
+| `saber-sol` | 483,925,887 | 946,440,980 of a coin against 0.000338 wrapped SOL |
+| `saber-paused` | 483,925,940 | a paused pool of a coin against USDC |
+| `saber-nine-decimals` | 483,925,995 | 151,352 against 132,127, nine decimals each, an amplification of 1,000 |
+| `saber-amp-one-high-fee` | 483,926,049 | a billion a side, an amplification of one, a fee of 6% and half of it the admin's |
+| `saber-eight-decimals` | 483,926,110 | 100,531 against 72,770, eight decimals each, an amplification of 750 |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---:|---|
+| Saber | 119,721,738 | `eeacf0770556dabc19c0c5e11e3f3d743367e200781bdc3d9d1c5b49c2ca6992` |
+
+### Saber (Decimals)
+
+`tests/add_decimals.rs`, on four wrappers, one of each multiplier the program's wrappers have on chain: ten, a hundred, a thousand and a million. The instruction carries no minimum, so what reaches the trader is compared with the quote at every size.
+
+Also proved: a request above the rate, declined before it is sent; the atoms an unwrap leaves with the trader, which are why the leg names no input to rewrite; a frozen vault, refused by both; a deposit past what the wrapped token's supply can count, stopped at the same atom by both; another wallet named to receive, refused by both, the program paying the one that signs; another payer.
+
+`tests/route.rs` writes both Saber rows on the bench, then runs USDT → USDC → wrapped USDC through the `swap` program. The wrapper receives the first leg’s USDC credit, leaves no middle balance, and pays the quoted wrapped amount. An unwrap that leaves dust goes alone. No exact output (no instruction). No trade decoder.
+
+| Case | Slot | What it holds |
+|---|---:|---|
+| `add-decimals-usdc` | 484,147,061 | USDC given nine decimals, 67,222 of it held |
+| `add-decimals-usdt` | 484,147,112 | USDT given eight, 561 held |
+| `add-decimals-times-ten` | 484,147,162 | a coin of eight decimals given nine, 7,609 held |
+| `add-decimals-times-a-million` | 484,147,212 | a coin of nine given fifteen, 0.08 held |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---:|---|
+| Saber (Decimals) | 114,149,094 | `2d0f6e341290fba2df6f2225183e7826bd9a386c80344d0f756b24e48e7cce30` |
+
 ## A route through the `swap` program
 
 `tests/route.rs` runs what `dad-assembler` builds for a route, unchanged, on

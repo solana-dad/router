@@ -73,6 +73,7 @@ dad-venue = { path = "../crates/venue" }
 dad-venue-bonkswap = { path = "../venues/bonkswap" }
 dad-venue-dexlab = { path = "../venues/dexlab" }
 dad-venue-guacswap = { path = "../venues/guacswap" }
+dad-venue-add-decimals = { path = "../venues/add-decimals" }
 dad-venue-meteora-damm-v1 = { path = "../venues/meteora-damm-v1" }
 dad-venue-aldrin = { path = "../venues/aldrin" }
 dad-venue-scale-amm = { path = "../venues/scale-amm" }
@@ -107,6 +108,7 @@ dad-venue-saros = { path = "../venues/saros" }
 dad-venue-saros-dlmm = { path = "../venues/saros-dlmm" }
 dad-venue-stepn = { path = "../venues/stepn" }
 dad-venue-token-swap = { path = "../venues/token-swap" }
+dad-venue-saber = { path = "../venues/saber" }
 
 # The release's own, so that a time read here is of the same code.
 [profile.release]

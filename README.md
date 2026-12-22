@@ -13,6 +13,7 @@ reference](docs/reference/http.md) and [the settings](docs/settings.md).
 
 | Folder | Venue |
 |---|---|
+| `venues/add-decimals` | Saber (Decimals): wrappers that mint a token of more decimals against the one they hold, and give it back, at a fixed rate |
 | `venues/aldrin` | Aldrin: the constant-product pools of its first AMM program |
 | `venues/archer` | Archer: a batch-auction order book of maker books, quoted from the resting levels |
 | `venues/bonkswap` | Bonkswap: constant-product pools on reserves the pool's own account keeps |
@@ -24,9 +25,9 @@ reference](docs/reference/http.md) and [the settings](docs/settings.md).
 | `venues/fluxbeam` | FluxBeam: constant-product pools on its token-swap deploy, with an owner fee and Token-2022 transfer fees |
 | `venues/gavel` | Gavel: the constant-product pools of Ellipsis Labs' Plasma, with the virtual limit order at each leader window's snapshot, either side pinned either way |
 | `venues/guacswap` | Guacswap: constant-product pools on a deploy of Bonkswap's source |
-| `venues/manifest` | Manifest: an order book, quoted by walking the resting orders |
 | `venues/heaven` | Heaven: launchpad pools that trade from their first slot, with fees set by market cap |
 | `venues/juplend` | JupLend: pools whose reserves are positions in a lending market, inside a range around a center price |
+| `venues/manifest` | Manifest: an order book, quoted by walking the resting orders |
 | `venues/meteora-damm-v1` | Meteora DAMM v1: pools of shares of Meteora vaults, constant product or stable curve |
 | `venues/meteora-damm-v2` | Meteora DAMM v2: pools priced on their own tracked reserves, with scheduled or dynamic fees |
 | `venues/meteora-dbc` | Meteora DBC: launch curves of up to twenty segments that migrate into a pool when complete |
@@ -37,9 +38,6 @@ reference](docs/reference/http.md) and [the settings](docs/settings.md).
 | `venues/orca-v2` | Orca V2: constant-product pools on Orca's second SPL Token Swap deploy |
 | `venues/orca-whirlpool` | Orca Whirlpool: concentrated liquidity under a fixed or adaptive fee |
 | `venues/pancakeswap` | PancakeSwap: concentrated liquidity, a fixed fee taken from the input |
-| `venues/saros-dlmm` | Saros DLMM: liquidity in single-price bins, a volatile fee, and an optional rewarder hook |
-| `venues/scale-amm` | Scale's AMM: constant-product pools over a fixed shift, on reserves the pool's own account keeps |
-| `venues/stabble-clmm` | Stabble CLMM: concentrated liquidity on a build of Raydium's program, a fixed fee taken from the input |
 | `venues/penguin` | Penguin: constant-product pools on a deploy of SPL Token Swap |
 | `venues/pumpfun` | Pump.fun: the bonding curve |
 | `venues/pumpswap` | PumpSwap: the constant-product pools Pump.fun curves migrate into |
@@ -47,7 +45,11 @@ reference](docs/reference/http.md) and [the settings](docs/settings.md).
 | `venues/raydium-cpmm` | Raydium CPMM: constant-product pools, with a creator fee and Token-2022 transfer fees |
 | `venues/raydium-launchlab` | Raydium LaunchLab: launch curves that migrate into a CPMM pool |
 | `venues/raydium-v4` | Raydium AMM v4: constant-product pools priced on their vaults |
+| `venues/saber` | Saber: stable-swap pools of two vaults, the amplification's ramp, the trade fee on the output and the admin's share of it |
 | `venues/saros` | Saros: constant-product pools on a deploy of SPL Token Swap, most charging only the owner's fee |
+| `venues/saros-dlmm` | Saros DLMM: liquidity in single-price bins, a volatile fee, and an optional rewarder hook |
+| `venues/scale-amm` | Scale's AMM: constant-product pools over a fixed shift, on reserves the pool's own account keeps |
+| `venues/stabble-clmm` | Stabble CLMM: concentrated liquidity on a build of Raydium's program, a fixed fee taken from the input |
 | `venues/stepn` | StepN: constant-product pools on a deploy of SPL Token Swap |
 | `venues/token-swap` | Token Swap: SPL Token Swap's own deploy, and the base of the deploys built from its source |
 

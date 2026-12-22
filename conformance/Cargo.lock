@@ -771,6 +771,7 @@ dependencies = [
  "dad-token",
  "dad-tx",
  "dad-venue",
+ "dad-venue-add-decimals",
  "dad-venue-aldrin",
  "dad-venue-archer",
  "dad-venue-bonkswap",
@@ -802,6 +803,7 @@ dependencies = [
  "dad-venue-raydium-cpmm",
  "dad-venue-raydium-launchlab",
  "dad-venue-raydium-v4",
+ "dad-venue-saber",
  "dad-venue-saros",
  "dad-venue-saros-dlmm",
  "dad-venue-scale-amm",
@@ -888,6 +890,14 @@ dependencies = [
  "dad-wire",
  "solana-address 2.6.1",
  "solana-instruction",
+]
+
+[[package]]
+name = "dad-venue-add-decimals"
+version = "0.1.0"
+dependencies = [
+ "dad-token",
+ "dad-venue",
 ]
 
 [[package]]
@@ -1200,6 +1210,15 @@ dependencies = [
  "dad-token",
  "dad-venue",
  "serde",
+]
+
+[[package]]
+name = "dad-venue-saber"
+version = "0.1.0"
+dependencies = [
+ "dad-num",
+ "dad-token",
+ "dad-venue",
 ]
 
 [[package]]

@@ -26,6 +26,7 @@ perf/src/ops.rs                 # each module, measured on its recorded case
 perf/tests/created.rs           # each module that opens a pool from its creation, counted on its recorded case
 venues/dexlab/Cargo.toml          # the module shares the newer token-swap implementation
 venues/dexlab/src/lib.rs          # the shared implementation the module is built on
+venues/add-decimals/            # the wrapper is a separate program of the same protocol
 venues/dlmm-pro/                # its own name holds another module's
 venues/guacswap/Cargo.toml        # the module states the implementation it is built on
 venues/guacswap/src/lib.rs        # the shared implementation the module is built on

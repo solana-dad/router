@@ -970,6 +970,7 @@ fn by_hand(
     Leg {
         swap,
         amount_in_at: Some(trade::FIRST_AMOUNT_AT),
+        amount_in_mask: None,
         source,
         destination,
         input_token_program: gives.token_program,

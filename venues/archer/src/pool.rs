@@ -499,6 +499,7 @@ impl Pool for ArcherPool {
         Ok(Leg {
             swap,
             amount_in_at,
+            amount_in_mask: None,
             source,
             destination,
             input_token_program: gives.token_program,

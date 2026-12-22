@@ -265,6 +265,7 @@ impl Pool for OmnipairPool {
         Ok(Leg {
             swap,
             amount_in_at: Some(trade::AMOUNT_IN_AT),
+            amount_in_mask: None,
             source: gives.address,
             destination: receives.address,
             input_token_program: TOKEN_PROGRAM,

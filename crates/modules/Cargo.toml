@@ -15,6 +15,7 @@ readme.workspace = true
 dad-router = { version = "0.2.0", path = "../router" }
 # The modules, one a folder of `venues/`.
 dad-venue-aldrin = { version = "0.1.0", path = "../../venues/aldrin" }
+dad-venue-add-decimals = { version = "0.1.0", path = "../../venues/add-decimals" }
 dad-venue-archer = { version = "0.1.0", path = "../../venues/archer" }
 dad-venue-bonkswap = { version = "0.1.0", path = "../../venues/bonkswap" }
 dad-venue-byreal = { version = "0.2.0", path = "../../venues/byreal" }
@@ -51,6 +52,7 @@ dad-venue-saros-dlmm = { version = "0.1.0", path = "../../venues/saros-dlmm" }
 dad-venue-scale-amm = { version = "0.1.0", path = "../../venues/scale-amm" }
 dad-venue-stepn = { version = "0.1.0", path = "../../venues/stepn" }
 dad-venue-token-swap = { version = "0.1.0", path = "../../venues/token-swap" }
+dad-venue-saber = { version = "0.1.0", path = "../../venues/saber" }
 
 
 [dev-dependencies]

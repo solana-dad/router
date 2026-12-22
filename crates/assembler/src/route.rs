@@ -682,6 +682,7 @@ pub(crate) fn parts<'a>(
             accounts: &made.leg.swap.accounts,
             data: std::mem::take(bytes),
             amount_in_at: made.leg.amount_in_at,
+            amount_in_mask: made.leg.amount_in_mask,
             source: made.leg.source,
             destination: made.leg.destination,
             amount_in: made.planned.step.amount_in,

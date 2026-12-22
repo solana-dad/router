@@ -311,6 +311,7 @@ impl MoonitPool {
         Ok(Leg {
             swap,
             amount_in_at: amounts.input_at(),
+            amount_in_mask: None,
             // SOL is the trader's own lamports, either way.
             source: if buy {
                 req.trader

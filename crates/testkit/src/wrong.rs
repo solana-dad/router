@@ -204,6 +204,7 @@ pub(crate) fn leg(
             })
             .map(|leg| Leg {
                 amount_in_at: None,
+                amount_in_mask: None,
                 ..leg
             }),
             Err(other) => Err(other),

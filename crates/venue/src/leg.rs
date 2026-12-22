@@ -145,6 +145,16 @@ pub struct Leg {
     /// [`Mode::ExactOut`] leg, whose instruction pins its output and takes
     /// what that costs.
     pub amount_in_at: Option<u16>,
+    /// The mask the venue's program reads its input amount through, where
+    /// its data carries `amount ^ mask` at
+    /// [`amount_in_at`](Self::amount_in_at) and not the amount itself: the
+    /// `swap` program then writes what the leg before delivered masked
+    /// the same way (a `RUNNING_IN` patch with XOR). `None`, as on every
+    /// venue whose amount is written plain, writes it as it is. It says
+    /// nothing of any other number in the data: a floor the venue's row
+    /// lets the program write is written as the row's rule says. Only with
+    /// a place for the input: `None` where `amount_in_at` is.
+    pub amount_in_mask: Option<u64>,
     /// The account `swap` takes from: the trader's token account, or the
     /// trader's wallet where the side is native SOL
     /// ([`Side::native`](crate::Side::native)).

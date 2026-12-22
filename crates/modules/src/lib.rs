@@ -33,6 +33,9 @@ use dad_router::{Module, Named, SideByte, SwapCalls};
 /// does not price.
 pub fn public() -> Vec<Module> {
     vec![
+        Module::new(&dad_venue_add_decimals::MODULE)
+            .swap_calls(WRAPPERS)
+            .experimental(),
         Module::new(&dad_venue_aldrin::MODULE)
             .decoder(&dad_venue_aldrin::decode::DECODER)
             .swap_calls(ONE_SWAP)
@@ -127,6 +130,9 @@ pub fn public() -> Vec<Module> {
         Module::new(&dad_venue_raydium_v4::MODULE)
             .decoder(&dad_venue_raydium_v4::decode::DECODER)
             .swap_calls(ONE_BYTE_SWAPS),
+        Module::new(&dad_venue_saber::MODULE)
+            .swap_calls(STABLE_SWAP)
+            .experimental(),
         Module::new(&dad_venue_saros::MODULE)
             .decoder(&dad_venue_saros::DECODER)
             .swap_calls(TAGGED_SWAP)
@@ -232,6 +238,23 @@ const BUY_AND_SELL: SwapCalls = {
         exact_in: &[&instruction::BUY, &instruction::SELL],
         ..NONE
     }
+};
+
+/// **A stable-swap pool**: the one-byte `Swap` tag pins the input.
+const STABLE_SWAP: SwapCalls = SwapCalls {
+    exact_in: &[&dad_venue_saber::program::instruction::SWAP],
+    ..NONE
+};
+
+/// **The decimal wrappers**: `deposit` wraps and `withdraw` unwraps, each
+/// pinning its input; what is no whole atom of the token given back stays
+/// with the trader.
+const WRAPPERS: SwapCalls = SwapCalls {
+    exact_in: &[
+        &dad_venue_add_decimals::program::instruction::DEPOSIT,
+        &dad_venue_add_decimals::program::instruction::WITHDRAW,
+    ],
+    ..NONE
 };
 
 /// **An order book's `Swap` that names lots**, told by its one-byte tag:

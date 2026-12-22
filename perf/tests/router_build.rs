@@ -26,18 +26,18 @@ use dad_perf::router::build;
 /// Each operation, its allocations, their bytes and its derivations;
 /// none reads an account it is handed.
 const HELD: [(&str, u64, u64, u64); 12] = [
-    ("build.one-step", 23, 7_205, 0),
-    ("build.two-steps", 30, 9_058, 0),
-    ("build.three-steps", 39, 13_155, 0),
-    ("build.one-step.wrapped", 41, 9_669, 0),
-    ("build.split", 39, 13_738, 0),
+    ("build.one-step", 23, 7_221, 0),
+    ("build.two-steps", 30, 9_090, 0),
+    ("build.three-steps", 39, 13_203, 0),
+    ("build.one-step.wrapped", 41, 9_685, 0),
+    ("build.split", 39, 13_770, 0),
     ("build.legs.one-step", 5, 624, 2),
     ("build.legs.two-steps", 10, 1_248, 4),
     ("build.legs.three-steps", 15, 1_872, 6),
-    ("build.two-steps.new-wallet", 29, 7_838, 3),
-    ("build.pair", 94, 22_740, 0),
-    ("shape.one-step", 27, 6_823, 6),
-    ("shape.one-step.kept", 22, 5_320, 0),
+    ("build.two-steps.new-wallet", 29, 7_870, 3),
+    ("build.pair", 94, 22_836, 0),
+    ("shape.one-step", 27, 6_839, 6),
+    ("shape.one-step.kept", 22, 5_336, 0),
 ];
 
 fn ops() -> Vec<Op> {

@@ -426,7 +426,8 @@ pub fn is_an_error_of(why: &str, program: &Address) -> bool {
 }
 
 /// **The same leg with another amount written where it says its input
-/// is** ([`Leg::amount_in_at`]): what a route does to a leg that is not
+/// is** ([`Leg::amount_in_at`], masked by [`Leg::amount_in_mask`] where
+/// the leg says so): what a route does to a leg that is not
 /// its first, with what the leg before delivered. The trader holds the
 /// larger of the two amounts; the leg is built for one atom of output, so
 /// that the program runs it whatever the amount buys.
@@ -462,10 +463,11 @@ pub fn with_input(
         .data
         .get_mut(at..at + 8)
         .ok_or("the leg says its input is past its data")?;
-    if place != req.amount_in.to_le_bytes() {
+    let mask = leg.amount_in_mask.unwrap_or(0);
+    if place != (req.amount_in ^ mask).to_le_bytes() {
         return Err("the leg's input is not where the leg says".into());
     }
-    place.copy_from_slice(&amount.to_le_bytes());
+    place.copy_from_slice(&(amount ^ mask).to_le_bytes());
     let creations = creations(bench, &leg);
     let outcome = bench.run(&leg)?;
     Ok(Ran {
@@ -678,12 +680,21 @@ pub fn creations_burn_what_is_declared(ran: &Ran) -> Result<(), String> {
             ran.leg.before.len() + 1
         )
     })?;
-    for (creation, burnt) in ran.creations.iter().zip(burnt) {
+    // An account found burns a unit less where the leg writes its mint, as
+    // one that mints or burns does (`dad_tx::budget`).
+    let writes = |mint: &Address| {
+        (ran.leg.before.iter().chain([&ran.leg.swap]))
+            .flat_map(|ix| &ix.accounts)
+            .any(|meta| meta.is_writable && meta.pubkey == *mint)
+    };
+    for (at, (creation, burnt)) in ran.creations.iter().zip(burnt).enumerate() {
         let declared = u64::from(creation.units());
         let under = declared.checked_sub(*burnt).ok_or_else(|| {
             format!("a creation burnt {burnt} compute units, and {declared} is declared for it: {creation:?}")
         })?;
-        let most = creation_may_be_under(creation);
+        let of_a_mint_written = matches!(creation, Creation::Found { .. })
+            && (ran.leg.token_accounts.get(at)).is_some_and(|account| writes(&account.mint));
+        let most = creation_may_be_under(creation) + u64::from(of_a_mint_written);
         if under > most {
             return Err(format!(
                 "a creation burnt {burnt} compute units, {under} under the {declared} declared \
@@ -1059,6 +1070,7 @@ mod tests {
             leg: Leg {
                 swap: nothing.clone(),
                 amount_in_at: None,
+                amount_in_mask: None,
                 source: Address::default(),
                 destination: Address::default(),
                 input_token_program: TOKEN_PROGRAM,

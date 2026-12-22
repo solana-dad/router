@@ -293,6 +293,7 @@ impl Pool for AldrinPool {
         Ok(Leg {
             swap,
             amount_in_at: whole.then_some(trade::AMOUNT_IN_AT),
+            amount_in_mask: None,
             source: source.address,
             destination: destination.address,
             input_token_program: gives.token_program,
