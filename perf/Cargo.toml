@@ -89,6 +89,7 @@ dad-venue-gavel = { path = "../venues/gavel" }
 dad-venue-heaven = { path = "../venues/heaven" }
 dad-venue-helium = { path = "../venues/helium" }
 dad-venue-huma = { path = "../venues/huma" }
+dad-venue-hylo-exchange = { path = "../venues/hylo-exchange" }
 dad-venue-jup-earn = { path = "../venues/jup-earn" }
 dad-venue-juplend = { path = "../venues/juplend" }
 dad-venue-manifest = { path = "../venues/manifest" }
@@ -119,6 +120,7 @@ dad-venue-saros-dlmm = { path = "../venues/saros-dlmm" }
 dad-venue-stepn = { path = "../venues/stepn" }
 dad-venue-token-swap = { path = "../venues/token-swap" }
 dad-venue-saber = { path = "../venues/saber" }
+dad-venue-sanctum-infinity = { path = "../venues/sanctum-infinity" }
 dad-venue-sanctum-multi = { path = "../venues/sanctum-multi" }
 dad-venue-sanctum-single = { path = "../venues/sanctum-single" }
 dad-venue-sanctum-sols = { path = "../venues/sanctum-sols" }

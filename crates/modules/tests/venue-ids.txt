@@ -15,6 +15,7 @@ guacswap 171
 heaven 11
 helium 150
 huma 152
+hylo-exchange 155
 jup-earn 151
 juplend 135
 manifest 131
@@ -41,6 +42,7 @@ raydium-launchlab 5
 raydium-v4 2
 rise 188
 saber 136
+sanctum-infinity 154
 sanctum-multi 146
 sanctum-single 145
 sanctum-sols 143

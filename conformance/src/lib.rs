@@ -26,6 +26,7 @@
 //! - [`mod@record`], [`mod@fetch`], [`rpc`]: recording cases and fetching
 //!   programs from a node; no proof reads the network;
 //! - [`local`]: what the `dad` tool computes on one's own machine;
+//! - [`pairs`]: which pool an address or a case means;
 //! - [`mod@simulate`]: a built transaction sent to a node's
 //!   `simulateTransaction`, for what the bench cannot count.
 //!
@@ -41,6 +42,7 @@ pub mod case;
 pub mod decode;
 pub mod fetch;
 pub mod local;
+pub mod pairs;
 pub mod proof;
 pub mod prove;
 pub mod record;

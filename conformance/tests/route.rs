@@ -25,13 +25,14 @@ use dad_assembler::{
     PlannedStep, Priority, Request, WalletFacts,
 };
 use dad_conformance::bench::Chain;
+use dad_conformance::pairs::held_by;
 use dad_conformance::proof::{is_the_venues, programs_dir, quote, recorded};
 use dad_conformance::{Bench, Case};
 use dad_search::route::Step;
 use dad_token::address::WRAPPED_SOL_MINT;
 use dad_tx::exact_out::pin;
 use dad_tx::wire::Version;
-use dad_venue::{max_in, Accounts, Address, Candidate, Held, Mode, Pool, Role, Venue, Walk};
+use dad_venue::{max_in, Accounts, Address, Held, Mode, Pool, Role, Venue, Walk};
 use dad_wire::admin::Params;
 use dad_wire::config::{ConfigMut, CANONICAL_T22_DENIED, CONFIG_LEN};
 use dad_wire::consts::PROGRAM_ID;
@@ -77,15 +78,14 @@ fn add(bench: &mut Bench, case: &Case, held: &Case) {
 }
 
 fn pool_of(case: &Case, bench: &Bench, venue: &dyn Venue) -> Arc<dyn Pool> {
-    let key = case
+    // Of an account that trades several pairs, one whose mints are held.
+    let candidate = case
         .accounts
         .iter()
-        .find(|(_, a)| venue.info().role(&a.owner, &a.data) == Some(Role::Pool))
-        .map(|(key, _)| *key)
+        .filter(|(_, a)| venue.info().role(&a.owner, &a.data) == Some(Role::Pool))
+        .find_map(|(key, _)| held_by(venue, case, key).into_iter().next())
         .expect("a pool");
-    venue
-        .open(&Candidate::account(key), &bench.chain())
-        .unwrap()
+    venue.open(&candidate, &bench.chain()).unwrap()
 }
 
 /// **The deploy, with a row for each of `venues`** in that order, its
@@ -846,6 +846,8 @@ fn a_row_written_by_the_admin_carries_its_venues_legs() {
     const SSOL: Address = Address::from_str_const("sSo14endRuUbvQaJS3dq36Q829a3A6BEfoeeRGJywEh");
     const HNT: Address = Address::from_str_const("hntyVP6YFm1Hg25TN9WGLqM12b8TQmcknKrdu1oxWux");
     const XORCA: Address = Address::from_str_const("xorcaYqbXUNz3474ubUMJAdu2xgPsew3rUCe5ughT3N");
+    const HASOL: Address = Address::from_str_const("haSo1Vz5aTsqEnz8nisfnEsipvbAAWpgzRDh2WhhMEh");
+    const HYUSD: Address = Address::from_str_const("5YMkXAYccHSGnHn9nob9xEvv6Pvka9DZWH7nTbotTu9E");
     let perena = ("perena-usdc-usdg", &dad_venue_perena::MODULE as &dyn Venue);
     /// The mint between the legs (or paid out by the one leg), and what
     /// goes in.
@@ -924,6 +926,19 @@ fn a_row_written_by_the_admin_carries_its_venues_legs() {
             1_000_000,
             vec![("xorca-vault", &dad_venue_xorca::MODULE)],
         ),
+        (
+            HASOL,
+            10_000_000,
+            vec![(
+                "sanctum-infinity-hasol",
+                &dad_venue_sanctum_infinity::MODULE,
+            )],
+        ),
+        (
+            HYUSD,
+            1_000_000,
+            vec![("hylo-exchange-usdc", &dad_venue_hylo_exchange::MODULE)],
+        ),
     ];
     for (through, amount, legs) in chains {
         let what = legs[legs.len() - 1].0;
@@ -994,6 +1009,71 @@ fn a_row_written_by_the_admin_carries_its_venues_legs() {
             outcome.compute_units,
             route.compute_units
         );
+    }
+}
+
+/// **A sale pays into a wrapped SOL account made before rent was cut**,
+/// on the two venues whose program syncs the account it pays: the route
+/// syncs it first. The same route without that is refused, the account's
+/// reserve changed by the leg; an account the route makes is not synced.
+#[test]
+fn a_sale_pays_into_an_account_that_records_an_old_reserve() {
+    let sales: [(&str, &dyn Venue); 2] = [
+        ("sanctum-sols-swsol", &dad_venue_sanctum_sols::MODULE),
+        ("vault-liquid-jupsol", &dad_venue_vault_liquid::MODULE),
+    ];
+    let changed = SwapError::UserAccountIdentityChanged.code();
+    for (name, venue) in sales {
+        let (held, mut bench) = case(name);
+        add(&mut bench, &case("swap-deploy").0, &held);
+        let deploy = deploy(&mut bench, &[venue]);
+        let pool = pool_of(&held, &bench, venue);
+        let given = pool.pair().other(&WRAPPED_SOL_MINT).unwrap();
+        let (trader, token) = (bench.trader, dad_token::address::TOKEN_PROGRAM);
+        let amount = 10_000_000;
+        bench
+            .fund(&trader, &given.mint, &given.token_program, amount)
+            .unwrap();
+        let sale = step(&bench, &*pool, given.mint, amount, Mode::ExactIn);
+        let paid = dad_token::pda::ata(&trader, &token, &WRAPPED_SOL_MINT).unwrap();
+        let sync = dad_tx::ix::sync_native(&token, &paid);
+        for reserve in [None, Some(2_039_280), Some(1_488_440)] {
+            let what = format!("{name}: {reserve:?}");
+            let mut bench = bench.clone();
+            if let Some(reserve) = reserve {
+                bench.fund(&trader, &WRAPPED_SOL_MINT, &token, 5).unwrap();
+                bench.made_at_reserve(&paid, reserve);
+            }
+            let route = built_on(
+                &bench,
+                held.rent_lamports_per_byte,
+                &deploy,
+                &[&*pool],
+                &[sale],
+                Mode::ExactIn,
+            )
+            .unwrap();
+            assert_eq!(route.form, Form::Route, "{what}");
+            let syncs = route.instructions.iter().filter(|ix| **ix == sync).count();
+            assert_eq!(syncs, usize::from(reserve.is_some()), "{what}");
+            // The program holds the route to its floor, which is the quote.
+            let outcome = bench.clone().send(&route.instructions).unwrap();
+            assert!(
+                outcome.compute_units <= u64::from(route.compute_units),
+                "{what}"
+            );
+            if reserve.is_some() {
+                let without: Vec<_> = (route.instructions.iter())
+                    .filter(|ix| **ix != sync)
+                    .cloned()
+                    .collect();
+                let why = bench.send(&without).unwrap_err();
+                assert!(
+                    is_the_venues(&why, &deploy.program, changed),
+                    "{what}: {why}"
+                );
+            }
+        }
     }
 }
 

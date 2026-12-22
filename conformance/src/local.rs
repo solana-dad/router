@@ -19,8 +19,8 @@ use dad_search::route::Step;
 use dad_token::address::{CLOCK_SYSVAR, RENT_SYSVAR};
 use dad_tx::wire::Version;
 use dad_venue::{
-    Account, Accounts, Address, Candidate, Clock, Decline, Held, Mode, Pool, Query, Quoted,
-    Refusal, Venue, Walk,
+    Account, Accounts, Address, Clock, Decline, Held, Mode, Pool, Query, Quoted, Refusal, Venue,
+    Walk,
 };
 use dad_wire::admin::Params;
 use dad_wire::config::{ConfigMut, CANONICAL_T22_DENIED, CONFIG_LEN, ROW_LEN};
@@ -28,6 +28,7 @@ use serde_json::{json, Value};
 
 use crate::bench::{wallet, Bench, TRADER_LAMPORTS, WALLETS};
 use crate::case::{Case, ClockAt, Program, Recorded};
+use crate::pairs::named_by;
 use crate::proof::{holds, quote as quote_on, request, swap};
 use crate::prove::modules;
 use crate::rpc::{Fetched, Rpc};
@@ -303,18 +304,26 @@ pub struct Priced {
     pub step: Step,
 }
 
-/// The pool `address` names for `venue`: the account itself, or the pool
-/// the venue keeps for that mint.
-fn open(venue: &dyn Venue, address: &Address, read: &Read) -> Pass<Arc<dyn Pool>> {
-    let mut first = None;
-    for candidate in std::iter::once(Candidate::account(*address)).chain(venue.derive(address)) {
+/// The pool `ask` names for `venue`: the account itself, or the pool the
+/// venue keeps for that mint; of a pool of many pairs, the first of that
+/// mint that trades the input.
+fn open(venue: &dyn Venue, ask: &Ask, read: &Read) -> Pass<Arc<dyn Pool>> {
+    let address = &ask.pool;
+    let (mut first, mut another) = (None, None);
+    for candidate in named_by(venue, address, read) {
         match venue.open(&candidate, read) {
-            Ok(pool) => return Ok(pool),
+            Ok(pool) if pool.pair().side(&ask.input).is_some() => return Ok(pool),
+            Ok(pool) => {
+                another.get_or_insert(pool);
+            }
             Err(Refusal::NotHeld(key)) => return Err(Ok(vec![key, candidate.pool])),
             Err(refusal) => {
                 first.get_or_insert(refusal);
             }
         }
+    }
+    if let Some(pool) = another {
+        return Ok(pool);
     }
     let derived: Vec<Address> = venue.derive(address).into_iter().map(|c| c.pool).collect();
     if derived.iter().any(|pool| !read.accounts.contains_key(pool)) {
@@ -364,7 +373,7 @@ type Found = (
 fn price(ask: &Ask, read: &Read) -> Pass<Found> {
     let clock = read.clock().map_err(Err)?;
     let (name, venue) = module_for(ask, read).map_err(Err)?;
-    let pool = open(venue, &ask.pool, read)?;
+    let pool = open(venue, ask, read)?;
     let pair = pool.pair();
     let Some(side) = pair.side(&ask.input) else {
         return Err(Err(format!(

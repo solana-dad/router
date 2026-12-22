@@ -41,6 +41,9 @@ pub struct StakePool {
     /// Who must sign a withdrawal of SOL, where someone must.
     pub withdraw_authority: Option<Address>,
     pub withdraw_fee: Fee,
+    /// The fee on a withdrawal of stake, which no swap here pays: what
+    /// another program that values the token takes off it.
+    pub stake_withdraw_fee: Fee,
 }
 
 /// The bytes of an account, taken in order.
@@ -130,7 +133,7 @@ impl StakePool {
         b.authority()?;
         b.authority()?;
         b.fee()?;
-        b.fee()?;
+        let stake_withdraw_fee = b.fee()?;
         b.skip_next_fee()?;
         b.byte()?;
         Some(StakePool {
@@ -148,6 +151,7 @@ impl StakePool {
             referral: b.byte()?,
             withdraw_authority: b.authority()?,
             withdraw_fee: b.fee()?,
+            stake_withdraw_fee,
         })
     }
 }

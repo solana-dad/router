@@ -58,6 +58,8 @@ venues/aldrin   -> dad-venue-fluxbeam
 # The stake pool program's other two deploys.
 venues/sanctum-single -> dad-venue-stake-pool
 venues/sanctum-multi -> dad-venue-stake-pool
+# What a stake pool's token is worth is its stake pool's to say.
+venues/sanctum-infinity -> dad-venue-stake-pool
 # What Jupiter's lending market holds is its liquidity program's to say,
 # and a credit pool lends its idle dollars there.
 venues/jup-earn -> dad-venue-juplend

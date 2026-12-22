@@ -86,6 +86,9 @@ pub fn public() -> Vec<Module> {
         Module::new(&dad_venue_huma::MODULE)
             .swap_calls(LENDERS)
             .experimental(),
+        Module::new(&dad_venue_hylo_exchange::MODULE)
+            .swap_calls(DOLLAR_MINTS)
+            .experimental(),
         Module::new(&dad_venue_jup_earn::MODULE)
             .swap_calls(LENDINGS)
             .experimental(),
@@ -166,6 +169,9 @@ pub fn public() -> Vec<Module> {
             .experimental(),
         Module::new(&dad_venue_saber::MODULE)
             .swap_calls(STABLE_SWAP)
+            .experimental(),
+        Module::new(&dad_venue_sanctum_infinity::MODULE)
+            .swap_calls(INFINITY_SWAPS)
             .experimental(),
         Module::new(&dad_venue_sanctum_multi::MODULE)
             .swap_calls(STAKE_POOLS)
@@ -443,6 +449,54 @@ const LENDINGS: SwapCalls = {
     SwapCalls {
         exact_in: &[&i::DEPOSIT, &i::REDEEM],
         exact_out: &[&i::WITHDRAW],
+        ..NONE
+    }
+};
+
+/// **Infinity's swaps**, each side pinned, the earlier ones and
+/// those that mint and burn INF with them.
+const INFINITY_SWAPS: SwapCalls = {
+    use dad_venue_sanctum_infinity::program::instruction as i;
+    SwapCalls {
+        exact_in: &[
+            &i::SWAP_EXACT_IN,
+            &i::SWAP_EXACT_IN_V1,
+            &i::ADD_LIQUIDITY,
+            &i::REMOVE_LIQUIDITY,
+        ],
+        exact_out: &[&i::SWAP_EXACT_OUT, &i::SWAP_EXACT_OUT_V1],
+        ..NONE
+    }
+};
+
+/// **Hylo's swaps**, each pinning its input: hyUSD and the leveraged tokens
+/// minted, redeemed and swapped, and the swaps that rebalance a pair.
+const DOLLAR_MINTS: SwapCalls = {
+    use dad_venue_hylo_exchange::program::instruction as i;
+    SwapCalls {
+        exact_in: &[
+            &i::MINT_STABLE,
+            &i::REDEEM_STABLE,
+            &i::MINT_LEVER,
+            &i::REDEEM_LEVER,
+            &i::STABLE_TO_LEVER,
+            &i::LEVER_TO_STABLE,
+            &i::MINT_STABLE_STAKED,
+            &i::REDEEM_STABLE_STAKED,
+            &i::MINT_LEVER_STAKED,
+            &i::REDEEM_LEVER_STAKED,
+            &i::STABLE_TO_LEVER_STAKED,
+            &i::LEVER_TO_STABLE_STAKED,
+            &i::SWAP_STAKED,
+            &i::MINT_STABLE_USDC,
+            &i::REDEEM_STABLE_USDC,
+            &i::BUY,
+            &i::BUY_ALL,
+            &i::SELL,
+            &i::BUY_STAKED,
+            &i::BUY_ALL_STAKED,
+            &i::SELL_STAKED,
+        ],
         ..NONE
     }
 };

@@ -217,6 +217,8 @@ impl NoBefore {
 
 /// One publish of a pool kept.
 struct Kept {
+    /// Which of its account's pairs it was published as.
+    pair: u16,
     /// When it was published.
     at: Moment,
     /// Its transaction's place in the slot, where the transaction was
@@ -797,7 +799,7 @@ impl Keeping {
         store: &Store,
         shared: &Shared,
         id: PoolId,
-        key: Address,
+        (key, pair): (Address, u16),
         prev: Option<Arc<PoolState>>,
         new: &PoolState,
     ) {
@@ -850,6 +852,7 @@ impl Keeping {
         }
         bytes += 32 * unverified.len() as u64;
         let kept = Kept {
+            pair,
             at,
             index: self.index,
             prev,
@@ -863,6 +866,30 @@ impl Keeping {
         };
         index.befores.push(key, kept, store.head());
     }
+}
+
+/// **The pair of the account a transaction traded**, where `list` holds
+/// the publishes of several: the one whose two mints moved, as `shown`
+/// says it, in accounts its states hold; the first where none did.
+fn pair_shown(list: &VecDeque<Kept>, slot: u64, shown: &[BalanceWrite]) -> u16 {
+    if list.iter().all(|k| k.pair == 0) {
+        return 0;
+    }
+    let of = |k: &&Kept| {
+        let Some(prev) = k.prev.as_ref().filter(|_| k.at.0 == slot) else {
+            return false;
+        };
+        let pair = prev.pool.pair();
+        [pair.base.mint, pair.quote.mint].iter().all(|mint| {
+            shown.iter().any(|b| {
+                b.mint == *mint
+                    && b.slot == slot
+                    && b.before.is_some_and(|before| before != b.amount)
+                    && prev.bound(&b.account).is_some()
+            })
+        })
+    };
+    list.iter().find(of).map_or(0, |k| k.pair)
 }
 
 /// **The accounts `new` moved from `prev`**: those of either list whose
@@ -1085,7 +1112,11 @@ impl Index {
     ) -> Result<Before, NoBefore> {
         self.befores.let_go();
         let held = lock(&self.befores.held);
-        let list = held.by_pool.get(pool).ok_or(NoBefore::NotKept)?;
+        let every = held.by_pool.get(pool).ok_or(NoBefore::NotKept)?;
+        let pair = pair_shown(every, slot, shown);
+        let list: Vec<&Kept> = every.iter().filter(|k| k.pair == pair).collect();
+        // The vaults the account names are its first pair's.
+        let vaults = |own: &Account| (pair == 0).then(|| vaults(own)).flatten();
         let mut found: Option<&Kept> = None;
         let (mut no_cause, mut others, mut twins) = (false, false, false);
         for kept in list.iter().filter(|k| k.at.0 == slot) {
@@ -1118,7 +1149,7 @@ impl Index {
             if !matches!(first.prev_at, Some((at, Some(_))) if at < slot) {
                 return None;
             }
-            let only_vaults = |k: &Kept| {
+            let only_vaults = |k: &&Kept| {
                 k.moved
                     .as_ref()
                     .is_some_and(|m| m.iter().all(|a| named.contains(a)))
@@ -1220,7 +1251,7 @@ impl Index {
         // transaction was told (its balances published the pool at that
         // boundary), so the state the fill's first publish replaced lacks
         // it, and no write was refused to say so.
-        let mut after = list.iter().skip_while(|k| !std::ptr::eq(*k, kept)).skip(1);
+        let mut after = list.iter().skip_while(|k| !std::ptr::eq(**k, kept)).skip(1);
         if after.any(|k| k.at.0 < slot) {
             return Err(NoBefore::OtherWriter);
         }
@@ -3034,6 +3065,7 @@ mod tests {
 
     fn kept(slot: u64, bytes: u64) -> Kept {
         Kept {
+            pair: 0,
             at: (slot, Some([1; 8])),
             index: None,
             prev: None,

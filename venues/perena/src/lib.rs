@@ -8,6 +8,8 @@
 //!
 //! # What the program supports
 //!
+//! - A pool of two coins, or of three: each two of them are a pair of the
+//!   account ([`dad_venue::Venue::pairs`]).
 //! - Two swaps: the input pinned, or the output. The limit of each is a
 //!   real one: the least that reaches the trader, the most that leaves.
 //! - The program pays into the token account the swap names: a leg may pay
@@ -36,8 +38,8 @@
 //!
 //! # Limits
 //!
-//! - Not opened: wrong program or shape, and a pool of another number of
-//!   coins than two (the program's largest holds three).
+//! - Not opened: wrong program or shape, and a pool of more coins than
+//!   three, the most one on chain has.
 //! - `inactive`: a paused pool, a Token-2022 mint its issuer has paused.
 //! - `unsupported`: a coin whose rate is not one (a savings coin; every pool
 //!   of one is paused), one of other decimals than its pool; a Token-2022
@@ -133,8 +135,8 @@ static RULES: [FloorRule; 1] = [FloorRule {
 }];
 
 /// A pool's account as `open` reads its bytes, with no other account.
-fn pool_state(role: Role, data: &[u8]) -> Option<PoolState> {
-    let state = PoolState::decode(data).filter(|_| role == Role::Pool)?;
+fn pool_state(role: Role, data: &[u8], pair: u16) -> Option<PoolState> {
+    let state = PoolState::decode(data, pair).filter(|_| role == Role::Pool)?;
     let [first, second] = &state.coins;
     (first.mint != second.mint).then_some(state)
 }
@@ -155,9 +157,17 @@ impl Venue for Perena {
         ]
     }
 
-    /// The account names both mints and both vaults.
     fn names(&self, role: Role, data: &[u8]) -> Option<Named> {
-        let coins = pool_state(role, data)?.coins;
+        self.names_pair(role, data, 0)
+    }
+
+    fn pairs(&self, data: &[u8]) -> u16 {
+        PoolState::pairs(data).unwrap_or(1)
+    }
+
+    /// The account names every mint and every vault.
+    fn names_pair(&self, role: Role, data: &[u8], pair: u16) -> Option<Named> {
+        let coins = pool_state(role, data, pair)?.coins;
         Some(Named {
             mints: coins.map(|coin| coin.mint),
             vaults: coins.map(|coin| Some(coin.vault)),
@@ -166,12 +176,12 @@ impl Venue for Perena {
 
     /// A paused pool does not trade until its account is written again.
     fn trading(&self, role: Role, data: &[u8]) -> Option<bool> {
-        pool_state(role, data).map(|state| !state.paused)
+        pool_state(role, data, 0).map(|state| !state.paused)
     }
 
-    /// A mint is found as a pool's first coin or its second.
+    /// A mint is found as a pool's first coin, its second or its third.
     fn scan(&self, mint: &Address) -> Vec<Scan> {
-        [PoolState::MINT_A_AT, PoolState::MINT_B_AT]
+        PoolState::MINTS_AT
             .map(|at| Scan {
                 program: PROGRAM,
                 len: Some(PoolState::LEN as u32),
@@ -186,7 +196,7 @@ impl Venue for Perena {
     }
 
     fn open(&self, at: &Candidate, accounts: &dyn Accounts) -> Result<Arc<dyn Pool>, Refusal> {
-        PerenaPool::at(at.pool, accounts).map(|pool| Arc::new(pool) as Arc<dyn Pool>)
+        PerenaPool::at(at.pool, at.pair, accounts).map(|pool| Arc::new(pool) as Arc<dyn Pool>)
     }
 
     /// The row is the venue's on chain (`docs/deploy.md`); a maintainer

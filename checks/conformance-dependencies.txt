@@ -27,6 +27,7 @@ dad-venue-guacswap      # a module under proof
 dad-venue-heaven        # a module under proof
 dad-venue-helium          # a module under proof
 dad-venue-huma            # a module under proof
+dad-venue-hylo-exchange   # a module under proof
 dad-venue-jup-earn        # a module under proof
 dad-venue-juplend       # a module under proof
 dad-venue-manifest      # a module under proof
@@ -53,6 +54,7 @@ dad-venue-raydium-launchlab  # a module under proof
 dad-venue-raydium-v4    # a module under proof
 dad-venue-rise         # a module under proof
 dad-venue-saber         # a module under proof
+dad-venue-sanctum-infinity  # a module under proof
 dad-venue-sanctum-multi   # a module under proof
 dad-venue-sanctum-single  # a module under proof
 dad-venue-sanctum-sols    # a module under proof

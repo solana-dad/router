@@ -113,6 +113,8 @@ written:
 | `Venue::trading(role, data)` | `Some(false)` where the bytes stop the pool (a curve complete, a status that does not swap): every quote of it is `inactive` until the account is written again. `Some(true)` where they do not; a quote can still be `inactive` for the clock or another account (a time it opens at, a vault frozen, a mint paused). |
 | `Venue::scan(mint)` | The scans of the venue's program (owner, length where the pools have one, 32 bytes at an offset) that find the pools carrying `mint` that `derive` does not give. Empty for a venue whose pools are all derived. |
 | `Venue::census()` | Whether a router lists every pool of the venue once at its start, by a scan of the program per `Watch` of `Role::Pool` in `Info` (owner, first bytes, length), keeping each account `names` reads as a pool: `true` for a venue of thousands of pools at most, many of which trade seldom, so that a pool is quoted before its next trade. Its watch of pools needs first bytes or a length. `false`, the default, for a venue of many pools (a launchpad's curves). The router runs it where its provider scans (`rpc.program_scan`). |
+| `Venue::pairs(data)`, `Venue::names_pair(role, data, pair)` | How many pairs the account trades, and the two mints of each: 1, the default, but for a pool of more than two mints. Each pair is a pool of its own to a caller, opened with its place (`Candidate::pair`) and with the account's address as its key. A swap on one moves the others: no route, and no split, crosses two pairs of one account. `names` answers the first. |
+| `Venue::known(mint)` | The accounts, known without a read, that may trade `mint` in one of their pairs: a venue of one pool for many mints. Empty, the default. |
 | `Venue::tiers(a, b)` | The pools of two mints at the venue's fee tiers, where an address takes both mints and a tier (a concentrated venue): most do not exist. Read for the coins a light profile is started for, whose provider may offer no scan. Empty, the default. |
 | `Venue::swaps()` | The instructions of the venue's program that are swaps, each by the first bytes of its data (an Anchor discriminator, a tag): what the self-check counts as a trade of the venue, with no decoder. A fee claim, a liquidity change, a creation or an event the program logs to itself is not one. Empty, the default: no trade of the venue is seen. |
 | `Venue::unwritten()` | Where the swaps of the venue do not write the pool's account: the places, among a swap's accounts, of the pool and of the two mints of its pair. No feed brings such a pool, so the router notes it from every trade on it, with no read. `None`, the default: a swap writes its pool. |
@@ -295,17 +297,18 @@ Creating token accounts, wrapping SOL, the compute budget and the `swap`
 program's instruction around a route are not a module's: they are written
 once, by the code that assembles the transaction.
 
-Three answers of the pool say what an assembler must do with a leg whose
-program holds less than the others:
+Four answers of the pool say what an assembler must do with a leg whose
+program holds less than the others, or touches more:
 
 | Method | What it says |
 |---|---|
 | `Pool::requires_swap_program()` | `true` where the venue's program holds no minimum: it fills what it can and succeeds. Its legs are then built only inside the `swap` program, which holds the route's floor; a direct swap is declined, and so is every route while no row of the config names the venue. |
 | `Pool::amount_in_divisor(input)` | The atoms in one lot of the input, where the number at `amount_in_at` is of lots. The route divides what reaches the leg by it. `None`: the number is of atoms. |
 | `Pool::keeps_input(query)` | What the leg may leave of the query's amount in its source: `Kept::Dust`, atoms worth less than an atom of the output, or `Kept::Lots`, what is under a lot or under the price of one. The route then holds its source to spend at most the input, not all of it. An account in the middle that the leg takes from closes over dust where it is wrapped SOL, and over nothing else: dust in another mint is routed only through an account the wallet has, since one made for the route would stay open and cost its rent. Asked of one amount, it answers for the reserves the swap may land on, not only for those it reads. |
+| `Pool::syncs_output(output)` | `true` where the program calls the token program's `SyncNative` on the account it pays wrapped SOL into. The call writes the account's rent reserve again, which the `swap` program refuses where it changes: a route syncs the account first, unless it makes it. |
 
 A module that answers one of them says why in the page of its crate; the
-others keep the defaults (`false`, `None`, `Kept::Nothing`).
+others keep the defaults (`false`, `None`, `Kept::Nothing`, `false`).
 
 ## Two facts a route depends on
 

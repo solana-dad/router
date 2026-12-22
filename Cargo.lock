@@ -312,6 +312,7 @@ dependencies = [
  "dad-venue-heaven",
  "dad-venue-helium",
  "dad-venue-huma",
+ "dad-venue-hylo-exchange",
  "dad-venue-jup-earn",
  "dad-venue-juplend",
  "dad-venue-manifest",
@@ -338,6 +339,7 @@ dependencies = [
  "dad-venue-raydium-v4",
  "dad-venue-rise",
  "dad-venue-saber",
+ "dad-venue-sanctum-infinity",
  "dad-venue-sanctum-multi",
  "dad-venue-sanctum-single",
  "dad-venue-sanctum-sols",
@@ -738,6 +740,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "dad-venue-hylo-exchange"
+version = "0.1.0"
+dependencies = [
+ "dad-num",
+ "dad-token",
+ "dad-venue",
+]
+
+[[package]]
 name = "dad-venue-jup-earn"
 version = "0.1.0"
 dependencies = [
@@ -1028,6 +1039,16 @@ dependencies = [
  "dad-num",
  "dad-token",
  "dad-venue",
+]
+
+[[package]]
+name = "dad-venue-sanctum-infinity"
+version = "0.1.0"
+dependencies = [
+ "dad-num",
+ "dad-token",
+ "dad-venue",
+ "dad-venue-stake-pool",
 ]
 
 [[package]]

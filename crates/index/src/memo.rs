@@ -69,6 +69,10 @@ const NO_POOL: u32 = u32::MAX;
 pub(crate) struct Cand {
     pub(crate) pool: Address,
     pub(crate) place: u16,
+    /// Named by its venue as a pool of the coin, not derived from it
+    /// ([`dad_venue::Venue::known`]): looked at with the coin's pools, and
+    /// no market of the coin's own.
+    pub(crate) known: bool,
 }
 
 /// **A coin, as the memo holds it**: its pools, each with its number in
@@ -264,7 +268,7 @@ impl Memo {
             noted: AtomicBool::new(false),
             used: AtomicU64::new(head),
         });
-        for cand in entry.cands.iter() {
+        for cand in entry.cands.iter().filter(|cand| !cand.known) {
             self.by_pool.insert((cand.pool, coin));
         }
         let bytes = entry.bytes();
@@ -394,6 +398,7 @@ mod tests {
         vec![Cand {
             pool: Address::new_from_array(pool),
             place: 0,
+            known: false,
         }]
         .into()
     }

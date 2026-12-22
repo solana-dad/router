@@ -989,11 +989,11 @@ Not proved: a swap with the proof the exchange's router signs, which the module 
 
 ### Perena
 
-`tests/perena.rs`, on the five pools of two coins that trade: USDC against USDG, FDUSD, MOVEUSD, wM and AUSD. The program solves its curve in floating point and holds the answer to it in integers; the module's answer is the integer one, and the program pays it at every size, input pinned and output pinned.
+`tests/perena.rs`, on the six pools that trade: USDC against USDG, FDUSD, MOVEUSD, wM and AUSD, and the three pairs of its pool of USDC, USDT and PYUSD. The program solves its curve in floating point and holds the answer to it in integers; the module's answer is the integer one, and the program pays it at every size, input pinned and output pinned.
 
 Also proved: every account a swap reads and names; another wallet paid, another payer; the input written where the leg says; the last atom of a reserve; a paused pool, refused by both.
 
-Not proved: the program's pools of three coins, which the module does not open; a coin whose rate is not one (`unsupported`; every pool of one is paused). No trade decoder.
+Not proved: a coin whose rate is not one (`unsupported`; every pool of one is paused). No trade decoder.
 
 | Case | Slot | What it holds |
 |---|---:|---|
@@ -1002,6 +1002,7 @@ Not proved: the program's pools of three coins, which the module does not open; 
 | `perena-usdc-moveusd` | 484,439,807 | 3.00 USDC against 194.47 MOVEUSD |
 | `perena-usdc-wm` | 484,439,875 | 0.05 USDC against 0.05 wM of Token-2022 |
 | `perena-usdc-ausd` | 484,439,966 | 11.83 USDC against 7,482.97 AUSD |
+| `perena-usdc-usdt-pyusd` | 484,578,069 | 114,000 USDC, 106,000 USDT and 49,000 PYUSD of Token-2022 |
 
 | Program | Deployed at slot | SHA-256 of the executable |
 |---|---:|---|
@@ -1042,6 +1043,33 @@ Not proved: native SOL in or out, which other instructions of the program move. 
 | Program | Deployed at slot | SHA-256 of the executable |
 |---|---:|---|
 | Sanctum SOLS | 451,354,174 | `84694df6a52f948f8d45acf79a989de2699bd056038d61056cbbfa746dac46da` |
+
+### Sanctum Infinity
+
+`tests/sanctum_infinity.rs`, on seven pairs of its one pool, each against wrapped SOL: INF, and six stake pools' tokens. Every token is held to the calculator the program calls for its worth, each at the build deployed: a case holds only its token's stake pool.
+
+Also proved: every account a swap reads and names; a pinned output, to the atom, and refused for an atom less; another wallet paid; another payer; the input written where the leg says; INF at later slots, and with wrapped SOL sent to its reserve; a pool disabled or rebalancing, refused by both; a swap so small the pool would lose by it, refused by both.
+
+Not proved: a token against another without wrapped SOL between, which is two pairs of one account and no route crosses it twice; mSOL and SOLS, whose worth has another calculator; the program's separate instructions that add and take liquidity. No trade decoder.
+
+| Case | Slot | What it holds |
+|---|---:|---|
+| `sanctum-infinity-inf` | 484,526,317 | 1,195,929.35 INF out, 16,400.21 SOL held |
+| `sanctum-infinity-sctm` | 484,526,475 | 1,477,655.62 sctmSOL held |
+| `sanctum-infinity-hasol` | 484,526,638 | 20,799.84 haSOL held |
+| `sanctum-infinity-jupsol` | 484,526,831 | 14,365.24 jupSOL held |
+| `sanctum-infinity-rasol` | 484,527,003 | 0.32 raSOL held |
+| `sanctum-infinity-closed` | 484,527,160 | three atoms held, not taken in any more |
+| `sanctum-infinity-stale` | 484,527,318 | 747.83 fmSOL held, its stake pool not updated since epoch 1,112 |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---:|---|
+| Sanctum Infinity | 411,884,877 | `2fd31fca1b93a4911e4937a970aaa2ee06e09d66eff8376b0c551e3bed35f9f7` |
+| Its fees | 376,937,485 | `b6e540c924cd2780a631f71b1622b52ad998e494ad21ef95ae5eb77deb69a1db` |
+| Worth of wrapped SOL | 248,060,231 | `f3bf1f84c834736c71dc2157a4d1882197120432919915e922c10d033688c9ec` |
+| Worth of an SPL Stake Pool token | 248,053,685 | `d2c640ad9c7330a457653df4a3566507b2858f15683f71c17733a1eb2ad71dee` |
+| Worth of a Sanctum Single token | 248,057,484 | `6a1292d752277ee797feac9b6068d4d376a722fac830190baea3e240fc779d57` |
+| Worth of a Sanctum Multi token | 258,005,833 | `68ddf28a2d09991eb3b39ead8072150fde90d74b8ff5359afd6bec4524a8c3ba` |
 
 ### SPL Stake Pool, Sanctum Single, Sanctum Multi
 
@@ -1187,6 +1215,27 @@ Not proved: a withdrawal while the pool lends elsewhere (`unsupported`). No exac
 | Huma | 426,862,901 | `c74e82486deee0ae0a4dadc2df39c8e5c77b6e31b087664b2d9ac2d3594c7d8d` |
 | Jupiter Lend Earn | 453,954,884 | `043ec5c874ddfbe0a9338620a788de96523c0c0b16df619710c53f66f0d4b473` |
 | JupLend, the market | 453,953,579 | `afc2ffb48042500766b47dada39603d2aeb36caab3751ad37b4ffafcd437883b` |
+
+### Hylo Exchange
+
+`tests/hylo_exchange.rs`, on the eleven pairs of six accounts: cbBTC, ZEC, HYPE and ONyc each against hyUSD and against its leveraged token, jitoSOL against hyUSD and xSOL, and hyUSD against USDC. Only the input is pinned.
+
+Also proved: every account a swap reads and names; another payer; the input written where the leg says; a leg for another wallet, refused by both; every quote at twelve prices from four tenths of the recorded one to a third over it, where the ratio of what backs hyUSD crosses every step of its fees, and USDC a hundredth either side of a dollar; a price of Pyth's as it gets old, in seconds and in slots; what an epoch mints and redeems, up to its last atom; the program and a pair paused, a yield not taken, hyUSD owed to its stakers.
+
+Not proved: the swaps against USDC that rebalance a pair, which the module does not build. hyUSD for a leveraged token and back, and hyloSOL, on every way, are turned off in the program's build. USDC's vault holds an atom on chain: hyUSD is redeemed for USDC on the bench with a vault that was given some. No trade decoder.
+
+| Case | Slot | What it holds |
+|---|---:|---|
+| `hylo-exchange-cbbtc` | 484,551,131 | cbBTC's two pairs |
+| `hylo-exchange-zec` | 484,551,192 | ZEC's two |
+| `hylo-exchange-hype` | 484,551,263 | HYPE's two |
+| `hylo-exchange-onyc` | 484,551,332 | ONyc's two, with a few dollars in them |
+| `hylo-exchange-sol` | 484,559,970 | jitoSOL's two |
+| `hylo-exchange-usdc` | 484,551,398 | USDC's, one for one |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---:|---|
+| Hylo Exchange | 484,009,318 | `a201e7c87edcd8a8226e1d28096820165ba016f04f956642e67dce5a3a9c37eb` |
 
 ### Voltr
 

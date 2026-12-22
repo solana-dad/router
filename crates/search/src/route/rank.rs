@@ -80,12 +80,12 @@ impl Whole {
     }
 
     /// Whether the two routes cross a pool in common.
-    pub(super) fn shares_a_pool(&self, other: &Candidate) -> bool {
+    pub(super) fn shares_a_pool(&self, prices: &Prices, other: &Candidate) -> bool {
         self.hops.iter().any(|said| {
             other
                 .hops
                 .iter()
-                .any(|o| o.priced.pool == said.hop.priced.pool)
+                .any(|o| prices.one_account(&o.priced, &said.hop.priced))
         })
     }
 
@@ -171,10 +171,13 @@ impl Candidate {
     }
 
     /// Whether the two routes cross a pool in common.
-    pub(super) fn shares_a_pool(&self, other: &Candidate) -> bool {
-        self.hops
-            .iter()
-            .any(|hop| other.hops.iter().any(|o| o.priced.pool == hop.priced.pool))
+    pub(super) fn shares_a_pool(&self, prices: &Prices, other: &Candidate) -> bool {
+        self.hops.iter().any(|hop| {
+            other
+                .hops
+                .iter()
+                .any(|o| prices.one_account(&o.priced, &hop.priced))
+        })
     }
 
     /// Whether the two routes cross the same pools in the same order.

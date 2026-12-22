@@ -900,6 +900,28 @@ fn huma() {
 }
 
 #[test]
+fn hylo_exchange() {
+    assert_eq!(
+        said("hylo-exchange-", &dad_venue_hylo_exchange::MODULE),
+        Said {
+            pools: 11,
+            named: 11,
+            vaults: 11,
+            stopped: Vec::new(),
+            // As old as the leveraged token alone is minted on.
+            held_back: ["hype", "onyc", "sol"]
+                .map(|of| {
+                    (
+                        format!("hylo-exchange-{of}"),
+                        "Pyth's price is too old or too wide for the program",
+                    )
+                })
+                .to_vec(),
+        }
+    );
+}
+
+#[test]
 fn jup_earn() {
     assert_eq!(
         said("jup-earn-", &dad_venue_jup_earn::MODULE),
@@ -918,11 +940,34 @@ fn perena() {
     assert_eq!(
         said("perena-", &dad_venue_perena::MODULE),
         Said {
-            pools: 5,
-            named: 5,
-            vaults: 10,
+            pools: 8,
+            named: 8,
+            vaults: 16,
             stopped: Vec::new(),
             held_back: Vec::new(),
+        }
+    );
+}
+
+#[test]
+fn sanctum_infinity() {
+    assert_eq!(
+        said("sanctum-infinity-", &dad_venue_sanctum_infinity::MODULE),
+        Said {
+            pools: 7,
+            named: 7,
+            vaults: 7,
+            stopped: Vec::new(),
+            held_back: vec![
+                (
+                    "sanctum-infinity-closed".to_string(),
+                    "the pool takes no more of the token"
+                ),
+                (
+                    "sanctum-infinity-stale".to_string(),
+                    "the token's stake pool has not counted its stake this epoch"
+                ),
+            ],
         }
     );
 }

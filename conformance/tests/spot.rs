@@ -4090,6 +4090,36 @@ mod huma {
     const SMALL: (u32, u32) = (4, 0);
 }
 
+mod hylo_exchange {
+    use dad_venue_hylo_exchange::MODULE;
+
+    use super::*;
+
+    const CASES: &str = "hylo-exchange-";
+
+    #[test]
+    fn no_swap_is_quoted_more_than_the_spot_answer() {
+        assert_eq!(ladders(CASES, &MODULE), LADDERS);
+    }
+
+    #[test]
+    fn a_small_swap_is_paid_the_spot_answer_by_the_program() {
+        assert_eq!(small_swaps(CASES, &MODULE, 1_000_000, 1_000_000), SMALL);
+    }
+
+    const LADDERS: Ladders = Ladders {
+        ways: 22,
+        answered: 1274,
+        refused: 864,
+        quoted: 708,
+        pinned: 0,
+        within_10_ppm: 13,
+        within_100_ppm: 13,
+        told: 12,
+    };
+    const SMALL: (u32, u32) = (12, 10);
+}
+
 mod jup_earn {
     use dad_venue_jup_earn::MODULE;
 
@@ -4138,16 +4168,46 @@ mod perena {
     }
 
     const LADDERS: Ladders = Ladders {
-        ways: 10,
-        answered: 979,
+        ways: 16,
+        answered: 1567,
         refused: 0,
-        quoted: 355,
-        pinned: 357,
-        within_10_ppm: 7,
-        within_100_ppm: 7,
-        told: 6,
+        quoted: 680,
+        pinned: 682,
+        within_10_ppm: 13,
+        within_100_ppm: 13,
+        told: 12,
     };
-    const SMALL: (u32, u32) = (9, 1);
+    const SMALL: (u32, u32) = (15, 1);
+}
+
+mod sanctum_infinity {
+    use dad_venue_sanctum_infinity::MODULE;
+
+    use super::*;
+
+    const CASES: &str = "sanctum-infinity-";
+
+    #[test]
+    fn no_swap_is_quoted_more_than_the_spot_answer() {
+        assert_eq!(ladders(CASES, &MODULE), LADDERS);
+    }
+
+    #[test]
+    fn a_small_swap_is_paid_the_spot_answer_by_the_program() {
+        assert_eq!(small_swaps(CASES, &MODULE, 100_000_000, 1_000_000), SMALL);
+    }
+
+    const LADDERS: Ladders = Ladders {
+        ways: 14,
+        answered: 1076,
+        refused: 288,
+        quoted: 675,
+        pinned: 680,
+        within_10_ppm: 10,
+        within_100_ppm: 10,
+        told: 10,
+    };
+    const SMALL: (u32, u32) = (10, 4);
 }
 
 mod sanctum_multi {
@@ -4489,7 +4549,7 @@ mod guard {
     };
 
     /// The modules of the repository, each with the prefix of its cases.
-    fn modules() -> [(&'static str, &'static dyn Venue); 60] {
+    fn modules() -> [(&'static str, &'static dyn Venue); 62] {
         [
             ("add-decimals-", &dad_venue_add_decimals::MODULE),
             ("aldrin-", &dad_venue_aldrin::MODULE),
@@ -4507,6 +4567,7 @@ mod guard {
             ("heaven-", &dad_venue_heaven::MODULE),
             ("helium-", &dad_venue_helium::MODULE),
             ("huma-", &dad_venue_huma::MODULE),
+            ("hylo-exchange-", &dad_venue_hylo_exchange::MODULE),
             ("jup-earn-", &dad_venue_jup_earn::MODULE),
             ("juplend-", &dad_venue_juplend::MODULE),
             ("meteora-damm-v1-", &dad_venue_meteora_damm_v1::MODULE),
@@ -4530,6 +4591,7 @@ mod guard {
             ("metadao-", &dad_venue_metadao::MODULE),
             ("rise-", &dad_venue_rise::MODULE),
             ("saber-", &dad_venue_saber::MODULE),
+            ("sanctum-infinity-", &dad_venue_sanctum_infinity::MODULE),
             ("sanctum-multi-", &dad_venue_sanctum_multi::MODULE),
             ("sanctum-single-", &dad_venue_sanctum_single::MODULE),
             ("sanctum-sols-", &dad_venue_sanctum_sols::MODULE),
@@ -5117,31 +5179,31 @@ mod guard {
         assert_eq!(
             all,
             Measures {
-                trades: 44_146,
-                measured: 43_791,
+                trades: 45_824,
+                measured: 45_469,
                 unmeasured: 355,
                 cut_across_a_mint_that_withholds: 277,
                 cut: 2_443,
                 cut_and_served_as_a_number: 128,
                 most_read_as_a_number: 4_890,
                 least_read_now: 6_238,
-                forward_alone: 487,
-                backward_less: 4_370,
+                forward_alone: 513,
+                backward_less: 4_543,
                 decided_otherwise_backward: 2,
-                by_the_probe: 34_570,
-                not_by_the_probe: 9_221,
-                served: 30_828,
-                over_the_fee: 895,
-                over_the_impact: 12_068,
+                by_the_probe: 35_881,
+                not_by_the_probe: 9_588,
+                served: 32_477,
+                over_the_fee: 897,
+                over_the_impact: 12_095,
                 furthest_under: 8_292,
                 furthest_under_of_a_large_probe: 1_148,
                 over_ten_on_the_thin_ways: 364,
                 furthest_under_of_a_large_probe_that_moves_nothing: 6,
-                dust: 6_704,
-                dust_not_by_the_probe: 6_019,
+                dust: 7_060,
+                dust_not_by_the_probe: 6_345,
                 beaten: 603,
                 probes_beaten: 1_540,
-                at_the_answer: 2_344,
+                at_the_answer: 2_486,
             }
         );
         let per_way: Vec<_> = per_way
@@ -5168,6 +5230,7 @@ mod guard {
                 (("gavel-", "sale"), (25, 22, u64::MAX)),
                 (("heaven-", "buy"), (0, 194, 1)),
                 (("heaven-", "sale"), (18, 64, 0)),
+                (("hylo-exchange-", "buy"), (96, 96, u64::MAX)),
                 (("jup-earn-", "sale"), (30, 0, u64::MAX)),
                 (("memefun-", "buy"), (0, 14, 489)),
                 (("memefun-", "sale"), (0, 6, 3)),
@@ -5182,11 +5245,12 @@ mod guard {
                 (("orca-whirlpool-", "buy"), (0, 1, u64::MAX)),
                 (("penguin-", "buy"), (0, 8, 1)),
                 (("penguin-", "sale"), (0, 0, 1)),
-                (("perena-", "buy"), (0, 10, 2)),
-                (("perena-", "sale"), (0, 7, 2)),
+                (("perena-", "buy"), (0, 17, 2)),
+                (("perena-", "sale"), (0, 11, 2)),
                 (("raydium-cpmm-", "buy"), (0, 3, u64::MAX)),
                 (("saber-", "buy"), (0, 103, 1)),
                 (("saber-", "sale"), (0, 77, 1)),
+                (("sanctum-infinity-", "buy"), (46, 29, u64::MAX)),
                 (("sanctum-sols-", "buy"), (192, 192, u64::MAX)),
                 (("sanctum-sols-", "sale"), (111, 111, u64::MAX)),
                 (("saros-", "buy"), (0, 15, 2)),

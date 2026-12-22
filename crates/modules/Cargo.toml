@@ -31,6 +31,7 @@ dad-venue-guacswap = { version = "0.1.0", path = "../../venues/guacswap" }
 dad-venue-heaven = { version = "0.1.0", path = "../../venues/heaven" }
 dad-venue-helium = { version = "0.1.0", path = "../../venues/helium" }
 dad-venue-huma = { version = "0.1.0", path = "../../venues/huma" }
+dad-venue-hylo-exchange = { version = "0.1.0", path = "../../venues/hylo-exchange" }
 dad-venue-jup-earn = { version = "0.1.0", path = "../../venues/jup-earn" }
 dad-venue-juplend = { version = "0.1.0", path = "../../venues/juplend" }
 dad-venue-manifest = { version = "0.1.0", path = "../../venues/manifest" }
@@ -63,6 +64,7 @@ dad-venue-scale-amm = { version = "0.1.0", path = "../../venues/scale-amm" }
 dad-venue-stepn = { version = "0.1.0", path = "../../venues/stepn" }
 dad-venue-token-swap = { version = "0.1.0", path = "../../venues/token-swap" }
 dad-venue-saber = { version = "0.1.0", path = "../../venues/saber" }
+dad-venue-sanctum-infinity = { version = "0.1.0", path = "../../venues/sanctum-infinity" }
 dad-venue-sanctum-multi = { version = "0.1.0", path = "../../venues/sanctum-multi" }
 dad-venue-sanctum-single = { version = "0.1.0", path = "../../venues/sanctum-single" }
 dad-venue-sanctum-sols = { version = "0.1.0", path = "../../venues/sanctum-sols" }

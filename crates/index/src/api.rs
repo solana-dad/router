@@ -779,6 +779,7 @@ pub(crate) mod kit {
     use dad_testkit::{KIT_CURVE, KIT_VAULTS, KIT_WALK};
     use dad_venue::{Account, Address, Registry, Venue};
 
+    use crate::apply::Graph;
     use crate::{Index, IndexFollower, IndexSettings};
 
     pub(crate) fn registry() -> Arc<Registry> {
@@ -904,6 +905,11 @@ pub(crate) mod kit {
             status: SlotStatus::Processed,
         });
         f.boundary(w);
+    }
+
+    /// What the writer keeps.
+    pub(crate) fn graph(f: &IndexFollower) -> &Graph {
+        &f.graph
     }
 
     /// Lets the state of the pool numbered `at` go, as the store making
@@ -1991,7 +1997,7 @@ mod tests {
                 crate::STATE_BYTES,
                 crate::BOUND_BYTES
             ),
-            (328, 72, 328, 104)
+            (336, 72, 328, 104)
         );
         let (store, index, _) = parts();
         let mut w = store.writer().unwrap();

@@ -231,6 +231,7 @@ fn one(
         req.wallet,
         addresses,
     )?;
+    prelude.sync(&parts.legs, req.wallet);
     if parts.wraps(req) {
         prelude.wrap(
             &req.trader,
