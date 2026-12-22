@@ -222,8 +222,10 @@ fn the_descriptor_says_what_the_venue_is() {
         }
     );
     assert_eq!(info.signer_bound_output, SignerBound::NEITHER);
-    assert_eq!(info.proved.len(), 1);
+    // Its own build, and the rewarder hook's.
+    assert_eq!(info.proved.len(), 2);
     assert_eq!(info.proved[0].program, PROGRAM);
+    assert_eq!(info.proved[1].program, HOOKS_PROGRAM);
     let registry = Registry::new([&MODULE as &'static dyn Venue]).unwrap();
     for (discriminator, len, role) in [
         ([85, 72, 49, 176, 182, 228, 141, 82], 204, Role::Pool),
