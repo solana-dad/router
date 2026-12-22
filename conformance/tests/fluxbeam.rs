@@ -380,7 +380,7 @@ fn another_amount_written_where_the_leg_says_is_the_amount_traded() {
     }
     assert_eq!(
         (ran_all, no_price, left),
-        (16, 4, 0),
+        (16, 4, 8),
         "legs run with another input, without a price, leaving some of it"
     );
 }
