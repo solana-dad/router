@@ -1,0 +1,19 @@
+# dad-venue-stake-pool: the pools of the SPL stake pool program, whose
+# token is minted for SOL and burnt for it out of the pool's reserve.
+[package]
+name = "dad-venue-stake-pool"
+description = "The SPL stake pool module: SOL for a stake pool's token, and back out of the pool's reserve, at the pool's own rate, on the program's deploy and on Sanctum's two."
+version = "0.1.0"
+edition.workspace = true
+rust-version = "1.98"
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+
+[dependencies]
+# An amount at a rate, whole and divided once.
+dad-num = { version = "0.1.1", path = "../../crates/num" }
+# Token accounts, mints and the addresses derived from them.
+dad-token = { version = "0.1.1", path = "../../crates/token" }
+# The contract.
+dad-venue = { version = "0.1.1", path = "../../crates/venue" }
