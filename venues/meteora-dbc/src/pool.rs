@@ -918,6 +918,7 @@ impl DbcPool {
                 }
                 Amounts::ExactOut { .. } => None,
             },
+            amount_in_mask: None,
             source,
             destination,
             input_token_program: gives.token_program,

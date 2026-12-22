@@ -8,8 +8,9 @@
 //! account the legs name, once, in the order they name them ([`Table`]).
 //! Each step carries its venue's instruction as the module built it, and
 //! two patches the program writes before it calls the venue: what the step
-//! before delivered, at [`dad_venue::Leg::amount_in_at`] (`RUNNING_IN`),
-//! and the leg's floor where the row of the **chain's** config allows a
+//! before delivered, at [`dad_venue::Leg::amount_in_at`] (`RUNNING_IN`,
+//! XORed with [`dad_venue::Leg::amount_in_mask`] where the venue reads its
+//! amount masked), and the leg's floor where the row of the **chain's** config allows a
 //! minimum there (`HOP_MIN_OUT`). The value each patch expects is read
 //! back from the bytes the module wrote, never computed again. Between
 //! two legs that do not chain, the program's own wrap or unwrap of the
@@ -287,6 +288,10 @@ pub struct SwapLeg<'a> {
     /// and the leg's floor where its row allows one (`HOP_MIN_OUT`).
     /// `None` sends the data as written.
     pub amount_in_at: Option<u16>,
+    /// The mask the venue reads its input amount through
+    /// ([`Leg::amount_in_mask`]): the program writes `amount ^ mask` at
+    /// `amount_in_at` (`RUNNING_IN` with XOR). `None` writes it plain.
+    pub amount_in_mask: Option<u64>,
     /// The account the leg takes from: the payer's token account of its
     /// input, or the payer itself where the input is native SOL.
     pub source: Address,
@@ -315,6 +320,7 @@ impl<'a> SwapLeg<'a> {
             accounts: &[],
             data: Cow::Borrowed(&[]),
             amount_in_at: None,
+            amount_in_mask: None,
             source: Address::default(),
             destination: Address::default(),
             amount_in: 0,
@@ -332,6 +338,7 @@ impl<'a> SwapLeg<'a> {
             accounts: &leg.swap.accounts,
             data: Cow::Borrowed(&leg.swap.data),
             amount_in_at: leg.amount_in_at,
+            amount_in_mask: leg.amount_in_mask,
             source: leg.source,
             destination: leg.destination,
             amount_in,
@@ -832,7 +839,13 @@ fn venue_step(
         Cow::Borrowed(data) => data.to_vec(),
     };
     if let Some(at) = leg.amount_in_at {
-        step.patch_from_data(Patch::running_in(at, 0));
+        // A masked amount is written masked: the patch's `expect` is what
+        // the data holds there unmasked, as the program reads it.
+        let running_in = match leg.amount_in_mask {
+            Some(mask) => Patch::running_in(at, 0).xor(mask),
+            None => Patch::running_in(at, 0),
+        };
+        step.patch_from_data(running_in);
         if let Some(floor) = floor_at(&row, &step.data, at) {
             step.patch_from_data(Patch::hop_min_out(floor, 0));
         }

@@ -2846,10 +2846,11 @@ fn a_swap_another_wallet_pays_for_costs_the_trader_its_amounts_only() {
 }
 
 /// A leg's text as it was before a leg said what of its rent it pays
-/// ahead of the swap: the digest below is of the module before that, and
-/// the field is held on its own.
+/// ahead of the swap, and before it could say a mask for its input
+/// amount (`None` on every leg here): the digest below is of the module
+/// before that, and the rent is held on its own.
 fn before_ahead(leg: &Result<Leg, Decline>) -> String {
-    let text = format!("{leg:?}");
+    let text = format!("{leg:?}").replacen(", amount_in_mask: None", "", 1);
     match text.find(", rent_ahead: ") {
         Some(at) => {
             let rest = &text[at + 2..];

@@ -263,6 +263,7 @@ A `Leg` leaves nothing to be guessed from the instruction's bytes.
 |---|---|
 | `swap` | The venue's own instruction. |
 | `amount_in_at` | Where the input amount sits in its data, for a step inside a route. `None` when the data goes verbatim. |
+| `amount_in_mask` | The mask the venue's program reads that amount through, where its data carries `amount ^ mask` (a little-endian `u64`) at `amount_in_at` and not the amount itself. The `swap` program then writes what the step before delivered masked the same way. `None` for a venue that reads its amount plain, and always where `amount_in_at` is `None` (`check::descriptor` holds it). It says nothing of the leg's other numbers: a floor the venue's row admits is written as the row's rule says. |
 | the limit in its data | The request's own, zero included, wherever the venue's program takes it: `LegReq::min_out()` for an exact-in leg, `LegReq::max_in()` for an exact-out one. One rule, and an assembler computes the same number. A module moves it only where its venue's program refuses it (a minimum of zero, on an instruction that takes none), or where its program's check reads another number than what the trader receives: a venue whose check reads a release that can exceed what reaches the trader writes the minimum plus the most it can fall short. The page of its crate says exactly where. A rent the venue takes beside the swap is not such a reason: the leg declares it (`payer_rent`). |
 | `source`, `destination` | The account it takes from and the one it pays into. |
 | `before` | The instructions the venue needs run first: its own, and a transfer of lamports by which the payer pays ahead what the venue's program would take from the trader. |
@@ -307,8 +308,8 @@ calls it in its own tests.
 `Mode::ExactOut` is the venue's pinned-output instruction, in a query as in a
 leg:
 
-- on a side that pins, `leg` builds it, sent verbatim (`amount_in_at: None`),
-  and `quote` prices what it takes where the module inverts its formula
+- on a side that pins, `leg` builds it, sent verbatim (`amount_in_at: None`,
+  no `amount_in_mask`), and `quote` prices what it takes where the module inverts its formula
   (`Info::quotes_exact_out`). A pool can narrow that for itself
   (`Pool::quotes_exact_out`): a kind of pool the module does not invert
   answers `unsupported` and still builds the pinned leg. Where the pool

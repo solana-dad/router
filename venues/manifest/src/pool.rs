@@ -263,6 +263,7 @@ impl dad_venue::Pool for ManifestPool {
         Ok(Leg {
             swap,
             amount_in_at: Some(trade::AMOUNT_IN_AT),
+            amount_in_mask: None,
             source,
             destination,
             input_token_program: source_program,

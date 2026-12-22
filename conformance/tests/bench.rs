@@ -48,6 +48,7 @@ fn leg(swap: Instruction, source: Address, destination: Address) -> Leg {
     Leg {
         swap,
         amount_in_at: None,
+        amount_in_mask: None,
         source,
         destination,
         input_token_program: TOKEN_PROGRAM,

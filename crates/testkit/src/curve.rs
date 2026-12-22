@@ -551,6 +551,7 @@ impl Opened {
                 data,
             },
             amount_in_at: (req.mode == Mode::ExactIn).then_some(AMOUNT_AT),
+            amount_in_mask: None,
             source,
             destination,
             input_token_program: TOKEN_PROGRAM,
