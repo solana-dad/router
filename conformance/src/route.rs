@@ -60,16 +60,20 @@ use crate::rpc::UPGRADEABLE_LOADER;
 
 /// **The public modules**, each of a folder of `venues/`: the only rows a
 /// config of the bench is written with.
-pub fn public() -> [&'static dyn Venue; 27] {
+pub fn public() -> [&'static dyn Venue; 41] {
     [
         &dad_venue_add_decimals::MODULE,
         &dad_venue_archer::MODULE,
+        &dad_venue_bankineco::MODULE,
         &dad_venue_byreal::MODULE,
         &dad_venue_deriverse::MODULE,
         &dad_venue_dlmm_pro::MODULE,
         &dad_venue_fluxbeam::MODULE,
         &dad_venue_gavel::MODULE,
         &dad_venue_heaven::MODULE,
+        &dad_venue_helium::MODULE,
+        &dad_venue_huma::MODULE,
+        &dad_venue_jup_earn::MODULE,
         &dad_venue_juplend::MODULE,
         &dad_venue_manifest::MODULE,
         &dad_venue_meteora_damm_v1::MODULE,
@@ -80,6 +84,7 @@ pub fn public() -> [&'static dyn Venue; 27] {
         &dad_venue_openbook_v2::MODULE,
         &dad_venue_orca_whirlpool::MODULE,
         &dad_venue_pancakeswap::MODULE,
+        &dad_venue_perena::MODULE,
         &dad_venue_pumpfun::MODULE,
         &dad_venue_pumpswap::MODULE,
         &dad_venue_raydium_clmm::MODULE,
@@ -87,8 +92,17 @@ pub fn public() -> [&'static dyn Venue; 27] {
         &dad_venue_raydium_launchlab::MODULE,
         &dad_venue_raydium_v4::MODULE,
         &dad_venue_saber::MODULE,
+        &dad_venue_sanctum_multi::MODULE,
+        &dad_venue_sanctum_single::MODULE,
+        &dad_venue_sanctum_sols::MODULE,
+        &dad_venue_solayer::MODULE,
         &dad_venue_stabble_stable::MODULE,
         &dad_venue_stabble_weighted::MODULE,
+        &dad_venue_stableswap::MODULE,
+        &dad_venue_stake_pool::MODULE,
+        &dad_venue_vault_liquid::MODULE,
+        &dad_venue_voltr::MODULE,
+        &dad_venue_xorca::MODULE,
     ]
 }
 

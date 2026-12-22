@@ -15,6 +15,7 @@ reference](docs/reference/http.md) and [the settings](docs/settings.md).
 |---|---|
 | `venues/add-decimals` | Saber (Decimals): wrappers that mint a token of more decimals against the one they hold, and give it back, at a fixed rate |
 | `venues/archer` | Archer: a batch-auction order book of maker books, quoted from the resting levels |
+| `venues/bankineco` | Perena Star: vaults whose shares are savings dollars, minted and burnt for the vault's base asset at the vault's own price of a share, less its fee each way |
 | `venues/byreal` | Byreal: concentrated liquidity, a fixed fee taken from the input |
 | `venues/deriverse` | Deriverse: a hybrid order book and pool, filled from both |
 | `venues/dlmm-pro` | Meteora DLMM Pro: concentrated liquidity and limit orders on ticks, with a fee that grows with volatility |
@@ -22,6 +23,9 @@ reference](docs/reference/http.md) and [the settings](docs/settings.md).
 | `venues/gavel` | Gavel: the constant-product pools of Ellipsis Labs' Plasma, with the virtual limit order at each leader window's snapshot, either side pinned either way |
 | `venues/manifest` | Manifest: an order book, quoted by walking the resting orders |
 | `venues/heaven` | Heaven: launchpad pools that trade from their first slot, with fees set by market cap |
+| `venues/helium` | Helium's treasuries: MOBILE and IOT redeemed for the HNT held for them, one way |
+| `venues/huma` | Huma: USDC deposited for PST, or for the mode that earns none, and withdrawn at once |
+| `venues/jup-earn` | Jupiter Lend Earn: a token lent for its interest-bearing token and back, at the rate of the lending market JupLend's pools share |
 | `venues/juplend` | JupLend: pools whose reserves are positions in a lending market, inside a range around a center price |
 | `venues/meteora-damm-v1` | Meteora DAMM v1: pools of shares of Meteora vaults, constant product or stable curve |
 | `venues/meteora-damm-v2` | Meteora DAMM v2: pools priced on their own tracked reserves, with scheduled or dynamic fees |
@@ -31,6 +35,7 @@ reference](docs/reference/http.md) and [the settings](docs/settings.md).
 | `venues/openbook-v2` | OpenBook V2: an order book, quoted by walking the resting orders and taken in whole lots |
 | `venues/orca-whirlpool` | Orca Whirlpool: concentrated liquidity under a fixed or adaptive fee |
 | `venues/pancakeswap` | PancakeSwap: concentrated liquidity, a fixed fee taken from the input |
+| `venues/perena` | Perena: Numeraire's pools of two stablecoins, each coin on a curve of its own against the pool's unit of account, the input or the output pinned |
 | `venues/pumpfun` | Pump.fun: the bonding curve |
 | `venues/pumpswap` | PumpSwap: the constant-product pools Pump.fun curves migrate into |
 | `venues/raydium-clmm` | Raydium CLMM: concentrated liquidity, with Token-2022 transfer fees |
@@ -38,8 +43,17 @@ reference](docs/reference/http.md) and [the settings](docs/settings.md).
 | `venues/raydium-launchlab` | Raydium LaunchLab: launch curves that migrate into a CPMM pool |
 | `venues/raydium-v4` | Raydium AMM v4: constant-product pools priced on their vaults |
 | `venues/saber` | Saber: stable-swap pools of two vaults, the amplification's ramp, the trade fee on the output and the admin's share of it |
+| `venues/sanctum-multi` | Sanctum Multi: the same program on Sanctum's deploy for stake pools of several validators |
+| `venues/sanctum-single` | Sanctum Single: the same program on Sanctum's deploy for stake pools of one validator |
+| `venues/sanctum-sols` | Sanctum SOLS: pools that mint their token for SOL and give the SOL back for it, one for one, out of the lamports the pool holds |
+| `venues/solayer` | Solayer: vaults that mint a token of their own for the token they hold and give it back for it, one for one |
 | `venues/stabble-stable` | Stabble Stable Swap: stable-swap pools of two tokens whose balances the pool keeps, the amplification's ramp, the swap fee on the output, in a vault the pools share |
 | `venues/stabble-weighted` | Stabble Weighted Swap: weighted pools of two tokens whose balances the pool keeps, the power of their weights in the program's fixed point, the swap fee on the output, in a vault the pools share |
+| `venues/stableswap` | Stableswap: pairs of stablecoins that trade one for one, less a fee that is the pair's each way, out of vaults the pairs share |
+| `venues/stake-pool` | SPL Stake Pool: SOL for a stake pool's token and back out of the pool's reserve, at what the pool counts its stake to be worth, less its fee each way |
+| `venues/vault-liquid` | Vault's liquid unstaker: stake pools' tokens for SOL out of one pool at what their stake is worth, and the ones it holds back for SOL |
+| `venues/voltr` | Voltr: an asset deposited for shares of a vault and withdrawn at once |
+| `venues/xorca` | xORCA: ORCA staked for xORCA at the rate of the vault that backs it, one way: the way back is paid days later |
 
 `venues/_template` is the starting point for a new module; see [adding a
 protocol](docs/add-a-protocol.md).

@@ -39,6 +39,9 @@ pub fn public() -> Vec<Module> {
         Module::new(&dad_venue_archer::MODULE)
             .swap_calls(ARCHER_SWAP)
             .experimental(),
+        Module::new(&dad_venue_bankineco::MODULE)
+            .swap_calls(STAR_VAULTS)
+            .experimental(),
         Module::new(&dad_venue_byreal::MODULE)
             .decoder(&dad_venue_byreal::decode::DECODER)
             .swap_calls(BYREAL),
@@ -53,6 +56,15 @@ pub fn public() -> Vec<Module> {
             .swap_calls(SIDE_AND_TYPE)
             .experimental(),
         Module::new(&dad_venue_heaven::MODULE).decoder(&dad_venue_heaven::decode::DECODER),
+        Module::new(&dad_venue_helium::MODULE)
+            .swap_calls(REDEMPTION)
+            .experimental(),
+        Module::new(&dad_venue_huma::MODULE)
+            .swap_calls(LENDERS)
+            .experimental(),
+        Module::new(&dad_venue_jup_earn::MODULE)
+            .swap_calls(LENDINGS)
+            .experimental(),
         Module::new(&dad_venue_juplend::MODULE).swap_calls(MARKET_POOLS),
         Module::new(&dad_venue_manifest::MODULE)
             .swap_calls(MANIFEST_SWAP)
@@ -79,6 +91,9 @@ pub fn public() -> Vec<Module> {
         Module::new(&dad_venue_pancakeswap::MODULE)
             .decoder(&dad_venue_pancakeswap::decode::DECODER)
             .swap_calls(PANCAKESWAP),
+        Module::new(&dad_venue_perena::MODULE)
+            .swap_calls(NUMERAIRE)
+            .experimental(),
         Module::new(&dad_venue_pumpfun::MODULE)
             .decoder(&dad_venue_pumpfun::decode::DECODER)
             .swap_calls(CURVES),
@@ -100,11 +115,38 @@ pub fn public() -> Vec<Module> {
         Module::new(&dad_venue_saber::MODULE)
             .swap_calls(STABLE_SWAP)
             .experimental(),
+        Module::new(&dad_venue_sanctum_multi::MODULE)
+            .swap_calls(STAKE_POOLS)
+            .experimental(),
+        Module::new(&dad_venue_sanctum_single::MODULE)
+            .swap_calls(STAKE_POOLS)
+            .experimental(),
+        Module::new(&dad_venue_sanctum_sols::MODULE)
+            .swap_calls(SOL_CLAIMS)
+            .experimental(),
+        Module::new(&dad_venue_solayer::MODULE)
+            .swap_calls(WRAPPED_STAKE)
+            .experimental(),
         Module::new(&dad_venue_stabble_stable::MODULE)
             .swap_calls(STABBLE_SWAPS)
             .experimental(),
         Module::new(&dad_venue_stabble_weighted::MODULE)
             .swap_calls(STABBLE_SWAPS)
+            .experimental(),
+        Module::new(&dad_venue_stableswap::MODULE)
+            .swap_calls(STABLESWAP)
+            .experimental(),
+        Module::new(&dad_venue_stake_pool::MODULE)
+            .swap_calls(STAKE_POOLS)
+            .experimental(),
+        Module::new(&dad_venue_vault_liquid::MODULE)
+            .swap_calls(UNSTAKER)
+            .experimental(),
+        Module::new(&dad_venue_voltr::MODULE)
+            .swap_calls(SHARE_VAULTS)
+            .experimental(),
+        Module::new(&dad_venue_xorca::MODULE)
+            .swap_calls(STAKE_XORCA)
             .experimental(),
     ]
 }
@@ -160,6 +202,123 @@ const STABBLE_SWAPS: SwapCalls = SwapCalls {
     exact_in: &[
         &dad_venue_stabble_stable::program::instruction::SWAP,
         &dad_venue_stabble_stable::program::instruction::SWAP_V2,
+    ],
+    ..NONE
+};
+
+/// **A pair of stablecoins at a fixed rate**: `swap`, told by its Anchor
+/// discriminator, pins its input.
+const STABLESWAP: SwapCalls = SwapCalls {
+    exact_in: &[&dad_venue_stableswap::program::instruction::SWAP],
+    ..NONE
+};
+
+/// **Pools of a unit of account**: a pair of swaps for each side pinned,
+/// with the caller's guess of the curve's answers and without, told by
+/// their Anchor discriminators.
+const NUMERAIRE: SwapCalls = {
+    use dad_venue_perena::program::instruction as i;
+    SwapCalls {
+        exact_in: &[&i::SWAP_EXACT_IN, &i::SWAP_EXACT_IN_HINTED],
+        exact_out: &[&i::SWAP_EXACT_OUT, &i::SWAP_EXACT_OUT_HINTED],
+        ..NONE
+    }
+};
+
+/// **Vaults of a savings dollar**: a deposit that mints shares and a
+/// withdrawal that burns them, told by their Anchor discriminators; both
+/// pin their input.
+const STAR_VAULTS: SwapCalls = SwapCalls {
+    exact_in: &[
+        &dad_venue_bankineco::program::instruction::DEPOSIT,
+        &dad_venue_bankineco::program::instruction::WITHDRAW,
+    ],
+    ..NONE
+};
+
+/// **Claims on SOL**: wrapped SOL in for the pool's token, and the token
+/// burnt for wrapped SOL, told by their first byte; both pin their input.
+const SOL_CLAIMS: SwapCalls = SwapCalls {
+    exact_in: &[
+        &dad_venue_sanctum_sols::program::instruction::DEPOSIT,
+        &dad_venue_sanctum_sols::program::instruction::WITHDRAW,
+    ],
+    ..NONE
+};
+
+/// **The pools of the stake pool program**: SOL in for the pool's token,
+/// and the token in for SOL, each with a least output or none, told by
+/// their first byte; all pin their input.
+const STAKE_POOLS: SwapCalls = SwapCalls {
+    exact_in: &[
+        &dad_venue_stake_pool::program::instruction::DEPOSIT,
+        &dad_venue_stake_pool::program::instruction::WITHDRAW,
+        &dad_venue_stake_pool::program::instruction::DEPOSIT_UNBOUND,
+        &dad_venue_stake_pool::program::instruction::WITHDRAW_UNBOUND,
+    ],
+    ..NONE
+};
+
+/// **Wrapped stake**: a vault's asset in for its own token, and the token
+/// burnt for the asset, told by their Anchor discriminators; both pin
+/// their input.
+const WRAPPED_STAKE: SwapCalls = SwapCalls {
+    exact_in: &[
+        &dad_venue_solayer::program::instruction::DELEGATE,
+        &dad_venue_solayer::program::instruction::UNDELEGATE,
+    ],
+    ..NONE
+};
+
+/// **A stake of ORCA**, told by its first byte; it pins its input. The way
+/// back is no swap.
+const STAKE_XORCA: SwapCalls = SwapCalls {
+    exact_in: &[&dad_venue_xorca::program::instruction::STAKE],
+    ..NONE
+};
+
+/// **An unstaker**: a stake pool's token sold with its input pinned, and
+/// bought with its output pinned, told by their Anchor discriminators.
+const UNSTAKER: SwapCalls = SwapCalls {
+    exact_in: &[&dad_venue_vault_liquid::program::instruction::SELL],
+    exact_out: &[&dad_venue_vault_liquid::program::instruction::BUY],
+    ..NONE
+};
+
+/// **A treasury's redemption**, told by its Anchor discriminator; it pins
+/// its input. There is no way back.
+const REDEMPTION: SwapCalls = SwapCalls {
+    exact_in: &[&dad_venue_helium::program::instruction::REDEEM],
+    ..NONE
+};
+
+/// **The lenders**: a token lent and its interest-bearing one redeemed,
+/// each pinning its input, and a withdrawal that pins its output.
+const LENDINGS: SwapCalls = {
+    use dad_venue_jup_earn::program::instruction as i;
+    SwapCalls {
+        exact_in: &[&i::DEPOSIT, &i::REDEEM],
+        exact_out: &[&i::WITHDRAW],
+        ..NONE
+    }
+};
+
+/// **A lending pool's modes**: a deposit and a withdrawal at once, each
+/// pinning its input.
+const LENDERS: SwapCalls = SwapCalls {
+    exact_in: &[
+        &dad_venue_huma::program::instruction::DEPOSIT,
+        &dad_venue_huma::program::instruction::INSTANT_WITHDRAW,
+    ],
+    ..NONE
+};
+
+/// **Share vaults**: a deposit and a withdrawal at once, each pinning its
+/// input.
+const SHARE_VAULTS: SwapCalls = SwapCalls {
+    exact_in: &[
+        &dad_venue_voltr::program::instruction::DEPOSIT,
+        &dad_venue_voltr::program::instruction::INSTANT_WITHDRAW,
     ],
     ..NONE
 };
