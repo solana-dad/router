@@ -378,15 +378,15 @@ fn trades_on_a_pool_the_router_cannot_open_turn_unroutable_on() {
         counted(&router, "refused:degenerate")
     );
     assert!(alarmed(&router));
-    assert!(wait(&router, |r| !warned(&r.ready(), Warning::Unroutable)
-        .is_empty()));
-    let said = warned(&router.ready(), Warning::Unroutable);
-    assert_eq!(
-        said,
-        [format!(
-            "Some({name:?}): of its last 1000 trades in the sample: 12 refused:degenerate"
-        )]
-    );
+    let twelve = [format!(
+        "Some({name:?}): of its last 1000 trades in the sample: 12 refused:degenerate"
+    )];
+    // The verdict is kept a while: one of the eleventh trade, which turns
+    // the warning on, may stand once the twelfth is counted.
+    wait(&router, |r| {
+        warned(&r.ready(), Warning::Unroutable) == twelve
+    });
+    assert_eq!(warned(&router.ready(), Warning::Unroutable), twelve);
     router.stop();
 }
 
