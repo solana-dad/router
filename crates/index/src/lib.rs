@@ -96,6 +96,8 @@ mod pairs;
 mod publish;
 mod ranker;
 mod ranks;
+#[cfg(test)]
+mod several;
 mod shared;
 mod state;
 mod stopped;

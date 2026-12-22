@@ -87,6 +87,8 @@ pub(crate) fn kept_bytes(asleep: &Asleep) -> u64 {
 #[derive(Debug)]
 pub(crate) struct Asleep {
     pub(crate) key: Address,
+    /// Which of its account's pairs it is.
+    pub(crate) pair: u16,
     pub(crate) text: Arc<str>,
     pub(crate) order: u32,
     /// The place of its venue in the registry.
@@ -252,6 +254,7 @@ impl Index {
         let at = Candidate {
             pool: key,
             mint: asleep.coin,
+            pair: asleep.pair,
         };
         let opening = Opening::new(store, Vec::new());
         let (pool, refused, waits) = match venue.open(&at, &opening) {
@@ -313,7 +316,7 @@ impl Index {
         let stopped = (venue.trading(Role::Pool, &own.data) == Some(false)).then_some(STOPPED);
         let status = refused.unwrap_or_else(|| lacks.status(stopped));
         let mut depth = [0u64; 2];
-        if let Some(named) = venue.names(Role::Pool, &own.data) {
+        if let Some(named) = venue.names_pair(Role::Pool, &own.data, asleep.pair) {
             for (side, vault) in named.vaults.iter().enumerate() {
                 if let Some(vault) = vault {
                     depth[side] = dad_token::account::balance(store, vault).unwrap_or(0);
@@ -375,9 +378,20 @@ impl Graph {
         let held = self.held;
         let bytes = match (victim.class, entry) {
             (Class::State, Some(_)) => self.sleep(index, id),
-            (Class::Own, Some(_)) => {
+            (Class::Own, Some(entry)) => {
+                let key = entry.key;
                 self.forgot(victim);
-                self.leave(index, store, id)
+                let mut freed = self.leave(index, store, id);
+                // The pairs of one account leave together, and come back
+                // so once it is written again.
+                if !self.siblings.is_empty() {
+                    let first = self.pool_ids.get(&key).copied();
+                    let pairs = first.into_iter().chain(self.siblings_of(&key));
+                    for other in pairs.filter(|other| *other != id).collect::<Vec<_>>() {
+                        freed += self.leave(index, store, other);
+                    }
+                }
+                freed
             }
             _ => {
                 self.forgot(victim);
@@ -429,6 +443,7 @@ impl Graph {
         }
         let asleep = Asleep {
             key: state.key,
+            pair: entry.pair,
             text: state.text.clone(),
             order: state.order,
             place: entry.place,
@@ -466,6 +481,7 @@ impl Graph {
         let Some(named) = entry.named else {
             return false;
         };
+        let pair = entry.pair;
         let (key, text, order, place, coin) = (
             entry.key,
             entry.text.clone(),
@@ -481,6 +497,7 @@ impl Graph {
             .collect();
         let mut asleep = Asleep {
             key,
+            pair,
             text,
             order,
             place,
@@ -599,11 +616,18 @@ impl Graph {
             if entry.known || entry.listed.is_some() || entry.marked {
                 continue;
             }
-            let key = entry.key;
-            if self.pool_ids.get(&key) != Some(&id) {
+            let (key, pair) = (entry.key, entry.pair);
+            let held = match pair {
+                0 => self.pool_ids.get(&key),
+                _ => self.siblings.get(&(key, pair)),
+            };
+            if held != Some(&id) {
                 continue;
             }
-            self.pool_ids.remove(&key);
+            match pair {
+                0 => self.pool_ids.remove(&key),
+                _ => self.siblings.remove(&(key, pair)),
+            };
             let was = std::mem::replace(entry, crate::apply::Entry::free());
             self.held = self.held + entry.held() - was.held();
             // Nothing holds the number for the pool that left.
@@ -676,6 +700,7 @@ impl Index {
         drop(state);
         let again = Asleep {
             key: asleep.key,
+            pair: asleep.pair,
             text: asleep.text.clone(),
             order: asleep.order,
             place: asleep.place,

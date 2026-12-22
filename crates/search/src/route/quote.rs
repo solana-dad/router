@@ -1481,6 +1481,12 @@ impl<'a, M: Market> Search<'a, M> {
             if priced.out == 0 {
                 return None;
             }
+            // Two pairs of one account: the second swap would meet what the
+            // first left, not what it was priced on.
+            let prices = &*self.p.prices;
+            if (route.hops.iter()).any(|hop| prices.one_account(&hop.priced, &priced)) {
+                return None;
+            }
             let _ = route.hops.push(Hop {
                 from,
                 to,

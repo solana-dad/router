@@ -410,6 +410,18 @@ pub trait Pool: Send + Sync {
         false
     }
 
+    /// **Whether the venue's program calls the token program's
+    /// `SyncNative` on the account it pays wrapped SOL into.** That call
+    /// also writes the rent reserve the account records again, at what the
+    /// chain asks today, and an account made when rent cost more holds
+    /// another. The `swap` program takes the reserve for a part of what the
+    /// account is, and refuses a leg that changes it: a route through this
+    /// pool first syncs the account, where it may be there already.
+    /// `false`, the default.
+    fn syncs_output(&self, _output: &Address) -> bool {
+        false
+    }
+
     /// The atoms in one input lot where the venue's patchable amount is
     /// expressed in lots. `None` means the amount is already in atoms.
     fn amount_in_divisor(&self, _input: &Address) -> Option<NonZeroU64> {

@@ -71,7 +71,7 @@ pub(super) fn pair_of<M: Market>(
     let ends = (search.ask.input, search.ask.output);
     let found = search.routes[at];
     for j in 0..search.routes.len() {
-        if j == at || search.routes[j].shares_a_pool(&found) {
+        if j == at || search.routes[j].shares_a_pool(search.p.prices, &found) {
             continue;
         }
         let Some((chains, proportional)) =

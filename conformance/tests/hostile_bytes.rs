@@ -86,13 +86,21 @@ fn ask(
         let Some(role) = info.role(&account.owner, &account.data) else {
             continue;
         };
-        let _ = venue.names(role, &account.data);
+        for pair in 0..venue.pairs(&account.data).clamp(1, 4) {
+            let _ = venue.names_pair(role, &account.data, pair);
+        }
         let _ = venue.trading(role, &account.data);
         let _ = venue.pool_of(role, &account.data);
         if role != Role::Pool {
             continue;
         }
-        let mut candidates = vec![Candidate::account(*key)];
+        // The first pairs of an account that trades several.
+        let mut candidates: Vec<Candidate> = (0..venue.pairs(&account.data).clamp(1, 4))
+            .map(|pair| Candidate {
+                pair,
+                ..Candidate::account(*key)
+            })
+            .collect();
         for (mint, a) in accounts {
             if dad_token::address::is_token_program(&a.owner) {
                 candidates.extend(venue.derive(mint).into_iter().filter(|c| c.pool == *key));

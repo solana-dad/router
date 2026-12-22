@@ -261,7 +261,11 @@ impl Index {
                     let Some(venue) = self.registry.venues().get(usize::from(cand.place)) else {
                         continue;
                     };
-                    match venue.open(&Candidate::of_mint(cand.pool, *coin), store) {
+                    let at = match cand.known {
+                        true => Candidate::account(cand.pool),
+                        false => Candidate::of_mint(cand.pool, *coin),
+                    };
+                    match venue.open(&at, store) {
                         Ok(pool) => {
                             trades |= venue.trading(Role::Pool, &account.data) != Some(false);
                             if first {
@@ -276,7 +280,7 @@ impl Index {
                                 pool,
                                 coin: *coin,
                                 place: cand.place,
-                                successor: false,
+                                successor: cand.known,
                             });
                         }
                         Err(Refusal::NotHeld(k)) => {
@@ -359,6 +363,14 @@ impl Index {
                 cands.push(Cand {
                     pool: c.pool,
                     place: place as u16,
+                    known: false,
+                });
+            }
+            for pool in venue.known(coin) {
+                cands.push(Cand {
+                    pool,
+                    place: place as u16,
+                    known: true,
                 });
             }
         }
@@ -377,6 +389,7 @@ impl Index {
                 cands.push(Cand {
                     pool: c.pool,
                     place: place as u16,
+                    known: false,
                 });
             }
         }

@@ -218,9 +218,7 @@ pub fn scanned(
     mint: &Address,
     reads: &[Read],
 ) -> Vec<PoolNote> {
-    let mut out = censused(registry, venue, filter, reads);
-    out.retain(|note| note.mints.contains(mint));
-    out
+    noted(registry, venue, filter, Some(mint), reads)
 }
 
 /// **The notes of the pools a scan found**, from the accounts it named,
@@ -231,6 +229,19 @@ pub fn censused(
     registry: &Registry,
     venue: VenueId,
     filter: &ScanFilter,
+    reads: &[Read],
+) -> Vec<PoolNote> {
+    noted(registry, venue, filter, None, reads)
+}
+
+/// The notes of the pools of `reads`, those of `mint` where one is given.
+/// Of an account of several pairs, the first the mint is of: its note
+/// brings the account, and the account every pair.
+fn noted(
+    registry: &Registry,
+    venue: VenueId,
+    filter: &ScanFilter,
+    mint: Option<&Address>,
     reads: &[Read],
 ) -> Vec<PoolNote> {
     let Some(v) = registry.by_id(venue) else {
@@ -246,7 +257,10 @@ pub fn censused(
         {
             continue;
         }
-        let Some(named) = v.names(Role::Pool, &account.data) else {
+        let named = (0..v.pairs(&account.data))
+            .filter_map(|pair| v.names_pair(Role::Pool, &account.data, pair))
+            .find(|named| mint.is_none_or(|mint| named.mints.contains(mint)));
+        let Some(named) = named else {
             continue;
         };
         out.push(PoolNote::new(

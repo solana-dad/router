@@ -535,7 +535,18 @@ fn native<M: Market>(m: &M, path: &Path) -> bool {
 /// **Whether two routes may go together in a split**: no pool in common,
 /// at most [`SPLIT_STEPS`] steps together, neither through native SOL.
 fn admits<M: Market>(m: &M, a: &Path, b: &Path) -> bool {
-    apart(a, b) && !native(m, a) && !native(m, b)
+    apart(a, b) && !native(m, a) && !native(m, b) && !one_account(m, a, b)
+}
+
+/// Whether two routes of no pool in common cross two pairs of one account.
+fn one_account<M: Market>(m: &M, a: &Path, b: &Path) -> bool {
+    a.iter().any(|&(pool, ..)| {
+        let Some(key) = m.pool(pool).map(|pin| pin.held().key) else {
+            return false;
+        };
+        b.iter()
+            .any(|&(other, ..)| m.pool(other).is_some_and(|pin| pin.held().key == key))
+    })
 }
 
 /// No pool in common, and at most [`SPLIT_STEPS`] steps together.

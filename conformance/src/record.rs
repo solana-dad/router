@@ -18,13 +18,14 @@ use dad_token::address::{
     ASSOCIATED_TOKEN_PROGRAM, CLOCK_SYSVAR, RENT_SYSVAR, TOKEN_2022_PROGRAM, TOKEN_PROGRAM,
 };
 use dad_venue::{
-    Account, Accounts, Address, Candidate, Clock, Decline, Held, LegReq, Mode, Pool, Query,
-    Refusal, Venue, Walk,
+    Account, Accounts, Address, Clock, Decline, Held, LegReq, Mode, Pool, Query, Refusal, Venue,
+    Walk,
 };
 
 use crate::bench::{wallet, WALLETS};
 use crate::case::{Case, ClockAt, Recorded};
 use crate::local::Source;
+use crate::pairs::{held_of, named_by};
 use crate::rpc::Fetched;
 
 /// The amounts a pool is asked for, each way and in each mode.
@@ -81,7 +82,7 @@ fn open(
     snapshot: &Snapshot,
 ) -> Result<Arc<dyn Pool>, Refusal> {
     let mut first = None;
-    for candidate in std::iter::once(Candidate::account(*address)).chain(venue.derive(address)) {
+    for candidate in named_by(venue, address, snapshot) {
         match venue.open(&candidate, snapshot) {
             Ok(pool) => return Ok(pool),
             Err(refusal) => {
@@ -122,6 +123,32 @@ fn wanted(
         Err(refusal) => return Err(format!("{address}: {refusal}")),
     };
     keys.insert(pool.key());
+    asks(&*pool, snapshot, clock, &mut keys);
+    // Every other pair of its account whose two mints are held.
+    let there = |key: &Address| matches!(snapshot.accounts.get(key), Some(Some(_)));
+    if let Held::Present(account) = snapshot.get(&pool.key()) {
+        let mut pairs = held_of(venue, &pool.key(), &account.data, there);
+        // One pair is the pool opened above, by its mint where it takes one.
+        pairs.retain(|_| venue.pairs(&account.data) > 1);
+        for pair in pairs {
+            match venue.open(&pair, snapshot) {
+                Ok(pool) => asks(&*pool, snapshot, clock, &mut keys),
+                Err(refusal) => return Err(format!("{address}, {}: {refusal}", pair.pair)),
+            }
+        }
+    }
+    // The wallets are the bench's own.
+    for who in 0..WALLETS {
+        keys.remove(&wallet(who));
+    }
+    Ok(Wanted {
+        keys,
+        pool: Some(pool),
+    })
+}
+
+/// Adds every address the swaps of `pool` read and name on this snapshot.
+fn asks(pool: &dyn Pool, snapshot: &Snapshot, clock: &Clock, keys: &mut BTreeSet<Address>) {
     let pair = pool.pair();
     for (input, output) in [(pair.base, pair.quote), (pair.quote, pair.base)] {
         keys.extend([input.mint, input.token_program]);
@@ -199,14 +226,6 @@ fn wanted(
             }
         }
     }
-    // The wallets are the bench's own.
-    for who in 0..WALLETS {
-        keys.remove(&wallet(who));
-    }
-    Ok(Wanted {
-        keys,
-        pool: Some(pool),
-    })
 }
 
 /// **Records the case of `address`'s pool for the module named `venue`**
@@ -348,6 +367,11 @@ pub fn record(
             },
         );
     }
+    // A program's data account is what the case names the program by.
+    let code: BTreeSet<Address> = (case.programs.iter())
+        .filter_map(|(address, program)| program.data_account(address))
+        .collect();
+    case.accounts.retain(|key, _| !code.contains(key));
     case.save(folder)?;
     let bytes: usize = case.accounts.values().map(|a| a.data.len()).sum();
     println!(

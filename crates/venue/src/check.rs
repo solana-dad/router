@@ -492,7 +492,8 @@ const TRADING_AMOUNT: u64 = 1_000;
 /// the pool opened from it, on the state `accounts` holds at `clock`: the
 /// pool's own account and every account its quotes read are held.
 ///
-/// 1. **names** ([`Venue::names`]): the account's two mints are the
+/// 1. **names** ([`Venue::names`], or [`Venue::names_pair`] of an account
+///    of several pairs): the account's two mints are the
 ///    pool's pair, base then quote, and the vault named for a mint is the
 ///    token account of that mint the pool reads, where it reads one, and
 ///    a token account of that mint wherever it is held. None may be named
@@ -509,8 +510,8 @@ const TRADING_AMOUNT: u64 = 1_000;
 ///    the bytes': a caller pins which of its cases are;
 /// 3. **scan** ([`Venue::scan`]): for each mint the account carries, a
 ///    scan of that mint finds the pool, where the pool is not derived
-///    from one of its mints ([`Venue::derive`]) or the venue gives scans
-///    of that mint at all.
+///    from one of its mints ([`Venue::derive`]) nor known for one
+///    ([`Venue::known`]), or the venue gives scans of that mint at all.
 ///
 /// The error says which does not hold.
 pub fn bytes(
@@ -554,8 +555,11 @@ fn held_bytes(
         data.windows(32).any(|field| field == mint)
     };
 
-    // 1. The pair.
-    let named = venue.names(Role::Pool, data);
+    // 1. The pair: of an account of several, the pool's own.
+    let named = (0..venue.pairs(data))
+        .filter_map(|at| venue.names_pair(Role::Pool, data, at))
+        .find(|named| named.mints == sides.map(|side| side.mint))
+        .or_else(|| venue.names(Role::Pool, data));
     match named {
         None if sides.iter().all(|side| carries(&side.mint)) => {
             return Err(format!(
@@ -674,9 +678,10 @@ fn held_bytes(
     }
 
     // 3. Found from its mints.
-    let derived = sides
-        .iter()
-        .any(|side| venue.derive(&side.mint).iter().any(|c| c.pool == key));
+    let derived = sides.iter().any(|side| {
+        venue.derive(&side.mint).iter().any(|c| c.pool == key)
+            || venue.known(&side.mint).contains(&key)
+    });
     for side in sides.iter().filter(|side| carries(&side.mint)) {
         let scans = venue.scan(&side.mint);
         let found = scans.iter().any(|scan| scan.matches(&account.owner, data));

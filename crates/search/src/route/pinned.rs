@@ -286,7 +286,11 @@ fn pair<M: Market>(
     }
     s.routes
         .iter()
-        .filter(|route| !priced.iter().any(|(pinned, _)| pinned.shares_a_pool(route)))
+        .filter(|route| {
+            !priced
+                .iter()
+                .any(|(pinned, _)| pinned.shares_a_pool(&s.prices, route))
+        })
         .find_map(|route| {
             let other = route.said(&s.prices, ask.input, ask.output);
             let proportional = fees::proportional(p.m, p.clock.epoch, &other).ok()?;

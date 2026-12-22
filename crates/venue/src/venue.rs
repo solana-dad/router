@@ -22,12 +22,19 @@ use crate::row::Row;
 pub struct Candidate {
     pub pool: Address,
     pub mint: Option<Address>,
+    /// Which of the account's pairs to open, where it trades more than one
+    /// ([`Venue::pairs`]): its place, from 0.
+    pub pair: u16,
 }
 
 impl Candidate {
     /// A pool known by its address alone.
     pub const fn account(pool: Address) -> Candidate {
-        Candidate { pool, mint: None }
+        Candidate {
+            pool,
+            mint: None,
+            pair: 0,
+        }
     }
 
     /// A pool found from one of its mints.
@@ -35,6 +42,7 @@ impl Candidate {
         Candidate {
             pool,
             mint: Some(mint),
+            pair: 0,
         }
     }
 }
@@ -164,6 +172,35 @@ pub trait Venue: Send + Sync + 'static {
     /// for what other accounts say can still be named.
     fn names(&self, _role: Role, _data: &[u8]) -> Option<Named> {
         None
+    }
+
+    /// **How many pairs the pool of an account trades**, from its bytes
+    /// alone: one, the default, but for a pool of more than two mints,
+    /// which trades each two of them. Every pair is a pool of its own to a
+    /// caller ([`Candidate::pair`]), its [`Pool::key`] the one account: a
+    /// swap on one moves the others, so no route crosses two of them.
+    /// Asked of an account whose role is [`Role::Pool`].
+    fn pairs(&self, _data: &[u8]) -> u16 {
+        1
+    }
+
+    /// **What the account says of the pair at the place `pair`**
+    /// ([`Venue::pairs`]), as [`Venue::names`] says it of a pool of one:
+    /// that answer for the first, the default, and nothing of the others.
+    fn names_pair(&self, role: Role, data: &[u8], pair: u16) -> Option<Named> {
+        match pair {
+            0 => self.names(role, data),
+            _ => None,
+        }
+    }
+
+    /// **The pools of `mint` the module knows by their addresses**: those
+    /// of a program that makes no more, whose accounts do not carry their
+    /// mints, so that neither a derivation nor a scan finds them. Pure.
+    /// Each names its pool alone: all its pairs are opened once its
+    /// account is held. Empty, the default.
+    fn known(&self, _mint: &Address) -> Vec<Address> {
+        Vec::new()
     }
 
     /// **Whether a pool trades, as its account's bytes say**: `Some(false)`

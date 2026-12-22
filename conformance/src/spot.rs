@@ -21,11 +21,12 @@ use std::sync::Arc;
 use dad_num::U256;
 use dad_token::fee::TransferFee;
 use dad_venue::check::{self, SpotHeld};
-use dad_venue::{Candidate, Mode, Pool, Query, Quoted, Refusal, Role, Venue, Walk};
+use dad_venue::{Mode, Pool, Query, Quoted, Refusal, Role, Venue, Walk};
 use solana_address::Address;
 
 use crate::bench::Bench;
 use crate::case::Case;
+use crate::pairs::held_by;
 use crate::proof::{self, Ran};
 
 /// **The pools of `venue` a case holds, opened from the bench as it is
@@ -36,15 +37,15 @@ pub fn pools(venue: &dyn Venue, case: &Case, bench: &Bench) -> Vec<Result<Arc<dy
     case.accounts
         .iter()
         .filter(|(_, account)| info.role(&account.owner, &account.data) == Some(Role::Pool))
-        .map(|(key, _)| {
+        .flat_map(|(key, _)| {
             let derived = case
                 .accounts
                 .keys()
                 .flat_map(|mint| venue.derive(mint))
                 .find(|candidate| candidate.pool == *key);
-            let candidate = derived.unwrap_or(Candidate::account(*key));
-            venue.open(&candidate, &bench.chain())
+            derived.map_or_else(|| held_by(venue, case, key), |candidate| vec![candidate])
         })
+        .map(|candidate| venue.open(&candidate, &bench.chain()))
         .collect()
 }
 
