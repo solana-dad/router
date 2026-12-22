@@ -179,6 +179,43 @@ fn the_descriptor_and_the_bytes_hold() {
     check::bytes(&MODULE, &*pool, &chain, &CLOCK).unwrap();
 }
 
+/// **A pool of three coins is a pair of each two of them**, each priced on
+/// its own two and swapped by their places; it has no fourth.
+#[test]
+fn a_pool_of_three_trades_each_two_of_its_coins() {
+    const MINT_C: Address = key(4);
+    let mut bytes = pool_bytes(16);
+    let second = PoolState::COINS_AT + 368;
+    bytes.copy_within(second..second + 368, second + 368);
+    bytes[PoolState::MINTS_AT[2]..][..32].copy_from_slice(MINT_C.as_ref());
+    bytes[PoolState::COUNT_AT] = 3;
+    assert_eq!(MODULE.pairs(&bytes), 3);
+    let chain = chain_of(bytes.clone(), key(90)).with(MINT_C, TOKEN_PROGRAM, mint_bytes());
+    let at = |pair| Candidate {
+        pair,
+        ..Candidate::account(POOL)
+    };
+    for (pair, mints, places) in [
+        (0, [MINT_A, MINT_B], [0, 1]),
+        (1, [MINT_A, MINT_C], [0, 2]),
+        (2, [MINT_B, MINT_C], [1, 2]),
+    ] {
+        let named = MODULE.names_pair(Role::Pool, &bytes, pair).unwrap();
+        assert_eq!(named.mints, mints);
+        let pool = MODULE.open(&at(pair), &chain).unwrap();
+        let again = pool.reopen(&chain).unwrap().unwrap();
+        for pool in [pool, again] {
+            assert_eq!([pool.pair().base.mint, pool.pair().quote.mint], mints);
+            let quoted = pool.quote(&query(&chain, mints[0], 1_000_000, Mode::ExactIn));
+            assert!(quoted.is_ok());
+            let req = request(mints[0], mints[1], 1_000, 900, Mode::ExactIn);
+            let leg = pool.leg(&req, &chain, &CLOCK).unwrap();
+            assert_eq!(leg.swap.data[8..10], places);
+        }
+    }
+    assert!(MODULE.open(&at(3), &chain).is_err());
+}
+
 /// No quote beats the spot answer by more than the bound the pool
 /// declares, both ways, over a ladder of amounts; and a pool worked out
 /// answers as one that reads.
