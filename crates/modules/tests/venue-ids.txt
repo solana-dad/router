@@ -19,6 +19,7 @@ meteora-dbc 9
 meteora-dlmm 8
 moonit 12
 omnipair 178
+openbook-v2 197
 orca-v1 160
 orca-v2 161
 orca-whirlpool 10
@@ -35,5 +36,7 @@ saros 172
 saros-dlmm 173
 scale-amm 179
 stabble-clmm 175
+stabble-stable 138
+stabble-weighted 139
 stepn 168
 token-swap 162

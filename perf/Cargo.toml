@@ -94,6 +94,7 @@ dad-venue-moonit = { path = "../venues/moonit" }
 dad-venue-omnipair = { path = "../venues/omnipair" }
 dad-venue-orca-v1 = { path = "../venues/orca-v1" }
 dad-venue-orca-v2 = { path = "../venues/orca-v2" }
+dad-venue-openbook-v2 = { path = "../venues/openbook-v2" }
 dad-venue-orca-whirlpool = { path = "../venues/orca-whirlpool", features = ["count"] }
 dad-venue-pancakeswap = { path = "../venues/pancakeswap" }
 dad-venue-stabble-clmm = { path = "../venues/stabble-clmm" }
@@ -109,6 +110,8 @@ dad-venue-saros-dlmm = { path = "../venues/saros-dlmm" }
 dad-venue-stepn = { path = "../venues/stepn" }
 dad-venue-token-swap = { path = "../venues/token-swap" }
 dad-venue-saber = { path = "../venues/saber" }
+dad-venue-stabble-stable = { path = "../venues/stabble-stable" }
+dad-venue-stabble-weighted = { path = "../venues/stabble-weighted" }
 
 # The release's own, so that a time read here is of the same code.
 [profile.release]

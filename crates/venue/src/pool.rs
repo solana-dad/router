@@ -8,6 +8,7 @@
 //! through [`Accounts`] at the time of the call, so one opened pool serves
 //! any number of quotes on moving state.
 
+use std::num::NonZeroU64;
 use std::sync::Arc;
 
 use solana_address::Address;
@@ -379,6 +380,31 @@ pub trait Pool: Send + Sync {
     fn key(&self) -> Address;
 
     fn pair(&self) -> Pair;
+
+    /// Whether this pool's own instruction needs the `swap` program to
+    /// enforce the trader's minimum output. A pool declaring this cannot
+    /// be sent alone, even if its venue has no row in the deploy's config.
+    fn requires_swap_program(&self) -> bool {
+        false
+    }
+
+    /// **Whether a leg may leave part of its input of `input` in its
+    /// source**: a venue that fills whole lots (an order book's) takes
+    /// what its lots cost and leaves the rest. A route of the `swap`
+    /// program then holds its source to spend at most the input, not all
+    /// of it, and the trader to the route's floor, as an exact-out route
+    /// is; an account in the middle it takes from is not closed after the
+    /// route, which a remainder would make fail. `false`, the default: the
+    /// leg takes its input whole.
+    fn keeps_input(&self, _input: &Address) -> bool {
+        false
+    }
+
+    /// The atoms in one input lot where the venue's patchable amount is
+    /// expressed in lots. `None` means the amount is already in atoms.
+    fn amount_in_divisor(&self, _input: &Address) -> Option<NonZeroU64> {
+        None
+    }
 
     /// **Whether the module prices a
     /// [`Mode::ExactOut`](crate::Mode::ExactOut) query of `input` on this

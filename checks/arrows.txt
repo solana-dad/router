@@ -49,6 +49,9 @@ venues/orca-v1  -> dad-venue-token-swap
 venues/orca-v2  -> dad-venue-token-swap
 venues/penguin  -> dad-venue-token-swap
 venues/saros    -> dad-venue-token-swap
+# Stabble's weighted pools share the stable ones' vault program and its
+# reads.
+venues/stabble-weighted -> dad-venue-stabble-stable
 
 # Layer 0.
 dad-cells       ->

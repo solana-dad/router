@@ -191,6 +191,11 @@ pub fn modules() -> Vec<Module> {
             case: "orca-v2-sol-usdc",
         },
         Module {
+            name: "openbook-v2",
+            venue: &dad_venue_openbook_v2::MODULE,
+            case: "openbook-v2-deep",
+        },
+        Module {
             name: "orca-whirlpool",
             venue: &dad_venue_orca_whirlpool::MODULE,
             case: "orca-whirlpool-sol-usdc",
@@ -270,6 +275,16 @@ pub fn modules() -> Vec<Module> {
             venue: &dad_venue_saber::MODULE,
             case: "saber-usdc-usdt",
         },
+        Module {
+            name: "stabble-stable",
+            venue: &dad_venue_stabble_stable::MODULE,
+            case: "stabble-stable-usdt-usdc",
+        },
+        Module {
+            name: "stabble-weighted",
+            venue: &dad_venue_stabble_weighted::MODULE,
+            case: "stabble-weighted-usdc-sol",
+        },
     ]
 }
 
@@ -313,7 +328,7 @@ pub const MODULE_OPS: [&str; 22] = [
 /// the amount its spot answer is (`small_trade_bound.buy`,
 /// `small_trade_bound.sell`). A module that declares none answers it from
 /// the contract's default, which reads nothing.
-pub const DECLARES_A_BOUND: [&str; 13] = [
+pub const DECLARES_A_BOUND: [&str; 15] = [
     "dexlab",
     "fluxbeam",
     "gavel",
@@ -327,6 +342,8 @@ pub const DECLARES_A_BOUND: [&str; 13] = [
     "saros",
     "stepn",
     "token-swap",
+    "stabble-stable",
+    "stabble-weighted",
 ];
 
 /// **The calls a module's first use is counted on**, in the order they are

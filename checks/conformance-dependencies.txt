@@ -31,6 +31,7 @@ dad-venue-meteora-dbc   # a module under proof
 dad-venue-meteora-dlmm  # a module under proof
 dad-venue-moonit        # a module under proof
 dad-venue-omnipair      # a module under proof
+dad-venue-openbook-v2   # a module under proof
 dad-venue-orca-v1      # a module under proof
 dad-venue-orca-v2       # a module under proof
 dad-venue-orca-whirlpool  # a module under proof
@@ -47,6 +48,8 @@ dad-venue-saros         # a module under proof
 dad-venue-saros-dlmm    # a module under proof
 dad-venue-scale-amm    # a module under proof
 dad-venue-stabble-clmm  # a module under proof
+dad-venue-stabble-stable  # a module under proof
+dad-venue-stabble-weighted  # a module under proof
 dad-venue-stepn         # a module under proof
 dad-venue-token-swap   # a module under proof
 dad-verify              # the guard on upgrades: a program's build read where the chain keeps it, held to the executables the bench runs

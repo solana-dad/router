@@ -34,6 +34,7 @@ reference](docs/reference/http.md) and [the settings](docs/settings.md).
 | `venues/meteora-dlmm` | Meteora DLMM: liquidity in single-price bins, with a fee that grows with the bins crossed |
 | `venues/moonit` | Moonit: one launch curve per coin, paid in native SOL |
 | `venues/omnipair` | Omnipair: constant-product pairs that lend their reserves, priced with the interest owed at the clock's slot |
+| `venues/openbook-v2` | OpenBook V2: an order book, quoted by walking the resting orders and taken in whole lots |
 | `venues/orca-v1` | Orca V1: legacy constant-product pools on the original SPL Token Swap deploy |
 | `venues/orca-v2` | Orca V2: constant-product pools on Orca's second SPL Token Swap deploy |
 | `venues/orca-whirlpool` | Orca Whirlpool: concentrated liquidity under a fixed or adaptive fee |
@@ -50,6 +51,8 @@ reference](docs/reference/http.md) and [the settings](docs/settings.md).
 | `venues/saros-dlmm` | Saros DLMM: liquidity in single-price bins, a volatile fee, and an optional rewarder hook |
 | `venues/scale-amm` | Scale's AMM: constant-product pools over a fixed shift, on reserves the pool's own account keeps |
 | `venues/stabble-clmm` | Stabble CLMM: concentrated liquidity on a build of Raydium's program, a fixed fee taken from the input |
+| `venues/stabble-stable` | Stabble Stable Swap: stable-swap pools of two tokens whose balances the pool keeps, the amplification's ramp, the swap fee on the output, in a vault the pools share |
+| `venues/stabble-weighted` | Stabble Weighted Swap: weighted pools of two tokens whose balances the pool keeps, the power of their weights in the program's fixed point, the swap fee on the output, in a vault the pools share |
 | `venues/stepn` | StepN: constant-product pools on a deploy of SPL Token Swap |
 | `venues/token-swap` | Token Swap: SPL Token Swap's own deploy, and the base of the deploys built from its source |
 

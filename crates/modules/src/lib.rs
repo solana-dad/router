@@ -94,6 +94,9 @@ pub fn public() -> Vec<Module> {
             .decoder(&dad_venue_omnipair::DECODER)
             .swap_calls(ONE_SWAP)
             .experimental(),
+        Module::new(&dad_venue_openbook_v2::MODULE)
+            .swap_calls(LOTS_TAKEN)
+            .experimental(),
         Module::new(&dad_venue_orca_v1::MODULE)
             .decoder(&dad_venue_orca_v1::DECODER)
             .swap_calls(TAGGED_SWAP)
@@ -148,6 +151,12 @@ pub fn public() -> Vec<Module> {
         Module::new(&dad_venue_stabble_clmm::MODULE)
             .decoder(&dad_venue_stabble_clmm::decode::DECODER)
             .swap_calls(CONCENTRATED)
+            .experimental(),
+        Module::new(&dad_venue_stabble_stable::MODULE)
+            .swap_calls(STABBLE_SWAPS)
+            .experimental(),
+        Module::new(&dad_venue_stabble_weighted::MODULE)
+            .swap_calls(STABBLE_SWAPS)
             .experimental(),
         Module::new(&dad_venue_stepn::MODULE)
             .decoder(&dad_venue_stepn::DECODER)
@@ -246,6 +255,17 @@ const STABLE_SWAP: SwapCalls = SwapCalls {
     ..NONE
 };
 
+/// **stabble's pool swaps**: `swap` and `swap_v2`, told by their Anchor
+/// discriminators, each pinning its input; the weighted pools' program's
+/// are the same.
+const STABBLE_SWAPS: SwapCalls = SwapCalls {
+    exact_in: &[
+        &dad_venue_stabble_stable::program::instruction::SWAP,
+        &dad_venue_stabble_stable::program::instruction::SWAP_V2,
+    ],
+    ..NONE
+};
+
 /// **The decimal wrappers**: `deposit` wraps and `withdraw` unwraps, each
 /// pinning its input; what is no whole atom of the token given back stays
 /// with the trader.
@@ -268,6 +288,13 @@ const ARCHER_SWAP: SwapCalls = SwapCalls {
 /// it pins its input.
 const MANIFEST_SWAP: SwapCalls = SwapCalls {
     exact_in: &[&dad_venue_manifest::program::instruction::SWAP],
+    ..NONE
+};
+
+/// **An order book's take that settles in the call**, in lots: it pins its
+/// input.
+const LOTS_TAKEN: SwapCalls = SwapCalls {
+    exact_in: &[&dad_venue_openbook_v2::program::instruction::PLACE_TAKE_ORDER],
     ..NONE
 };
 

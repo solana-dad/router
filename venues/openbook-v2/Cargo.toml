@@ -1,0 +1,17 @@
+# dad-venue-openbook-v2: OpenBook V2, an order book whose resting orders sit
+# in two trees of 1,024 nodes, taken by one instruction in whole lots.
+[package]
+name = "dad-venue-openbook-v2"
+description = "OpenBook V2 as a protocol module: a central limit order book quoted by walking its resting orders in the program's lots, expired orders and full event heap included, and taken in whole lots through the swap program."
+version = "0.1.0"
+edition.workspace = true
+rust-version = "1.98"
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+# The addresses of a wallet's token accounts.
+dad-token = { path = "../../crates/token" }
+# The contract.
+dad-venue = { path = "../../crates/venue" }

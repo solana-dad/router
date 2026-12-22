@@ -45,6 +45,7 @@ dad-venue-meteora-damm-v2  # a module that is measured
 dad-venue-meteora-dbc   # a module that is measured
 dad-venue-meteora-dlmm  # a module that is measured
 dad-venue-moonit        # a module that is measured
+dad-venue-openbook-v2   # a module that is measured
 dad-venue-orca-v1       # a module that is measured
 dad-venue-orca-v2       # a module that is measured
 dad-venue-orca-whirlpool  # a module that is measured
@@ -61,6 +62,8 @@ dad-venue-saros         # a module that is measured
 dad-venue-saros-dlmm    # a module that is measured
 dad-venue-scale-amm    # a module that is measured
 dad-venue-stabble-clmm  # a module that is measured
+dad-venue-stabble-stable  # a module that is measured
+dad-venue-stabble-weighted  # a module that is measured
 dad-venue-stepn         # a module that is measured
 dad-venue-token-swap    # a module that is measured
 dad-wire                # the `swap` program's config a measured build is built against

@@ -58,6 +58,7 @@ dad-venue-meteora-damm-v2 = { path = "../venues/meteora-damm-v2" }
 dad-venue-meteora-dbc = { path = "../venues/meteora-dbc" }
 dad-venue-meteora-dlmm = { path = "../venues/meteora-dlmm" }
 dad-venue-moonit = { path = "../venues/moonit" }
+dad-venue-openbook-v2 = { path = "../venues/openbook-v2" }
 dad-venue-orca-whirlpool = { path = "../venues/orca-whirlpool" }
 dad-venue-orca-v1 = { path = "../venues/orca-v1" }
 dad-venue-orca-v2 = { path = "../venues/orca-v2" }
@@ -74,6 +75,8 @@ dad-venue-saros-dlmm = { path = "../venues/saros-dlmm" }
 dad-venue-stepn = { path = "../venues/stepn" }
 dad-venue-token-swap = { path = "../venues/token-swap" }
 dad-venue-saber = { path = "../venues/saber" }
+dad-venue-stabble-stable = { path = "../venues/stabble-stable" }
+dad-venue-stabble-weighted = { path = "../venues/stabble-weighted" }
 # The guard on upgrades: a program's build read where the chain keeps it,
 # held here to the executables the bench runs, and a program upgraded in
 # the SVM flagged in its slot.

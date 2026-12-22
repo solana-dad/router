@@ -145,6 +145,22 @@ fn manifest() {
     );
 }
 
+/// Every market names both mints and both vaults, and trades: what stops
+/// one is on the clock.
+#[test]
+fn openbook_v2() {
+    assert_eq!(
+        said("openbook-v2-", &dad_venue_openbook_v2::MODULE),
+        Said {
+            pools: 5,
+            named: 5,
+            vaults: 10,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
 /// Every pool names its coin and SOL with their vaults, SOL's the
 /// config's; none of the recorded pools is stopped or held back.
 #[test]
@@ -682,6 +698,38 @@ fn saber() {
             named: 7,
             vaults: 14,
             stopped: names(&["saber-paused"]),
+            held_back: Vec::new(),
+        }
+    );
+}
+
+/// Every pool trades; their tokens sit in a vault the pools share, which
+/// says nothing of a pool's balances.
+#[test]
+fn stabble_stable() {
+    assert_eq!(
+        said("stabble-stable-", &dad_venue_stabble_stable::MODULE),
+        Said {
+            pools: 6,
+            named: 6,
+            vaults: 0,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
+/// Every pool trades, an empty one too; the vault is shared, as the
+/// stable pools' is.
+#[test]
+fn stabble_weighted() {
+    assert_eq!(
+        said("stabble-weighted-", &dad_venue_stabble_weighted::MODULE),
+        Said {
+            pools: 7,
+            named: 7,
+            vaults: 0,
+            stopped: Vec::new(),
             held_back: Vec::new(),
         }
     );

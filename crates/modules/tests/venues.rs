@@ -25,7 +25,7 @@ struct Row {
 }
 
 /// Each folder of `venues/`, and its row.
-const ROWS: [Row; 39] = [
+const ROWS: [Row; 42] = [
     Row {
         folder: "add-decimals",
         dex: "Saber (Decimals)",
@@ -193,6 +193,12 @@ const ROWS: [Row; 39] = [
         dex: "Omnipair",
         aliases: &[],
         words: ["curve", "financials", "numeric", "none", "curve"],
+    },
+    Row {
+        folder: "openbook-v2",
+        dex: "OpenBook V2",
+        aliases: &[],
+        words: ["walk", "walk", "numeric", "none", "walk"],
     },
     Row {
         folder: "orca-v1",
@@ -365,6 +371,18 @@ const ROWS: [Row; 39] = [
         words: ["walk", "tick_walk", "closed_form", "both", "walk"],
     },
     Row {
+        folder: "stabble-stable",
+        dex: "Stabble Stable Swap",
+        aliases: &[],
+        words: ["curve", "financials", "numeric", "none", "independent"],
+    },
+    Row {
+        folder: "stabble-weighted",
+        dex: "Stabble Weighted Swap",
+        aliases: &[],
+        words: ["curve", "financials", "numeric", "none", "independent"],
+    },
+    Row {
         folder: "stepn",
         dex: "StepN",
         aliases: &[],
@@ -456,7 +474,7 @@ fn every_public_module_is_listed_in_todays_words() {
 /// go inside a route (`wireSafe`, as its module states a row of the `swap`
 /// program's config). Every one is `buildable` and `servable`, declines
 /// nothing, holds no pool, and has no verdict.
-const BEFORE_READY: [(&str, bool); 39] = [
+const BEFORE_READY: [(&str, bool); 42] = [
     ("PumpFun", true),
     ("PumpSwap", true),
     ("Raydium AMM V4", true),
@@ -495,7 +513,10 @@ const BEFORE_READY: [(&str, bool); 39] = [
     ("Stabble CLMM", true),
     ("Omnipair", true),
     ("Scale Amm", true),
+    ("Stabble Stable Swap", true),
+    ("Stabble Weighted Swap", true),
     ("Gavel", true),
+    ("OpenBook V2", true),
 ];
 
 /// **Before the router has started, `/venues` answers as it does while not

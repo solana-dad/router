@@ -1000,13 +1000,15 @@ fn a_groups_reads_are_checked_where_spec_4_6_1_says() {
 }
 
 /// The public modules this bench builds.
-fn public_modules() -> [&'static dyn dad_venue::Venue; 21] {
+fn public_modules() -> [&'static dyn dad_venue::Venue; 27] {
     [
+        &dad_venue_add_decimals::MODULE,
         &dad_venue_archer::MODULE,
         &dad_venue_byreal::MODULE,
         &dad_venue_deriverse::MODULE,
         &dad_venue_dlmm_pro::MODULE,
         &dad_venue_fluxbeam::MODULE,
+        &dad_venue_gavel::MODULE,
         &dad_venue_heaven::MODULE,
         &dad_venue_juplend::MODULE,
         &dad_venue_manifest::MODULE,
@@ -1015,6 +1017,7 @@ fn public_modules() -> [&'static dyn dad_venue::Venue; 21] {
         &dad_venue_meteora_dbc::MODULE,
         &dad_venue_meteora_dlmm::MODULE,
         &dad_venue_moonit::MODULE,
+        &dad_venue_openbook_v2::MODULE,
         &dad_venue_orca_whirlpool::MODULE,
         &dad_venue_pancakeswap::MODULE,
         &dad_venue_pumpfun::MODULE,
@@ -1023,13 +1026,16 @@ fn public_modules() -> [&'static dyn dad_venue::Venue; 21] {
         &dad_venue_raydium_cpmm::MODULE,
         &dad_venue_raydium_launchlab::MODULE,
         &dad_venue_raydium_v4::MODULE,
+        &dad_venue_saber::MODULE,
+        &dad_venue_stabble_stable::MODULE,
+        &dad_venue_stabble_weighted::MODULE,
     ]
 }
 
 /// The modules the reference deploy has no row for yet: a row is written
 /// once its module is merged (`program/README.md`). Until then their pools
 /// are swapped on directly, and not inside a route.
-const NO_ROW_YET: [&str; 0] = [];
+const NO_ROW_YET: [&str; 2] = ["StabbleStableSwap", "StabbleWeightedSwap"];
 
 /// **Each public module's row is the reference deploy's.** The swap
 /// deploy's case records, slot by slot, the row its config held for the

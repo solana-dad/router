@@ -64,6 +64,7 @@ fn modules() -> Vec<(&'static str, &'static dyn Venue)> {
         ("meteora-dlmm", &dad_venue_meteora_dlmm::MODULE),
         ("moonit", &dad_venue_moonit::MODULE),
         ("omnipair", &dad_venue_omnipair::MODULE),
+        ("openbook-v2", &dad_venue_openbook_v2::MODULE),
         ("orca-v1", &dad_venue_orca_v1::MODULE),
         ("orca-v2", &dad_venue_orca_v2::MODULE),
         ("orca-whirlpool", &dad_venue_orca_whirlpool::MODULE),
@@ -80,6 +81,8 @@ fn modules() -> Vec<(&'static str, &'static dyn Venue)> {
         ("saros-dlmm", &dad_venue_saros_dlmm::MODULE),
         ("scale-amm", &dad_venue_scale_amm::MODULE),
         ("stabble-clmm", &dad_venue_stabble_clmm::MODULE),
+        ("stabble-stable", &dad_venue_stabble_stable::MODULE),
+        ("stabble-weighted", &dad_venue_stabble_weighted::MODULE),
         ("stepn", &dad_venue_stepn::MODULE),
         ("token-swap", &dad_venue_token_swap::MODULE),
     ]
@@ -338,6 +341,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("omnipair", 7),
             ("orca-v1", 4),
             ("orca-v2", 7),
+            ("openbook-v2", 5),
             ("orca-whirlpool", 10),
             ("pancakeswap", 3),
             ("penguin", 4),
@@ -354,6 +358,8 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("stabble-clmm", 5),
             ("stepn", 4),
             ("token-swap", 6),
+            ("stabble-stable", 6),
+            ("stabble-weighted", 7),
         ]
     );
     assert_eq!(
@@ -379,6 +385,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("omnipair", 14),
             ("orca-v1", 10),
             ("orca-v2", 16),
+            ("openbook-v2", 11),
             ("pancakeswap", 1),
             ("penguin", 10),
             ("pumpfun", 19),
@@ -394,6 +401,8 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("stabble-clmm", 4),
             ("stepn", 8),
             ("token-swap", 16),
+            ("stabble-stable", 12),
+            ("stabble-weighted", 16),
         ],
         "the ways and modes with no swap"
     );
@@ -437,6 +446,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("omnipair", 100_000),
             ("orca-v1", 21_000),
             ("orca-v2", 59_000),
+            ("openbook-v2", 40_000),
             ("orca-whirlpool", 27_145),
             ("pancakeswap", 90_569),
             ("penguin", 66_000),
@@ -453,6 +463,8 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("stabble-clmm", 113_559),
             ("stepn", 60_000),
             ("token-swap", 66_000),
+            ("stabble-stable", 98_000),
+            ("stabble-weighted", 58_000),
         ],
         "the least a leg of each module declared in the proof"
     );
@@ -937,6 +949,27 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
                 0
             ),
             (
+                "openbook-v2",
+                Before::There,
+                (18, 36, 0, 0),
+                room(19_897, 301),
+                0
+            ),
+            (
+                "openbook-v2",
+                Before::Absent,
+                (18, 18, 18, 0),
+                room(21_635, 281),
+                0
+            ),
+            (
+                "openbook-v2",
+                Before::Lamports,
+                (18, 18, 0, 18),
+                room(22_251, 276),
+                0
+            ),
+            (
                 "orca-whirlpool",
                 Before::There,
                 (79, 158, 0, 0),
@@ -1252,6 +1285,48 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
                 Before::Lamports,
                 (16, 16, 0, 16),
                 room(28_808, 275),
+                0
+            ),
+            (
+                "stabble-stable",
+                Before::There,
+                (24, 48, 0, 0),
+                room(39_823, 294),
+                0
+            ),
+            (
+                "stabble-stable",
+                Before::Absent,
+                (24, 24, 24, 0),
+                room(43_801, 282),
+                0
+            ),
+            (
+                "stabble-stable",
+                Before::Lamports,
+                (24, 24, 0, 24),
+                room(44_417, 280),
+                0
+            ),
+            (
+                "stabble-weighted",
+                Before::There,
+                (21, 42, 0, 0),
+                room(32_485, 297),
+                0
+            ),
+            (
+                "stabble-weighted",
+                Before::Absent,
+                (21, 21, 21, 0),
+                room(36_463, 282),
+                0
+            ),
+            (
+                "stabble-weighted",
+                Before::Lamports,
+                (21, 21, 0, 21),
+                room(37_079, 279),
                 0
             ),
         ],
@@ -1593,6 +1668,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             ),
             (
                 "found, and absent",
+                "openbook-v2",
+                18,
+                8_730,
+                none,
+                Some(9_311)
+            ),
+            (
+                "found, and absent",
                 "orca-whirlpool",
                 79,
                 16_211,
@@ -1697,6 +1780,22 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 8730,
                 (0, 0),
                 Some(17375)
+            ),
+            (
+                "found, and absent",
+                "stabble-stable",
+                24,
+                15_746,
+                none,
+                Some(24_007)
+            ),
+            (
+                "found, and absent",
+                "stabble-weighted",
+                21,
+                15_485,
+                none,
+                Some(16_669)
             ),
             (
                 "found, and lamports",
@@ -1884,6 +1983,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             ),
             (
                 "found, and lamports",
+                "openbook-v2",
+                18,
+                11_811,
+                none,
+                Some(6_230)
+            ),
+            (
+                "found, and lamports",
                 "orca-whirlpool",
                 79,
                 19_292,
@@ -2009,6 +2116,22 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 11811,
                 (0, 0),
                 Some(14294)
+            ),
+            (
+                "found, and lamports",
+                "stabble-stable",
+                24,
+                18_827,
+                none,
+                Some(20_926)
+            ),
+            (
+                "found, and lamports",
+                "stabble-weighted",
+                21,
+                18_566,
+                none,
+                Some(13_588)
             ),
             (
                 "absent, and lamports",
@@ -2196,6 +2319,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             ),
             (
                 "absent, and lamports",
+                "openbook-v2",
+                18,
+                2_797,
+                none,
+                Some(17_047)
+            ),
+            (
+                "absent, and lamports",
                 "orca-whirlpool",
                 79,
                 2_815,
@@ -2321,6 +2452,22 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 2797,
                 (0, 0),
                 Some(25111)
+            ),
+            (
+                "absent, and lamports",
+                "stabble-stable",
+                24,
+                2_815,
+                none,
+                Some(40_720)
+            ),
+            (
+                "absent, and lamports",
+                "stabble-weighted",
+                21,
+                2_815,
+                none,
+                Some(26_749)
             ),
         ],
         "by what the copy said and what the chain had, and by module: the swaps whose \
@@ -2628,6 +2775,14 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
             ("found, and absent", "orca-v2", 8, 17804, (0, 0), Some(6366)),
             (
                 "found, and absent",
+                "openbook-v2",
+                2,
+                17_804,
+                none,
+                Some(1_275)
+            ),
+            (
+                "found, and absent",
                 "orca-whirlpool",
                 32,
                 25_285,
@@ -2716,6 +2871,22 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 23_966,
                 (0, 0),
                 Some(3_649)
+            ),
+            (
+                "found, and absent",
+                "stabble-stable",
+                4,
+                17_804,
+                none,
+                Some(39_881)
+            ),
+            (
+                "found, and absent",
+                "stabble-weighted",
+                6,
+                17_804,
+                none,
+                Some(20_141)
             ),
             (
                 "found, and lamports",
@@ -2857,6 +3028,14 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
             ),
             (
                 "found, and lamports",
+                "openbook-v2",
+                2,
+                23_966,
+                (1, 4_887),
+                Some(8_891)
+            ),
+            (
+                "found, and lamports",
                 "orca-whirlpool",
                 32,
                 31_447,
@@ -2959,6 +3138,22 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 5_938,
                 (0, 0),
                 Some(25_282)
+            ),
+            (
+                "found, and lamports",
+                "stabble-stable",
+                4,
+                23_966,
+                none,
+                Some(33_719)
+            ),
+            (
+                "found, and lamports",
+                "stabble-weighted",
+                6,
+                23_966,
+                none,
+                Some(13_979)
             ),
             (
                 "absent, and lamports",
@@ -3114,6 +3309,14 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
             ),
             (
                 "absent, and lamports",
+                "openbook-v2",
+                2,
+                5_938,
+                none,
+                Some(16_746)
+            ),
+            (
+                "absent, and lamports",
                 "orca-whirlpool",
                 32,
                 5_938,
@@ -3215,6 +3418,22 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 5938,
                 (0, 0),
                 Some(28046)
+            ),
+            (
+                "absent, and lamports",
+                "stabble-stable",
+                4,
+                5_938,
+                none,
+                Some(55_352)
+            ),
+            (
+                "absent, and lamports",
+                "stabble-weighted",
+                6,
+                5_938,
+                none,
+                Some(35_612)
             ),
         ],
         "by what the copy said and what the chain had, and by module: the swaps whose two \
@@ -3334,9 +3553,11 @@ struct Own {
 /// The modules whose programs look through the account they pay into for
 /// the memo it wants, hand the two accounts to a market that reads them
 /// again, or read both whole more than once, and burn more there than
-/// [`OWN_READ_UNITS`] counts. Bonkswap and Guacswap also receive the
-/// trader's accounts as the referrer's.
-const READ_THEM_MORE: [&str; 10] = [
+/// [`OWN_READ_UNITS`] counts; and OpenBook V2, whose program burns up to 49
+/// for each beside the calls. Bonkswap and Guacswap also receive the
+/// trader's accounts as the referrer's. stabble's programs read both
+/// through Anchor's token interface, extensions and all.
+const READ_THEM_MORE: [&str; 13] = [
     "add-decimals",
     "aldrin",
     "bonkswap",
@@ -3345,8 +3566,11 @@ const READ_THEM_MORE: [&str; 10] = [
     "guacswap",
     "juplend",
     "meteora-dlmm",
+    "openbook-v2",
     "orca-whirlpool",
     "saros-dlmm",
+    "stabble-stable",
+    "stabble-weighted",
 ];
 
 /// The modules whose programs burn the base out of the trader's account
@@ -3582,6 +3806,7 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("omnipair", 13, 0),
             ("orca-v1", 0, 0),
             ("orca-v2", 0, 0),
+            ("openbook-v2", 49, 0),
             ("orca-whirlpool", 214, 0),
             ("pancakeswap", 28, 0),
             ("penguin", 0, 0),
@@ -3598,6 +3823,8 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("stabble-clmm", 26, 0),
             ("stepn", 0, 0),
             ("token-swap", 0, 0),
+            ("stabble-stable", 273, 0),
+            ("stabble-weighted", 273, 0),
         ],
         "by module: what the venue's program burnt more beside the calls with one account \
          alone at its costliest, the other as made, at the most; and with both on a leg of one \
@@ -3652,6 +3879,7 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("omnipair", (28, 0), 33, 26, 13_102, 0),
             ("orca-v1", (12, 0), 6, 0, 4_019, 0),
             ("orca-v2", (24, 0), 6, 0, 9_980, 0),
+            ("openbook-v2", (18, 0), 104, 98, 8_581, 0),
             ("orca-whirlpool", (79, 23), 503, 227, 2_216, 0),
             ("pancakeswap", (20, 14), 382, 48, 23_781, 0),
             ("penguin", (12, 0), 6, 0, 11_234, 0),
@@ -3668,6 +3896,8 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("stabble-clmm", (24, 0), 53, 46, 19_155, 0),
             ("stepn", (16, 0), 6, 0, 10_617, 0),
             ("token-swap", (16, 0), 6, 0, 11_543, 0),
+            ("stabble-stable", (24, 8), 622, 288, 16_834, 0),
+            ("stabble-weighted", (21, 2), 349, 286, 14_106, 0),
         ],
         "by module: the swaps, those of a mint under Token-2022; what the accounts at their \
          costliest cost a leg at the most, and of it the venue's program beside the calls; \

@@ -792,6 +792,7 @@ dependencies = [
  "dad-venue-meteora-dlmm",
  "dad-venue-moonit",
  "dad-venue-omnipair",
+ "dad-venue-openbook-v2",
  "dad-venue-orca-v1",
  "dad-venue-orca-v2",
  "dad-venue-orca-whirlpool",
@@ -808,6 +809,8 @@ dependencies = [
  "dad-venue-saros-dlmm",
  "dad-venue-scale-amm",
  "dad-venue-stabble-clmm",
+ "dad-venue-stabble-stable",
+ "dad-venue-stabble-weighted",
  "dad-venue-stepn",
  "dad-venue-token-swap",
  "dad-verify",
@@ -1097,6 +1100,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "dad-venue-openbook-v2"
+version = "0.1.0"
+dependencies = [
+ "dad-token",
+ "dad-venue",
+]
+
+[[package]]
 name = "dad-venue-orca-v1"
 version = "0.1.0"
 dependencies = [
@@ -1257,6 +1268,25 @@ dependencies = [
  "dad-decode",
  "dad-venue",
  "dad-venue-raydium-clmm",
+]
+
+[[package]]
+name = "dad-venue-stabble-stable"
+version = "0.1.0"
+dependencies = [
+ "dad-num",
+ "dad-token",
+ "dad-venue",
+]
+
+[[package]]
+name = "dad-venue-stabble-weighted"
+version = "0.1.0"
+dependencies = [
+ "dad-num",
+ "dad-token",
+ "dad-venue",
+ "dad-venue-stabble-stable",
 ]
 
 [[package]]

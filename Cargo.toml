@@ -52,6 +52,7 @@ members = [
     "venues/manifest",
     "venues/meteora-dlmm",
     "venues/moonit",
+    "venues/openbook-v2",
     "venues/orca-whirlpool",
     "venues/omnipair",
     "venues/orca-v1",
@@ -71,6 +72,8 @@ members = [
     "venues/saros-dlmm",
     "venues/scale-amm",
     "venues/saber",
+    "venues/stabble-stable",
+    "venues/stabble-weighted",
 ]
 # The fuzz targets need a nightly toolchain and are a workspace of their own.
 exclude = ["crates/wire/fuzz"]

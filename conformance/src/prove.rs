@@ -64,7 +64,7 @@ pub const TRANSCRIPT: &str = "DAD_CONFORMANCE_TRANSCRIPT";
 
 /// The modules, each under the name of its folder in `venues/`, which is
 /// what its cases' names start with and its proofs are named by.
-pub fn modules() -> [(&'static str, &'static dyn Venue); 39] {
+pub fn modules() -> [(&'static str, &'static dyn Venue); 42] {
     [
         ("add-decimals", &dad_venue_add_decimals::MODULE),
         ("aldrin", &dad_venue_aldrin::MODULE),
@@ -87,6 +87,7 @@ pub fn modules() -> [(&'static str, &'static dyn Venue); 39] {
         ("meteora-dlmm", &dad_venue_meteora_dlmm::MODULE),
         ("moonit", &dad_venue_moonit::MODULE),
         ("omnipair", &dad_venue_omnipair::MODULE),
+        ("openbook-v2", &dad_venue_openbook_v2::MODULE),
         ("orca-v1", &dad_venue_orca_v1::MODULE),
         ("orca-v2", &dad_venue_orca_v2::MODULE),
         ("orca-whirlpool", &dad_venue_orca_whirlpool::MODULE),
@@ -103,6 +104,8 @@ pub fn modules() -> [(&'static str, &'static dyn Venue); 39] {
         ("saros-dlmm", &dad_venue_saros_dlmm::MODULE),
         ("scale-amm", &dad_venue_scale_amm::MODULE),
         ("stabble-clmm", &dad_venue_stabble_clmm::MODULE),
+        ("stabble-stable", &dad_venue_stabble_stable::MODULE),
+        ("stabble-weighted", &dad_venue_stabble_weighted::MODULE),
         ("stepn", &dad_venue_stepn::MODULE),
         ("token-swap", &dad_venue_token_swap::MODULE),
     ]

@@ -10,7 +10,7 @@
 use std::path::Path;
 
 /// Each folder of `venues/`, its module's identifier and its label.
-const MODULES: [(&str, &str, &str); 39] = [
+const MODULES: [(&str, &str, &str); 42] = [
     ("add-decimals", "SaberDecimals", "Saber (Decimals)"),
     ("aldrin", "Aldrin", "Aldrin"),
     ("archer", "Archer", "Archer"),
@@ -32,6 +32,7 @@ const MODULES: [(&str, &str, &str); 39] = [
     ("meteora-dlmm", "MeteoraDlmm", "Meteora DLMM"),
     ("moonit", "Moonit", "Moonit"),
     ("omnipair", "Omnipair", "Omnipair"),
+    ("openbook-v2", "OpenBookV2", "OpenBook V2"),
     ("orca-v1", "OrcaV1", "Orca V1"),
     ("orca-v2", "OrcaV2", "Orca V2"),
     ("orca-whirlpool", "OrcaWhirlpool", "Orca Whirlpool"),
@@ -48,8 +49,14 @@ const MODULES: [(&str, &str, &str); 39] = [
     ("saros-dlmm", "SarosDlmm", "Saros DLMM"),
     ("scale-amm", "ScaleAmm", "Scale Amm"),
     ("stabble-clmm", "StabbleClmm", "Stabble CLMM"),
+    ("stabble-stable", "StabbleStableSwap", "Stabble Stable Swap"),
     ("stepn", "StepN", "StepN"),
     ("token-swap", "TokenSwap", "Token Swap"),
+    (
+        "stabble-weighted",
+        "StabbleWeightedSwap",
+        "Stabble Weighted Swap",
+    ),
 ];
 
 /// The folders of `venues/` that hold a crate, in the order of their
@@ -128,7 +135,7 @@ fn public_registry_numbers_are_unique_and_pinned() {
 /// `includeDex`, `excludeDex` or a step's `label`. A spelling that named
 /// a venue and names none any more would make `excludeDex` let the venue
 /// through.
-const SPELLINGS: [(&str, &[&str]); 34] = [
+const SPELLINGS: [(&str, &[&str]); 37] = [
     ("Aldrin", &["Aldrin"]),
     ("Scale Amm", &["Scale Amm", "ScaleAmm"]),
     ("Archer", &["Archer"]),
@@ -170,6 +177,7 @@ const SPELLINGS: [(&str, &[&str]); 34] = [
     ),
     ("Meteora DLMM", &["MeteoraDLMM", "dlmm"]),
     ("Moonit", &["Moonshot"]),
+    ("OpenBook V2", &["OpenBook V2", "OpenBookV2"]),
     ("Orca V1", &["OrcaV1"]),
     ("Orca V2", &["OrcaV2", "orca-v2"]),
     ("Orca Whirlpool", &["Orca", "OrcaWhirlpool", "whirlpool"]),
@@ -225,6 +233,14 @@ const SPELLINGS: [(&str, &[&str]); 34] = [
     ("Token Swap", &["TokenSwap", "spl-token-swap"]),
     ("Saber", &["Saber"]),
     ("Saber (Decimals)", &["Saber (Decimals)", "SaberDecimals"]),
+    (
+        "Stabble Stable Swap",
+        &["Stabble Stable Swap", "StabbleStableSwap"],
+    ),
+    (
+        "Stabble Weighted Swap",
+        &["Stabble Weighted Swap", "StabbleWeightedSwap"],
+    ),
 ];
 
 #[test]

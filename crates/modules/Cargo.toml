@@ -35,6 +35,7 @@ dad-venue-meteora-dbc = { version = "0.1.0", path = "../../venues/meteora-dbc" }
 dad-venue-meteora-dlmm = { version = "0.1.1", path = "../../venues/meteora-dlmm" }
 dad-venue-moonit = { version = "0.1.0", path = "../../venues/moonit" }
 dad-venue-omnipair = { version = "0.1.0", path = "../../venues/omnipair" }
+dad-venue-openbook-v2 = { version = "0.1.0", path = "../../venues/openbook-v2" }
 dad-venue-orca-whirlpool = { version = "0.1.1", path = "../../venues/orca-whirlpool" }
 dad-venue-orca-v1 = { version = "0.1.0", path = "../../venues/orca-v1" }
 dad-venue-orca-v2 = { version = "0.1.0", path = "../../venues/orca-v2" }
@@ -53,6 +54,8 @@ dad-venue-scale-amm = { version = "0.1.0", path = "../../venues/scale-amm" }
 dad-venue-stepn = { version = "0.1.0", path = "../../venues/stepn" }
 dad-venue-token-swap = { version = "0.1.0", path = "../../venues/token-swap" }
 dad-venue-saber = { version = "0.1.0", path = "../../venues/saber" }
+dad-venue-stabble-stable = { version = "0.1.0", path = "../../venues/stabble-stable" }
+dad-venue-stabble-weighted = { version = "0.1.0", path = "../../venues/stabble-weighted" }
 
 
 [dev-dependencies]
