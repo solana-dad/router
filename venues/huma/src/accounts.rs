@@ -214,7 +214,7 @@ impl PoolState {
 }
 
 /// **Where a part of the pool's money is lent** (`DeploymentConfig`): the
-/// market's address, where it is one of Jupiter Lend Earn's.
+/// market's address, where it is one of Jupiter's lending.
 pub fn lent_on_jupiter(data: &[u8]) -> Option<Address> {
     if !data.starts_with(&account::DEPLOYMENT_CONFIG) || *data.get(9)? != 1 {
         return None;

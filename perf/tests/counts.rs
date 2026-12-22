@@ -1474,8 +1474,8 @@ const DERIVES_ITS_LENDER: [&str; 2] = ["huma.shape.sell", "huma.build.sell"];
 /// built for derives the wallet's addresses, each once: its row says how
 /// many.
 ///
-/// A withdrawal of Huma derives one: the account it keeps of a lender is
-/// of three seeds, the mode's among them, which is no key the thread
+/// A withdrawal from a pool of credit derives one: the account it keeps of
+/// a lender is of three seeds, the mode's among them, which is no key the thread
 /// remembers an address by.
 #[test]
 fn a_route_on_a_pool_that_is_followed_derives_nothing() {

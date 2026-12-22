@@ -47,7 +47,7 @@ venues/stabble-weighted -> dad-venue-stabble-stable
 venues/sanctum-single -> dad-venue-stake-pool
 venues/sanctum-multi -> dad-venue-stake-pool
 # What Jupiter's lending market holds is its liquidity program's to say,
-# and Huma lends its idle dollars there.
+# and a credit pool lends its idle dollars there.
 venues/jup-earn -> dad-venue-juplend
 venues/huma     -> dad-venue-jup-earn dad-venue-juplend
 

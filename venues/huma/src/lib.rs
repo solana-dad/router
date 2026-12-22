@@ -30,7 +30,7 @@
 //! - A withdrawal pays a fee that rises by steps as what the pool can pay
 //!   at once falls as a share of the pool, each step on the part that
 //!   lowers the share through it.
-//! - What the pool's own account lacks comes out of Jupiter Lend Earn,
+//! - What the pool's own account lacks comes out of Jupiter's lending,
 //!   which [`dad_venue_jup_earn`] reads and prices here too.
 //!
 //! # Guarantees

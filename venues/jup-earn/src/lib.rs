@@ -2,8 +2,8 @@
 //! interest-bearing one issued for it (jlUSDC for USDC), and back.
 //!
 //! A market is one token's. What is lent there it supplies to the same
-//! lending market that JupLend's pools trade on, and
-//! [`dad_venue_juplend`] reads and prices that market here too.
+//! lending market that the pools of [`dad_venue_juplend`] trade on, which
+//! reads and prices that market here too.
 //!
 //! Modules: [`program`] (addresses, discriminators), [`accounts`] (the
 //! market and its rewards, decoded without panicking), [`price`] (what the
@@ -133,7 +133,7 @@ static INFO: Info = Info {
             453_954_509,
         ),
     ],
-    // As JupLend's pools: its depth is its position in a market that both
+    // As the lending market's own pools: its depth is its position in a market that both
     // share, and a split through the two moves the same vault.
     words: dad_venue::Words {
         depth: Some("financials"),
