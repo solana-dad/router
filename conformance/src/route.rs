@@ -87,6 +87,7 @@ pub fn public() -> [&'static dyn Venue; 25] {
         &dad_venue_raydium_launchlab::MODULE,
         &dad_venue_raydium_v4::MODULE,
         &dad_venue_saber::MODULE,
+        &dad_venue_stabble_stable::MODULE,
     ]
 }
 

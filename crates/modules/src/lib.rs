@@ -100,6 +100,9 @@ pub fn public() -> Vec<Module> {
         Module::new(&dad_venue_saber::MODULE)
             .swap_calls(STABLE_SWAP)
             .experimental(),
+        Module::new(&dad_venue_stabble_stable::MODULE)
+            .swap_calls(STABBLE_SWAPS)
+            .experimental(),
     ]
 }
 
@@ -144,6 +147,16 @@ const SIDE_AND_TYPE: SwapCalls = SwapCalls {
 /// **A stable-swap pool**: the one-byte `Swap` tag pins the input.
 const STABLE_SWAP: SwapCalls = SwapCalls {
     exact_in: &[&dad_venue_saber::program::instruction::SWAP],
+    ..NONE
+};
+
+/// **stabble's pool swaps**: `swap` and `swap_v2`, told by their Anchor
+/// discriminators, each pinning its input.
+const STABBLE_SWAPS: SwapCalls = SwapCalls {
+    exact_in: &[
+        &dad_venue_stabble_stable::program::instruction::SWAP,
+        &dad_venue_stabble_stable::program::instruction::SWAP_V2,
+    ],
     ..NONE
 };
 

@@ -256,6 +256,12 @@ const ROWS: [Row; 25] = [
             "independent",
         ],
     },
+    Row {
+        folder: "stabble-stable",
+        dex: "Stabble Stable Swap",
+        aliases: &[],
+        words: ["curve", "financials", "numeric", "none", "independent"],
+    },
 ];
 
 /// What the router knows of a venue, which no word of the table reads.
@@ -348,6 +354,7 @@ const BEFORE_READY: [(&str, bool); 25] = [
     ("JupLend AMM", true),
     ("Saber", true),
     ("Saber (Decimals)", true),
+    ("Stabble Stable Swap", true),
     ("Gavel", true),
     ("OpenBook V2", true),
 ];

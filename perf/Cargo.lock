@@ -202,6 +202,7 @@ dependencies = [
  "dad-venue-raydium-launchlab",
  "dad-venue-raydium-v4",
  "dad-venue-saber",
+ "dad-venue-stabble-stable",
 ]
 
 [[package]]
@@ -257,6 +258,7 @@ dependencies = [
  "dad-venue-raydium-launchlab",
  "dad-venue-raydium-v4",
  "dad-venue-saber",
+ "dad-venue-stabble-stable",
  "dad-wire",
  "serde_json",
 ]
@@ -658,6 +660,15 @@ dependencies = [
 
 [[package]]
 name = "dad-venue-saber"
+version = "0.1.0"
+dependencies = [
+ "dad-num",
+ "dad-token",
+ "dad-venue",
+]
+
+[[package]]
+name = "dad-venue-stabble-stable"
 version = "0.1.0"
 dependencies = [
  "dad-num",

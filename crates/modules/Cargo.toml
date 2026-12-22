@@ -39,6 +39,7 @@ dad-venue-raydium-cpmm = { version = "0.1.0", path = "../../venues/raydium-cpmm"
 dad-venue-raydium-launchlab = { version = "0.1.1", path = "../../venues/raydium-launchlab" }
 dad-venue-raydium-v4 = { version = "0.1.0", path = "../../venues/raydium-v4" }
 dad-venue-saber = { version = "0.1.0", path = "../../venues/saber" }
+dad-venue-stabble-stable = { version = "0.1.0", path = "../../venues/stabble-stable" }
 
 
 [dev-dependencies]

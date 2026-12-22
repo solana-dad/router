@@ -30,6 +30,7 @@ use dad_venue_raydium_clmm::accounts::TickArray;
 /// The operation, its allocations, their bytes, the accounts it reads,
 /// the addresses it derives.
 static HELD: [(&str, u64, u64, u64, u64); 700] = [
+static HELD: [(&str, u64, u64, u64, u64); 704] = [
     ("pda.find", 0, 0, 0, 1),
     ("pda.create", 0, 0, 0, 1),
     ("account.read", 0, 0, 1, 0),
@@ -624,6 +625,29 @@ static HELD: [(&str, u64, u64, u64, u64); 700] = [
     ("saber.quote.sell.worked", 0, 0, 0, 0),
     ("saber.at_spot.sell.worked", 0, 0, 0, 0),
     ("saber.small_trade_bound.sell.worked", 0, 0, 0, 0),
+    ("stabble-stable.open", 2, 664, 3, 0),
+    ("stabble-stable.reopen", 1, 576, 1, 0),
+    ("stabble-stable.reads", 1, 32, 0, 0),
+    ("stabble-stable.quote.buy", 0, 0, 1, 0),
+    ("stabble-stable.quote.buy.opened", 0, 0, 1, 0),
+    ("stabble-stable.leg.buy.warm", 3, 791, 2, 0),
+    ("stabble-stable.leg.buy", 3, 791, 2, 5),
+    ("stabble-stable.quote.sell", 0, 0, 1, 0),
+    ("stabble-stable.quote.sell.opened", 0, 0, 1, 0),
+    ("stabble-stable.leg.sell.warm", 3, 791, 2, 0),
+    ("stabble-stable.leg.sell", 3, 791, 2, 5),
+    ("stabble-stable.row", 0, 0, 0, 0),
+    ("stabble-stable.at_spot.buy", 0, 0, 1, 0),
+    ("stabble-stable.small_trade_bound.buy", 0, 0, 1, 0),
+    ("stabble-stable.at_spot.sell", 0, 0, 1, 0),
+    ("stabble-stable.small_trade_bound.sell", 0, 0, 1, 0),
+    ("stabble-stable.work_out", 0, 0, 1, 0),
+    ("stabble-stable.quote.buy.worked", 0, 0, 0, 0),
+    ("stabble-stable.at_spot.buy.worked", 0, 0, 0, 0),
+    ("stabble-stable.small_trade_bound.buy.worked", 0, 0, 0, 0),
+    ("stabble-stable.quote.sell.worked", 0, 0, 0, 0),
+    ("stabble-stable.at_spot.sell.worked", 0, 0, 0, 0),
+    ("stabble-stable.small_trade_bound.sell.worked", 0, 0, 0, 0),
     ("add-decimals.open", 1, 256, 1, 1),
     ("add-decimals.reopen", 1, 256, 1, 0),
     ("add-decimals.reads", 1, 64, 0, 0),
@@ -715,6 +739,11 @@ static HELD: [(&str, u64, u64, u64, u64); 700] = [
     ("saber.build.new-wallet", 17, 6184, 27, 2),
     ("saber.shape.sell", 21, 5806, 27, 0),
     ("saber.build.sell", 17, 6184, 27, 0),
+    ("stabble-stable.shape.buy", 21, 6050, 33, 0),
+    ("stabble-stable.build.buy", 17, 6428, 33, 0),
+    ("stabble-stable.build.new-wallet", 17, 6428, 33, 2),
+    ("stabble-stable.shape.sell", 21, 6050, 33, 0),
+    ("stabble-stable.build.sell", 17, 6428, 33, 0),
     ("add-decimals.shape.buy", 21, 5717, 18, 0),
     ("add-decimals.build.buy", 17, 6095, 18, 0),
     ("add-decimals.build.new-wallet", 17, 6095, 18, 2),
@@ -968,7 +997,7 @@ fn a_bound_costs_no_more_than_its_spot_answer() {
             looked_at += 1;
         }
     }
-    assert_eq!(looked_at, 12);
+    assert_eq!(looked_at, 14);
 }
 
 /// **A quote of a pool that is followed derives no address**: every quote
@@ -1086,6 +1115,7 @@ fn a_pool_worked_out_reads_nothing() {
         }
     }
     assert_eq!(looked_at, 25 * 4 + 12 + 2);
+    assert_eq!(looked_at, 25 * 4 + 14 + 2);
     let mut read = 0;
     for module in ops::modules() {
         for side in ["buy", "sell"] {

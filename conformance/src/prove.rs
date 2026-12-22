@@ -91,6 +91,7 @@ pub fn modules() -> [(&'static str, &'static dyn Venue); 25] {
         ("raydium-launchlab", &dad_venue_raydium_launchlab::MODULE),
         ("raydium-v4", &dad_venue_raydium_v4::MODULE),
         ("saber", &dad_venue_saber::MODULE),
+        ("stabble-stable", &dad_venue_stabble_stable::MODULE),
     ]
 }
 

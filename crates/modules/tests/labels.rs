@@ -36,6 +36,7 @@ const MODULES: [(&str, &str, &str); 25] = [
     ("raydium-launchlab", "RaydiumLaunchLab", "RaydiumLaunchpad"),
     ("raydium-v4", "RaydiumV4", "Raydium AMM V4"),
     ("saber", "Saber", "Saber"),
+    ("stabble-stable", "StabbleStableSwap", "Stabble Stable Swap"),
 ];
 
 /// The folders of `venues/` that hold a crate, in the order of their
@@ -205,6 +206,10 @@ const SPELLINGS: [(&str, &[&str]); 25] = [
     ),
     ("Saber", &["Saber"]),
     ("Saber (Decimals)", &["Saber (Decimals)", "SaberDecimals"]),
+    (
+        "Stabble Stable Swap",
+        &["Stabble Stable Swap", "StabbleStableSwap"],
+    ),
 ];
 
 #[test]
