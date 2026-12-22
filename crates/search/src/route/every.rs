@@ -932,7 +932,9 @@ impl<'a, M: Market> Search<'a, M> {
                 continue;
             }
             if !spot.known() {
-                read = true;
+                // Refused at the ask's clock, it pays nothing at any
+                // amount. Else the ceiling is read, from this amount on.
+                read |= self.p.ceiling(pool, from, input, u64::MAX).is_some();
                 continue;
             }
             let rate = spot.worth() as f64 / (1u64 << spot.shift()) as f64;
@@ -1530,6 +1532,40 @@ mod tests {
         let market = kit.market();
         let answer = kit::quote(&market, &ask(x, y, 1_000_000, 3)).unwrap();
         assert_eq!(pools(&answer), [one, two, three]);
+    }
+
+    /// **A pool that refuses on the way to the output is not asked at every
+    /// amount the look halves to**: the route through a hub and a plain
+    /// mint of the test above, with a second pool of the hub and `y` whose
+    /// price is too old. It has no published spot, and the least of the hub
+    /// its leg needs is found from the pools that answer: the same route.
+    ///
+    /// Red before: 82 asks.
+    #[test]
+    fn a_pool_that_refuses_is_not_asked_at_every_amount() {
+        let [sol, ..] = kit::hubs();
+        let (x, y) = (mint("both x"), mint("both y"));
+        let a = mint("both a");
+        let mut kit = Kit::default();
+        kit.pool(x, y, [E12, E12 / 2], 30);
+        let one = kit.pool(x, a, [E12, E12], 1);
+        let two = kit.pool(a, sol, [E12, E12], 1);
+        let three = kit.pool(sol, y, [E12, E12], 1);
+        let stale = dad_testkit::vaults::VaultsSpec::new(kit::STALE, sol, y, [E12, E12]);
+        kit.vaults(stale);
+        for at in 0..260 {
+            kit.pool(x, mint(&format!("bx {at}")), [10 * E12, 10 * E12], 30);
+        }
+        for at in 0..300 {
+            kit.pool(y, mint(&format!("by {at}")), [10 * E12, 10 * E12], 30);
+        }
+        let market = kit.lying_market();
+        kit::stale_asked();
+        let answer = kit::quote(&market, &ask(x, y, 1_000_000, 3)).unwrap();
+        assert_eq!(pools(&answer), [one, two, three]);
+        let asked = kit::stale_asked();
+        println!("the refusing pool was asked {asked} times");
+        assert!(asked <= 8, "{asked}");
     }
 
     /// **Once the work is spent, the look through two plain mints stops**:

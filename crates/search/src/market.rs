@@ -412,7 +412,7 @@ impl Spot {
     /// The most an answer read may be: past it, a smaller amount is read.
     const MOST: u64 = 1 << 63;
     /// The amount first read, whose answer says the largest to read.
-    const PROBE: u8 = 32;
+    pub(crate) const PROBE: u8 = 32;
 
     const fn new(worth: u64, shift: u8, moves: bool) -> Spot {
         let moves = if moves { Spot::MOVES } else { 0 };

@@ -169,7 +169,8 @@ fn cut<'r>(
 /// **What the writer's thread does for the check**, within the time of a
 /// write: each transaction cut into its trades and offered to the queue;
 /// each write of a venue's pool told by its slot. Each venue is found by
-/// its program in a table sorted once, not by a walk of the registry.
+/// its program, or by its pools' owner, in a table sorted once, not by a
+/// walk of the registry.
 pub struct Intake {
     registry: Arc<Registry>,
     every: u32,
@@ -177,6 +178,9 @@ pub struct Intake {
     /// Each venue's program, and the venue's place, in the order of the
     /// programs.
     programs: Vec<(Address, usize)>,
+    /// The programs that own each venue's pools, and the venue's place, in
+    /// the order of the programs: one that owns two venues' pools, twice.
+    owners: Vec<(Address, usize)>,
     /// Each venue's last slot a pool of it was written at, by its place.
     written: Box<[AtomicU64]>,
 }
@@ -193,12 +197,21 @@ impl Intake {
             .collect();
         programs.sort_by(|a, b| a.0.as_ref().cmp(b.0.as_ref()));
         programs.dedup_by(|a, b| a.0 == b.0);
+        let mut owners: Vec<(Address, usize)> = registry
+            .venues()
+            .iter()
+            .enumerate()
+            .flat_map(|(place, v)| v.info().pool_owners().map(move |owner| (owner, place)))
+            .collect();
+        owners.sort_by(|a, b| a.0.as_ref().cmp(b.0.as_ref()).then(a.1.cmp(&b.1)));
+        owners.dedup();
         let written = (0..registry.len()).map(|_| AtomicU64::new(0)).collect();
         Intake {
             registry,
             every,
             queue,
             programs,
+            owners,
             written,
         }
     }
@@ -233,13 +246,15 @@ impl Intake {
     }
 
     /// **A write of the account of `owner` with `data`, at `slot`**: told
-    /// where its venue says it is a pool.
+    /// where a venue whose pools `owner` owns says it is one of them.
     pub fn written(&self, owner: &Address, data: &[u8], slot: u64) {
-        let Some(place) = self.place(owner) else {
-            return;
-        };
-        if self.registry.venues()[place].info().role(owner, data) == Some(Role::Pool) {
-            self.written[place].fetch_max(slot, Ordering::Relaxed);
+        let from = self
+            .owners
+            .partition_point(|(of, _)| of.as_ref() < owner.as_ref());
+        for (_, place) in self.owners[from..].iter().take_while(|(of, _)| of == owner) {
+            if self.registry.venues()[*place].info().role(owner, data) == Some(Role::Pool) {
+                self.written[*place].fetch_max(slot, Ordering::Relaxed);
+            }
         }
     }
 
@@ -375,7 +390,7 @@ mod tests {
     use super::*;
 
     use dad_source::{BalanceWrite, IxSeen};
-    use dad_testkit::{KIT_CURVE, KIT_VAULTS};
+    use dad_testkit::{KIT_CURVE, KIT_VAULTS, KIT_WRAPPED};
     use dad_venue::Venue;
 
     const TOKEN: Address = Address::new_from_array([6; 32]);
@@ -504,6 +519,34 @@ mod tests {
         intake.written(&account.owner, &account.data, 20);
         intake.written(&account.owner, &[1, 2, 3], 40);
         assert_eq!((intake.last_written(1), intake.last_written(0)), (30, 0));
+    }
+
+    /// **A write is told to every venue whose pools its owner owns**, the
+    /// program its swap calls or not: a venue reached through a wrapper,
+    /// alone and beside another whose pools the same program owns.
+    ///
+    /// Red before: the owner was looked for among the programs the swaps
+    /// call, and the venue of the wrapper was never told.
+    #[test]
+    fn a_write_is_told_to_the_venues_whose_pools_its_owner_owns() {
+        let pool = dad_testkit::vaults::VaultsSpec::new(key(4), key(7), key(8), [1, 1]).account();
+        let told = |venues: Vec<&'static dyn Venue>| {
+            let (ledger, ids) = Ledger::new(None, &[PART]).unwrap();
+            let queue = Arc::new(Queue::new(Arc::new(ledger), ids[0]));
+            let many = venues.len();
+            let intake = Intake::new(Arc::new(Registry::new(venues).unwrap()), 16, queue);
+            intake.written(&pool.owner, &pool.data, 30);
+            intake.written(&pool.owner, &[1, 2, 3], 40);
+            intake.written(&dad_testkit::wrapped::WRAPPER, &pool.data, 50);
+            (0..many)
+                .map(|place| intake.last_written(place))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(told(vec![&KIT_CURVE, &KIT_WRAPPED]), [0, 30]);
+        assert_eq!(
+            told(vec![&KIT_WRAPPED, &KIT_CURVE, &KIT_VAULTS]),
+            [30, 0, 30]
+        );
     }
 
     /// **The sample is one in `every` by the signature**, whatever else.

@@ -405,8 +405,8 @@ fn unknown(
 ) -> Option<Outcome> {
     let elsewhere = trade.accounts.iter().any(|key| match accounts.get(key) {
         Held::Present(account) => registry
-            .by_program(&account.owner)
-            .is_some_and(|other| other.info().id != venue.info().id && is_pool(other, &account)),
+            .roles(&account.owner, &account.data)
+            .any(|(other, role)| role == Role::Pool && other.info().id != venue.info().id),
         Held::NotHeld | Held::Absent => false,
     });
     (!elsewhere).then_some(Outcome::UnknownPool)
@@ -532,7 +532,7 @@ mod tests {
     use dad_testkit::curve::CurveSpec;
     use dad_testkit::vaults::VaultsSpec;
     use dad_testkit::wrong::Wrong;
-    use dad_testkit::{KitVaults, KIT_CURVE, KIT_VAULTS, KIT_WALK};
+    use dad_testkit::{KitVaults, KIT_CURVE, KIT_VAULTS, KIT_WALK, KIT_WRAPPED};
 
     const SOL: Address = address("routable sol");
 
@@ -891,6 +891,14 @@ mod tests {
             Some(Outcome::Routable),
             "the curve's own instruction is its trade"
         );
+
+        // The other venue's pools are of another program than its swap's.
+        let registry = Registry::new([&KIT_CURVE as &'static dyn Venue, &KIT_WRAPPED]).unwrap();
+        let pool = VaultsSpec::new(address("wrapped hop"), SOL, coin, [1 << 30; 2]);
+        let mut seen = Seen::new();
+        pool.put(&mut seen.held);
+        let hop = trade(id, vec![pool.key], vec![SOL, coin]);
+        assert_eq!(look(&hop, &registry, &seen, true), None, "wrapped");
     }
 
     /// **A pool let go is forgotten, read for no one; a pool the venue
