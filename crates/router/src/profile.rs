@@ -873,7 +873,7 @@ impl Profile {
             let mut programs: Vec<Address> = registry
                 .venues()
                 .iter()
-                .map(|venue| venue.info().program)
+                .flat_map(|venue| writers(venue.info()))
                 .collect();
             programs.sort_unstable();
             programs.dedup();
@@ -2494,6 +2494,14 @@ fn read_programs(
     });
 }
 
+/// **The programs whose transactions write a venue's pools**: the one its
+/// swap calls, and those that own its pools where its swap is a wrapper's.
+/// A fill is judged on what its pool held before it, which is known only
+/// where every transaction that wrote the pool in the slot was streamed.
+fn writers(info: &'static dad_venue::Info) -> impl Iterator<Item = Address> {
+    std::iter::once(info.program).chain(info.pool_owners())
+}
+
 impl Task for Profile {
     /// The light profile's coins not chosen are a part of the ledger.
     fn parts(&self) -> Vec<PartSpec> {
@@ -2504,7 +2512,8 @@ impl Task for Profile {
     }
 
     /// Every account a venue claims, by owner and bytes; every transaction
-    /// that names a venue's program; the `Clock` and `Rent` sysvars.
+    /// that names a venue's program, or the one that owns its pools; the
+    /// `Clock` and `Rent` sysvars.
     ///
     /// The light profile asks for the sysvars alone at the start: what it
     /// follows comes as it is found ([`Light::rank`]).
@@ -2532,8 +2541,10 @@ impl Task for Profile {
             }
         }
         for v in self.registry.venues() {
-            if !want.programs.contains(&v.info().program) {
-                want.programs.push(v.info().program);
+            for program in writers(v.info()) {
+                if !want.programs.contains(&program) {
+                    want.programs.push(program);
+                }
             }
         }
     }
@@ -3132,6 +3143,39 @@ mod tests {
         let settings = Settings::read(&text, Vec::<(String, String)>::new()).expect("settings");
         let registry = Arc::new(Registry::new(Vec::new()).expect("an empty registry"));
         Profile::new(&settings, &registry).expect("a light profile")
+    }
+
+    /// **The full profile asks for the transactions of the program a venue's
+    /// swap calls and of the one that owns its pools**, each once, and
+    /// counts both among those a feed that streams transactions shows.
+    ///
+    /// Red before: the program that owns the pools was not asked for.
+    #[test]
+    fn a_wrapped_venues_transactions_are_asked_of_both_its_programs() {
+        use dad_venue::Venue;
+        let kit = dad_testkit::KIT_VAULTS.info().program;
+        let wrapper = dad_testkit::wrapped::WRAPPER;
+        let settings = "[feed]\ntransactions = true";
+        let settings = Settings::read(settings, Vec::<(String, String)>::new()).expect("settings");
+        let asked = |venues: Vec<&'static dyn Venue>| {
+            let registry = Arc::new(Registry::new(venues).expect("a registry"));
+            let profile = Profile::new(&settings, &registry).expect("a full profile");
+            let mut want = Want::default();
+            profile.watch(&mut want);
+            let (mut stated, _, _) = profile.stated.expect("stated");
+            stated.sort_unstable();
+            let mut programs = want.programs.clone();
+            programs.sort_unstable();
+            assert_eq!(programs, stated);
+            want.programs
+        };
+        assert_eq!(asked(vec![&dad_testkit::KIT_WRAPPED]), [wrapper, kit]);
+        assert_eq!(
+            asked(vec![&dad_testkit::KIT_VAULTS, &dad_testkit::KIT_WRAPPED]),
+            [kit, wrapper]
+        );
+        // A venue of one program: as before.
+        assert_eq!(asked(vec![&dad_testkit::KIT_VAULTS]), [kit]);
     }
 
     /// **A key that comes to the store is one more to ask for**: the put

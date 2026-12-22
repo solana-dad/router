@@ -409,10 +409,10 @@ pub(crate) async fn tiers(
         let Some(account) = read.account else {
             continue;
         };
-        let Some(venue) = ctx.registry.by_program(&account.owner) else {
-            continue;
-        };
-        let Some(names) = venue.names(Role::Pool, &account.data) else {
+        let named = (ctx.registry.venues().iter())
+            .filter(|venue| venue.info().owns_pools(&account.owner))
+            .find_map(|venue| Some((venue, venue.names(Role::Pool, &account.data)?)));
+        let Some((venue, names)) = named else {
             continue;
         };
         let side = names.mints.iter().position(|mint| *mint == coin);

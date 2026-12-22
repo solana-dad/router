@@ -134,6 +134,13 @@ follow [semantic versioning](https://semver.org/).
 
 ### Quotes and builds
 
+- A pool that refuses is asked for its spot answer once a request. Where a
+  pool of a pair had no published spot, the look through every middle mint
+  halved an amount and asked the pool again at each step, up to a hundred
+  times a quote, and each time it refused.
+- The spot answers of `venues/deriverse`, `venues/manifest` and
+  `venues/openbook-v2` are `u64::MAX` past a u64, as the contract says, and
+  not a refusal.
 - A split looks past the routes its search found. Its candidates keep room
   for the pools of the pair, at most half of the 24, so a deep pool of the
   pair that cannot take the whole amount alone is still among them where
@@ -208,6 +215,11 @@ follow [semantic versioning](https://semver.org/).
 
 ### Self-check
 
+- A venue whose swap is a wrapper's, its pools owned by another program, is
+  judged. The router asks its feed for the transactions of the program that
+  owns the pools too: those that wrote a pool in a fill's slot were not
+  streamed, and the fill was counted as another writer's. The last write of
+  a venue's pools is found by their owner, so `selfcheck_blind` can say it.
 - A swap of a venue's program that routes through another venue's pool
   alone (a multi-hop swap through a launch curve) is not counted as an
   `unknown_pool` trade of its venue. Its route runs the other venue's
@@ -314,6 +326,14 @@ follow [semantic versioning](https://semver.org/).
 
 ### For whoever builds on the crates, or proves them
 
+- `check::spot` asks every pool at one atom, at 2^32 and at `u64::MAX`
+  (`check::SPOT_ENDS`), whatever amounts it is given, and fails a module
+  whose spot answer refuses for the amount. `check::spot_ends` asks that
+  alone, and `conformance/tests/spot.rs` asks it of every module of the
+  repository on its recorded pools.
+- `Info::pool_owners` and `Info::owns_pools`: the programs that own a
+  venue's pools, by what it watches. `dad-testkit` has a venue whose swap
+  is a wrapper's (`KIT_WRAPPED`).
 - `Leg::amount_in_mask`: a venue whose program reads its input amount
   through a mask, its data carrying `amount ^ mask` at `amount_in_at`,
   says the mask, and the assembler writes the running input masked the
