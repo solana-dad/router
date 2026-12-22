@@ -192,6 +192,7 @@ dependencies = [
  "dad-venue-meteora-dbc",
  "dad-venue-meteora-dlmm",
  "dad-venue-moonit",
+ "dad-venue-openbook-v2",
  "dad-venue-orca-whirlpool",
  "dad-venue-pancakeswap",
  "dad-venue-pumpfun",
@@ -246,6 +247,7 @@ dependencies = [
  "dad-venue-meteora-dbc",
  "dad-venue-meteora-dlmm",
  "dad-venue-moonit",
+ "dad-venue-openbook-v2",
  "dad-venue-orca-whirlpool",
  "dad-venue-pancakeswap",
  "dad-venue-pumpfun",
@@ -555,6 +557,14 @@ dependencies = [
  "dad-venue",
  "rust_decimal",
  "serde",
+]
+
+[[package]]
+name = "dad-venue-openbook-v2"
+version = "0.1.0"
+dependencies = [
+ "dad-token",
+ "dad-venue",
 ]
 
 [[package]]

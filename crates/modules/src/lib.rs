@@ -70,6 +70,9 @@ pub fn public() -> Vec<Module> {
             .decoder(&dad_venue_meteora_dlmm::decode::DECODER)
             .swap_calls(BINS),
         Module::new(&dad_venue_moonit::MODULE).decoder(&dad_venue_moonit::decode::DECODER),
+        Module::new(&dad_venue_openbook_v2::MODULE)
+            .swap_calls(LOTS_TAKEN)
+            .experimental(),
         Module::new(&dad_venue_orca_whirlpool::MODULE)
             .decoder(&dad_venue_orca_whirlpool::decode::DECODER)
             .swap_calls(WHIRLPOOLS),
@@ -166,6 +169,13 @@ const ARCHER_SWAP: SwapCalls = SwapCalls {
 /// it pins its input.
 const MANIFEST_SWAP: SwapCalls = SwapCalls {
     exact_in: &[&dad_venue_manifest::program::instruction::SWAP],
+    ..NONE
+};
+
+/// **An order book's take that settles in the call**, in lots: it pins its
+/// input.
+const LOTS_TAKEN: SwapCalls = SwapCalls {
+    exact_in: &[&dad_venue_openbook_v2::program::instruction::PLACE_TAKE_ORDER],
     ..NONE
 };
 

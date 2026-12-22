@@ -29,7 +29,7 @@ use dad_venue_raydium_clmm::accounts::TickArray;
 
 /// The operation, its allocations, their bytes, the accounts it reads,
 /// the addresses it derives.
-static HELD: [(&str, u64, u64, u64, u64); 676] = [
+static HELD: [(&str, u64, u64, u64, u64); 700] = [
     ("pda.find", 0, 0, 0, 1),
     ("pda.create", 0, 0, 0, 1),
     ("account.read", 0, 0, 1, 0),
@@ -720,6 +720,30 @@ static HELD: [(&str, u64, u64, u64, u64); 676] = [
     ("add-decimals.build.new-wallet", 17, 6095, 18, 2),
     ("add-decimals.shape.sell", 21, 5717, 18, 0),
     ("add-decimals.build.sell", 17, 6095, 18, 0),
+    ("openbook-v2.open", 1, 584, 1, 0),
+    ("openbook-v2.reopen", 1, 584, 1, 0),
+    ("openbook-v2.reads", 1, 64, 0, 0),
+    ("openbook-v2.quote.buy", 0, 0, 2, 0),
+    ("openbook-v2.quote.buy.opened", 0, 0, 2, 0),
+    ("openbook-v2.leg.buy.warm", 3, 835, 2, 0),
+    ("openbook-v2.leg.buy", 3, 835, 2, 2),
+    ("openbook-v2.quote.sell", 0, 0, 2, 0),
+    ("openbook-v2.quote.sell.opened", 0, 0, 2, 0),
+    ("openbook-v2.leg.sell.warm", 3, 835, 2, 0),
+    ("openbook-v2.leg.sell", 3, 835, 2, 2),
+    ("openbook-v2.row", 0, 0, 0, 0),
+    ("openbook-v2.at_spot.buy", 0, 0, 2, 0),
+    ("openbook-v2.at_spot.sell", 0, 0, 2, 0),
+    ("openbook-v2.work_out", 0, 0, 3, 0),
+    ("openbook-v2.quote.buy.worked", 0, 0, 0, 0),
+    ("openbook-v2.at_spot.buy.worked", 0, 0, 0, 0),
+    ("openbook-v2.quote.sell.worked", 0, 0, 0, 0),
+    ("openbook-v2.at_spot.sell.worked", 0, 0, 0, 0),
+    ("openbook-v2.shape.buy", 21, 6105, 34, 0),
+    ("openbook-v2.build.buy", 17, 6483, 34, 0),
+    ("openbook-v2.build.new-wallet", 17, 6483, 34, 2),
+    ("openbook-v2.shape.sell", 21, 6105, 34, 0),
+    ("openbook-v2.build.sell", 17, 6483, 34, 0),
 ];
 
 fn held(counts: &Counts) -> (u64, u64, u64, u64) {
@@ -894,7 +918,7 @@ fn a_spot_answer_costs_no_more_than_its_quote() {
             looked_at += 1;
         }
     }
-    assert_eq!(looked_at, 48);
+    assert_eq!(looked_at, 50);
     // And on the kinds of pool a module's own case is not.
     for kind in ["product", "withheld"] {
         let (spot, read) = op(&mut ops, &format!("meteora-damm-v2.at_spot.{kind}")).counted();
@@ -1061,7 +1085,7 @@ fn a_pool_worked_out_reads_nothing() {
             assert_eq!(held(&counts), (0, 0, 0, 0), "{}", op.name);
         }
     }
-    assert_eq!(looked_at, 24 * 4 + 12 + 2);
+    assert_eq!(looked_at, 25 * 4 + 12 + 2);
     let mut read = 0;
     for module in ops::modules() {
         for side in ["buy", "sell"] {
@@ -1099,7 +1123,7 @@ fn a_route_on_a_pool_that_is_followed_derives_nothing() {
         }
     }
     // Each module's two sides, and two more kinds of curve.
-    assert_eq!((shapes, builds), (50, 50));
+    assert_eq!((shapes, builds), (52, 52));
 }
 
 /// **Opening a pool again never derives more than opening it**: a module

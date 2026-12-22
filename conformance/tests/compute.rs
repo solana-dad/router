@@ -58,6 +58,7 @@ fn modules() -> Vec<(&'static str, &'static dyn Venue)> {
         ("meteora-dbc", &dad_venue_meteora_dbc::MODULE),
         ("meteora-dlmm", &dad_venue_meteora_dlmm::MODULE),
         ("moonit", &dad_venue_moonit::MODULE),
+        ("openbook-v2", &dad_venue_openbook_v2::MODULE),
         ("orca-whirlpool", &dad_venue_orca_whirlpool::MODULE),
         ("pancakeswap", &dad_venue_pancakeswap::MODULE),
         ("pumpfun", &dad_venue_pumpfun::MODULE),
@@ -315,6 +316,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("meteora-dbc", 18),
             ("meteora-dlmm", 15),
             ("moonit", 9),
+            ("openbook-v2", 5),
             ("orca-whirlpool", 10),
             ("pancakeswap", 3),
             ("pumpfun", 12),
@@ -341,6 +343,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("meteora-dbc", 22),
             ("meteora-dlmm", 6),
             ("moonit", 12),
+            ("openbook-v2", 11),
             ("pancakeswap", 1),
             ("pumpfun", 19),
             ("pumpswap", 18),
@@ -384,6 +387,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("meteora-dbc", 32_055),
             ("meteora-dlmm", 35_040),
             ("moonit", 33_000),
+            ("openbook-v2", 40_000),
             ("orca-whirlpool", 27_145),
             ("pancakeswap", 90_569),
             ("pumpfun", 62_528),
@@ -712,6 +716,27 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
                 Before::Lamports,
                 (48, 24, 0, 24),
                 room(15_525, 194),
+                0
+            ),
+            (
+                "openbook-v2",
+                Before::There,
+                (18, 36, 0, 0),
+                room(19_897, 301),
+                0
+            ),
+            (
+                "openbook-v2",
+                Before::Absent,
+                (18, 18, 18, 0),
+                room(21_635, 281),
+                0
+            ),
+            (
+                "openbook-v2",
+                Before::Lamports,
+                (18, 18, 0, 18),
+                room(22_251, 276),
                 0
             ),
             (
@@ -1179,6 +1204,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             ("found, and absent", "moonit", 24, 8_904, none, Some(2_971)),
             (
                 "found, and absent",
+                "openbook-v2",
+                18,
+                8_730,
+                none,
+                Some(9_311)
+            ),
+            (
+                "found, and absent",
                 "orca-whirlpool",
                 79,
                 16_211,
@@ -1361,6 +1394,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 11_985,
                 (2, 110),
                 Some(309)
+            ),
+            (
+                "found, and lamports",
+                "openbook-v2",
+                18,
+                11_811,
+                none,
+                Some(6_230)
             ),
             (
                 "found, and lamports",
@@ -1553,6 +1594,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 2_971,
                 none,
                 Some(10_707)
+            ),
+            (
+                "absent, and lamports",
+                "openbook-v2",
+                18,
+                2_797,
+                none,
+                Some(17_047)
             ),
             (
                 "absent, and lamports",
@@ -1889,6 +1938,14 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
             ),
             (
                 "found, and absent",
+                "openbook-v2",
+                2,
+                17_804,
+                none,
+                Some(1_275)
+            ),
+            (
+                "found, and absent",
                 "orca-whirlpool",
                 32,
                 25_285,
@@ -2049,6 +2106,14 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
             ),
             (
                 "found, and lamports",
+                "openbook-v2",
+                2,
+                23_966,
+                (1, 4_887),
+                Some(8_891)
+            ),
+            (
+                "found, and lamports",
                 "orca-whirlpool",
                 32,
                 31_447,
@@ -2206,6 +2271,14 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 5_938,
                 none,
                 Some(9_238)
+            ),
+            (
+                "absent, and lamports",
+                "openbook-v2",
+                2,
+                5_938,
+                none,
+                Some(16_746)
             ),
             (
                 "absent, and lamports",
@@ -2389,12 +2462,14 @@ struct Own {
 /// The modules whose programs look through the account they pay into for
 /// the memo it wants, hand the two accounts to a market that reads them
 /// again, or read both whole more than once, and burn more there than
-/// [`OWN_READ_UNITS`] counts.
-const READ_THEM_MORE: [&str; 5] = [
+/// [`OWN_READ_UNITS`] counts; and OpenBook V2, whose program burns up to 49
+/// for each beside the calls.
+const READ_THEM_MORE: [&str; 6] = [
     "add-decimals",
     "dlmm-pro",
     "juplend",
     "meteora-dlmm",
+    "openbook-v2",
     "orca-whirlpool",
 ];
 
@@ -2623,6 +2698,7 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("meteora-dbc", 17, 0),
             ("meteora-dlmm", 150, 0),
             ("moonit", 12, 12),
+            ("openbook-v2", 49, 0),
             ("orca-whirlpool", 214, 0),
             ("pancakeswap", 28, 0),
             ("pumpfun", 17, 15),
@@ -2678,6 +2754,7 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("meteora-dbc", (100, 24), 366, 32, 36, 0),
             ("meteora-dlmm", (107, 40), 441, 165, 1_359, 0),
             ("moonit", (48, 0), 19, 12, 2_097, 0),
+            ("openbook-v2", (18, 0), 104, 98, 8_581, 0),
             ("orca-whirlpool", (79, 23), 503, 227, 2_216, 0),
             ("pancakeswap", (20, 14), 382, 48, 23_781, 0),
             ("pumpfun", (58, 58), 961, 32, 612, 0),

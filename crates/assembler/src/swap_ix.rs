@@ -28,6 +28,7 @@
 //! around it itself, from legs it built, with the same code.
 
 use std::borrow::Cow;
+use std::num::NonZeroU64;
 
 use dad_token::address::{SYSTEM_PROGRAM, TOKEN_2022_PROGRAM, TOKEN_PROGRAM, WRAPPED_SOL_MINT};
 use dad_venue::{AccountMeta, Address, Instruction, Leg, VenueId};
@@ -292,6 +293,11 @@ pub struct SwapLeg<'a> {
     /// ([`Leg::amount_in_mask`]): the program writes `amount ^ mask` at
     /// `amount_in_at` (`RUNNING_IN` with XOR). `None` writes it plain.
     pub amount_in_mask: Option<u64>,
+    /// The atoms of one lot of the input, where the number at
+    /// `amount_in_at` is of lots (`dad_venue::Pool::amount_in_divisor`): the
+    /// program writes what reaches the leg divided by it. The pool says it
+    /// and not the leg, so [`SwapLeg::of`] leaves it `None`.
+    pub amount_in_divisor: Option<NonZeroU64>,
     /// The account the leg takes from: the payer's token account of its
     /// input, or the payer itself where the input is native SOL.
     pub source: Address,
@@ -321,6 +327,7 @@ impl<'a> SwapLeg<'a> {
             data: Cow::Borrowed(&[]),
             amount_in_at: None,
             amount_in_mask: None,
+            amount_in_divisor: None,
             source: Address::default(),
             destination: Address::default(),
             amount_in: 0,
@@ -339,6 +346,7 @@ impl<'a> SwapLeg<'a> {
             data: Cow::Borrowed(&leg.swap.data),
             amount_in_at: leg.amount_in_at,
             amount_in_mask: leg.amount_in_mask,
+            amount_in_divisor: None,
             source: leg.source,
             destination: leg.destination,
             amount_in,
@@ -839,12 +847,16 @@ fn venue_step(
         Cow::Borrowed(data) => data.to_vec(),
     };
     if let Some(at) = leg.amount_in_at {
-        // A masked amount is written masked: the patch's `expect` is what
-        // the data holds there unmasked, as the program reads it.
-        let running_in = match leg.amount_in_mask {
-            Some(mask) => Patch::running_in(at, 0).xor(mask),
-            None => Patch::running_in(at, 0),
-        };
+        // A masked amount is written masked, and one in lots divided: the
+        // patch's `expect` is what the data holds there unmasked, as the
+        // program reads it.
+        let mut running_in = Patch::running_in(at, 0);
+        if let Some(divisor) = leg.amount_in_divisor {
+            running_in = running_in.div(divisor.get());
+        }
+        if let Some(mask) = leg.amount_in_mask {
+            running_in = running_in.xor(mask);
+        }
         step.patch_from_data(running_in);
         if let Some(floor) = floor_at(&row, &step.data, at) {
             step.patch_from_data(Patch::hop_min_out(floor, 0));

@@ -13,6 +13,7 @@ meteora-damm-v2 7
 meteora-dbc 9
 meteora-dlmm 8
 moonit 12
+openbook-v2 197
 orca-whirlpool 10
 pancakeswap 133
 pumpfun 0

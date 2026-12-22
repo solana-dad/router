@@ -103,6 +103,22 @@ fn manifest() {
     );
 }
 
+/// Every market names both mints and both vaults, and trades: what stops
+/// one is on the clock.
+#[test]
+fn openbook_v2() {
+    assert_eq!(
+        said("openbook-v2-", &dad_venue_openbook_v2::MODULE),
+        Said {
+            pools: 5,
+            named: 5,
+            vaults: 10,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
 /// Every pool names its coin and SOL with their vaults, SOL's the
 /// config's; none of the recorded pools is stopped or held back.
 #[test]
