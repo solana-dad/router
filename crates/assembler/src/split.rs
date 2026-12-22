@@ -121,6 +121,7 @@ pub(crate) fn assemble(
             req.wallet,
             addresses,
         )?;
+        prelude.sync(&parts.legs, req.wallet);
     }
     let seeds = all
         .iter()

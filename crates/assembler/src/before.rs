@@ -4,7 +4,9 @@
 //! from wrapped SOL and the request asks for the wrap.
 //!
 //! A split's two routes each add theirs, the first route's first, and the
-//! wrap comes once, after both, for the sum of what they take.
+//! wrap comes once, after both, for the sum of what they take. A wrapped SOL
+//! account a leg's venue syncs as it pays it is synced after the creations,
+//! where the swap goes through the `swap` program ([`Prelude::sync`]).
 //!
 //! The creations go leg by leg: the account the leg takes from, then the one it pays into
 //! (the trader's, or the recipient's on the last leg), each where its side
@@ -125,6 +127,26 @@ impl Prelude {
     pub fn first(&mut self, instruction: &Instruction) {
         if !self.instructions.contains(instruction) {
             self.instructions.push(instruction.clone());
+        }
+    }
+
+    /// **The wrapped SOL accounts a leg's program syncs as it pays them**
+    /// ([`dad_venue::Pool::syncs_output`]), each synced ahead of the swap,
+    /// once: the `swap` program then takes the account with the rent
+    /// reserve the leg leaves on it. One the request read as not there is
+    /// made in this transaction, at today's reserve, and needs none.
+    pub fn sync(&mut self, legs: &[Made<'_>], wallet: &dyn WalletFacts) {
+        for made in legs {
+            let account = &made.leg.destination;
+            if made.planned.pool.syncs_output(&made.req.output)
+                && !made.native_out()
+                && wallet.fact(account) != Fact::Absent
+            {
+                let sync = ix::sync_native(&made.leg.output_token_program, account);
+                if !self.instructions.contains(&sync) {
+                    self.instructions.push(sync);
+                }
+            }
         }
     }
 

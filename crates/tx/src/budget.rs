@@ -162,7 +162,8 @@ pub const COMPUTE_UNITS_ACCOUNT_FUNDED: u32 = 3_081;
 ///   of: each one of the compute budget program, 150 units, and where it
 ///   wraps and unwraps SOL the transfer, 150, `sync_native`, 201, and
 ///   the `close_account` of the wrapped account, 118: 919 units with
-///   three of the first. And where it closes a token account a sale
+///   three of the first. One more `sync_native` where a venue syncs the
+///   wrapped account it pays. And where it closes a token account a sale
 ///   emptied, that `close_account`: 120 units under the token program,
 ///   and 1,466 to 2,029 under Token-2022 on the recorded mints, where
 ///   the program looks through the account's extensions first. All

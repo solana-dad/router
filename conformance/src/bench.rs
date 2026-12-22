@@ -325,6 +325,16 @@ impl Bench {
             let executable = crate::prove::loaded(address, program, programs)?;
             svm.add_program_with_loader(*address, &executable, program.loader)
                 .map_err(|e| format!("program {address}: {e:?}"))?;
+            // Deployed when the chain has it: a program may ask another's
+            // data account for that slot.
+            let Some(key) = program.data_account(address) else {
+                continue;
+            };
+            if let Some(mut code) = svm.get_account(&key) {
+                code.data[4..12].copy_from_slice(&program.deployed_slot.to_le_bytes());
+                svm.set_account(key, code)
+                    .map_err(|e| format!("program {address}: {e:?}"))?;
+            }
         }
         for (address, account) in &case.accounts {
             svm.set_account(
@@ -591,6 +601,24 @@ impl Bench {
             .set_account(address, account)
             .map_err(|e| format!("{address}: {e:?}"))?;
         Ok(address)
+    }
+
+    /// The rent reserve the wrapped SOL account at `key` records.
+    pub fn reserve(&self, key: &Address) -> Option<u64> {
+        let data = self.account(key)?.data;
+        let native = data.get(109..121)?;
+        (native[..4] == [1, 0, 0, 0]).then(|| u64::from_le_bytes(native[4..].try_into().unwrap()))
+    }
+
+    /// **The wrapped SOL account at `key` as one made when rent cost
+    /// `reserve`**: that much recorded and held for its rent, and the same
+    /// amount beside it.
+    pub fn made_at_reserve(&mut self, key: &Address, reserve: u64) {
+        let had = self.reserve(key).expect("a wrapped SOL account");
+        let mut account = self.account(key).unwrap();
+        account.lamports = account.lamports - had + reserve;
+        account.data[113..121].copy_from_slice(&reserve.to_le_bytes());
+        self.svm.set_account(*key, account).unwrap();
     }
 
     /// **Runs a leg as a direct swap**, in one transaction the payer
