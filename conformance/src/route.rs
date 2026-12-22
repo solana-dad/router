@@ -43,9 +43,7 @@ use dad_token::address::INSTRUCTIONS_SYSVAR;
 use dad_tx::budget::{LOADED_BYTES_HEADROOM, UNKNOWN_ACCOUNT_BYTES};
 use dad_tx::message::Message;
 use dad_tx::wire::Version;
-use dad_venue::{
-    Accounts, Address, Candidate, Held, Instruction, Mode, Pool, Role, Venue, VenueId, Walk,
-};
+use dad_venue::{Accounts, Address, Held, Instruction, Mode, Pool, Role, Venue, VenueId, Walk};
 use dad_wire::admin::Params;
 use dad_wire::config::{ConfigMut, ConfigView, CANONICAL_T22_DENIED, CONFIG_LEN, ROW_LEN};
 use dad_wire::consts::PROGRAM_ID;
@@ -55,12 +53,13 @@ use solana_account::Account as Stored;
 
 use crate::bench::{Bench, Chain, Outcome};
 use crate::case::{Case, Program};
+use crate::pairs::held_of;
 use crate::proof::{cases_dir, programs_dir, quote};
 use crate::rpc::UPGRADEABLE_LOADER;
 
 /// **The public modules**, each of a folder of `venues/`: the only rows a
 /// config of the bench is written with.
-pub fn public() -> [&'static dyn Venue; 64] {
+pub fn public() -> [&'static dyn Venue; 66] {
     [
         &dad_venue_add_decimals::MODULE,
         &dad_venue_aldrin::MODULE,
@@ -79,6 +78,7 @@ pub fn public() -> [&'static dyn Venue; 64] {
         &dad_venue_heaven::MODULE,
         &dad_venue_helium::MODULE,
         &dad_venue_huma::MODULE,
+        &dad_venue_hylo_exchange::MODULE,
         &dad_venue_jup_earn::MODULE,
         &dad_venue_juplend::MODULE,
         &dad_venue_manifest::MODULE,
@@ -105,6 +105,7 @@ pub fn public() -> [&'static dyn Venue; 64] {
         &dad_venue_raydium_v4::MODULE,
         &dad_venue_rise::MODULE,
         &dad_venue_saber::MODULE,
+        &dad_venue_sanctum_infinity::MODULE,
         &dad_venue_sanctum_multi::MODULE,
         &dad_venue_sanctum_single::MODULE,
         &dad_venue_sanctum_sols::MODULE,
@@ -243,10 +244,16 @@ impl Market {
         keys.sort();
         keys.dedup();
         let chain = self.bench.chain();
+        let held = |mint: &Address| self.bench.account(mint).is_some();
         keys.into_iter()
-            .map(|key| {
+            .flat_map(|key| {
+                let data = self.bench.account(&key).unwrap_or_default().data;
+                let pairs = held_of(venue, &key, &data, held);
+                pairs.into_iter().map(move |pair| (key, pair))
+            })
+            .map(|(key, candidate)| {
                 venue
-                    .open(&Candidate::account(key), &chain)
+                    .open(&candidate, &chain)
                     .or_else(|refusal| {
                         // A pool the venue finds from its coin's mint.
                         self.mints()

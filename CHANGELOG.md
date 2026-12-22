@@ -44,11 +44,32 @@ follow [semantic versioning](https://semver.org/).
   `Whirlpool` (or `Orca Whirlpool`) to select or exclude the concentrated
   pools. Whirlpool's `swap_v2` is still handled by `venues/orca-whirlpool`.
 
+- A pool of more than two mints is traded pair by pair: `Venue::pairs`,
+  `Venue::names_pair` and `Candidate::pair`, a pool of its own for each
+  pair of one account. No route and no split crosses two pairs of one
+  account. `Venue::known` names the account of a venue that keeps one pool
+  for many mints. `Candidate` has a new field: build it with
+  `Candidate::account` or `Candidate::of_mint`.
+- A protocol module, experimental: `venues/sanctum-infinity`, one pool of
+  some two hundred stake pools' tokens, each against wrapped SOL, and its
+  own token, INF. Exact in and exact out, both ways, each pinned to the
+  atom the program pays.
+- A protocol module, experimental: `venues/hylo-exchange`, where hyUSD and
+  a leveraged token are minted and redeemed at Pyth's price of what backs
+  them: jitoSOL, cbBTC, ZEC, HYPE and ONyc, and USDC for hyUSD. Exact in
+  alone.
+- `venues/perena` quotes the pools of three coins, each of their pairs a
+  pool of its own: USDC, USDT and PYUSD.
 - A protocol module, experimental: `venues/openbook-v2`, an order book. A
   quote walks the resting orders, expired ones and the room of the event
   heap included, in whole lots. Its program holds no minimum, so it is
   built only through the `swap` program, alone or in a route of several
   steps, and only once the config names the venue.
+- A sale through Sanctum SOLs or VaultLiquid Unstake into a wrapped SOL
+  account made before rent was cut was refused by the `swap` program: the
+  venue syncs the account it pays, which writes its rent reserve again. A
+  pool now says so (`Pool::syncs_output`), and the route syncs the account
+  first where it may be there already.
 - A pool says where its leg may leave part of its input
   (`Pool::keeps_input`) and the size of the lots its amount is written in
   (`Pool::amount_in_divisor`): a route divides the amount, holds its

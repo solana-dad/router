@@ -10,7 +10,7 @@
 use std::path::Path;
 
 /// Each folder of `venues/`, its module's identifier and its label.
-const MODULES: [(&str, &str, &str); 64] = [
+const MODULES: [(&str, &str, &str); 66] = [
     ("add-decimals", "SaberDecimals", "Saber (Decimals)"),
     ("aldrin", "Aldrin", "Aldrin"),
     ("archer", "Archer", "Archer"),
@@ -28,6 +28,7 @@ const MODULES: [(&str, &str, &str); 64] = [
     ("heaven", "Heaven", "Heaven"),
     ("helium", "Helium", "Helium Network"),
     ("huma", "Huma", "Huma"),
+    ("hylo-exchange", "HyloExchange", "Hylo Exchange"),
     ("jup-earn", "JupLendEarn", "Jupiter Lend Earn"),
     ("juplend", "JupLend", "JupLend AMM"),
     ("manifest", "Manifest", "Manifest"),
@@ -54,6 +55,7 @@ const MODULES: [(&str, &str, &str); 64] = [
     ("raydium-v4", "RaydiumV4", "Raydium AMM V4"),
     ("rise", "Rise", "Rise"),
     ("saber", "Saber", "Saber"),
+    ("sanctum-infinity", "SanctumInfinity", "Sanctum Infinity"),
     ("sanctum-multi", "SanctumMulti", "Sanctum Multi"),
     ("sanctum-single", "SanctumSingle", "Sanctum Single"),
     ("sanctum-sols", "SanctumSols", "Sanctum SOLS"),
@@ -161,7 +163,7 @@ fn public_registry_numbers_are_unique_and_pinned() {
 /// `includeDex`, `excludeDex` or a step's `label`. A spelling that named
 /// a venue and names none any more would make `excludeDex` let the venue
 /// through.
-const SPELLINGS: [(&str, &[&str]); 59] = [
+const SPELLINGS: [(&str, &[&str]); 61] = [
     ("Aldrin", &["Aldrin"]),
     ("Scale Amm", &["Scale Amm", "ScaleAmm"]),
     ("Archer", &["Archer"]),
@@ -291,6 +293,7 @@ const SPELLINGS: [(&str, &[&str]); 59] = [
     ("Sanctum SOLS", &["Sanctum SOLS", "SanctumSols"]),
     ("SPL Stake Pool", &["SPL Stake Pool", "SplStakePool"]),
     ("Sanctum Single", &["Sanctum Single", "SanctumSingle"]),
+    ("Sanctum Infinity", &["Sanctum Infinity", "SanctumInfinity"]),
     ("Sanctum Multi", &["Sanctum Multi", "SanctumMulti"]),
     ("Solayer", &["Solayer"]),
     ("XOrca", &["XOrca"]),
@@ -298,6 +301,7 @@ const SPELLINGS: [(&str, &[&str]); 59] = [
     ("Helium Network", &["Helium Network", "Helium"]),
     ("Jupiter Lend Earn", &["Jupiter Lend Earn", "JupLendEarn"]),
     ("Huma", &["Huma"]),
+    ("Hylo Exchange", &["Hylo Exchange", "HyloExchange"]),
     ("Voltr", &["Voltr"]),
 ];
 

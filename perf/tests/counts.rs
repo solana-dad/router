@@ -29,12 +29,12 @@ use dad_venue_raydium_clmm::accounts::TickArray;
 
 /// The operation, its allocations, their bytes, the accounts it reads,
 /// the addresses it derives.
-static HELD: [(&str, u64, u64, u64, u64); 1661] = [
+static HELD: [(&str, u64, u64, u64, u64); 1709] = [
     ("pda.find", 0, 0, 0, 1),
     ("pda.create", 0, 0, 0, 1),
     ("account.read", 0, 0, 1, 0),
-    ("registry.derive", 15, 2795, 0, 27),
-    ("registry.successors", 2, 1300, 0, 20),
+    ("registry.derive", 15, 2924, 0, 27),
+    ("registry.successors", 2, 1360, 0, 20),
     ("add-decimals.open", 1, 256, 1, 1),
     ("add-decimals.reopen", 1, 256, 1, 0),
     ("add-decimals.reads", 1, 64, 0, 0),
@@ -454,6 +454,30 @@ static HELD: [(&str, u64, u64, u64, u64); 1661] = [
     ("huma.build.new-wallet", 20, 6445, 28, 2),
     ("huma.shape.sell", 37, 9508, 65, 1),
     ("huma.build.sell", 31, 11089, 64, 1),
+    ("hylo-exchange.open", 1, 464, 1, 0),
+    ("hylo-exchange.reopen", 1, 464, 1, 0),
+    ("hylo-exchange.reads", 1, 192, 0, 0),
+    ("hylo-exchange.quote.buy", 0, 0, 4, 0),
+    ("hylo-exchange.quote.buy.opened", 0, 0, 4, 0),
+    ("hylo-exchange.leg.buy.warm", 3, 903, 0, 0),
+    ("hylo-exchange.leg.buy", 3, 903, 0, 2),
+    ("hylo-exchange.quote.sell", 0, 0, 4, 0),
+    ("hylo-exchange.quote.sell.opened", 0, 0, 4, 0),
+    ("hylo-exchange.leg.sell.warm", 3, 903, 0, 0),
+    ("hylo-exchange.leg.sell", 3, 903, 0, 2),
+    ("hylo-exchange.row", 0, 0, 0, 0),
+    ("hylo-exchange.at_spot.buy", 0, 0, 4, 0),
+    ("hylo-exchange.at_spot.sell", 0, 0, 4, 0),
+    ("hylo-exchange.work_out", 0, 0, 4, 0),
+    ("hylo-exchange.quote.buy.worked", 0, 0, 0, 0),
+    ("hylo-exchange.at_spot.buy.worked", 0, 0, 0, 0),
+    ("hylo-exchange.quote.sell.worked", 0, 0, 0, 0),
+    ("hylo-exchange.at_spot.sell.worked", 0, 0, 0, 0),
+    ("hylo-exchange.shape.buy", 21, 6176, 34, 0),
+    ("hylo-exchange.build.buy", 17, 6554, 34, 0),
+    ("hylo-exchange.build.new-wallet", 17, 6554, 34, 2),
+    ("hylo-exchange.shape.sell", 21, 6172, 32, 0),
+    ("hylo-exchange.build.sell", 17, 6550, 32, 0),
     ("jup-earn.open", 1, 992, 3, 1),
     ("jup-earn.reopen", 1, 992, 1, 0),
     ("jup-earn.reads", 1, 128, 0, 0),
@@ -631,7 +655,7 @@ static HELD: [(&str, u64, u64, u64, u64); 1661] = [
     ("meteora-damm-v2.at_spot.buy.worked", 0, 0, 0, 0),
     ("meteora-damm-v2.quote.sell.worked", 0, 0, 0, 0),
     ("meteora-damm-v2.at_spot.sell.worked", 0, 0, 0, 0),
-    ("meteora-damm-v2.successors", 1, 910, 0, 14),
+    ("meteora-damm-v2.successors", 1, 952, 0, 14),
     ("meteora-damm-v2.quote.constant_product.buy", 0, 0, 0, 0),
     ("meteora-damm-v2.quote.constant_product.sell", 0, 0, 0, 0),
     (
@@ -959,7 +983,7 @@ static HELD: [(&str, u64, u64, u64, u64); 1661] = [
     ("pumpfun.at_spot.buy.worked", 0, 0, 0, 0),
     ("pumpfun.quote.sell.worked", 0, 0, 0, 0),
     ("pumpfun.at_spot.sell.worked", 0, 0, 0, 0),
-    ("pumpfun.derive", 1, 65, 0, 1),
+    ("pumpfun.derive", 1, 68, 0, 1),
     ("pumpfun.quote.buy_exact_out", 0, 0, 1, 0),
     ("pumpfun.quote_after.buy", 1, 864, 1, 0),
     ("pumpfun.leg.buy_cashback.warm", 9, 2766, 4, 0),
@@ -1057,7 +1081,7 @@ static HELD: [(&str, u64, u64, u64, u64); 1661] = [
     ("raydium-cpmm.quote.sell.worked", 0, 0, 0, 0),
     ("raydium-cpmm.at_spot.sell.worked", 0, 0, 0, 0),
     ("raydium-cpmm.quote.buy_exact_out", 0, 0, 3, 0),
-    ("raydium-cpmm.successors", 1, 390, 0, 6),
+    ("raydium-cpmm.successors", 1, 408, 0, 6),
     ("raydium-cpmm.open.withheld", 1, 728, 3, 0),
     ("raydium-cpmm.quote.withheld", 0, 0, 5, 0),
     ("raydium-cpmm.quote.withheld_exact_out", 0, 0, 5, 0),
@@ -1168,8 +1192,32 @@ static HELD: [(&str, u64, u64, u64, u64); 1661] = [
     ("saber.build.new-wallet", 17, 6184, 27, 2),
     ("saber.shape.sell", 21, 5806, 27, 0),
     ("saber.build.sell", 17, 6184, 27, 0),
-    ("sanctum-multi.open", 1, 480, 2, 1),
-    ("sanctum-multi.reopen", 1, 480, 2, 0),
+    ("sanctum-multi.open", 1, 496, 2, 1),
+    ("sanctum-multi.reopen", 1, 496, 2, 0),
+    ("sanctum-infinity.open", 1, 400, 1, 0),
+    ("sanctum-infinity.reopen", 1, 400, 1, 0),
+    ("sanctum-infinity.reads", 1, 128, 0, 0),
+    ("sanctum-infinity.quote.buy", 0, 0, 4, 0),
+    ("sanctum-infinity.quote.buy.opened", 0, 0, 4, 0),
+    ("sanctum-infinity.leg.buy.warm", 6, 1469, 0, 0),
+    ("sanctum-infinity.leg.buy", 6, 1469, 0, 2),
+    ("sanctum-infinity.quote.sell", 0, 0, 4, 0),
+    ("sanctum-infinity.quote.sell.opened", 0, 0, 4, 0),
+    ("sanctum-infinity.leg.sell.warm", 6, 1469, 0, 0),
+    ("sanctum-infinity.leg.sell", 6, 1469, 0, 2),
+    ("sanctum-infinity.row", 0, 0, 0, 0),
+    ("sanctum-infinity.at_spot.buy", 0, 0, 4, 0),
+    ("sanctum-infinity.at_spot.sell", 0, 0, 4, 0),
+    ("sanctum-infinity.work_out", 0, 0, 4, 0),
+    ("sanctum-infinity.quote.buy.worked", 0, 0, 0, 0),
+    ("sanctum-infinity.at_spot.buy.worked", 0, 0, 0, 0),
+    ("sanctum-infinity.quote.sell.worked", 0, 0, 0, 0),
+    ("sanctum-infinity.at_spot.sell.worked", 0, 0, 0, 0),
+    ("sanctum-infinity.shape.buy", 32, 7908, 28, 0),
+    ("sanctum-infinity.build.buy", 27, 7646, 28, 0),
+    ("sanctum-infinity.build.new-wallet", 27, 7646, 28, 2),
+    ("sanctum-infinity.shape.sell", 27, 7153, 28, 0),
+    ("sanctum-infinity.build.sell", 23, 7531, 28, 0),
     ("sanctum-multi.reads", 1, 32, 0, 0),
     ("sanctum-multi.quote.buy", 0, 0, 1, 0),
     ("sanctum-multi.quote.buy.opened", 0, 0, 1, 0),
@@ -1192,8 +1240,8 @@ static HELD: [(&str, u64, u64, u64, u64); 1661] = [
     ("sanctum-multi.build.new-wallet", 17, 6082, 20, 1),
     ("sanctum-multi.shape.sell", 19, 5575, 24, 0),
     ("sanctum-multi.build.sell", 17, 6158, 24, 0),
-    ("sanctum-single.open", 1, 480, 2, 1),
-    ("sanctum-single.reopen", 1, 480, 2, 0),
+    ("sanctum-single.open", 1, 496, 2, 1),
+    ("sanctum-single.reopen", 1, 496, 2, 0),
     ("sanctum-single.reads", 1, 32, 0, 0),
     ("sanctum-single.quote.buy", 0, 0, 1, 0),
     ("sanctum-single.quote.buy.opened", 0, 0, 1, 0),
@@ -1238,8 +1286,8 @@ static HELD: [(&str, u64, u64, u64, u64); 1661] = [
     ("sanctum-sols.shape.buy", 30, 7093, 20, 0),
     ("sanctum-sols.build.buy", 25, 6831, 20, 0),
     ("sanctum-sols.build.new-wallet", 25, 6831, 20, 2),
-    ("sanctum-sols.shape.sell", 25, 6296, 18, 0),
-    ("sanctum-sols.build.sell", 21, 6674, 18, 0),
+    ("sanctum-sols.shape.sell", 28, 6971, 18, 0),
+    ("sanctum-sols.build.sell", 23, 6709, 18, 0),
     ("saros.open", 1, 768, 1, 1),
     ("saros.reopen", 1, 768, 1, 0),
     ("saros.reads", 1, 96, 0, 0),
@@ -1492,8 +1540,8 @@ static HELD: [(&str, u64, u64, u64, u64); 1661] = [
     ("stableswap.build.new-wallet", 17, 6464, 32, 2),
     ("stableswap.shape.sell", 21, 6086, 32, 0),
     ("stableswap.build.sell", 17, 6464, 32, 0),
-    ("stake-pool.open", 1, 480, 2, 1),
-    ("stake-pool.reopen", 1, 480, 2, 0),
+    ("stake-pool.open", 1, 496, 2, 1),
+    ("stake-pool.reopen", 1, 496, 2, 0),
     ("stake-pool.reads", 1, 32, 0, 0),
     ("stake-pool.quote.buy", 0, 0, 1, 0),
     ("stake-pool.quote.buy.opened", 0, 0, 1, 0),
@@ -1612,9 +1660,9 @@ static HELD: [(&str, u64, u64, u64, u64); 1661] = [
     ("vault-liquid.work_out", 0, 0, 4, 0),
     ("vault-liquid.quote.sell.worked", 0, 0, 0, 0),
     ("vault-liquid.at_spot.sell.worked", 0, 0, 0, 0),
-    ("vault-liquid.shape.sell", 25, 6601, 30, 0),
-    ("vault-liquid.build.sell", 21, 6979, 30, 0),
-    ("vault-liquid.build.new-wallet", 21, 6979, 30, 2),
+    ("vault-liquid.shape.sell", 28, 7276, 30, 0),
+    ("vault-liquid.build.sell", 23, 7014, 30, 0),
+    ("vault-liquid.build.new-wallet", 23, 7014, 30, 2),
     ("virtuals.open", 1, 416, 1, 3),
     ("virtuals.reopen", 1, 416, 1, 0),
     ("virtuals.reads", 1, 64, 0, 0),
@@ -1877,7 +1925,7 @@ fn a_spot_answer_costs_no_more_than_its_quote() {
             looked_at += 1;
         }
     }
-    assert_eq!(looked_at, 64 * 2 - 3);
+    assert_eq!(looked_at, 66 * 2 - 3);
     // And on the kinds of pool a module's own case is not.
     for kind in ["product", "withheld"] {
         let (spot, read) = op(&mut ops, &format!("meteora-damm-v2.at_spot.{kind}")).counted();
@@ -2044,7 +2092,7 @@ fn a_pool_worked_out_reads_nothing() {
             assert_eq!(held(&counts), (0, 0, 0, 0), "{}", op.name);
         }
     }
-    assert_eq!(looked_at, (64 * 2 - 3) * 2 + 38 + 2);
+    assert_eq!(looked_at, (66 * 2 - 3) * 2 + 38 + 2);
     let mut read = 0;
     for module in ops::modules() {
         for side in ops::ways(module.name) {
@@ -2090,7 +2138,7 @@ fn a_route_on_a_pool_that_is_followed_derives_nothing() {
     }
     // Each module's ways, three of them one way, and two more kinds of
     // curve.
-    assert_eq!((shapes, builds), (127, 127));
+    assert_eq!((shapes, builds), (131, 131));
 }
 
 /// **Opening a pool again never derives more than opening it**: a module

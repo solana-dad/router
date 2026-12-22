@@ -240,13 +240,13 @@ fn the_token_programs_builds_are_the_ones_every_case_runs() {
             "{name}"
         );
     }
-    assert_eq!((held, all.len()), (399, 400), "the cases that run them");
+    assert_eq!((held, all.len()), (413, 414), "the cases that run them");
     assert!(TOKEN_BUILDS.iter().all(|b| b.program != ata));
 }
 
 /// The modules, by the name of their folder, which their cases' names
 /// start with.
-fn modules() -> [(&'static str, &'static dyn Venue); 64] {
+fn modules() -> [(&'static str, &'static dyn Venue); 66] {
     [
         ("add-decimals", &dad_venue_add_decimals::MODULE),
         ("aldrin", &dad_venue_aldrin::MODULE),
@@ -265,6 +265,7 @@ fn modules() -> [(&'static str, &'static dyn Venue); 64] {
         ("heaven", &dad_venue_heaven::MODULE),
         ("helium", &dad_venue_helium::MODULE),
         ("huma", &dad_venue_huma::MODULE),
+        ("hylo-exchange", &dad_venue_hylo_exchange::MODULE),
         ("jup-earn", &dad_venue_jup_earn::MODULE),
         ("juplend", &dad_venue_juplend::MODULE),
         ("manifest", &dad_venue_manifest::MODULE),
@@ -295,6 +296,7 @@ fn modules() -> [(&'static str, &'static dyn Venue); 64] {
         ("virtuals", &dad_venue_virtuals::MODULE),
         ("raydium-v4", &MODULE),
         ("saber", &dad_venue_saber::MODULE),
+        ("sanctum-infinity", &dad_venue_sanctum_infinity::MODULE),
         ("sanctum-multi", &dad_venue_sanctum_multi::MODULE),
         ("sanctum-single", &dad_venue_sanctum_single::MODULE),
         ("sanctum-sols", &dad_venue_sanctum_sols::MODULE),
@@ -351,5 +353,5 @@ fn an_upgraded_token_program_holds_out_the_pools_that_move_its_tokens() {
         }
     }
     println!("{pools} pools: SPL Token holds out {spl}, Token-2022 {t22}");
-    assert_eq!((pools, spl, t22), (399, 384, 117));
+    assert_eq!((pools, spl, t22), (418, 403, 117));
 }

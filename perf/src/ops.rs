@@ -181,6 +181,11 @@ pub fn modules() -> Vec<Module> {
             case: "huma-pst",
         },
         Module {
+            name: "hylo-exchange",
+            venue: &dad_venue_hylo_exchange::MODULE,
+            case: "hylo-exchange-cbbtc",
+        },
+        Module {
             name: "jup-earn",
             venue: &dad_venue_jup_earn::MODULE,
             case: "jup-earn-usdc",
@@ -319,6 +324,11 @@ pub fn modules() -> Vec<Module> {
             name: "saber",
             venue: &dad_venue_saber::MODULE,
             case: "saber-usdc-usdt",
+        },
+        Module {
+            name: "sanctum-infinity",
+            venue: &dad_venue_sanctum_infinity::MODULE,
+            case: "sanctum-infinity-inf",
         },
         Module {
             name: "sendfun-amm",
@@ -484,6 +494,16 @@ pub const ONE_WAY: [(&str, &str); 3] = [
     ("vault-liquid", "sell"),
     ("xorca", "buy"),
 ];
+
+/// The pair a venue is measured on, by its name, where its case's first
+/// swaps one way alone: hyUSD is not redeemed as the case was recorded.
+const PAIR: [(&str, u16); 1] = [("HyloExchange", 1)];
+
+/// The pair `venue` is measured on: the first, but for those of `PAIR`.
+pub fn pair_of(venue: &dyn Venue) -> u16 {
+    let name = venue.info().name;
+    PAIR.iter().find(|of| of.0 == name).map_or(0, |of| of.1)
+}
 
 /// The ways the module `name` is measured, the buy first.
 pub fn ways(name: &str) -> &'static [&'static str] {
@@ -984,7 +1004,10 @@ fn candidate(venue: &dyn Venue, chain: &Chain) -> Result<Candidate, String> {
         if !is_pool {
             continue;
         }
-        let direct = Candidate::account(*key);
+        let direct = Candidate {
+            pair: pair_of(venue),
+            ..Candidate::account(*key)
+        };
         if venue.open(&direct, chain).is_ok() {
             return Ok(direct);
         }

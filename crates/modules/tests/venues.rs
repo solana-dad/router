@@ -25,7 +25,7 @@ struct Row {
 }
 
 /// Each folder of `venues/`, and its row.
-const ROWS: [Row; 64] = [
+const ROWS: [Row; 66] = [
     Row {
         folder: "add-decimals",
         dex: "Saber (Decimals)",
@@ -163,6 +163,12 @@ const ROWS: [Row; 64] = [
         dex: "Huma",
         aliases: &[],
         words: ["vault_cp", "financials", "numeric", "none", "shared_vault"],
+    },
+    Row {
+        folder: "hylo-exchange",
+        dex: "Hylo Exchange",
+        aliases: &[],
+        words: ["curve", "financials", "numeric", "none", "shared_vault"],
     },
     Row {
         folder: "jup-earn",
@@ -413,6 +419,12 @@ const ROWS: [Row; 64] = [
         ],
     },
     Row {
+        folder: "sanctum-infinity",
+        dex: "Sanctum Infinity",
+        aliases: &[],
+        words: ["curve", "financials", "closed_form", "both", "shared_vault"],
+    },
+    Row {
         folder: "sanctum-multi",
         dex: "Sanctum Multi",
         aliases: &[],
@@ -654,7 +666,7 @@ fn every_public_module_is_listed_in_todays_words() {
 /// go inside a route (`wireSafe`, as its module states a row of the `swap`
 /// program's config). Every one is `buildable` and `servable`, declines
 /// nothing, holds no pool, and has no verdict.
-const BEFORE_READY: [(&str, bool); 64] = [
+const BEFORE_READY: [(&str, bool); 66] = [
     ("PumpFun", true),
     ("PumpSwap", true),
     ("Raydium AMM V4", true),
@@ -694,6 +706,8 @@ const BEFORE_READY: [(&str, bool); 64] = [
     ("Jupiter Lend Earn", true),
     ("Huma", true),
     ("Voltr", true),
+    ("Sanctum Infinity", true),
+    ("Hylo Exchange", true),
     ("Orca V1", true),
     ("Orca V2", true),
     ("Token Swap", true),

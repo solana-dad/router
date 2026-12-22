@@ -56,6 +56,7 @@ venues/raydium-cpmm/tests/data/frames/swaps.jsonl  # the feed's frames of record
 venues/raydium-launchlab/src/lib.rs      # the page: where a complete curve moves
 venues/raydium-launchlab/src/program.rs  # the programs its complete curves move to
 venues/raydium-launchlab/tests/data/     # recorded curves, one that moved, with the pool it moved into
+venues/sanctum-infinity/src/program.rs  # its calculators read the pools of the other stake pool programs
 venues/saros/Cargo.toml           # the module states the implementation it is built on
 venues/saros/src/lib.rs           # the shared implementation and an example deploy
 venues/saros-dlmm/              # its own name holds another module's
