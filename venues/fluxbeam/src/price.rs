@@ -94,6 +94,24 @@ pub fn swap(amount: u64, reserve_in: u64, reserve_out: u64, fees: &Fees) -> Opti
     })
 }
 
+/// **Whether a swap of `amount` may leave atoms of it with the trader**, on
+/// these reserves or on what trades before it make of them.
+///
+/// The program takes the least input that keeps the product, so what it
+/// leaves is under `R_in' / R_out'` atoms, the reserves the swap leaves:
+/// nothing, wherever the pool then holds as many atoms of the output as of
+/// the input. The answer is of twice that ratio, since a swap lands on
+/// reserves the trades before it may have moved: a price moved by more is
+/// past a slippage of half the output.
+pub fn may_leave(amount: u64, reserve_in: u64, reserve_out: u64, fees: &Fees) -> bool {
+    let Some(swapped) = swap(amount, reserve_in, reserve_out, fees) else {
+        return true;
+    };
+    let new_in = u128::from(reserve_in) + u128::from(amount);
+    let new_out = u128::from(reserve_out.saturating_sub(swapped.pays));
+    new_in * 2 > new_out
+}
+
 /// **What the two fees leave of a swap, as one fraction**: `kept` parts
 /// of `whole`, `whole` the product of the two denominators. `None` where
 /// they leave nothing, or a fraction is not one the program accepts.

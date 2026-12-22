@@ -7,8 +7,8 @@ use std::sync::Arc;
 use dad_token::address::TOKEN_PROGRAM;
 use dad_token::pda;
 use dad_venue::{
-    Accounts, Address, Clock, Decline, Info, Leg, LegReq, Mode, Pair, Pool, Query, Quoted, Refusal,
-    Side, TokenAccount, Walk, Worked,
+    Accounts, Address, Clock, Decline, Info, Kept, Leg, LegReq, Mode, Pair, Pool, Query, Quoted,
+    Refusal, Side, TokenAccount, Walk, Worked,
 };
 
 use crate::accounts::{self, Market, Orders, MAX_EVENTS};
@@ -171,8 +171,11 @@ impl Pool for OpenBookPool {
 
     /// A take fills whole base lots: a sale leaves what is under a lot,
     /// a buy what is under the price of the next lot.
-    fn keeps_input(&self, input: &Address) -> bool {
-        self.sells(input).is_ok()
+    fn keeps_input(&self, q: &Query<'_>) -> Kept {
+        match self.sells(&q.input) {
+            Ok(_) => Kept::Lots,
+            Err(_) => Kept::Nothing,
+        }
     }
 
     fn amount_in_divisor(&self, input: &Address) -> Option<NonZeroU64> {

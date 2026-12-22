@@ -15,8 +15,10 @@
 //!   ([`crate::Fact::Absent`]): the transaction creates it, the route
 //!   leaves it at zero, and its rent comes back. An account that was there
 //!   may hold a balance, and closing it would revert the whole
-//!   transaction; one not known is left as it is, and so is one the next
-//!   leg may leave a remainder in (`Pool::keeps_input`). Only on a mint that
+//!   transaction; one not known is left as it is. One a leg
+//!   may leave a remainder in (`Pool::keeps_input`) is left too, but for
+//!   wrapped SOL under dust: its close gives the dust back with the rent.
+//!   Only on a mint that
 //!   cannot keep a fee withheld in the account, which a close would then
 //!   refuse ([`closable`]): one of the token program, or one of
 //!   Token-2022 whose bytes are held and carry no transfer fee at all. A
@@ -25,7 +27,7 @@
 
 use dad_token::address::{TOKEN_PROGRAM, WRAPPED_SOL_MINT};
 use dad_tx::ix;
-use dad_venue::{Address, Held, Instruction};
+use dad_venue::{Address, Held, Instruction, Kept};
 
 use crate::before::Prelude;
 use crate::route::{Made, Middle};
@@ -118,11 +120,14 @@ pub(crate) fn closes(
         if !closable(made.planned, &middle.mint) {
             continue;
         }
-        // The leg that takes from it may leave a remainder there.
-        if legs
-            .get(middle.step + 1)
-            .is_some_and(|next| next.planned.pool.keeps_input(&middle.mint))
-        {
+        // A leg that takes from it may leave a remainder there, which only
+        // a wrapped SOL account closes over.
+        let empties = match middle.keeps {
+            Kept::Nothing => true,
+            Kept::Dust => middle.mint == WRAPPED_SOL_MINT,
+            Kept::Lots => false,
+        };
+        if !empties {
             continue;
         }
         let close = ix::close_account(&middle.token_program, &middle.account, payer, &trader);

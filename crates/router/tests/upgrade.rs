@@ -47,6 +47,17 @@ fn build_body(plan: Value) -> Value {
     body
 }
 
+/// **Every program the router follows runs a build it accepts**: the
+/// venues' as the guard has them, the token programs' as readiness says.
+/// Each starts unverified, so a view that warns of none is one kept since;
+/// a router that kept none yet is red `internal`, and warns of nothing.
+fn accepted(w: &World) -> bool {
+    let ready = w.router.ready();
+    w.router.held().unverified.is_empty()
+        && !ready.reds.iter().any(|s| s.code == Code::Internal)
+        && !(ready.warnings.iter()).any(|s| s.code == dad_api::Warning::Unverified)
+}
+
 /// **The kit's venues under `settings`**, each one's program running the
 /// kit's build, which the operator accepts, and the coin's pool: once
 /// every venue is accepted, none held out.
@@ -62,16 +73,18 @@ fn upgradable(mut settings: Settings) -> World {
     }
     let w = world_with(modules, vec![coin_pool()], Vec::new(), &more, settings);
     assert!(
-        w.until(|w| w.router.held().unverified.is_empty()),
-        "a venue still unverified: {:?}",
-        w.router.held()
+        w.until(accepted),
+        "a program still unverified: {:?}, {:?}",
+        w.router.held(),
+        w.router.ready().warnings
     );
     w
 }
 
 /// **The vaults' program written with a build nobody accepts**, read
 /// later than the start's read of it: the vaults unverified once the
-/// guard has it.
+/// guard has it, and for the build once it hashed it. Between the two
+/// the vaults are held out already, for a program not read yet.
 fn upgrade(w: &World, vaults: VenueIx) {
     let made = Deploy::reference();
     let data = dad_verify::image::program_data(&dad_testkit::KIT_VAULTS.info().program)
@@ -86,6 +99,8 @@ fn upgrade(w: &World, vaults: VenueIx) {
         "not unverified: {:?}",
         w.router.held()
     );
+    let judged = |w: &World| matches!(w.router.verified(vaults), Status::Unverified(u) if u.why == Why::Build);
+    assert!(w.until(judged), "{:?}", w.router.verified(vaults));
 }
 
 /// The route the router serves for [`query`], and the plan a client
@@ -251,7 +266,7 @@ fn an_accepted_bigger_build_raises_the_declared_limit() {
         }
     }
     let w = world_with(modules, vec![coin_pool()], Vec::new(), &more, settings);
-    assert!(w.until(|w| w.router.held().unverified.is_empty()));
+    assert!(w.until(accepted));
     let built = |w: &World| {
         let ask = w.build_ask(build_body(query())).expect("reads");
         block_on(w.router.build(&ask)).expect("built").built
@@ -275,7 +290,7 @@ fn an_accepted_bigger_build_raises_the_declared_limit() {
     }]);
     // The bigger build is the one run, and accepted: the kit's, which ran
     // before, was accepted too.
-    let accepted = |w: &World| {
+    let bigger = |w: &World| {
         let builds = w.router.venue_builds(vaults);
         builds.status == Status::Accepted
             && builds.programs.iter().any(|(_, _, running)| {
@@ -284,7 +299,7 @@ fn an_accepted_bigger_build_raises_the_declared_limit() {
             })
             && !w.router.held().unverified.has(vaults)
     };
-    assert!(w.until(accepted), "{:?}", w.router.verified(vaults));
+    assert!(w.until(bigger), "{:?}", w.router.verified(vaults));
     let large = built(&w);
     assert_eq!(large.loaded_bytes - small.loaded_bytes, len - declared);
     w.router.stop();
@@ -330,13 +345,7 @@ fn an_upgraded_token_program_holds_out_the_routes_that_move_its_tokens() {
             .iter()
             .any(|s| s.code == code && s.name.as_deref() == Some("Token2022"))
     };
-    assert!(
-        w.until(
-            |w| w.router.held().unverified.is_empty() && !warned(w, dad_api::Warning::Unverified)
-        ),
-        "{:?}",
-        w.router.ready().warnings
-    );
+    assert!(w.until(accepted), "{:?}", w.router.ready().warnings);
     let ask = |name: &str| {
         w.quote_ask(json!({
             "inputMint": SOL.to_string(),
@@ -425,9 +434,10 @@ fn a_cold_quote_does_not_serve_a_venue_held_out_during_its_read() {
     let kept = CurveSpec::new(coin("kept"));
     let w = world_with(modules, Vec::new(), vec![kept], &more, settings);
     assert!(
-        w.until(|w| w.router.held().unverified.is_empty()),
-        "a venue still unverified: {:?}",
-        w.router.held()
+        w.until(accepted),
+        "a program still unverified: {:?}, {:?}",
+        w.router.held(),
+        w.router.ready().warnings
     );
     let curve = w.quote_ask(json!({
         "inputMint": SOL.to_string(),
@@ -538,9 +548,10 @@ fn light_cold(
     at_slot(40);
     let w = world_with(modules, Vec::new(), Vec::new(), &more, settings);
     assert!(
-        w.until(|w| w.router.held().unverified.is_empty()),
-        "a venue still unverified: {:?}",
-        w.router.held()
+        w.until(accepted),
+        "a program still unverified: {:?}, {:?}",
+        w.router.held(),
+        w.router.ready().warnings
     );
     let program = dad_testkit::KIT_VAULTS.info().program;
     let vaults = (0..8u16)

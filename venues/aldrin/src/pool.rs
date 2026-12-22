@@ -8,8 +8,8 @@ use std::sync::Arc;
 use dad_token::address::TOKEN_PROGRAM;
 use dad_token::{account as token_account, pda};
 use dad_venue::{
-    Accounts, Address, Clock, Decline, Info, Leg, LegReq, Mode, Pair, Pool, Query, Quoted, Refusal,
-    Side, TokenAccount, Walk, Worked,
+    Accounts, Address, Clock, Decline, Info, Kept, Leg, LegReq, Mode, Pair, Pool, Query, Quoted,
+    Refusal, Side, TokenAccount, Walk, Worked,
 };
 
 use crate::accounts::PoolState;
@@ -169,6 +169,19 @@ impl Pool for AldrinPool {
         ]
     }
 
+    /// The program takes back the least input that keeps its product
+    /// ([`price::may_leave`]).
+    fn keeps_input(&self, q: &Query<'_>) -> Kept {
+        match self.sides(q) {
+            Ok((reserve_in, reserve_out))
+                if price::may_leave(q.amount, reserve_in, reserve_out, &self.state.fees) =>
+            {
+                Kept::Dust
+            }
+            _ => Kept::Nothing,
+        }
+    }
+
     fn quote(&self, q: &Query<'_>) -> Result<Quoted, Refusal> {
         let priced = self.priced(q)?;
         Ok(Quoted {
@@ -214,7 +227,7 @@ impl Pool for AldrinPool {
         self.worked = Worked::out(accounts, |accounts| self.tracked_reserves(accounts));
     }
 
-    fn leg(&self, req: &LegReq, accounts: &dyn Accounts, clock: &Clock) -> Result<Leg, Decline> {
+    fn leg(&self, req: &LegReq, _accounts: &dyn Accounts, _clock: &Clock) -> Result<Leg, Decline> {
         let base_in = if req.input == self.base.mint && req.output == self.quote.mint {
             true
         } else if req.input == self.quote.mint && req.output == self.base.mint {
@@ -270,21 +283,6 @@ impl Pool for AldrinPool {
             req.min_out(),
             base_in,
         );
-        // The curve can leave dust in the source. Such a leg cannot be
-        // used where the route instruction requires spending the whole input.
-        let whole = match self.priced(&Query {
-            accounts,
-            clock,
-            input: req.input,
-            amount: req.amount_in,
-            mode: req.mode,
-            walk: req.walk,
-        }) {
-            Ok(priced) => priced.takes == req.amount_in,
-            Err(Refusal::NotHeld(key)) => return Err(Decline::NotHeld(key)),
-            Err(Refusal::Absent(key)) => return Err(Decline::Absent(key)),
-            Err(_) => true,
-        };
         let mint = if self.state.fees.owner_trade.numerator == 0 {
             0
         } else {
@@ -292,7 +290,7 @@ impl Pool for AldrinPool {
         };
         Ok(Leg {
             swap,
-            amount_in_at: whole.then_some(trade::AMOUNT_IN_AT),
+            amount_in_at: Some(trade::AMOUNT_IN_AT),
             amount_in_mask: None,
             source: source.address,
             destination: destination.address,

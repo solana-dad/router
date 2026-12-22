@@ -34,7 +34,7 @@ use dad_tx::budget::{Creation, LegUnits};
 use dad_tx::wire::{self as tx_wire, Version};
 use dad_tx::{cost, ix};
 use dad_venue::{
-    Address, Clock, Decline, Held, Image, Instruction, Leg, LegReq, Mode, TokenAccount,
+    Address, Clock, Decline, Held, Image, Instruction, Kept, Leg, LegReq, Mode, Query, TokenAccount,
 };
 
 use crate::before::Prelude;
@@ -65,6 +65,18 @@ pub(crate) struct Made<'a> {
 }
 
 impl Made<'_> {
+    /// What the leg may leave of its input in its source.
+    pub fn keeps(&self, clock: &Clock) -> Kept {
+        self.planned.pool.keeps_input(&Query {
+            accounts: self.planned.accounts,
+            clock,
+            input: self.req.input,
+            amount: self.req.amount_in,
+            mode: self.req.mode,
+            walk: self.req.walk,
+        })
+    }
+
     /// The leg takes the trader's own lamports: its input side is native.
     pub fn native_in(&self) -> bool {
         self.leg.source == self.req.trader
@@ -90,6 +102,8 @@ pub(crate) struct Middle {
     pub mint: Address,
     pub token_program: Address,
     pub step: usize,
+    /// What the legs that take from it may leave there.
+    pub keeps: Kept,
 }
 
 /// **A priced route as one unsigned transaction**, or why it is not
@@ -460,7 +474,7 @@ fn turns_fed(
 
 /// The accounts in the middle of a route, each once, in the order the
 /// legs reach them.
-fn middles(legs: &[Made<'_>]) -> Fixed<Middle, { MAX_STEPS - 1 }> {
+fn middles(legs: &[Made<'_>], clock: &Clock) -> Fixed<Middle, { MAX_STEPS - 1 }> {
     let mut out: Fixed<Middle, { MAX_STEPS - 1 }> = Fixed::new();
     let (Some(first), Some(last)) = (legs.first(), legs.last()) else {
         return out;
@@ -488,9 +502,37 @@ fn middles(legs: &[Made<'_>]) -> Fixed<Middle, { MAX_STEPS - 1 }> {
             mint,
             token_program,
             step: at,
+            keeps: legs[at + 1..]
+                .iter()
+                .filter(|made| made.leg.source == account)
+                .map(|made| made.keeps(clock))
+                .max()
+                .unwrap_or(Kept::Nothing),
         });
     }
     out
+}
+
+/// Why a route is not built through an account in the middle that would
+/// be made for it and stay open.
+const DUST_IN_A_NEW_ACCOUNT: &str =
+    "a step may leave dust in an account the route would have to create";
+
+/// **An account in the middle that a leg may leave dust in** is one the
+/// wallet has: one the transaction makes could not be closed over the
+/// dust, and its rent (0.002 SOL) is more than a route is worth taking for.
+/// Wrapped SOL alone closes with a balance ([`after::closes`]). A shape
+/// knows of no account, so a search is never served such a place.
+fn dust_has_a_home(middles: &[Middle], req: &Request<'_>) -> Result<(), Declined> {
+    let homeless = middles.iter().any(|middle| {
+        middle.keeps == Kept::Dust
+            && middle.mint != WRAPPED_SOL_MINT
+            && req.wallet.fact(&middle.account) != Fact::Exists
+    });
+    if homeless {
+        return Err(Declined::Unbuildable(DUST_IN_A_NEW_ACCOUNT));
+    }
+    Ok(())
 }
 
 /// **A Token-2022 mint at an end of the route that the deploy's config
@@ -655,7 +697,7 @@ pub(crate) fn parts<'a>(
     // seed, as an exact-out route does; the floor holds the trader.
     let keeps = legs
         .first()
-        .is_some_and(|made| made.planned.pool.keeps_input(&made.req.input));
+        .is_some_and(|made| made.keeps(req.clock) != Kept::Nothing);
     let source_box = match req.mode {
         Mode::ExactIn if !keeps => (-seed, -seed),
         Mode::ExactIn | Mode::ExactOut => (-seed, 0),
@@ -668,7 +710,8 @@ pub(crate) fn parts<'a>(
     let in_swap = legs.iter().fold(0u64, |sum, made| {
         sum.saturating_add(made.leg.rent_in_swap())
     });
-    let middles = middles(&legs);
+    let middles = middles(&legs, req.clock);
+    dust_has_a_home(&middles, req)?;
     let routes = [steps];
     // Each leg as the program runs it: its bytes moved out of a leg its
     // module built, borrowed from one kept for a shape.

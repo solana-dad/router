@@ -8,8 +8,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use dad_venue::{
-    check, Account, Accounts, Address, Candidate, Clock, Decline, Held, LegReq, Mode, Pool, Query,
-    Quoted, Refusal, Registry, Venue, Walk,
+    check, Account, Accounts, Address, Candidate, Clock, Decline, Held, Kept, LegReq, Mode, Pool,
+    Query, Quoted, Refusal, Registry, Venue, Walk,
 };
 use dad_venue_openbook_v2::accounts::{
     HEAP_DISC, HEAP_LEN, MARKET_DISC, MARKET_LEN, MAX_EVENTS, SIDE_DISC, SIDE_LEN,
@@ -224,11 +224,20 @@ fn a_leg_names_lots_and_asks_for_the_swap_program() {
         let at = usize::from(at);
         i64::from_le_bytes(data[at..at + 8].try_into().unwrap())
     };
+    let now = clock();
+    let asked = |input| Query {
+        accounts: &chain,
+        clock: &now,
+        input,
+        amount: 5_000,
+        mode: Mode::ExactIn,
+        walk: Walk::WIDEST,
+    };
     for (input, output, amount, at, lot, lots) in [
         (BASE, QUOTE, 7_999, BASE_LOTS_AT, BASE_LOT, 7),
         (QUOTE, BASE, 6_709, QUOTE_LOTS_AT, QUOTE_LOT, 670),
     ] {
-        assert!(pool.keeps_input(&input));
+        assert_eq!(pool.keeps_input(&asked(input)), Kept::Lots);
         assert_eq!(pool.amount_in_divisor(&input).unwrap().get(), lot as u64);
         let leg = pool
             .leg(&request(input, output, amount, 1), &chain, &clock())
@@ -236,7 +245,7 @@ fn a_leg_names_lots_and_asks_for_the_swap_program() {
         assert_eq!(leg.amount_in_at, Some(at));
         assert_eq!(number(&leg.swap.data, at), lots);
     }
-    assert!(!pool.keeps_input(&TRADER));
+    assert_eq!(pool.keeps_input(&asked(TRADER)), Kept::Nothing);
     assert_eq!(pool.amount_in_divisor(&TRADER), None);
     for (req, why) in [
         (request(BASE, BASE, 5_000, 1), "the mints"),

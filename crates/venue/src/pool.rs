@@ -372,6 +372,24 @@ pub struct Called<'a> {
     pub caller: Option<Address>,
 }
 
+/// **What a leg may leave of its input in its source**
+/// ([`Pool::keeps_input`]).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Kept {
+    /// Nothing: the leg takes its input whole.
+    #[default]
+    Nothing,
+    /// Less than what one atom of the output costs: the program takes back
+    /// what buys no other atom. A route closes a wrapped SOL account in the
+    /// middle over it, which gives it back as SOL; it takes any other such
+    /// account only where the wallet has it already, since one it made
+    /// would stay open, its rent worth more than what the route gains.
+    Dust,
+    /// What is under a lot, or under the price of one. An account in the
+    /// middle of a route is then left open.
+    Lots,
+}
+
 pub trait Pool: Send + Sync {
     /// The venue the pool is a market of: its module's own [`Info`].
     fn info(&self) -> &'static Info;
@@ -388,16 +406,16 @@ pub trait Pool: Send + Sync {
         false
     }
 
-    /// **Whether a leg may leave part of its input of `input` in its
-    /// source**: a venue that fills whole lots (an order book's) takes
-    /// what its lots cost and leaves the rest. A route of the `swap`
-    /// program then holds its source to spend at most the input, not all
-    /// of it, and the trader to the route's floor, as an exact-out route
-    /// is; an account in the middle it takes from is not closed after the
-    /// route, which a remainder would make fail. `false`, the default: the
-    /// leg takes its input whole.
-    fn keeps_input(&self, _input: &Address) -> bool {
-        false
+    /// **What a leg asked `q` may leave of its input in its source**
+    /// ([`Kept`]), once it lands: said of the pool as it stands and as a
+    /// trade before this one may leave it, not of the one amount at the one
+    /// state, which a leg that lands a slot later does not find. A route of
+    /// the `swap` program then holds its source to spend at most the input,
+    /// not all of it, and the trader to the route's floor, as an exact-out
+    /// route is. [`Kept::Nothing`], the default: the leg takes its input
+    /// whole, wherever the pool stands.
+    fn keeps_input(&self, _q: &Query<'_>) -> Kept {
+        Kept::Nothing
     }
 
     /// The atoms in one input lot where the venue's patchable amount is

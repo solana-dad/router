@@ -8,8 +8,8 @@ use std::sync::Arc;
 use dad_token::address::TOKEN_PROGRAM;
 use dad_token::{account as token_account, pda};
 use dad_venue::{
-    Accounts, Address, Clock, Decline, Info, Leg, LegReq, Mode, Pair, Pool, Query, Quoted, Refusal,
-    Side, TokenAccount, Walk, Worked,
+    Accounts, Address, Clock, Decline, Info, Kept, Leg, LegReq, Mode, Pair, Pool, Query, Quoted,
+    Refusal, Side, TokenAccount, Walk, Worked,
 };
 
 use crate::accounts::{self, Fees, PoolState};
@@ -337,6 +337,19 @@ impl Pool for SwapPool {
         vec![self.state.vault_a, self.state.vault_b, self.state.pool_mint]
     }
 
+    /// The program takes back the least input that keeps its product
+    /// ([`price::may_leave`]). A stable curve takes its input whole.
+    fn keeps_input(&self, q: &Query<'_>) -> Kept {
+        match self.sides(q) {
+            Ok(Sides {
+                reserve_in,
+                reserve_out,
+                stable: None,
+            }) if price::may_leave(q.amount, reserve_in, reserve_out, self.fees()) => Kept::Dust,
+            _ => Kept::Nothing,
+        }
+    }
+
     fn quote(&self, q: &Query<'_>) -> Result<Quoted, Refusal> {
         let priced = self.priced(q)?;
         Ok(Quoted {
@@ -461,9 +474,8 @@ impl Pool for SwapPool {
             mint: side.mint,
             token_program: side.token_program,
         };
-        // The curve can leave dust in the source. Such a leg cannot be
-        // used where the route instruction requires spending the whole input.
-        let (whole, turns) = match self.sides(&Query {
+        // A stable curve's compute goes by the turns its price takes.
+        let turns = match self.sides(&Query {
             accounts,
             clock,
             input: req.input,
@@ -474,18 +486,15 @@ impl Pool for SwapPool {
             Ok(sides) => {
                 let priced = self.swapped(&sides, req.amount_in);
                 let priced = priced.as_ref().map(|(priced, turns)| (priced, *turns));
-                (
-                    priced.is_none_or(|(priced, _)| priced.takes == req.amount_in),
-                    self.turns(&sides, priced, req.input == self.base.mint),
-                )
+                self.turns(&sides, priced, req.input == self.base.mint)
             }
             Err(Refusal::NotHeld(key)) => return Err(Decline::NotHeld(key)),
             Err(Refusal::Absent(key)) => return Err(Decline::Absent(key)),
-            Err(_) => (true, None),
+            Err(_) => None,
         };
         Ok(Leg {
             swap,
-            amount_in_at: whole.then_some(trade::AMOUNT_IN_AT),
+            amount_in_at: Some(trade::AMOUNT_IN_AT),
             amount_in_mask: None,
             source,
             destination,
