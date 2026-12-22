@@ -373,6 +373,21 @@ impl Info {
             .map(|w| w.role)
     }
 
+    /// **The programs that own the venue's pools**, by what it watches: its
+    /// own, or another where its swap is a wrapper's. The same one as many
+    /// times as the venue watches a kind of pool under it.
+    pub fn pool_owners(&self) -> impl Iterator<Item = Address> {
+        self.watch
+            .iter()
+            .filter(|w| w.role == Role::Pool)
+            .map(|w| w.owner)
+    }
+
+    /// Whether `owner` owns pools of the venue ([`Info::pool_owners`]).
+    pub fn owns_pools(&self, owner: &Address) -> bool {
+        self.pool_owners().any(|of| of == *owner)
+    }
+
     /// Every spelling the venue answers to: its name, its label, its
     /// aliases.
     pub fn spellings(&self) -> impl Iterator<Item = &'static str> {

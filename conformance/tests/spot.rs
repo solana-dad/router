@@ -62,6 +62,38 @@ fn opened(prefix: &str, venue: &dyn Venue) -> Vec<Opened> {
     found
 }
 
+/// **No module refuses a spot answer for the amount**, on any of its
+/// recorded pools, either way (`dad_venue::check::spot_ends`): the search
+/// asks a pool that refuses once a request, and would lose one that
+/// answers the other amounts. Every folder of `venues/` is walked, by the
+/// list the proofs of a build are run from: a new module is held here with
+/// no line of its own.
+#[test]
+fn no_module_refuses_a_spot_answer_for_the_amount() {
+    let mut wrong = Vec::new();
+    for (folder, venue) in dad_conformance::prove::modules() {
+        let mut held = 0;
+        for (name, case, bench) in dad_conformance::proof::each_recorded(&format!("{folder}-")) {
+            for pool in pools(venue, &case, &bench).into_iter().flatten() {
+                let pair = pool.pair();
+                for input in [pair.base.mint, pair.quote.mint] {
+                    let (chain, clock) = (bench.chain(), bench.clock());
+                    held += 1;
+                    if let Err(why) =
+                        dad_venue::check::spot_ends(&*pool, &input, Walk::WIDEST, &chain, &clock)
+                    {
+                        wrong.push(format!("{name}: {why}"));
+                    }
+                }
+            }
+        }
+        if held == 0 {
+            wrong.push(format!("{folder}: no recorded pool of it opens"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
 /// The pool of `opened` at the state `bench` has it in now: opened again
 /// by itself where its module does that, by its venue otherwise.
 fn again(venue: &dyn Venue, opened: &Opened, bench: &Bench) -> Arc<dyn Pool> {

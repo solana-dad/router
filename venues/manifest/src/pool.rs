@@ -184,8 +184,8 @@ impl dad_venue::Pool for ManifestPool {
             Mode::ExactIn => (base_in, true),
             Mode::ExactOut => (!base_in, false),
         };
-        price::at_rate(price, q.amount, of_base, up)
-            .ok_or(Refusal::Degenerate("the price does not convert"))
+        // Past a u64, the most there is: never a refusal for the amount.
+        Ok(price::at_rate(price, q.amount, of_base, up).unwrap_or(u64::MAX))
     }
 
     fn leg(&self, req: &LegReq, accounts: &dyn Accounts, _clock: &Clock) -> Result<Leg, Decline> {

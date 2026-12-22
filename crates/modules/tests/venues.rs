@@ -571,3 +571,29 @@ fn a_deploy_slot_names_one_build() {
         }
     }
 }
+
+/// **No venue's pools belong to a program every transaction names**: the
+/// router asks its feed for the transactions of the programs that own them
+/// (`dad_venue::Info::pool_owners`), and one of these would bring the
+/// chain's.
+#[test]
+fn no_venues_pools_are_owned_by_a_program_everyone_calls() {
+    let everyones = [
+        "11111111111111111111111111111111",
+        "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+        "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+        "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
+        "ComputeBudget111111111111111111111111111111",
+    ];
+    for module in dad_modules::public() {
+        let info = module.venue().info();
+        assert!(info.pool_owners().next().is_some(), "{}", info.name);
+        for owner in info.pool_owners() {
+            assert!(
+                !everyones.contains(&owner.to_string().as_str()),
+                "{}",
+                info.name
+            );
+        }
+    }
+}

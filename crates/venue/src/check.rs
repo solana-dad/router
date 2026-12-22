@@ -904,6 +904,10 @@ const NO_MINT: [Address; 3] = [
     Address::new_from_array([0xC3; 32]),
 ];
 
+/// The amounts at which [`spot`] asks of every pool whether it answers: one
+/// atom, an amount as the search asks, and the most there is.
+pub const SPOT_ENDS: [u64; 3] = [1, 1 << 32, u64::MAX];
+
 /// **Holds what `pool` says amounts of `input` are worth at its spot rate
 /// ([`Pool::at_spot`]) to the page of [`crate::spot`]**, on `amounts`,
 /// none of them zero, and on the state `accounts` holds.
@@ -914,7 +918,8 @@ const NO_MINT: [Address; 3] = [
 /// 2. a mint that is not the pool's is refused as a quote of it is;
 /// 3. whether there is a number does not depend on the amount or on the
 ///    mode: every amount is answered both ways, or every one is refused
-///    for one reason.
+///    for one reason. Held at [`SPOT_ENDS`] too, whatever `amounts` are:
+///    the search asks a pool that refuses once, and not at each amount.
 ///
 /// Where the pool refuses:
 ///
@@ -993,6 +998,48 @@ pub fn spot(
     spot_net(pool, input, amounts, walk, accounts, clock, None)
 }
 
+/// **Whether `pool` has a spot answer for `input` does not depend on the
+/// amount**: it is asked at [`SPOT_ENDS`], both ways, and answers each or
+/// refuses each for one reason, which is returned. The third point of
+/// [`spot`], alone: what holds a module whose ladder is its own.
+pub fn spot_ends(
+    pool: &dyn Pool,
+    input: &Address,
+    walk: Walk,
+    accounts: &dyn Accounts,
+    clock: &Clock,
+) -> Result<Option<Refusal>, String> {
+    let at_spot = |amount: u64, mode: Mode| {
+        pool.at_spot(&Query {
+            accounts,
+            clock,
+            input: *input,
+            amount,
+            mode,
+            walk,
+        })
+    };
+    let reason = at_spot(SPOT_ENDS[0], Mode::ExactIn).err();
+    let said = |refusal: Option<&Refusal>| {
+        refusal.map_or_else(|| "a number".to_string(), Refusal::to_string)
+    };
+    for amount in SPOT_ENDS {
+        for mode in [Mode::ExactIn, Mode::ExactOut] {
+            let refusal = at_spot(amount, mode).err();
+            if refusal != reason {
+                return Err(format!(
+                    "{}: whether there is a spot answer depends on the pool's state alone, and \
+                     {amount}, {mode:?}, is answered {} where 1 as an input was answered {}",
+                    pool.info().name,
+                    said(refusal.as_ref()),
+                    said(reason.as_ref())
+                ));
+            }
+        }
+    }
+    Ok(reason)
+}
+
 /// **[`spot`] on a pool one of whose mints withholds a part of a
 /// transfer.** The answer takes what each mint withholds as it is charged
 /// at the amount ([`crate::spot`]), so it is the exact rounding of one
@@ -1066,7 +1113,7 @@ pub fn spot_net(
 
     // 3. One answer for every amount and both modes: a number, or one
     // reason.
-    let reason = at_spot(first, Mode::ExactIn).err();
+    let reason = spot_ends(pool, input, walk, accounts, clock)?;
     let mut held = SpotHeld::default();
     let mut answers = Vec::with_capacity(amounts.len());
     // Every answer the pool gives below, for the eleventh point; and the
@@ -1112,8 +1159,8 @@ pub fn spot_net(
             _ => {
                 return Err(format!(
                     "{name}: whether there is a spot answer depends on the pool's state alone, \
-                     and {amount} is answered {} as an input and {} as an output where {first} \
-                     as an input was answered {}",
+                     and {amount} is answered {} as an input and {} as an output where 1 as an \
+                     input was answered {}",
                     label(&worth),
                     label(&cost),
                     reason

@@ -180,7 +180,9 @@ pub fn store_owners(registry: &Registry) -> Vec<Address> {
     .map(Address::new_from_array);
     let programs = registry.venues().iter().flat_map(|v| {
         let info = v.info();
-        std::iter::once(info.program).chain(info.also_loads.iter().map(|(p, _)| *p))
+        std::iter::once(info.program)
+            .chain(info.pool_owners())
+            .chain(info.also_loads.iter().map(|(p, _)| *p))
     });
     for owner in programs
         .chain([TOKEN_PROGRAM, TOKEN_2022_PROGRAM, SYSTEM_PROGRAM])
