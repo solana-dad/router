@@ -100,10 +100,22 @@ const FIXTURES: &[Fixture] = &[
                 include_bytes!("data/CRXvgCjV3RTmm3nu6gJr9SgJ3X7DBXarM8GNVTj4fCRX.bin"),
             ),
             (
+                Address::from_str_const("Dry2rmKw3pVuzP6ijbJtpixfjqzArsm45Vp3of88vUUg"),
+                TOKEN_PROGRAM,
+                2039280,
+                include_bytes!("data/Dry2rmKw3pVuzP6ijbJtpixfjqzArsm45Vp3of88vUUg.bin"),
+            ),
+            (
                 Address::from_str_const("HKEk5fpaBVs1DZnaxhSF7Fu8j3Eywmf3NmK7dER1CsEV"),
                 TOKEN_PROGRAM,
                 2039280,
                 include_bytes!("data/HKEk5fpaBVs1DZnaxhSF7Fu8j3Eywmf3NmK7dER1CsEV.bin"),
+            ),
+            (
+                Address::from_str_const("T5CofxebR6WGDaXvcj8NT1cJw26a1Md4XZtBPtWfEMW"),
+                TOKEN_PROGRAM,
+                2039280,
+                include_bytes!("data/T5CofxebR6WGDaXvcj8NT1cJw26a1Md4XZtBPtWfEMW.bin"),
             ),
         ],
     },
@@ -124,6 +136,18 @@ const FIXTURES: &[Fixture] = &[
                 PROGRAM,
                 1635600,
                 include_bytes!("data/232KbYciAe6ma2VCB6gQyofix8qQwyZd2WYVhpNx8SyR.bin"),
+            ),
+            (
+                Address::from_str_const("7KYAjKNhCtBg7EusKdmBmTMxffhEUGNYs9JzwhWA2h6a"),
+                TOKEN_PROGRAM,
+                2039280,
+                include_bytes!("data/7KYAjKNhCtBg7EusKdmBmTMxffhEUGNYs9JzwhWA2h6a.bin"),
+            ),
+            (
+                Address::from_str_const("BgtzEYuDFzP2puRjvefKBNyuq5YBAbTPmS9CaQ6mh2kX"),
+                TOKEN_PROGRAM,
+                368687511025,
+                include_bytes!("data/BgtzEYuDFzP2puRjvefKBNyuq5YBAbTPmS9CaQ6mh2kX.bin"),
             ),
             (
                 Address::from_str_const("CRXvgCjV3RTmm3nu6gJr9SgJ3X7DBXarM8GNVTj4fCRX"),
@@ -168,6 +192,18 @@ const FIXTURES: &[Fixture] = &[
                 PROGRAM,
                 1635600,
                 include_bytes!("data/232KbYciAe6ma2VCB6gQyofix8qQwyZd2WYVhpNx8SyR.bin"),
+            ),
+            (
+                Address::from_str_const("6fVMGHMyQBTd3UjaHSqu3Js9voZzbCAAYnVCKod9NhG"),
+                TOKEN_2022_PROGRAM,
+                2039280,
+                include_bytes!("data/6fVMGHMyQBTd3UjaHSqu3Js9voZzbCAAYnVCKod9NhG.bin"),
+            ),
+            (
+                Address::from_str_const("AHYHmd1DjU7nUgNxTNhgjWgwuwTEVj3XZwiEFRchCjWj"),
+                TOKEN_PROGRAM,
+                2039280,
+                include_bytes!("data/AHYHmd1DjU7nUgNxTNhgjWgwuwTEVj3XZwiEFRchCjWj.bin"),
             ),
             (
                 Address::from_str_const("CJ3EzhgkhoftNyany4SVKnep1w6Um6zUjVVEiUT4KqpE"),

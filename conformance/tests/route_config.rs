@@ -90,7 +90,7 @@ fn a_crema_row_rehearsed_on_its_own_deploy_carries_a_route() {
 /// The recorded swap program accepts Aldrin's row as written.
 #[test]
 fn an_aldrin_row_rehearsed_on_its_own_deploy_carries_a_route() {
-    rehearse_row(&dad_venue_aldrin::MODULE, "aldrin-sol-usdc", true);
+    rehearse_row(&dad_venue_aldrin::MODULE, "aldrin-sol-usdc", false);
 }
 
 /// The recorded swap program accepts Scale AMM's row as written.

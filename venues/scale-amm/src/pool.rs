@@ -14,7 +14,7 @@ use dad_venue::{
     Refusal, Side, TokenAccount, Walk, Worked,
 };
 
-use crate::accounts::{Beneficiary, PlatformConfig, PoolState};
+use crate::accounts::{Beneficiary, PlatformConfig, PoolState, BENEFICIARIES};
 use crate::price::{self, Curve, Swapped};
 use crate::program::{self, CONFIG, PROGRAM};
 use crate::{trade, COMPUTE_UNITS, COMPUTE_UNITS_A_BENEFICIARY, COMPUTE_UNITS_A_TRY, INFO};
@@ -22,10 +22,10 @@ use crate::{trade, COMPUTE_UNITS, COMPUTE_UNITS_A_BENEFICIARY, COMPUTE_UNITS_A_T
 const WHOLE_FEE: Refusal = Refusal::Degenerate("the pool's fees are the whole of a swap or more");
 
 /// What a quote reads besides the pool.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Terms {
-    /// The beneficiaries' parts, then the platform's.
-    fees: Vec<u16>,
+    /// The platform's part, then the beneficiaries'; zero past them.
+    fees: [u16; 1 + BENEFICIARIES],
     /// What they leave of a swap.
     kept: u128,
     /// The platform's account of mint A.
@@ -34,8 +34,8 @@ struct Terms {
 
 /// A pool, opened.
 ///
-/// It keeps the addresses of its vaults and of its beneficiaries' token
-/// accounts: a pool opened again ([`Pool::reopen`]) derives them no more.
+/// It keeps the addresses of its vaults and of the token accounts its fees
+/// go to: a pool opened again ([`Pool::reopen`]) derives them no more.
 #[derive(Debug, Clone)]
 pub struct ScaleAmmPool {
     key: Address,
@@ -50,7 +50,17 @@ pub struct ScaleAmmPool {
     tries: u32,
     /// The beneficiaries' accounts of mint A.
     beneficiaries: Vec<Address>,
+    /// The platform's wallet and its account of mint A, where the program's
+    /// config was held.
+    platform: Option<(Address, Address)>,
     worked: Worked<Result<Terms, Refusal>>,
+}
+
+/// The program's config.
+fn config(accounts: &dyn Accounts) -> Result<PlatformConfig, Refusal> {
+    let config = accounts.owned(&CONFIG, &PROGRAM)?;
+    PlatformConfig::decode(&config.data)
+        .ok_or(Refusal::Degenerate("the program's config does not read"))
 }
 
 /// The token account of a wallet the fees go to.
@@ -116,7 +126,7 @@ impl ScaleAmmPool {
                 )
             }
         };
-        Ok(ScaleAmmPool {
+        let mut pool = ScaleAmmPool {
             key,
             state,
             a,
@@ -125,8 +135,14 @@ impl ScaleAmmPool {
             vaults,
             tries,
             beneficiaries,
+            platform: kept.and_then(|kept| kept.platform),
             worked: Worked::NONE,
-        })
+        };
+        pool.platform = match config(accounts) {
+            Ok(config) => Some((config.platform.wallet, pool.platform_account(&config)?)),
+            Err(_) => None,
+        };
+        Ok(pool)
     }
 
     /// `true` for a swap that gives mint A.
@@ -150,10 +166,17 @@ impl ScaleAmmPool {
 
     /// The platform's part, and its account of mint A.
     fn platform(&self, accounts: &dyn Accounts) -> Result<(u16, Address), Refusal> {
-        let config = accounts.owned(&CONFIG, &PROGRAM)?;
-        let config = PlatformConfig::decode(&config.data)
-            .ok_or(Refusal::Degenerate("the program's config does not read"))?;
-        Ok((config.platform.bps, fee_account(&config.platform, &self.a)?))
+        let config = config(accounts)?;
+        Ok((config.platform.bps, self.platform_account(&config)?))
+    }
+
+    /// The platform's account of mint A: the one kept, while the config
+    /// names the wallet it was derived for.
+    fn platform_account(&self, config: &PlatformConfig) -> Result<Address, Refusal> {
+        match self.platform {
+            Some((wallet, account)) if wallet == config.platform.wallet => Ok(account),
+            _ => fee_account(&config.platform, &self.a),
+        }
     }
 
     /// What a quote reads besides the pool: the program sends every fee to
@@ -190,13 +213,11 @@ impl ScaleAmmPool {
                     "a token account the fees go to takes nothing",
                 ))?;
         }
-        let fees: Vec<u16> = self
-            .state
-            .beneficiaries
-            .iter()
-            .map(|to| to.bps)
-            .chain([bps])
-            .collect();
+        let mut fees = [0; 1 + BENEFICIARIES];
+        let parts = self.state.beneficiaries.iter().map(|to| to.bps);
+        for (fee, part) in fees.iter_mut().zip([bps].into_iter().chain(parts)) {
+            *fee = part;
+        }
         Ok(Terms {
             kept: price::kept(&fees).ok_or(WHOLE_FEE)?,
             fees,

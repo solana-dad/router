@@ -68,7 +68,7 @@ use program::SWAP;
 pub const COMPUTE_UNITS: u32 = 60_000;
 /// What a swap of a pool that charges the owner's fee is declared at over
 /// that: the program mints the fee as pool tokens.
-pub const OWNER_FEE_UNITS: u32 = 20_000;
+pub const OWNER_FEE_UNITS: u32 = 6_000;
 
 /// The module's one value: what a registry is handed.
 pub static MODULE: Aldrin = Aldrin;

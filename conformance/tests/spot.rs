@@ -3427,8 +3427,22 @@ mod guard {
     /// a probe of USDC is a twentieth of what is there, and 13 under. On
     /// Saber's pool of 992 million of a coin against less than one USDC,
     /// USDC in, the probe of a large trade moves the price itself and
-    /// underreads by 13.
-    const THIN: [(&str, &str); 17] = [
+    /// underreads by 13. Crema's two pools of bSOL are as shallow; its pool
+    /// of stSOL has some thousand atoms of depth at its price and the next
+    /// a hundredth below, and the probe is past them.
+    const THIN: [(&str, &str); 20] = [
+        (
+            "crema-bsol-sol",
+            "bSo13r4TkiE4KumL71LsHTPpL2euBYLFx6h9HP3piy1",
+        ),
+        (
+            "crema-bsol-usdc",
+            "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+        ),
+        (
+            "crema-stsol-sol",
+            "7dHbWXmci3dT8UFYWYZweBLXgycu7Y3iL6trKn1Y7ARj",
+        ),
         (
             "dexlab-2022-sol",
             "HDaPAGVzD9kBEB4iTrNewuk9wrz58J8fXMs9Q3U31u5N",
@@ -3916,30 +3930,30 @@ mod guard {
         assert_eq!(
             all,
             Measures {
-                trades: 31_494,
-                measured: 31_180,
+                trades: 33_295,
+                measured: 32_981,
                 unmeasured: 314,
                 cut_across_a_mint_that_withholds: 277,
-                cut: 2_002,
+                cut: 2_112,
                 cut_and_served_as_a_number: 128,
                 most_read_as_a_number: 4_890,
                 least_read_now: 6_238,
-                forward_alone: 261,
-                backward_less: 3_462,
+                forward_alone: 280,
+                backward_less: 3_673,
                 decided_otherwise_backward: 2,
-                by_the_probe: 24_668,
-                not_by_the_probe: 6_512,
-                served: 20_441,
+                by_the_probe: 26_126,
+                not_by_the_probe: 6_855,
+                served: 21_633,
                 over_the_fee: 895,
-                over_the_impact: 9_844,
+                over_the_impact: 10_453,
                 furthest_under: 7_500,
                 furthest_under_of_a_large_probe: 1_148,
-                over_ten_on_the_thin_ways: 134,
+                over_ten_on_the_thin_ways: 159,
                 furthest_under_of_a_large_probe_that_moves_nothing: 6,
-                dust: 4_596,
-                dust_not_by_the_probe: 4_096,
-                beaten: 295,
-                probes_beaten: 889,
+                dust: 4_856,
+                dust_not_by_the_probe: 4_348,
+                beaten: 343,
+                probes_beaten: 1_040,
                 at_the_answer: 647
             }
         );
@@ -3952,10 +3966,12 @@ mod guard {
         assert_eq!(
             per_way,
             [
-                (("dexlab-", "buy"), (0, 74, 1)),
-                (("dexlab-", "sale"), (0, 22, 1)),
                 (("add-decimals-", "buy"), (324, 324, u64::MAX)),
                 (("add-decimals-", "sale"), (198, 16, u64::MAX)),
+                (("aldrin-", "buy"), (0, 35, 1)),
+                (("aldrin-", "sale"), (0, 1, u64::MAX)),
+                (("dexlab-", "buy"), (0, 74, 1)),
+                (("dexlab-", "sale"), (0, 22, 1)),
                 (("fluxbeam-", "buy"), (0, 56, 4)),
                 (("fluxbeam-", "sale"), (0, 47, 1)),
                 (("gavel-", "buy"), (8, 101, 0)),
@@ -3974,14 +3990,16 @@ mod guard {
                 (("penguin-", "buy"), (0, 8, 1)),
                 (("penguin-", "sale"), (0, 0, 1)),
                 (("raydium-cpmm-", "buy"), (0, 3, u64::MAX)),
+                (("saber-", "buy"), (0, 103, 1)),
+                (("saber-", "sale"), (0, 77, 1)),
                 (("saros-", "buy"), (0, 15, 2)),
-                (("saros-", "sale"), (0, 3, 1293)),
+                (("saros-", "sale"), (0, 3, 1_293)),
+                (("scale-amm-", "buy"), (0, 133, 49)),
+                (("scale-amm-", "sale"), (0, 45, 1)),
                 (("stepn-", "buy"), (0, 49, 1)),
                 (("stepn-", "sale"), (0, 1, u64::MAX)),
                 (("token-swap-", "buy"), (0, 9, 1)),
                 (("token-swap-", "sale"), (0, 1, 1)),
-                (("saber-", "buy"), (0, 103, 1)),
-                (("saber-", "sale"), (0, 77, 1)),
             ],
             "each way of a module where the atom of the answer is taken off a trade, a probe is \
              capped at its answer, or a trade has a bound: those trades, those probes, and how \
@@ -4170,7 +4188,7 @@ mod guard {
                 backward_less,
                 decided_otherwise
             ),
-            (45_807, 40_277, 9_999, 0, 762, 4_438, 0),
+            (52_940, 46_523, 9_999, 0, 877, 5_264, 0),
             "routes measured; those whose forward reading is its steps' to two bps; the largest \
              impact among them; routes with an answer cut at a u64, read backward; routes the \
              backward way does not measure; routes it reads less; and of those, the ones its \
