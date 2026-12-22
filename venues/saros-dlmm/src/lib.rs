@@ -135,11 +135,19 @@ static INFO: Info = Info {
             len: Some(BIN_ARRAY_LEN),
         },
     ],
-    proved: &[ProgramBuild::new(
-        PROGRAM,
-        "2af807547c9a91c75a926ad13e6d03541cf3a0155a3a710f0ca799fd629e6aa1",
-        376_317_878,
-    )],
+    proved: &[
+        ProgramBuild::new(
+            PROGRAM,
+            "2af807547c9a91c75a926ad13e6d03541cf3a0155a3a710f0ca799fd629e6aa1",
+            376_317_878,
+        ),
+        // The rewarder hook a pair with a hook calls on each swap.
+        ProgramBuild::new(
+            HOOKS_PROGRAM,
+            "06b0f1ec586ac1641af77565ae71d698d4bae9a595f72be992d74563c694f794",
+            376_317_984,
+        ),
+    ],
     // What a list of venues says of it: a quote walks the pair's bins.
     words: dad_venue::Words {
         depth: Some("bin_walk"),

@@ -538,12 +538,12 @@ fn the_module_names_the_builds_and_the_images_the_cases_ran() {
     for (name, case, _) in cases() {
         for (program, build) in &case.programs {
             assert!(build.deployed_slot <= case.slot, "{name}: {program}");
+            cases_ran.insert((*program, build.sha256, build.deployed_slot));
         }
         let ran = case
             .programs
             .get(&info.program)
             .unwrap_or_else(|| panic!("{name}: the venue's program is not in the case"));
-        cases_ran.insert((info.program, ran.sha256, ran.deployed_slot));
         assert!(
             info.proved.iter().any(|build| build.program == info.program
                 && build.sha256 == ran.sha256
