@@ -208,6 +208,12 @@ follow [semantic versioning](https://semver.org/).
   over them; another mint in the middle is routed only through an account
   the wallet has, since one made for the route would stay open and cost
   its rent.
+- A request that may read waits for a pool the store holds and the writer
+  is about to publish. With the state tier full, a pool met between a
+  write and its boundary counted as missing its own account: the request
+  read again what was held, or, its read just landed, was answered
+  `fetching` with its deadline far. It now asks again past the writer's
+  next boundary, within `request.cold_ms`.
 - A pool that refuses is asked for its spot answer once a request. Where a
   pool of a pair had no published spot, the look through every middle mint
   halved an amount and asked the pool again at each step, up to a hundred

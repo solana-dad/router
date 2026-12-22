@@ -761,6 +761,10 @@ fn a_pool_the_store_forgot_is_read_in_one_call_and_answered_at_the_slot_read() {
     let mut settings = patient();
     settings.state.dir = Some(root.clone());
     let w = world(settings.clone(), Some(STATE), None);
+    // The reader behind the requests off: on a busy machine it reads what
+    // the pool misses, between the pool's own write and its accounts', at
+    // the node's slot, past the fill's, and the store never forgets it.
+    behind_off(&w);
     push(&w.router, &w.chain, &keys_of(&w.pool), 20);
     fill(&w, FILL, 1_000);
     assert!(
@@ -1364,6 +1368,8 @@ fn a_pair_that_prices_in_memory_is_answered_at_once_and_fetched_behind() {
 fn with_no_folder_a_pool_is_found_via_the_notes_then_discovered_once_forgotten() {
     let w = world(patient(), Some(STATE), None);
     assert!(w.router.ctx.tasks.cold.disk().is_none());
+    // Off, as in [`a_pool_the_store_forgot_is_read_in_one_call_and_answered_at_the_slot_read`].
+    behind_off(&w);
     push(&w.router, &w.chain, &keys_of(&w.pool), 20);
     fill(&w, FILL, 1_000);
     assert!(wait(&w.router, |r| matches!(
@@ -1531,6 +1537,8 @@ fn a_coin_left_is_listed_again_only_on_a_whole_read() {
         Some(Box::new(Turned(knobs.clone()))),
         1,
     );
+    // Off, as in [`a_pool_the_store_forgot_is_read_in_one_call_and_answered_at_the_slot_read`].
+    behind_off(&w);
     let coins: Vec<Address> = (1..=5)
         .map(|n| address(&format!("cold relist coin {n}")))
         .collect();
@@ -1631,6 +1639,8 @@ fn a_route_through_another_pair_is_answered_at_once_and_the_pairs_pool_read_behi
     let mut side = Chain::new();
     let usd_pool = VaultsSpec::new(address("cold coin usd pool"), COIN, USD, [1 << 34, 1 << 34]);
     usd_pool.put(&mut side);
+    // Off, as in [`a_pool_the_store_forgot_is_read_in_one_call_and_answered_at_the_slot_read`].
+    behind_off(&w);
     push(&w.router, &w.chain, &keys_of(&w.pool), 20);
     push(&w.router, &side, &keys_of(&usd_pool), 20);
     assert!(wait(&w.router, |r| matches!(
@@ -2567,6 +2577,8 @@ fn an_answer_whose_plan_names_nothing_is_counted_empty_not_behind() {
         Some(Box::new(Turned(knobs.clone()))),
         1,
     );
+    // Off, as in [`a_pool_the_store_forgot_is_read_in_one_call_and_answered_at_the_slot_read`].
+    behind_off(&w);
     push(&w.router, &w.chain, &keys_of(&w.pool), 20);
     assert!(wait(&w.router, |r| from_memory(r).is_ok()));
     fill(&w, FILL, 1_000);
@@ -5365,6 +5377,62 @@ fn a_pool_missing_an_array_then_nothing_in_turn_answers_fetching_one_read_a_requ
     );
     assert_eq!(reads, [1; 5], "one read a request");
     assert!(matches!(array, Got::NotHeld), "no absence: {array:?}");
+    w.router.stop();
+}
+
+/// **A pool the store holds, met while the writer is between a write and
+/// its boundary, is waited for, not read again nor answered `fetching`**:
+/// the coin's pool listed asleep, all it reads in the store, and the
+/// writer held past a write no boundary has published. A reader opens no
+/// pool asleep then: a quote finds it missing its own account. It waits,
+/// and once the writer goes on it is priced, with no read.
+///
+/// Red (the search's word taken as it is): a call to the node for the pool
+/// the store holds, and on a busy machine a request whose read had just
+/// landed answered `fetching`.
+#[test]
+fn a_pool_held_is_waited_for_while_the_writer_is_between_a_write_and_its_boundary() {
+    let w = world(patient(), Some(STATE), None);
+    behind_off(&w);
+    no_room(&w);
+    push(&w.router, &w.chain, &keys_of(&w.pool), 20);
+    let asleep =
+        |r: &Router| -> u64 { r.ctx.index.pools_by_venue().iter().map(|v| v.asleep).sum() };
+    assert!(wait(&w.router, |r| pushed_applied(r) && asleep(r) == 1));
+
+    let (held, holding) = std::sync::mpsc::channel();
+    let (go, gone) = std::sync::mpsc::channel::<()>();
+    let vault = w.pool.state.quote_vault;
+    let Held::Present(a) = Accounts::get(&w.chain, &vault) else {
+        panic!("{vault} is not on the chain");
+    };
+    let write = AccountWrite {
+        key: vault,
+        owner: a.owner,
+        lamports: a.lamports,
+        data: a.data,
+        slot: 21,
+        order: WriteOrder::UNKNOWN,
+        cause: None,
+    };
+    let work: dad_ingest::Work = Box::new(move |writer, _| {
+        let put = writer.put(write, None, dad_store::Origin::Read);
+        assert!(put.changed(), "{put:?}");
+        held.send(()).unwrap();
+        gone.recv().unwrap();
+    });
+    w.router.ctx.poster.post(dad_ingest::Ask::Opened(work));
+    holding.recv().unwrap();
+    {
+        let ask = ask();
+        let mut quote = pin!(w.router.quote_cold(&ask));
+        let early = block_within(quote.as_mut(), Duration::from_millis(300));
+        assert!(early.is_none(), "waits for the writer: {early:?}");
+        go.send(()).unwrap();
+        let answer = block_on(quote.as_mut()).expect("priced");
+        assert_eq!(pools(&answer), [w.pool.key]);
+    }
+    assert!(w.node.calls().is_empty(), "read: {:?}", w.node.calls());
     w.router.stop();
 }
 

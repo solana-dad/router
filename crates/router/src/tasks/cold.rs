@@ -1708,8 +1708,11 @@ fn named_now(
 /// settled**: [`named_now`], then each `null` of `walked` that a pool has
 /// come to miss handed as its absence where it was read at the slot the
 /// pool wants it from or past it ([`walked_again`]), landed, and what the
-/// pools name then, until no such `null` is left to hand. The work of the
-/// last look, returned; `None` where a hand did not land.
+/// pools name then, until no such `null` is left to hand. A pool the hand
+/// brought that is held and not opened yet names nothing of what it
+/// misses: it is looked at again past the writer's next boundary
+/// ([`stood_in`]). The work of the last look, returned; `None` where a hand
+/// did not land.
 #[allow(clippy::too_many_arguments)]
 async fn named_after(
     ctx: &Ctx,
@@ -1722,8 +1725,18 @@ async fn named_after(
     plan: &mut Plan,
     walked: &mut Vec<Read>,
 ) -> Option<Option<Work>> {
+    let mut boundaries = 0;
     loop {
         let mut work = named_now(ctx, coins, ask, pools, rest, bounds);
+        if boundaries < BOUNDARIES_MOST && stood_in(ctx, rest) {
+            boundaries += 1;
+            let mut asks: Vec<Post> = work.take().map(Post::Opened).into_iter().collect();
+            asks.push(Post::Read(Vec::new()));
+            if !land(ctx, timer, asks).await {
+                return None;
+            }
+            continue;
+        }
         let settled = walked_again(plan, walked, rest, bounds, &ctx.store);
         if settled.is_empty() {
             return Some(work);
@@ -1823,6 +1836,56 @@ fn memory(ctx: &Ctx, asked: &Asked) -> Result<Answer, NoAnswer> {
         );
     }
     quote::from_memory_kept(ctx, asked)
+}
+
+/// **The most boundaries of the writer an answer waits for** where a pool
+/// it needs is held and not opened yet ([`stood_in`]).
+const BOUNDARIES_MOST: usize = 3;
+
+/// **Whether `keys`, what a search found missing, names an account the
+/// store holds**: no read brings it. The pool is asleep, or its state not
+/// published yet, and the search met it while the writer was between a
+/// write and its boundary: a pool asleep is opened by a reader only on
+/// what a boundary left ([`dad_index`]'s `wake`), and is missing its own
+/// account for that one request. The search asked the writer for it, and
+/// the writer publishes it at its next boundary ([`boundary`]).
+fn stood_in(ctx: &Ctx, keys: &[Address]) -> bool {
+    (keys.iter()).any(|key| matches!(ctx.store.get(key), Got::Present(..)))
+}
+
+/// **Waits for a boundary of the writer**, no later than `until`: the
+/// pools the searches before it asked for are published. Whether it came.
+async fn boundary(ctx: &Ctx, timer: &Timer, until: Instant) -> bool {
+    land_by(ctx, timer, vec![Post::Read(Vec::new())], until).await
+}
+
+/// **[`memory_wanted`], a pool held and not opened yet waited for**: where
+/// the answer is `fetching` for an account the store holds ([`stood_in`]),
+/// the search is made again past the writer's next boundary, at most
+/// [`BOUNDARIES_MOST`] times and until `until`. Without it such a request
+/// read again what the store held, or, its read just landed, was answered
+/// `fetching` for it with its deadline far.
+#[expect(
+    clippy::result_large_err,
+    reason = "the search's own answer, carried in place with no allocation"
+)]
+async fn memory_opened(
+    ctx: &Ctx,
+    asked: &Asked,
+    wanted: &mut Vec<Address>,
+    timer: &Timer,
+    until: Instant,
+) -> Result<Answer, NoAnswer> {
+    let mut answer = memory_wanted(ctx, asked, wanted);
+    for _ in 0..BOUNDARIES_MOST {
+        let waits = matches!(answer, Err(NoAnswer::Fetching(_)))
+            && stood_in(ctx, &to_read(ctx, &answer, wanted));
+        if !waits || !boundary(ctx, timer, until).await {
+            break;
+        }
+        answer = memory_wanted(ctx, asked, wanted);
+    }
+    answer
 }
 
 /// [`memory`], and into `wanted` every account its search found a pool
@@ -1974,7 +2037,7 @@ async fn read(
     let cold = &ctx.tasks.cold;
     let timer = ctx.threads.timer();
     let mut wanted = Vec::new();
-    let mut answer = memory_wanted(ctx, asked, &mut wanted);
+    let mut answer = memory_opened(ctx, asked, &mut wanted, &timer, until).await;
     // Whether nothing is left to wait for.
     let done = |answer: &Result<Answer, NoAnswer>| match waits {
         Waits::Route => looked_for(ctx, ask),
@@ -2038,7 +2101,7 @@ async fn read(
                     add(&cold.counts.late, 1);
                     return unlanded(ctx, ask, waits, memory(ctx, asked));
                 }
-                answer = memory_wanted(ctx, asked, &mut wanted);
+                answer = memory_opened(ctx, asked, &mut wanted, &timer, until).await;
                 if done(&answer) {
                     return answer;
                 }
@@ -2051,7 +2114,7 @@ async fn read(
                 return match w {
                     Some(Fetched::Done) => {
                         add(&cold.counts.fetched, 1);
-                        memory(ctx, asked)
+                        memory_opened(ctx, asked, &mut wanted, &timer, until).await
                     }
                     Some(_) => {
                         add(&cold.counts.failed, 1);
