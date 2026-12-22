@@ -1000,8 +1000,9 @@ fn a_groups_reads_are_checked_where_spec_4_6_1_says() {
 }
 
 /// The public modules this bench builds.
-fn public_modules() -> [&'static dyn dad_venue::Venue; 23] {
+fn public_modules() -> [&'static dyn dad_venue::Venue; 25] {
     [
+        &dad_venue_add_decimals::MODULE,
         &dad_venue_archer::MODULE,
         &dad_venue_byreal::MODULE,
         &dad_venue_deriverse::MODULE,
@@ -1025,13 +1026,14 @@ fn public_modules() -> [&'static dyn dad_venue::Venue; 23] {
         &dad_venue_raydium_cpmm::MODULE,
         &dad_venue_raydium_launchlab::MODULE,
         &dad_venue_raydium_v4::MODULE,
+        &dad_venue_saber::MODULE,
     ]
 }
 
 /// The modules the reference deploy has no row for yet: a row is written
 /// once its module is merged (`program/README.md`). Until then their pools
 /// are swapped on directly, and not inside a route.
-const NO_ROW_YET: [&str; 1] = ["OpenBookV2"];
+const NO_ROW_YET: [&str; 3] = ["OpenBookV2", "Saber", "SaberDecimals"];
 
 /// **Each public module's row is the reference deploy's.** The swap
 /// deploy's case records, slot by slot, the row its config held for the
