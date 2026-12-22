@@ -4218,14 +4218,14 @@ mod guard {
                 (("saros-", "sale"), (0, 3, 1_293)),
                 (("scale-amm-", "buy"), (0, 133, 49)),
                 (("scale-amm-", "sale"), (0, 45, 1)),
-                (("stepn-", "buy"), (0, 49, 1)),
-                (("stepn-", "sale"), (0, 1, u64::MAX)),
-                (("token-swap-", "buy"), (0, 9, 1)),
-                (("token-swap-", "sale"), (0, 1, 1)),
                 (("stabble-stable-", "buy"), (0, 0, 2)),
                 (("stabble-stable-", "sale"), (0, 0, 2)),
                 (("stabble-weighted-", "buy"), (0, 4, 2)),
                 (("stabble-weighted-", "sale"), (0, 0, 20)),
+                (("stepn-", "buy"), (0, 49, 1)),
+                (("stepn-", "sale"), (0, 1, u64::MAX)),
+                (("token-swap-", "buy"), (0, 9, 1)),
+                (("token-swap-", "sale"), (0, 1, 1)),
             ],
             "each way of a module where the atom of the answer is taken off a trade, a probe is \
              capped at its answer, or a trade has a bound: those trades, those probes, and how \
@@ -4294,12 +4294,12 @@ mod guard {
                 "saros-sol-usdc",
                 "saros-dlmm-sol-usdc",
                 "stabble-clmm-sol-usdc",
-                "stepn-sol-usdc",
-                "token-swap-constant-price",
                 "stabble-weighted-20-80",
                 "stabble-weighted-25-75",
                 "stabble-weighted-50-50",
-                "stabble-weighted-usdc-sol"
+                "stabble-weighted-usdc-sol",
+                "stepn-sol-usdc",
+                "token-swap-constant-price",
             ]
         );
         let (mut routes, mut to_two_bps, mut furthest) = (0, 0, 0u16);
@@ -4425,7 +4425,7 @@ mod guard {
                 backward_less,
                 decided_otherwise
             ),
-            (57_650, 50_637, 9_999, 0, 965, 5_839, 0),
+            (60_958, 53_503, 9_999, 0, 1_046, 6_247, 0),
             "routes measured; those whose forward reading is its steps' to two bps; the largest \
              impact among them; routes with an answer cut at a u64, read backward; routes the \
              backward way does not measure; routes it reads less; and of those, the ones its \

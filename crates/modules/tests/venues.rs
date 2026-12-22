@@ -498,6 +498,8 @@ const BEFORE_READY: [(&str, bool); 42] = [
     ("JupLend AMM", true),
     ("Saber", true),
     ("Saber (Decimals)", true),
+    ("Stabble Stable Swap", true),
+    ("Stabble Weighted Swap", true),
     ("Orca V1", true),
     ("Orca V2", true),
     ("Token Swap", true),
@@ -513,8 +515,6 @@ const BEFORE_READY: [(&str, bool); 42] = [
     ("Stabble CLMM", true),
     ("Omnipair", true),
     ("Scale Amm", true),
-    ("Stabble Stable Swap", true),
-    ("Stabble Weighted Swap", true),
     ("Gavel", true),
     ("OpenBook V2", true),
 ];

@@ -50,13 +50,13 @@ const MODULES: [(&str, &str, &str); 42] = [
     ("scale-amm", "ScaleAmm", "Scale Amm"),
     ("stabble-clmm", "StabbleClmm", "Stabble CLMM"),
     ("stabble-stable", "StabbleStableSwap", "Stabble Stable Swap"),
-    ("stepn", "StepN", "StepN"),
-    ("token-swap", "TokenSwap", "Token Swap"),
     (
         "stabble-weighted",
         "StabbleWeightedSwap",
         "Stabble Weighted Swap",
     ),
+    ("stepn", "StepN", "StepN"),
+    ("token-swap", "TokenSwap", "Token Swap"),
 ];
 
 /// The folders of `venues/` that hold a crate, in the order of their

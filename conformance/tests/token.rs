@@ -80,7 +80,7 @@ fn a_token_account_is_as_long_as_its_mint_makes_it() {
     // The cases' own numbers.
     assert_eq!(
         (seen.len(), extended, longer),
-        (310, 95, 95),
+        (309, 95, 95),
         "mints, under Token-2022, with accounts longer than the token program's"
     );
 }
@@ -536,7 +536,7 @@ fn a_creation_burns_what_is_declared_for_it() {
     let found = |token_2022| of("found", token_2022);
     assert_eq!(
         found(false),
-        (2_838, 2_994, 1_291),
+        (2_838, 2_994, 1_285),
         "under the token program"
     );
     assert_eq!(found(true), (2_857, 3_013, 571), "under Token-2022");
@@ -544,7 +544,7 @@ fn a_creation_burns_what_is_declared_for_it() {
     let made = |token_2022| of("made", token_2022);
     assert_eq!(
         made(false),
-        (11_913, 12_027, 1_506),
+        (11_913, 12_027, 1_499),
         "under the token program"
     );
     assert_eq!(made(true), (14_347, 19_508, 666), "under Token-2022");
@@ -558,7 +558,7 @@ fn a_creation_burns_what_is_declared_for_it() {
     let short = |token_2022| of("short of the rent", token_2022);
     assert_eq!(
         short(false),
-        (15_095, 15_108, 1_291),
+        (15_095, 15_108, 1_285),
         "under the token program"
     );
     assert_eq!(short(true), (17_529, 22_589, 571), "under Token-2022");
@@ -566,7 +566,7 @@ fn a_creation_burns_what_is_declared_for_it() {
     let covered = |token_2022| of("the rent", token_2022);
     assert_eq!(
         covered(false),
-        (13_248, 13_362, 1_506),
+        (13_248, 13_362, 1_499),
         "under the token program"
     );
     assert_eq!(covered(true), (15_682, 20_843, 666), "under Token-2022");
@@ -594,7 +594,7 @@ fn a_creation_burns_what_is_declared_for_it() {
         under(funded_under(token_2022), plain_covered),
         (6_907, 6_907)
     );
-    assert_eq!(seen.len(), 310, "the mints of the cases");
+    assert_eq!(seen.len(), 309, "the mints of the cases");
     // The numbers are the highest measured, at an address that starts
     // with one byte of its mint's or of the payer's: one address in 128.
     // Each byte more is nine units more, and no number carries room for
@@ -1474,7 +1474,7 @@ fn what_dad_tx_writes_beside_a_leg_and_does_not_count_is_measured() {
         [
             // Wrapped SOL, and the other mints of the token program.
             ((false, 118), 1),
-            ((false, 120), 214),
+            ((false, 120), 213),
             // Under Token-2022: a mint with its metadata and a pointer
             // to it, or with no extension at all; with a transfer hook,
             // or a transfer fee; those with eight extensions; and the two
@@ -1549,7 +1549,7 @@ fn what_a_creation_burns_is_counted_by_the_recorded_mints() {
         [
             // Wrapped SOL, and the other mints of the token program.
             ((false, 13_514, 445), 1),
-            ((false, 13_518, 449), 214),
+            ((false, 13_518, 449), 213),
             // Under Token-2022: a mint with no extension at all; with a
             // transfer fee alone; with its metadata and a pointer to it;
             // with a permanent delegate or a transfer fee too; with a
@@ -1833,7 +1833,7 @@ fn a_transfer_burns_what_dad_token_reads_off_its_mint() {
             transfers,
             charged.into_iter().collect::<Vec<_>>()
         ),
-        (310, 620, vec![22, 30, 31, 130, 138, 387]),
+        (309, 618, vec![22, 30, 31, 130, 138, 387]),
         "the recorded mints, their transfers, and how far under its number a fee that takes any \
          burnt"
     );
