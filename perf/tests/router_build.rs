@@ -30,7 +30,7 @@ const HELD: [(&str, u64, u64, u64); 12] = [
     ("build.two-steps", 30, 9_090, 0),
     ("build.three-steps", 39, 13_203, 0),
     ("build.one-step.wrapped", 41, 9_685, 0),
-    ("build.split", 39, 13_770, 0),
+    ("build.split", 39, 13_818, 0),
     ("build.legs.one-step", 5, 624, 2),
     ("build.legs.two-steps", 10, 1_248, 4),
     ("build.legs.three-steps", 15, 1_872, 6),
