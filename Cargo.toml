@@ -57,6 +57,7 @@ members = [
     "venues/raydium-cpmm",
     "venues/raydium-launchlab",
     "venues/raydium-v4",
+    "venues/rise",
     "venues/sendfun-amm",
     "venues/sendfun-launchpad",
     "venues/trends",

@@ -201,6 +201,11 @@ pub fn modules() -> Vec<Module> {
             case: "raydium-v4-sol-usdc",
         },
         Module {
+            name: "rise",
+            venue: &dad_venue_rise::MODULE,
+            case: "rise-deep",
+        },
+        Module {
             name: "sendfun-amm",
             venue: &dad_venue_sendfun_amm::MODULE,
             case: "sendfun-amm-deep",

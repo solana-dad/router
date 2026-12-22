@@ -103,6 +103,10 @@ pub fn public() -> Vec<Module> {
         Module::new(&dad_venue_raydium_v4::MODULE)
             .decoder(&dad_venue_raydium_v4::decode::DECODER)
             .swap_calls(ONE_BYTE_SWAPS),
+        Module::new(&dad_venue_rise::MODULE)
+            .decoder(&dad_venue_rise::decode::DECODER)
+            .swap_calls(RISE)
+            .experimental(),
         Module::new(&dad_venue_sendfun_amm::MODULE)
             .decoder(&dad_venue_sendfun_amm::decode::DECODER)
             .swap_calls(SENDFUN_AMM)
@@ -444,6 +448,16 @@ const MEMEFUN: SwapCalls = SwapCalls {
     ..NONE
 };
 
+/// **A floor-price market's `buy` and `sell`**: their input is pinned. The
+/// program has no exact-out shape.
+const RISE: SwapCalls = SwapCalls {
+    exact_in: &[
+        &dad_venue_rise::program::instruction::BUY,
+        &dad_venue_rise::program::instruction::SELL,
+    ],
+    ..NONE
+};
+
 /// **A pool's `buy_exact_in` and `sell_exact_in`**: their input is
 /// pinned. The module builds no exact-out trade.
 const SENDFUN_AMM: SwapCalls = SwapCalls {
@@ -528,7 +542,7 @@ mod tests {
                 Some(m.venue().info().name)
             })
             .collect();
-        assert_eq!(decoded.len(), 23, "{decoded:?}");
+        assert_eq!(decoded.len(), 24, "{decoded:?}");
         assert!(dad_decode::Decoders::new(modules.iter().filter_map(|m| m.decoded())).is_ok());
     }
 }

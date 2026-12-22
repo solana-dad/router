@@ -35,6 +35,7 @@ dad-venue-raydium-clmm  # a module under proof
 dad-venue-raydium-cpmm  # a module under proof
 dad-venue-raydium-launchlab  # a module under proof
 dad-venue-raydium-v4    # a module under proof
+dad-venue-rise         # a module under proof
 dad-venue-sendfun-amm  # a module under proof
 dad-venue-sendfun-launchpad  # a module under proof
 dad-venue-trends       # a module under proof

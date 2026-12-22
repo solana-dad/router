@@ -13,6 +13,15 @@ follow [semantic versioning](https://semver.org/).
   to the window's first price. A quote takes the window of its clock: the
   order first, then the curve. Exact in and exact out, both ways, each
   pinned to the atom the program pays.
+- Eight protocol modules, experimental, each pinned to the atom its program
+  pays: the launch curves of `venues/boop-fun`, `venues/memefun`,
+  `venues/trends`, `venues/virtuals` and `venues/sendfun-launchpad`; the
+  pools of `venues/sendfun-amm`, whose fee is read from the platform's
+  config, as its launch curves' is; the pool each DAO of `venues/metadao`
+  trades its token in, with what the program gains between a proposal's
+  markets; and the floor-price markets of `venues/rise`. An exact-out quote
+  is answered where the program pins its output, a buy of
+  `venues/virtuals`, and is `unsupported` elsewhere.
 - `venues/deriverse` opens on a router started from nothing. Its pools
   open through the program-wide maps, read from the node since they are no
   longer watched; the pool, standing in for them, did not want them, and

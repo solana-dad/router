@@ -133,6 +133,10 @@ pub fn decoders() -> Vec<Listed> {
             decoder: &dad_venue_virtuals::decode::DECODER,
         },
         Listed {
+            folder: "rise",
+            decoder: &dad_venue_rise::decode::DECODER,
+        },
+        Listed {
             folder: "sendfun-amm",
             decoder: &dad_venue_sendfun_amm::decode::DECODER,
         },
@@ -145,7 +149,7 @@ pub fn decoders() -> Vec<Listed> {
 
 /// **A module's recorded transactions**, each its row's name, what it is,
 /// and its file's hash. Cross-venue recordings live in the conformance corpus.
-const RECORDED: [(&str, &str, &str, &str); 67] = [
+const RECORDED: [(&str, &str, &str, &str); 71] = [
     (
         "decode.pumpfun.buy",
         "a buy of the curve's newest instruction family, on SOL",
@@ -523,6 +527,30 @@ const RECORDED: [(&str, &str, &str, &str); 67] = [
         "a sale in a route",
         "virtuals",
         "07474575d0d875def88c7e65a5a7933942b05600fbcc023ab9cdc0d554237f34",
+    ),
+    (
+        "decode.rise.buy",
+        "a buy, top level",
+        "rise",
+        "5f535253f15d7323ffde86a238b2398ca8ded9d60b5388f079384af8baf9c7d1",
+    ),
+    (
+        "decode.rise.sale",
+        "a sale, top level",
+        "rise",
+        "7ffc4009b1aaf8989ebcec4edd30164a78f726c0775b3c21799eb2bedda268bb",
+    ),
+    (
+        "decode.rise.routed_buy",
+        "a buy in a route",
+        "rise",
+        "134fbb7c61c2e5fa61093989c8b78b22fa1abeea6bd1dfbe1c7fe8d0eb066872",
+    ),
+    (
+        "decode.rise.routed_sale",
+        "a sale in a route",
+        "rise",
+        "8f936e1b1d0daed95bac862b32dc3f34956a305ce0b9090b9f2213747119b75d",
     ),
     (
         "decode.sendfun-amm.buy",

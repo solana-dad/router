@@ -435,6 +435,42 @@ mod metadao {
     }
 }
 
+mod rise {
+    use dad_venue_rise::MODULE;
+
+    use super::*;
+
+    const CASES: &str = "rise-";
+
+    /// The market that stands at the end of its ramp, three thousandths of
+    /// its coins wide: a sale the quotes can tell a rate from is past it.
+    const PAST_THE_RAMP: [(&str, &str); 1] =
+        [("rise-ramp", "GYmcee8a2P7ExzJpuPYYb6hcJbNGPqzSVyFeNDTSrise")];
+
+    /// **No trade on a recorded market is quoted more than its amount is
+    /// worth at the spot rate**, each way, from the market's least to the
+    /// largest it pays: its price never falls as its supply grows, its fees
+    /// round up and its amounts down, so it declares no bound; and the
+    /// answer is linear, one rate both ways, and refused for the market's
+    /// state alone.
+    #[test]
+    fn no_trade_is_quoted_more_than_the_spot_answer() {
+        assert_eq!(
+            ladders_but(CASES, &MODULE, &PAST_THE_RAMP),
+            Ladders {
+                ways: 13,
+                answered: 1_267,
+                refused: 0,
+                quoted: 662,
+                pinned: 0,
+                within_10_ppm: 7,
+                within_100_ppm: 12,
+                told: 11,
+            }
+        );
+    }
+}
+
 mod sendfun_amm {
     use dad_venue_sendfun_amm::MODULE;
 
@@ -3537,7 +3573,7 @@ mod guard {
     };
 
     /// The modules of the repository, each with the prefix of its cases.
-    fn modules() -> [(&'static str, &'static dyn Venue); 26] {
+    fn modules() -> [(&'static str, &'static dyn Venue); 27] {
         [
             ("boop-fun-", &dad_venue_boop_fun::MODULE),
             ("memefun-", &dad_venue_memefun::MODULE),
@@ -3561,6 +3597,7 @@ mod guard {
             ("raydium-launchlab-", &dad_venue_raydium_launchlab::MODULE),
             ("raydium-v4-", &dad_venue_raydium_v4::MODULE),
             ("metadao-", &dad_venue_metadao::MODULE),
+            ("rise-", &dad_venue_rise::MODULE),
             ("sendfun-amm-", &dad_venue_sendfun_amm::MODULE),
             ("sendfun-launchpad-", &dad_venue_sendfun_launchpad::MODULE),
             ("trends-", &dad_venue_trends::MODULE),
@@ -3590,8 +3627,21 @@ mod guard {
     /// a buy of a thousand lamports paid it within its own two
     /// thousandths of a bps. On MemeFun's linear curves, SOL in, the
     /// largest buys cross the point where the drain stops: the trade's own
-    /// price has the better rate past it, the probe's has not.
-    const THIN: [(&str, &str); 10] = [
+    /// price has the better rate past it, the probe's has not. On Rise's
+    /// markets, the collateral in, the price climbs with every coin sold: the
+    /// probe of a buy of more than the market holds climbs it by itself, and
+    /// underreads by 11 to 58.
+    const THIN: [(&str, &str); 17] = [
+        ("rise-deep", "So11111111111111111111111111111111111111112"),
+        ("rise-floor", "So11111111111111111111111111111111111111112"),
+        ("rise-ramp", "So11111111111111111111111111111111111111112"),
+        (
+            "rise-reserve",
+            "So11111111111111111111111111111111111111112",
+        ),
+        ("rise-second", "So11111111111111111111111111111111111111112"),
+        ("rise-taxed", "So11111111111111111111111111111111111111112"),
+        ("rise-usdc", "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"),
         (
             "memefun-fresh",
             "So11111111111111111111111111111111111111112",
@@ -4067,25 +4117,25 @@ mod guard {
         assert_eq!(
             all,
             Measures {
-                trades: 25_508,
-                measured: 25_227,
+                trades: 26_174,
+                measured: 25_893,
                 unmeasured: 281,
                 cut_across_a_mint_that_withholds: 203,
-                cut: 1_684,
+                cut: 1_826,
                 cut_and_served_as_a_number: 65,
                 most_read_as_a_number: 3_926,
                 least_read_now: 6_238,
                 forward_alone: 336,
-                backward_less: 2_923,
+                backward_less: 2_924,
                 decided_otherwise_backward: 1,
-                by_the_probe: 19_923,
-                not_by_the_probe: 5_304,
-                served: 16_964,
+                by_the_probe: 20_382,
+                not_by_the_probe: 5_511,
+                served: 17_326,
                 over_the_fee: 895,
-                over_the_impact: 7_368,
+                over_the_impact: 7_672,
                 furthest_under: 7_110,
                 furthest_under_of_a_large_probe: 1_148,
-                over_ten_on_the_thin_ways: 65,
+                over_ten_on_the_thin_ways: 211,
                 furthest_under_of_a_large_probe_that_moves_nothing: 6,
                 dust: 3_639,
                 dust_not_by_the_probe: 3_205,

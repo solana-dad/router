@@ -858,6 +858,39 @@ fn a_sendfun_amm_buy_and_routed_sale_are_read_by_its_decoder() {
     );
 }
 
+/// A buy and a sale on a floor-price market, called at the top level and in a
+/// route, are read by the markets' decoder from the event the program logs by
+/// calling itself.
+#[test]
+fn a_rise_buy_and_sale_alone_and_routed_are_read_by_its_decoder() {
+    held(
+        "rise",
+        dad_venue_rise::MODULE.info().name,
+        &[
+            (
+                "5f535253f15d7323ffde86a238b2398ca8ded9d60b5388f079384af8baf9c7d1",
+                vec![(Some(Mode::ExactIn), 500_000_000, 951_023_218_755)],
+                1,
+            ),
+            (
+                "7ffc4009b1aaf8989ebcec4edd30164a78f726c0775b3c21799eb2bedda268bb",
+                vec![(Some(Mode::ExactIn), 13_491_648_165_846, 5_510_250_597)],
+                1,
+            ),
+            (
+                "134fbb7c61c2e5fa61093989c8b78b22fa1abeea6bd1dfbe1c7fe8d0eb066872",
+                vec![(Some(Mode::ExactIn), 3_396_600_000, 6_501_632_233_296)],
+                1,
+            ),
+            (
+                "8f936e1b1d0daed95bac862b32dc3f34956a305ce0b9090b9f2213747119b75d",
+                vec![(Some(Mode::ExactIn), 50_000_000_000_000, 19_210_228_797)],
+                1,
+            ),
+        ],
+    );
+}
+
 /// A buy on a launch curve and a sale, both in a route, are read by the
 /// curves' decoder from the event the program logs by calling itself.
 #[test]

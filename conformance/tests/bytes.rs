@@ -209,6 +209,22 @@ fn metadao() {
     );
 }
 
+/// A market names both mints and the vault of its collateral, the coin being
+/// minted and burnt, and trades.
+#[test]
+fn rise() {
+    assert_eq!(
+        said("rise-", &dad_venue_rise::MODULE),
+        Said {
+            pools: 7,
+            named: 7,
+            vaults: 7,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
 /// A pool names both mints and both vaults, and trades.
 #[test]
 fn sendfun_amm() {

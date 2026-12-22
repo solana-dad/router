@@ -68,6 +68,7 @@ fn modules() -> Vec<(&'static str, &'static dyn Venue)> {
         ("raydium-cpmm", &dad_venue_raydium_cpmm::MODULE),
         ("raydium-launchlab", &dad_venue_raydium_launchlab::MODULE),
         ("raydium-v4", &dad_venue_raydium_v4::MODULE),
+        ("rise", &dad_venue_rise::MODULE),
         ("sendfun-amm", &dad_venue_sendfun_amm::MODULE),
         ("sendfun-launchpad", &dad_venue_sendfun_launchpad::MODULE),
         ("trends", &dad_venue_trends::MODULE),
@@ -330,6 +331,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("raydium-cpmm", 26),
             ("raydium-launchlab", 11),
             ("raydium-v4", 9),
+            ("rise", 7),
             ("sendfun-amm", 2),
             ("sendfun-launchpad", 3),
             ("trends", 4),
@@ -360,6 +362,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("raydium-cpmm", 2),
             ("raydium-launchlab", 14),
             ("raydium-v4", 12),
+            ("rise", 14),
             ("sendfun-amm", 4),
             ("sendfun-launchpad", 7),
             ("trends", 11),
@@ -409,6 +412,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("raydium-cpmm", 25_500),
             ("raydium-launchlab", 51_065),
             ("raydium-v4", 20_000),
+            ("rise", 95_000),
             ("sendfun-amm", 12_500),
             ("sendfun-launchpad", 11_700),
             ("trends", 41_000),
@@ -944,6 +948,21 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
                 room(15_293, 221),
                 0
             ),
+            ("rise", Before::There, (27, 54, 0, 0), room(59_067, 185), 0),
+            (
+                "rise",
+                Before::Absent,
+                (27, 27, 27, 0),
+                room(60_810, 184),
+                0
+            ),
+            (
+                "rise",
+                Before::Lamports,
+                (27, 27, 0, 27),
+                room(61_426, 184),
+                0
+            ),
             (
                 "sendfun-amm",
                 Before::There,
@@ -1374,6 +1393,7 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 none,
                 Some(1_124)
             ),
+            ("found, and absent", "rise", 27, 13_350, none, Some(17_923)),
             (
                 "found, and absent",
                 "sendfun-amm",
@@ -1601,6 +1621,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             ),
             (
                 "found, and lamports",
+                "rise",
+                27,
+                16_431,
+                none,
+                Some(14_842)
+            ),
+            (
+                "found, and lamports",
                 "sendfun-amm",
                 8,
                 16_758,
@@ -1823,6 +1851,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 2_797,
                 none,
                 Some(8_860)
+            ),
+            (
+                "absent, and lamports",
+                "rise",
+                27,
+                2_814,
+                none,
+                Some(25_659)
             ),
             (
                 "absent, and lamports",
@@ -2174,6 +2210,7 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 (16, 7_781),
                 None
             ),
+            ("found, and absent", "rise", 12, 22_424, none, Some(28_031)),
             (
                 "found, and absent",
                 "sendfun-amm",
@@ -2350,6 +2387,14 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 23_966,
                 (16, 13_943),
                 None
+            ),
+            (
+                "found, and lamports",
+                "rise",
+                12,
+                28_586,
+                none,
+                Some(21_869)
             ),
             (
                 "found, and lamports",
@@ -2534,6 +2579,14 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 5_938,
                 none,
                 Some(7_690)
+            ),
+            (
+                "absent, and lamports",
+                "rise",
+                12,
+                3_077,
+                none,
+                Some(52_480)
             ),
             (
                 "absent, and lamports",
@@ -2914,6 +2967,7 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("raydium-cpmm", 17, 0),
             ("raydium-launchlab", 17, 0),
             ("raydium-v4", 15, 0),
+            ("rise", 17, 0),
             ("sendfun-amm", 2, 0),
             ("sendfun-launchpad", 2, 0),
             ("trends", 15, 0),
@@ -2974,6 +3028,7 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("raydium-cpmm", (204, 48), 637, 34, 155, 0),
             ("raydium-launchlab", (60, 32), 637, 34, 8_819, 0),
             ("raydium-v4", (48, 0), 36, 30, 3_631, 0),
+            ("rise", (27, 27), 214, 32, 4_297, 0),
             ("sendfun-amm", (8, 8), 336, 2, 175, 0),
             ("sendfun-launchpad", (10, 10), 336, 2, 260, 0),
             ("trends", (10, 10), 362, 28, 1_445, 0),

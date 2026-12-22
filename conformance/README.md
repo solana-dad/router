@@ -718,6 +718,28 @@ Not proved: a curve past the lamports where its drain stops or its second fees s
 |---|---:|---|
 | MemeFun | 453,295,836 | `ea09ced8c82b30646ad6205d50341b8276d334b4e9403d9ec26021b27d0c2bd6` |
 
+### Rise
+
+`tests/rise.rs`, on seven markets, six against wrapped SOL and one against USDC: each way over a ladder of amounts from an atom to more than a market can count, 69 swaps paid the quote to the atom, an atom more refused by the program for its minimum, and 57 refused by both where the module has no number, trades under the market's least among them.
+
+Also proved: amounts drawn at random on every market, 704 swaps paid and 136 refused by both; 448 paid and 116 refused on states written over the recorded ones (a line, reserves that cannot pay a sale whole, other fees and shares, other taxes); another wallet paying for the trader, beside the creation of the token accounts and alone; another input written where the leg says; the units each leg declares, for every wallet, from the times the program halves a buy and from where a sale leaves the market; a market closed one way, refused that way by both; trades read back by the decoder (`tests/decode_rise.rs`).
+
+Not proved: a launch, which the program trades by other instructions until it graduates; a market whose floor does not follow its trades, of which mainnet has none; and a collateral whose transfers can be stopped or taxed. The module opens none of them.
+
+| Case | Recorded at slot | What it is for |
+|---|---:|---|
+| `rise-deep` | 484,419,663 | the largest market, past its hinge |
+| `rise-floor` | 484,419,839 | a market at its floor price |
+| `rise-ramp` | 484,419,926 | a market at the end of its ramp |
+| `rise-reserve` | 484,420,012 | a market whose curve reserve holds collateral, past its ramp |
+| `rise-second` | 484,419,752 | the second largest, past its hinge, of a coin taxed 100 basis points |
+| `rise-taxed` | 484,420,106 | a coin taxed 300 basis points |
+| `rise-usdc` | 484,428,824 | a market of USDC |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---:|---|
+| Rise | 481,811,416 | `5996ae8e2cb10cfea4fcdc95da67b467eb938434d6e1ace1528b1a3af3bf3b58` |
+
 ### send.fun AMM
 
 `tests/sendfun_amm.rs`, on the two pools that hold wrapped SOL on mainnet, both of a creator's fee of ten basis points: each way over a ladder of amounts from an atom to more than a pool holds, 30 trades paid the quote to the atom, an atom more refused by the program for its minimum, and 6 refused by both where the module has no number.

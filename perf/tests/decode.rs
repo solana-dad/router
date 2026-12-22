@@ -17,7 +17,7 @@ use dad_perf::ops::Counts;
 
 /// The operation, its allocations and their bytes; it reads no account
 /// and derives no address.
-const HELD: [(&str, u64, u64); 74] = [
+const HELD: [(&str, u64, u64); 78] = [
     ("decode.route", 0, 0),
     ("decode.route.without_heights", 0, 0),
     ("decode.transfers", 0, 0),
@@ -87,6 +87,10 @@ const HELD: [(&str, u64, u64); 74] = [
     ("decode.trends.create", 0, 0),
     ("decode.virtuals.buy", 0, 0),
     ("decode.virtuals.routed_sale", 0, 0),
+    ("decode.rise.buy", 0, 0),
+    ("decode.rise.sale", 0, 0),
+    ("decode.rise.routed_buy", 0, 0),
+    ("decode.rise.routed_sale", 0, 0),
     ("decode.sendfun-amm.buy", 0, 0),
     ("decode.sendfun-amm.routed_sale", 0, 0),
     ("decode.sendfun-launchpad.routed_buy", 0, 0),
@@ -234,6 +238,10 @@ fn the_recorded_transactions_are_read_whole() {
             ("decode.trends.create", 1, 2),
             ("decode.virtuals.buy", 1, 1),
             ("decode.virtuals.routed_sale", 2, 1),
+            ("decode.rise.buy", 1, 0),
+            ("decode.rise.sale", 1, 0),
+            ("decode.rise.routed_buy", 1, 0),
+            ("decode.rise.routed_sale", 1, 0),
             ("decode.sendfun-amm.buy", 1, 0),
             ("decode.sendfun-amm.routed_sale", 1, 0),
             ("decode.sendfun-launchpad.routed_buy", 1, 0),

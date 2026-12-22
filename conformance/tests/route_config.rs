@@ -109,18 +109,25 @@ fn a_modules_row_rehearsed_on_its_own_deploy_carries_a_route() {
     land(&market, &built, &built.instructions).unwrap();
 }
 
-/// A launch-curve row is written by the admin before the curve can be
-/// called through the swap program. Exercise each curve's sale, which
-/// pins its input, against both real executables on a local deploy. A
+/// A venue's row is written by the admin before its pools can be called
+/// through the swap program. Exercise each venue's sale, which pins its
+/// input, against both real executables on a local deploy. A
 /// Boop.fun sale pays out of a System account, which the swap program
 /// holds never to go down: with its row written it is still sent alone.
 #[test]
-fn a_launch_curve_row_carries_its_sale() {
-    let cases: [(&str, &dyn Venue); 4] = [
+fn a_venues_row_carries_its_sale() {
+    let cases: [(&str, &dyn Venue); 8] = [
         ("boop-fun-deep", &dad_venue_boop_fun::MODULE),
         ("memefun-tapered", &dad_venue_memefun::MODULE),
         ("trends-deep", &dad_venue_trends::MODULE),
         ("virtuals-deep", &dad_venue_virtuals::MODULE),
+        ("metadao-deep", &dad_venue_metadao::MODULE),
+        ("sendfun-amm-deep", &dad_venue_sendfun_amm::MODULE),
+        (
+            "sendfun-launchpad-deep",
+            &dad_venue_sendfun_launchpad::MODULE,
+        ),
+        ("rise-deep", &dad_venue_rise::MODULE),
     ];
     for (name, venue) in cases {
         let mut market = Market::of(&[name]);

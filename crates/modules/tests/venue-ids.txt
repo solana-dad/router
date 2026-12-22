@@ -23,6 +23,7 @@ raydium-clmm 4
 raydium-cpmm 3
 raydium-launchlab 5
 raydium-v4 2
+rise 188
 sendfun-amm 186
 sendfun-launchpad 187
 trends 183

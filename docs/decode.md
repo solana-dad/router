@@ -403,6 +403,14 @@ spelling with no letter or digit, and a decoder of no program.
   not. The output has what a proposal's markets gained in it; the fee, half a
   percent of the input, stays in the vault and is worked out.
 
+- **A market's face that states a sale's worth between its amounts**
+  (`venues/rise/src/decode.rs`): `buy` and `sell`, and the event the program
+  logs by calling itself, its fee in three parts: the creator's, the team's
+  and the floor's. A sale's holders' tax is what is left between what the
+  coins were worth, the fee and what was paid; a buy's event states none,
+  and it is what the buy moves into the market's reflection vault. A market
+  mints and burns its coin, so no reserves are stated.
+
 - **A pool's face that reads its four trades from one event**
   (`venues/sendfun-amm/src/decode.rs`): `buy_exact_in`, `sell_exact_in`
   and their exact-out twins, and the event the program logs by calling

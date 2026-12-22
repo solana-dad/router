@@ -95,6 +95,7 @@ dad-venue-raydium-clmm = { path = "../venues/raydium-clmm", features = ["count"]
 dad-venue-raydium-cpmm = { path = "../venues/raydium-cpmm" }
 dad-venue-raydium-launchlab = { path = "../venues/raydium-launchlab" }
 dad-venue-raydium-v4 = { path = "../venues/raydium-v4" }
+dad-venue-rise = { path = "../venues/rise" }
 dad-venue-sendfun-amm = { path = "../venues/sendfun-amm" }
 dad-venue-sendfun-launchpad = { path = "../venues/sendfun-launchpad" }
 dad-venue-trends = { path = "../venues/trends" }

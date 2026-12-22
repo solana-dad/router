@@ -29,11 +29,11 @@ use dad_venue_raydium_clmm::accounts::TickArray;
 
 /// The operation, its allocations, their bytes, the accounts it reads,
 /// the addresses it derives.
-static HELD: [(&str, u64, u64, u64, u64); 808] = [
+static HELD: [(&str, u64, u64, u64, u64); 832] = [
     ("pda.find", 0, 0, 0, 1),
     ("pda.create", 0, 0, 0, 1),
     ("account.read", 0, 0, 1, 0),
-    ("registry.derive", 14, 2730, 0, 26),
+    ("registry.derive", 15, 2795, 0, 27),
     ("registry.successors", 2, 1300, 0, 20),
     ("archer.open", 1, 32424, 4, 1),
     ("archer.reopen", 1, 32424, 4, 1),
@@ -85,8 +85,8 @@ static HELD: [(&str, u64, u64, u64, u64); 808] = [
     ("boop-fun.shape.buy", 19, 5627, 29, 0),
     ("boop-fun.build.buy", 17, 6210, 29, 0),
     ("boop-fun.build.new-wallet", 17, 6210, 29, 1),
-    ("boop-fun.shape.sell", 19, 5589, 25, 0),
-    ("boop-fun.build.sell", 17, 6172, 25, 0),
+    ("boop-fun.shape.sell", 10, 1489, 12, 0),
+    ("boop-fun.build.sell", 8, 2072, 12, 0),
     ("memefun.open", 1, 496, 1, 1),
     ("memefun.reopen", 1, 496, 1, 0),
     ("memefun.reads", 0, 0, 0, 0),
@@ -771,11 +771,11 @@ static HELD: [(&str, u64, u64, u64, u64); 808] = [
     ("trends.quote.sell.worked", 0, 0, 0, 0),
     ("trends.at_spot.sell.worked", 0, 0, 0, 0),
     ("trends.small_trade_bound.sell.worked", 0, 0, 0, 0),
-    ("trends.shape.buy", 29, 7242, 31, 0),
-    ("trends.build.buy", 24, 6980, 31, 0),
-    ("trends.build.new-wallet", 24, 6980, 31, 2),
-    ("trends.shape.sell", 24, 6487, 31, 0),
-    ("trends.build.sell", 20, 6865, 31, 0),
+    ("trends.shape.buy", 29, 7226, 31, 0),
+    ("trends.build.buy", 24, 6964, 31, 0),
+    ("trends.build.new-wallet", 24, 6964, 31, 2),
+    ("trends.shape.sell", 24, 6471, 31, 0),
+    ("trends.build.sell", 20, 6849, 31, 0),
     ("virtuals.open", 1, 416, 1, 3),
     ("virtuals.reopen", 1, 416, 1, 0),
     ("virtuals.reads", 1, 64, 0, 0),
@@ -804,6 +804,30 @@ static HELD: [(&str, u64, u64, u64, u64); 808] = [
     ("virtuals.build.new-wallet", 17, 6022, 26, 2),
     ("virtuals.shape.sell", 21, 5858, 24, 0),
     ("virtuals.build.sell", 17, 6236, 24, 0),
+    ("rise.open", 1, 1056, 3, 3),
+    ("rise.reopen", 1, 1056, 1, 0),
+    ("rise.reads", 0, 0, 0, 0),
+    ("rise.quote.buy", 0, 0, 0, 0),
+    ("rise.quote.buy.opened", 0, 0, 0, 0),
+    ("rise.leg.buy.warm", 3, 824, 0, 0),
+    ("rise.leg.buy", 3, 824, 0, 2),
+    ("rise.quote.sell", 0, 0, 0, 0),
+    ("rise.quote.sell.opened", 0, 0, 0, 0),
+    ("rise.leg.sell.warm", 3, 824, 0, 0),
+    ("rise.leg.sell", 3, 824, 0, 2),
+    ("rise.row", 0, 0, 0, 0),
+    ("rise.at_spot.buy", 0, 0, 0, 0),
+    ("rise.at_spot.sell", 0, 0, 0, 0),
+    ("rise.work_out", 0, 0, 0, 0),
+    ("rise.quote.buy.worked", 0, 0, 0, 0),
+    ("rise.at_spot.buy.worked", 0, 0, 0, 0),
+    ("rise.quote.sell.worked", 0, 0, 0, 0),
+    ("rise.at_spot.sell.worked", 0, 0, 0, 0),
+    ("rise.shape.buy", 29, 7264, 32, 0),
+    ("rise.build.buy", 24, 7002, 32, 0),
+    ("rise.build.new-wallet", 24, 7002, 32, 2),
+    ("rise.shape.sell", 24, 6509, 32, 0),
+    ("rise.build.sell", 20, 6887, 32, 0),
     ("sendfun-amm.open", 1, 528, 2, 2),
     ("sendfun-amm.reopen", 1, 528, 1, 0),
     ("sendfun-amm.reads", 1, 32, 0, 0),
@@ -1026,7 +1050,7 @@ fn a_spot_answer_costs_no_more_than_its_quote() {
             looked_at += 1;
         }
     }
-    assert_eq!(looked_at, 58);
+    assert_eq!(looked_at, 60);
     // And on the kinds of pool a module's own case is not.
     for kind in ["product", "withheld"] {
         let (spot, read) = op(&mut ops, &format!("meteora-damm-v2.at_spot.{kind}")).counted();
@@ -1193,7 +1217,7 @@ fn a_pool_worked_out_reads_nothing() {
             assert_eq!(held(&counts), (0, 0, 0, 0), "{}", op.name);
         }
     }
-    assert_eq!(looked_at, 29 * 4 + 18 + 2);
+    assert_eq!(looked_at, 30 * 4 + 18 + 2);
     let mut read = 0;
     for module in ops::modules() {
         for side in ["buy", "sell"] {
@@ -1231,7 +1255,7 @@ fn a_route_on_a_pool_that_is_followed_derives_nothing() {
         }
     }
     // Each module's two sides, and two more kinds of curve.
-    assert_eq!((shapes, builds), (60, 60));
+    assert_eq!((shapes, builds), (62, 62));
 }
 
 /// **Opening a pool again never derives more than opening it**: a module
