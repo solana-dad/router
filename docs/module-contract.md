@@ -171,6 +171,12 @@ priced at the rate; what is left of what the pool sends is the answer). A
 module that cannot do that for a fee states the exception on its page, with
 its exact bound.
 
+**It never refuses for the amount.** Past a u64 the answer is `u64::MAX`, not
+a refusal. The search takes it at its word: a pool that refuses one amount is
+not asked for another in the same request. `check::spot` asks at one atom, at
+2^32 and at `u64::MAX`, beside the amounts a test gives, and the bench asks
+the same of every module on its recorded pools (`check::spot_ends`).
+
 **A program that prices its caller.** Where the venue's program reads the
 transaction that calls it (the instructions sysvar) and pays by it, as a
 pool that charges some callers more than others, the answer is for the

@@ -250,8 +250,9 @@ impl Pool for OpenBookPool {
             .map_err(|_| UNREADABLE)?
             .ok_or(Refusal::NoDepth)?;
         let exact_in = q.mode == Mode::ExactIn;
-        price::at_rate(&self.terms, best, q.amount, selling == exact_in, exact_in)
-            .ok_or(Refusal::NoDepth)
+        // Past a u64, the most there is: never a refusal for the amount.
+        let worth = price::at_rate(&self.terms, best, q.amount, selling == exact_in, exact_in);
+        Ok(worth.unwrap_or(u64::MAX))
     }
 
     fn reopen(&self, accounts: &dyn Accounts) -> Option<Result<Arc<dyn Pool>, Refusal>> {
