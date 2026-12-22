@@ -369,9 +369,7 @@ fn a_coins_market_is_derived_from_the_coin() {
 fn written(fresh: &Bench, key: Address, write: impl FnOnce(&mut [u8])) -> Bench {
     let mut bench = fresh.clone();
     let mut account = bench.account(&key).unwrap();
-    let mut data = account.data.to_vec();
-    write(&mut data);
-    account.data = data;
+    write(&mut account.data);
     bench.svm.set_account(key, account).unwrap();
     bench
 }

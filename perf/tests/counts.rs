@@ -33,7 +33,7 @@ static HELD: [(&str, u64, u64, u64, u64); 1661] = [
     ("pda.find", 0, 0, 0, 1),
     ("pda.create", 0, 0, 0, 1),
     ("account.read", 0, 0, 1, 0),
-    ("registry.derive", 8, 2340, 0, 20),
+    ("registry.derive", 15, 2795, 0, 27),
     ("registry.successors", 2, 1300, 0, 20),
     ("add-decimals.open", 1, 256, 1, 1),
     ("add-decimals.reopen", 1, 256, 1, 0),

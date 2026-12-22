@@ -785,7 +785,6 @@ dependencies = [
  "dad-num",
  "dad-token",
  "dad-venue",
- "dad-wire",
 ]
 
 [[package]]

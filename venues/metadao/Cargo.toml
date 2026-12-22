@@ -21,5 +21,3 @@ dad-token = { path = "../../crates/token" }
 dad-venue = { path = "../../crates/venue" }
 
 [dev-dependencies]
-# The discriminators hashed again from their names in the tests.
-dad-wire = { path = "../../crates/wire" }

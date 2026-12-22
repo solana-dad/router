@@ -774,5 +774,5 @@ fn the_module_registers_beside_the_others() {
         .roles(&account.owner, &account.data)
         .map(|(venue, role)| (venue.info().program, role))
         .collect();
-    assert_eq!(roles, [(program::PROGRAM, Role::Pool)]);
+    assert_eq!(roles, [(PROGRAM, Role::Pool)]);
 }
