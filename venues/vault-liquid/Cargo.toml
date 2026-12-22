@@ -1,0 +1,19 @@
+# dad-venue-vault-liquid: a pool of SOL that buys stake pools' tokens at what
+# their stake is worth, and sells the ones it holds.
+[package]
+name = "dad-venue-vault-liquid"
+description = "The Vault liquid unstaker module: stake pools' tokens for SOL out of one pool, and back out of what it holds."
+version = "0.1.0"
+edition.workspace = true
+rust-version = "1.98"
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+
+[dependencies]
+# The spot rate, exact in 256 bits.
+dad-num = { version = "0.1.1", path = "../../crates/num" }
+# Token accounts, mints and the addresses derived from them.
+dad-token = { version = "0.1.1", path = "../../crates/token" }
+# The contract.
+dad-venue = { version = "0.1.1", path = "../../crates/venue" }
