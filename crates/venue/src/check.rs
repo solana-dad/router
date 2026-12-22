@@ -495,7 +495,9 @@ const TRADING_AMOUNT: u64 = 1_000;
 /// 1. **names** ([`Venue::names`]): the account's two mints are the
 ///    pool's pair, base then quote, and the vault named for a mint is the
 ///    token account of that mint the pool reads, where it reads one, and
-///    a token account of that mint wherever it is held. Where the pool
+///    a token account of that mint wherever it is held. None may be named
+///    for a mint where the account does not carry the address of the one
+///    the pool reads. Where the pool
 ///    reads several of a mint (a fee vault its leg reads to know whether
 ///    the swap creates it), the one named is held by the owner of the
 ///    other vault named, as a pool's two vaults are. No answer is held
@@ -619,9 +621,12 @@ fn held_bytes(
                     }
                     _ => false,
                 };
-                if let Some(read) =
-                    first.filter(|read| !several && vault != Some(**read) && !anothers(read))
-                {
+                // None named, of an address the account does not carry: it
+                // names none.
+                let unnamed = |read: &Address| vault.is_none() && !carries(read);
+                if let Some(read) = first.filter(|read| {
+                    !several && vault != Some(**read) && !anothers(read) && !unnamed(read)
+                }) {
                     return Err(format!(
                         "{name}: the pool reads {read}, a token account of {}, and its account \
                          names {} its vault",
@@ -937,7 +942,9 @@ pub const SPOT_ENDS: [u64; 3] = [1, 1 << 32, u64::MAX];
 /// 6. a quote refused because the pool does not trade or is of a kind the
 ///    module does not price (`inactive`, `unsupported`, with the input
 ///    pinned) is a refusal of the spot answer too: it does not answer
-///    there;
+///    there. A way whose venue only pins the output is `unsupported` with
+///    the input pinned and has its answer: the pool quotes it the other
+///    way ([`Pool::quotes_exact_out`]);
 /// 7. **linear**: the answer for `2a` is twice the answer for `a`, an
 ///    atom of rounding apart: one less at most as an input (rounded up),
 ///    one more at most as an output (rounded down); past a u64 it is
@@ -1211,6 +1218,9 @@ pub fn spot_net(
                     held.nearest_ppm = Some(held.nearest_ppm.map_or(ppm, |least| least.min(ppm)));
                 }
             }
+            // A venue that only pins the output on that side is quoted there
+            // the other way.
+            Err(Refusal::Unsupported(_)) if pool.quotes_exact_out(input) => {}
             Err(refusal @ (Refusal::Inactive(_) | Refusal::Unsupported(_))) => {
                 return Err(format!(
                     "{name}: a quote of {amount} is refused for the pool's state ({refusal}), \
