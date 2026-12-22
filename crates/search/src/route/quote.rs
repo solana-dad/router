@@ -2109,6 +2109,23 @@ pub(super) mod kit {
     /// The address of the lying pool.
     pub(crate) const LIAR: Address = address("engine lying pool");
 
+    /// The address of a pool that does not trade at the ask's clock, though
+    /// its account does not say so: its quotes and its spot answers are
+    /// refused, and [`stale_asked`] counts the spot answers asked of it.
+    pub(crate) const STALE: Address = address("engine stale pool");
+
+    std::thread_local! {
+        static STALE_ASKED: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+    }
+
+    /// The spot answers asked of [`STALE`] on this thread since the last
+    /// call.
+    pub(crate) fn stale_asked() -> u32 {
+        STALE_ASKED.take()
+    }
+
+    const STALE_REFUSAL: Refusal = Refusal::Inactive("the price is too old");
+
     impl Venue for LyingVaults {
         fn info(&self) -> &'static Info {
             KIT_VAULTS.info()
@@ -2166,11 +2183,22 @@ pub(super) mod kit {
         }
 
         fn quote(&self, q: &Query<'_>) -> Result<Quoted, Refusal> {
+            if self.0.key() == STALE {
+                return Err(STALE_REFUSAL);
+            }
             self.0.quote(q)
         }
 
         fn at_spot(&self, q: &Query<'_>) -> Result<u64, Refusal> {
             let honest = self.0.at_spot(q)?;
+            if self.0.key() == STALE {
+                // The market here works out its published spot at each look,
+                // from this amount: the index has it kept.
+                if q.amount != 1 << crate::market::Spot::PROBE {
+                    STALE_ASKED.set(STALE_ASKED.get() + 1);
+                }
+                return Err(STALE_REFUSAL);
+            }
             Ok(if self.0.key() == LIAR {
                 honest / 10
             } else {

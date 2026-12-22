@@ -122,6 +122,11 @@ impl Mixed for Key {
     }
 }
 
+/// The walk of the key a refusal at every amount is kept by
+/// ([`Pricer::ceiling`]). Every ceiling is kept by the walk 0, so no amount
+/// asked, zero among them, meets it.
+const REFUSED: u8 = u8::MAX;
+
 /// **The prices of one ask**, kept by pool, input, amount and walk, and the
 /// spot answers by pool, input and amount. Cleared for each ask, never
 /// freed: once it has grown, keeping a price allocates nothing.
@@ -450,6 +455,12 @@ impl<'p, M: Market> Pricer<'p, M> {
     /// (`NotHeld`): it may pay once that is read, and nothing bounds it
     /// till then. A mint of the pool missing: `None`, as no quote of the
     /// pool prices till the mint is read, which the index asks for.
+    ///
+    /// **A pool that refuses is asked once an ask.** At one clock and state
+    /// it answers every amount but zero or none of them
+    /// ([`Pool::at_spot`](dad_venue::Pool::at_spot) never refuses for the
+    /// amount; `dad_venue::check::spot` holds each module to it): one
+    /// refusal is kept for every amount.
     pub(super) fn ceiling(
         &mut self,
         pool: PoolId,
@@ -467,6 +478,15 @@ impl<'p, M: Market> Pricer<'p, M> {
             Ok(known) => return *known,
             Err(free) => free,
         };
+        let every = Key {
+            amount: 0,
+            walk: REFUSED,
+            ..key
+        };
+        if self.prices.ceilings.look(&every).is_ok() {
+            return None;
+        }
+        let mut refused = false;
         let ceiling = self.m.pool(pool).and_then(|pin| {
             let held = pin.held();
             let query = Query {
@@ -491,10 +511,20 @@ impl<'p, M: Market> Pricer<'p, M> {
                             .is_some_and(|side| side.mint == key);
                     return (!mint && self.m.keeps_ladders()).then_some(u64::MAX);
                 }
-                Err(_) => return None,
+                Err(_) => {
+                    // Zero is refused by a pool that answers the rest.
+                    refused = amount > 0;
+                    return None;
+                }
             };
             Some(worth.saturating_add(held.pool.small_trade_bound(&query)))
         });
+        if refused {
+            if let Err(free) = self.prices.ceilings.look(&every) {
+                self.prices.ceilings.put(free, every, None);
+            }
+            return None;
+        }
         self.prices.ceilings.put(free, key, ceiling);
         ceiling
     }
@@ -725,6 +755,45 @@ mod tests {
         };
         assert_eq!(ceiling(coin), None, "its mint missing");
         assert_eq!(ceiling(vault), Some(u64::MAX), "its vault missing");
+    }
+
+    /// **A pool that refuses is asked for its ceiling once an ask, and an
+    /// amount of zero refuses nothing but itself**: a leg that brings
+    /// nothing asks for the ceiling of zero, which every pool refuses, and
+    /// the pool answers the next amount as before.
+    ///
+    /// Red before: the refusing pool was asked at every amount.
+    #[test]
+    fn a_pool_that_refuses_is_asked_for_its_ceiling_once() {
+        let [s, u, ..] = kit::hubs();
+        let mut kit = Kit::default();
+        let honest = kit.pool(s, u, [1 << 40, 1 << 40], 30);
+        kit.vaults(VaultsSpec::new(kit::STALE, s, u, [1 << 40, 1 << 40]));
+        let market = kit.lying_market();
+        let [honest, stale] = [honest, kit::STALE].map(|key| kit::pool_id(&market, key));
+        let from = market.mint(&s).unwrap();
+        let asked = kit::ask(s, u, 1, 1);
+        let (mut prices, mut work) = (Prices::default(), Work::new(&asked));
+        let mut pricer = Pricer {
+            m: &market,
+            clock: &CLOCK,
+            prices: &mut prices,
+            work: &mut work,
+            capped: false,
+            role: Role::Alone,
+        };
+        kit::stale_asked();
+        for amount in [1_000, 7, 0, 1 << 48, u64::MAX, 7] {
+            assert_eq!(pricer.ceiling(stale, from, s, amount), None);
+        }
+        assert_eq!(kit::stale_asked(), 1);
+        // Asked at zero first, a pool that answers is not taken as refusing.
+        assert_eq!(pricer.ceiling(honest, from, s, 0), None);
+        for amount in [1, 1_000_000, u64::MAX] {
+            let ceiling = pricer.ceiling(honest, from, s, amount).unwrap();
+            assert!(ceiling >= amount / 2, "{amount} {ceiling}");
+        }
+        assert_eq!(pricer.ceiling(honest, from, s, 0), None);
     }
 
     /// **The walk of a route**, pinned: twenty arrays alone, twelve in a
