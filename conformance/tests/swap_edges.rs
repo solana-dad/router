@@ -1000,17 +1000,26 @@ fn a_groups_reads_are_checked_where_spec_4_6_1_says() {
 }
 
 /// The public modules this bench builds.
-fn public_modules() -> [&'static dyn dad_venue::Venue; 33] {
+fn public_modules() -> [&'static dyn dad_venue::Venue; 64] {
     [
         &dad_venue_add_decimals::MODULE,
+        &dad_venue_aldrin::MODULE,
         &dad_venue_archer::MODULE,
+        &dad_venue_bankineco::MODULE,
+        &dad_venue_bonkswap::MODULE,
         &dad_venue_boop_fun::MODULE,
         &dad_venue_byreal::MODULE,
+        &dad_venue_crema::MODULE,
         &dad_venue_deriverse::MODULE,
+        &dad_venue_dexlab::MODULE,
         &dad_venue_dlmm_pro::MODULE,
         &dad_venue_fluxbeam::MODULE,
         &dad_venue_gavel::MODULE,
+        &dad_venue_guacswap::MODULE,
         &dad_venue_heaven::MODULE,
+        &dad_venue_helium::MODULE,
+        &dad_venue_huma::MODULE,
+        &dad_venue_jup_earn::MODULE,
         &dad_venue_juplend::MODULE,
         &dad_venue_manifest::MODULE,
         &dad_venue_memefun::MODULE,
@@ -1020,9 +1029,14 @@ fn public_modules() -> [&'static dyn dad_venue::Venue; 33] {
         &dad_venue_meteora_dbc::MODULE,
         &dad_venue_meteora_dlmm::MODULE,
         &dad_venue_moonit::MODULE,
+        &dad_venue_omnipair::MODULE,
         &dad_venue_openbook_v2::MODULE,
+        &dad_venue_orca_v1::MODULE,
+        &dad_venue_orca_v2::MODULE,
         &dad_venue_orca_whirlpool::MODULE,
         &dad_venue_pancakeswap::MODULE,
+        &dad_venue_penguin::MODULE,
+        &dad_venue_perena::MODULE,
         &dad_venue_pumpfun::MODULE,
         &dad_venue_pumpswap::MODULE,
         &dad_venue_raydium_clmm::MODULE,
@@ -1031,17 +1045,34 @@ fn public_modules() -> [&'static dyn dad_venue::Venue; 33] {
         &dad_venue_raydium_v4::MODULE,
         &dad_venue_rise::MODULE,
         &dad_venue_saber::MODULE,
+        &dad_venue_sanctum_multi::MODULE,
+        &dad_venue_sanctum_single::MODULE,
+        &dad_venue_sanctum_sols::MODULE,
+        &dad_venue_saros::MODULE,
+        &dad_venue_saros_dlmm::MODULE,
+        &dad_venue_scale_amm::MODULE,
         &dad_venue_sendfun_amm::MODULE,
         &dad_venue_sendfun_launchpad::MODULE,
+        &dad_venue_solayer::MODULE,
+        &dad_venue_stabble_clmm::MODULE,
+        &dad_venue_stabble_stable::MODULE,
+        &dad_venue_stabble_weighted::MODULE,
+        &dad_venue_stableswap::MODULE,
+        &dad_venue_stake_pool::MODULE,
+        &dad_venue_stepn::MODULE,
+        &dad_venue_token_swap::MODULE,
         &dad_venue_trends::MODULE,
+        &dad_venue_vault_liquid::MODULE,
         &dad_venue_virtuals::MODULE,
+        &dad_venue_voltr::MODULE,
+        &dad_venue_xorca::MODULE,
     ]
 }
 
 /// The modules the reference deploy has no row for yet: a row is written
 /// once its module is merged (`program/README.md`). Until then their pools
 /// are swapped on directly, and not inside a route.
-const NO_ROW_YET: [&str; 11] = [
+const NO_ROW_YET: [&str; 23] = [
     "BoopFun",
     "MemeFun",
     "Trends",
@@ -1050,9 +1081,21 @@ const NO_ROW_YET: [&str; 11] = [
     "SendFunLaunchpad",
     "MetaDAO",
     "Rise",
-    "OpenBookV2",
-    "Saber",
-    "SaberDecimals",
+    "OrcaV1",
+    "OrcaV2",
+    "TokenSwap",
+    "Aldrin",
+    "Crema",
+    "Bonkswap",
+    "DexLab",
+    "StepN",
+    "Penguin",
+    "Guacswap",
+    "Saros",
+    "SarosDlmm",
+    "StabbleClmm",
+    "Omnipair",
+    "ScaleAmm",
 ];
 
 /// **Each public module's row is the reference deploy's.** The swap

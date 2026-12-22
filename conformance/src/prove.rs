@@ -64,17 +64,26 @@ pub const TRANSCRIPT: &str = "DAD_CONFORMANCE_TRANSCRIPT";
 
 /// The modules, each under the name of its folder in `venues/`, which is
 /// what its cases' names start with and its proofs are named by.
-pub fn modules() -> [(&'static str, &'static dyn Venue); 33] {
+pub fn modules() -> [(&'static str, &'static dyn Venue); 64] {
     [
         ("add-decimals", &dad_venue_add_decimals::MODULE),
+        ("aldrin", &dad_venue_aldrin::MODULE),
         ("archer", &dad_venue_archer::MODULE),
+        ("bankineco", &dad_venue_bankineco::MODULE),
+        ("bonkswap", &dad_venue_bonkswap::MODULE),
         ("boop-fun", &dad_venue_boop_fun::MODULE),
         ("byreal", &dad_venue_byreal::MODULE),
+        ("crema", &dad_venue_crema::MODULE),
         ("deriverse", &dad_venue_deriverse::MODULE),
+        ("dexlab", &dad_venue_dexlab::MODULE),
         ("dlmm-pro", &dad_venue_dlmm_pro::MODULE),
         ("fluxbeam", &dad_venue_fluxbeam::MODULE),
         ("gavel", &dad_venue_gavel::MODULE),
+        ("guacswap", &dad_venue_guacswap::MODULE),
         ("heaven", &dad_venue_heaven::MODULE),
+        ("helium", &dad_venue_helium::MODULE),
+        ("huma", &dad_venue_huma::MODULE),
+        ("jup-earn", &dad_venue_jup_earn::MODULE),
         ("juplend", &dad_venue_juplend::MODULE),
         ("manifest", &dad_venue_manifest::MODULE),
         ("memefun", &dad_venue_memefun::MODULE),
@@ -84,9 +93,14 @@ pub fn modules() -> [(&'static str, &'static dyn Venue); 33] {
         ("meteora-dbc", &dad_venue_meteora_dbc::MODULE),
         ("meteora-dlmm", &dad_venue_meteora_dlmm::MODULE),
         ("moonit", &dad_venue_moonit::MODULE),
+        ("omnipair", &dad_venue_omnipair::MODULE),
         ("openbook-v2", &dad_venue_openbook_v2::MODULE),
+        ("orca-v1", &dad_venue_orca_v1::MODULE),
+        ("orca-v2", &dad_venue_orca_v2::MODULE),
         ("orca-whirlpool", &dad_venue_orca_whirlpool::MODULE),
         ("pancakeswap", &dad_venue_pancakeswap::MODULE),
+        ("penguin", &dad_venue_penguin::MODULE),
+        ("perena", &dad_venue_perena::MODULE),
         ("pumpfun", &dad_venue_pumpfun::MODULE),
         ("pumpswap", &dad_venue_pumpswap::MODULE),
         ("raydium-clmm", &dad_venue_raydium_clmm::MODULE),
@@ -95,10 +109,27 @@ pub fn modules() -> [(&'static str, &'static dyn Venue); 33] {
         ("raydium-v4", &dad_venue_raydium_v4::MODULE),
         ("rise", &dad_venue_rise::MODULE),
         ("saber", &dad_venue_saber::MODULE),
+        ("sanctum-multi", &dad_venue_sanctum_multi::MODULE),
+        ("sanctum-single", &dad_venue_sanctum_single::MODULE),
+        ("sanctum-sols", &dad_venue_sanctum_sols::MODULE),
+        ("saros", &dad_venue_saros::MODULE),
+        ("saros-dlmm", &dad_venue_saros_dlmm::MODULE),
+        ("scale-amm", &dad_venue_scale_amm::MODULE),
         ("sendfun-amm", &dad_venue_sendfun_amm::MODULE),
         ("sendfun-launchpad", &dad_venue_sendfun_launchpad::MODULE),
+        ("solayer", &dad_venue_solayer::MODULE),
+        ("stabble-clmm", &dad_venue_stabble_clmm::MODULE),
+        ("stabble-stable", &dad_venue_stabble_stable::MODULE),
+        ("stabble-weighted", &dad_venue_stabble_weighted::MODULE),
+        ("stableswap", &dad_venue_stableswap::MODULE),
+        ("stake-pool", &dad_venue_stake_pool::MODULE),
+        ("stepn", &dad_venue_stepn::MODULE),
+        ("token-swap", &dad_venue_token_swap::MODULE),
         ("trends", &dad_venue_trends::MODULE),
+        ("vault-liquid", &dad_venue_vault_liquid::MODULE),
         ("virtuals", &dad_venue_virtuals::MODULE),
+        ("voltr", &dad_venue_voltr::MODULE),
+        ("xorca", &dad_venue_xorca::MODULE),
     ]
 }
 
@@ -1322,7 +1353,7 @@ mod tests {
         let all = pieces(&token, &tests);
         assert_eq!(
             all.iter().filter(|p| matches!(p, Piece::Trades(_))).count(),
-            33
+            modules().len()
         );
         assert!(all.contains(&Piece::Proofs("token".into())));
         assert!(all.contains(&Piece::Proofs("decode_pumpfun".into())));

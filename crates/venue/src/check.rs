@@ -495,7 +495,9 @@ const TRADING_AMOUNT: u64 = 1_000;
 /// 1. **names** ([`Venue::names`]): the account's two mints are the
 ///    pool's pair, base then quote, and the vault named for a mint is the
 ///    token account of that mint the pool reads, where it reads one, and
-///    a token account of that mint wherever it is held. Where the pool
+///    a token account of that mint wherever it is held. None may be named
+///    for a mint where the account does not carry the address of the one
+///    the pool reads. Where the pool
 ///    reads several of a mint (a fee vault its leg reads to know whether
 ///    the swap creates it), the one named is held by the owner of the
 ///    other vault named, as a pool's two vaults are. No answer is held
@@ -619,9 +621,12 @@ fn held_bytes(
                     }
                     _ => false,
                 };
-                if let Some(read) =
-                    first.filter(|read| !several && vault != Some(**read) && !anothers(read))
-                {
+                // None named, of an address the account does not carry: it
+                // names none.
+                let unnamed = |read: &Address| vault.is_none() && !carries(read);
+                if let Some(read) = first.filter(|read| {
+                    !several && vault != Some(**read) && !anothers(read) && !unnamed(read)
+                }) {
                     return Err(format!(
                         "{name}: the pool reads {read}, a token account of {}, and its account \
                          names {} its vault",
@@ -904,6 +909,10 @@ const NO_MINT: [Address; 3] = [
     Address::new_from_array([0xC3; 32]),
 ];
 
+/// The amounts at which [`spot`] asks of every pool whether it answers: one
+/// atom, an amount as the search asks, and the most there is.
+pub const SPOT_ENDS: [u64; 3] = [1, 1 << 32, u64::MAX];
+
 /// **Holds what `pool` says amounts of `input` are worth at its spot rate
 /// ([`Pool::at_spot`]) to the page of [`crate::spot`]**, on `amounts`,
 /// none of them zero, and on the state `accounts` holds.
@@ -914,7 +923,8 @@ const NO_MINT: [Address; 3] = [
 /// 2. a mint that is not the pool's is refused as a quote of it is;
 /// 3. whether there is a number does not depend on the amount or on the
 ///    mode: every amount is answered both ways, or every one is refused
-///    for one reason.
+///    for one reason. Held at [`SPOT_ENDS`] too, whatever `amounts` are:
+///    the search asks a pool that refuses once, and not at each amount.
 ///
 /// Where the pool refuses:
 ///
@@ -932,9 +942,9 @@ const NO_MINT: [Address; 3] = [
 /// 6. a quote refused because the pool does not trade or is of a kind the
 ///    module does not price (`inactive`, `unsupported`, with the input
 ///    pinned) is a refusal of the spot answer too: it does not answer
-///    there. A side whose program pins only its output answers all the
-///    same: every exact-in quote of it is `unsupported`, whatever the
-///    amount, and it is held on what its outputs cost;
+///    there. A way whose venue only pins the output is `unsupported` with
+///    the input pinned and has its answer: the pool quotes it the other
+///    way ([`Pool::quotes_exact_out`]);
 /// 7. **linear**: the answer for `2a` is twice the answer for `a`, an
 ///    atom of rounding apart: one less at most as an input (rounded up),
 ///    one more at most as an output (rounded down); past a u64 it is
@@ -993,6 +1003,48 @@ pub fn spot(
     clock: &Clock,
 ) -> Result<SpotHeld, String> {
     spot_net(pool, input, amounts, walk, accounts, clock, None)
+}
+
+/// **Whether `pool` has a spot answer for `input` does not depend on the
+/// amount**: it is asked at [`SPOT_ENDS`], both ways, and answers each or
+/// refuses each for one reason, which is returned. The third point of
+/// [`spot`], alone: what holds a module whose ladder is its own.
+pub fn spot_ends(
+    pool: &dyn Pool,
+    input: &Address,
+    walk: Walk,
+    accounts: &dyn Accounts,
+    clock: &Clock,
+) -> Result<Option<Refusal>, String> {
+    let at_spot = |amount: u64, mode: Mode| {
+        pool.at_spot(&Query {
+            accounts,
+            clock,
+            input: *input,
+            amount,
+            mode,
+            walk,
+        })
+    };
+    let reason = at_spot(SPOT_ENDS[0], Mode::ExactIn).err();
+    let said = |refusal: Option<&Refusal>| {
+        refusal.map_or_else(|| "a number".to_string(), Refusal::to_string)
+    };
+    for amount in SPOT_ENDS {
+        for mode in [Mode::ExactIn, Mode::ExactOut] {
+            let refusal = at_spot(amount, mode).err();
+            if refusal != reason {
+                return Err(format!(
+                    "{}: whether there is a spot answer depends on the pool's state alone, and \
+                     {amount}, {mode:?}, is answered {} where 1 as an input was answered {}",
+                    pool.info().name,
+                    said(refusal.as_ref()),
+                    said(reason.as_ref())
+                ));
+            }
+        }
+    }
+    Ok(reason)
 }
 
 /// **[`spot`] on a pool one of whose mints withholds a part of a
@@ -1068,7 +1120,7 @@ pub fn spot_net(
 
     // 3. One answer for every amount and both modes: a number, or one
     // reason.
-    let reason = at_spot(first, Mode::ExactIn).err();
+    let reason = spot_ends(pool, input, walk, accounts, clock)?;
     let mut held = SpotHeld::default();
     let mut answers = Vec::with_capacity(amounts.len());
     // Every answer the pool gives below, for the eleventh point; and the
@@ -1115,8 +1167,8 @@ pub fn spot_net(
             _ => {
                 return Err(format!(
                     "{name}: whether there is a spot answer depends on the pool's state alone, \
-                     and {amount} is answered {} as an input and {} as an output where {first} \
-                     as an input was answered {}",
+                     and {amount} is answered {} as an input and {} as an output where 1 as an \
+                     input was answered {}",
                     label(&worth),
                     label(&cost),
                     reason
@@ -1167,8 +1219,8 @@ pub fn spot_net(
                     held.nearest_ppm = Some(held.nearest_ppm.map_or(ppm, |least| least.min(ppm)));
                 }
             }
-            // A side whose program pins only its output has no exact-in
-            // quote at any amount: it is held on what its outputs cost.
+            // A venue that only pins the output on that side is quoted there
+            // the other way.
             Err(Refusal::Unsupported(_)) if pool.quotes_exact_out(input) => unpinned += 1,
             Err(refusal @ (Refusal::Inactive(_) | Refusal::Unsupported(_))) => {
                 return Err(format!(

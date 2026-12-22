@@ -62,12 +62,11 @@ fn deploy(venue: &dyn Venue) -> Deploy {
     }
 }
 
-/// The shape a search asks of a route it serves: exact in (exact out for
-/// a buy whose program pins what it pays alone), 50 basis
+/// The shape a search asks of a route it serves: exact in, 50 basis
 /// points, version 1, native SOL wrapped, nothing else asked.
-fn shape_request<'a>(deploy: &'a Deploy, clock: &'a Clock, mode: Mode) -> ShapeRequest<'a> {
+fn shape_request<'a>(deploy: &'a Deploy, clock: &'a Clock) -> ShapeRequest<'a> {
     ShapeRequest {
-        mode,
+        mode: Mode::ExactIn,
         slippage_bps: 50,
         fee: None,
         tip: false,
@@ -83,12 +82,12 @@ fn shape_request<'a>(deploy: &'a Deploy, clock: &'a Clock, mode: Mode) -> ShapeR
 /// The build of the route for `trader`, who pays and receives: its
 /// accounts said to be there, a price a compute unit, version 1 and its
 /// bytes.
-fn request<'a>(deploy: &'a Deploy, clock: &'a Clock, trader: Address, mode: Mode) -> Request<'a> {
+fn request<'a>(deploy: &'a Deploy, clock: &'a Clock, trader: Address) -> Request<'a> {
     Request {
         trader,
         recipient: trader,
         payer: trader,
-        mode,
+        mode: Mode::ExactIn,
         slippage_bps: 50,
         min_profit: None,
         fee: None,
@@ -126,7 +125,7 @@ fn wallet(n: u64) -> Address {
 
 /// **Adds the route's operations of the module `name`**: its shape and
 /// its build each way, and the buy's build for a new wallet. `sides` are
-/// the two steps, the buy's first; each is shaped and built once here,
+/// the steps, the buy's first; each is shaped and built once here,
 /// and a route that does not is said.
 pub(crate) fn ops(
     ops: &mut Vec<Op>,
@@ -135,27 +134,28 @@ pub(crate) fn ops(
     chain: &Rc<Chain>,
     venue: &'static dyn Venue,
     pool: &Arc<dyn Pool>,
-    sides: [(&'static str, Mode, Step); 2],
+    sides: impl Iterator<Item = (&'static str, Step)>,
 ) -> Result<(), String> {
-    for (side, mode, step) in sides {
-        shaped_and_built(ops, name, (side, mode), case, chain, venue, pool, step)?;
+    for (at, (side, step)) in sides.enumerate() {
+        shaped_and_built(ops, name, side, case, chain, venue, pool, step, at == 0)?;
     }
     Ok(())
 }
 
 /// **Adds the shape and the build of the one step `step` on `pool`**,
-/// named `{name}.shape.{side}` and `{name}.build.{side}`, and for the
-/// buy the build for a new wallet.
+/// named `{name}.shape.{side}` and `{name}.build.{side}`, and where
+/// `new_wallet` the build for a new wallet.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn shaped_and_built(
     ops: &mut Vec<Op>,
     name: &str,
-    (side, mode): (&'static str, Mode),
+    side: &'static str,
     case: &str,
     chain: &Rc<Chain>,
     venue: &'static dyn Venue,
     pool: &Arc<dyn Pool>,
     step: Step,
+    new_wallet: bool,
 ) -> Result<(), String> {
     let deploy = Rc::new(deploy(venue));
     let clock = chain.clock();
@@ -167,17 +167,13 @@ pub(crate) fn shaped_and_built(
     }];
     let shape = shape_with(
         &route,
-        &shape_request(&deploy, &clock, mode),
+        &shape_request(&deploy, &clock),
         &NoneKept,
         &mut scratch,
     )
     .map_err(|why| format!("{case}: the shape of the {side}: {why}"))?;
-    let built = build(
-        &route,
-        &request(&deploy, &clock, TRADER, mode),
-        &mut scratch,
-    )
-    .map_err(|why| format!("{case}: the build of the {side}: {why}"))?;
+    let built = build(&route, &request(&deploy, &clock, TRADER), &mut scratch)
+        .map_err(|why| format!("{case}: the build of the {side}: {why}"))?;
     {
         let (pool, deploy) = (Arc::clone(pool), Rc::clone(&deploy));
         let mut scratch = BuildScratch::new();
@@ -195,7 +191,7 @@ pub(crate) fn shaped_and_built(
                         steps: &steps,
                         share_bps: 10_000,
                     }];
-                    let req = shape_request(&deploy, &clock, mode);
+                    let req = shape_request(&deploy, &clock);
                     black_box(shape_with(&route, &req, &NoneKept, &mut scratch).ok());
                 },
             )
@@ -219,14 +215,14 @@ pub(crate) fn shaped_and_built(
                         steps: &steps,
                         share_bps: 10_000,
                     }];
-                    let req = request(&deploy, &clock, TRADER, mode);
+                    let req = request(&deploy, &clock, TRADER);
                     black_box(build(&route, &req, &mut scratch).ok());
                 },
             )
             .on(chain),
         );
     }
-    if side != "buy" {
+    if !new_wallet {
         return Ok(());
     }
     let (pool, deploy) = (Arc::clone(pool), Rc::clone(&deploy));
@@ -235,7 +231,7 @@ pub(crate) fn shaped_and_built(
     ops.push(
         Op::fresh(
             format!("{name}.build.new-wallet"),
-            format!("{case}: the buy for a wallet the thread never built for"),
+            format!("{case}: the {side} for a wallet the thread never built for"),
             move |_| {
                 made.set(made.get() + 1);
                 let (pool, deploy, scratch) =
@@ -247,7 +243,7 @@ pub(crate) fn shaped_and_built(
                         steps: &steps,
                         share_bps: 10_000,
                     }];
-                    let req = request(&deploy, &clock, trader, mode);
+                    let req = request(&deploy, &clock, trader);
                     black_box(build(&route, &req, &mut scratch.borrow_mut()).ok());
                 })
             },

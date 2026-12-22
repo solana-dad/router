@@ -222,7 +222,8 @@ pub(crate) fn verdict(ctx: &Ctx) -> ReadyView {
     }
     view.warnings.extend(near_bounds(&report));
     for (owner, dropped) in ctx.store.known_drops() {
-        if let Some(venue) = ctx.registry.by_program(&owner) {
+        let mut venues = ctx.registry.venues().iter();
+        if let Some(venue) = venues.find(|venue| venue.info().owns_pools(&owner)) {
             view.warnings.push(said(
                 Warning::Unclaimed,
                 Some(venue.info().name),

@@ -1,0 +1,17 @@
+[package]
+name = "dad-venue-saros"
+description = "Saros AMM: a deploy of SPL Token Swap, constant-product pools of two vaults."
+version = "0.1.0"
+edition.workspace = true
+rust-version = "1.98"
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+dad-decode = { path = "../../crates/decode" }
+dad-venue = { path = "../../crates/venue" }
+dad-venue-token-swap = { path = "../token-swap" }
+
+[dev-dependencies]
+dad-token = { path = "../../crates/token" }

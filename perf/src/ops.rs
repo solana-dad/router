@@ -91,14 +91,39 @@ pub fn modules() -> Vec<Module> {
             case: "boop-fun-deep",
         },
         Module {
+            name: "bonkswap",
+            venue: &dad_venue_bonkswap::MODULE,
+            case: "bonkswap-bonk-sol",
+        },
+        Module {
+            name: "aldrin",
+            venue: &dad_venue_aldrin::MODULE,
+            case: "aldrin-sol-usdc",
+        },
+        Module {
+            name: "bankineco",
+            venue: &dad_venue_bankineco::MODULE,
+            case: "bankineco-usd-star",
+        },
+        Module {
             name: "byreal",
             venue: &dad_venue_byreal::MODULE,
             case: "byreal-sol-usd1",
         },
         Module {
+            name: "crema",
+            venue: &dad_venue_crema::MODULE,
+            case: "crema-sol-usdc",
+        },
+        Module {
             name: "deriverse",
             venue: &dad_venue_deriverse::MODULE,
             case: "deriverse-sol-usdc",
+        },
+        Module {
+            name: "dexlab",
+            venue: &dad_venue_dexlab::MODULE,
+            case: "dexlab-sol-usdc",
         },
         Module {
             name: "dlmm-pro",
@@ -114,6 +139,11 @@ pub fn modules() -> Vec<Module> {
             name: "gavel",
             venue: &dad_venue_gavel::MODULE,
             case: "gavel-deep",
+        },
+        Module {
+            name: "guacswap",
+            venue: &dad_venue_guacswap::MODULE,
+            case: "guacswap-sol-usdc",
         },
         Module {
             name: "manifest",
@@ -141,6 +171,21 @@ pub fn modules() -> Vec<Module> {
             case: "heaven-deep",
         },
         Module {
+            name: "helium",
+            venue: &dad_venue_helium::MODULE,
+            case: "helium-mobile",
+        },
+        Module {
+            name: "huma",
+            venue: &dad_venue_huma::MODULE,
+            case: "huma-pst",
+        },
+        Module {
+            name: "jup-earn",
+            venue: &dad_venue_jup_earn::MODULE,
+            case: "jup-earn-usdc",
+        },
+        Module {
             name: "juplend",
             venue: &dad_venue_juplend::MODULE,
             case: "juplend-jupusd",
@@ -166,6 +211,21 @@ pub fn modules() -> Vec<Module> {
             case: "moonit-product",
         },
         Module {
+            name: "omnipair",
+            venue: &dad_venue_omnipair::MODULE,
+            case: "omnipair-meta-usdc",
+        },
+        Module {
+            name: "orca-v1",
+            venue: &dad_venue_orca_v1::MODULE,
+            case: "orca-v1-sol-usdc",
+        },
+        Module {
+            name: "orca-v2",
+            venue: &dad_venue_orca_v2::MODULE,
+            case: "orca-v2-sol-usdc",
+        },
+        Module {
             name: "openbook-v2",
             venue: &dad_venue_openbook_v2::MODULE,
             case: "openbook-v2-deep",
@@ -179,6 +239,26 @@ pub fn modules() -> Vec<Module> {
             name: "pancakeswap",
             venue: &dad_venue_pancakeswap::MODULE,
             case: "pancakeswap-sol-usdc",
+        },
+        Module {
+            name: "scale-amm",
+            venue: &dad_venue_scale_amm::MODULE,
+            case: "scale-amm-sol",
+        },
+        Module {
+            name: "stabble-clmm",
+            venue: &dad_venue_stabble_clmm::MODULE,
+            case: "stabble-clmm-usdc-usdt",
+        },
+        Module {
+            name: "penguin",
+            venue: &dad_venue_penguin::MODULE,
+            case: "penguin-sol-usdc",
+        },
+        Module {
+            name: "perena",
+            venue: &dad_venue_perena::MODULE,
+            case: "perena-usdc-usdg",
         },
         Module {
             name: "pumpfun",
@@ -216,6 +296,26 @@ pub fn modules() -> Vec<Module> {
             case: "rise-deep",
         },
         Module {
+            name: "saros",
+            venue: &dad_venue_saros::MODULE,
+            case: "saros-sol-usdc",
+        },
+        Module {
+            name: "saros-dlmm",
+            venue: &dad_venue_saros_dlmm::MODULE,
+            case: "saros-dlmm-usdc-usdt",
+        },
+        Module {
+            name: "stepn",
+            venue: &dad_venue_stepn::MODULE,
+            case: "stepn-sol-usdc",
+        },
+        Module {
+            name: "token-swap",
+            venue: &dad_venue_token_swap::MODULE,
+            case: "token-swap-sol-usdt",
+        },
+        Module {
             name: "saber",
             venue: &dad_venue_saber::MODULE,
             case: "saber-usdc-usdt",
@@ -240,6 +340,61 @@ pub fn modules() -> Vec<Module> {
             venue: &dad_venue_virtuals::MODULE,
             case: "virtuals-deep",
         },
+        Module {
+            name: "sanctum-multi",
+            venue: &dad_venue_sanctum_multi::MODULE,
+            case: "sanctum-multi-39-validators",
+        },
+        Module {
+            name: "sanctum-single",
+            venue: &dad_venue_sanctum_single::MODULE,
+            case: "sanctum-single-bybit",
+        },
+        Module {
+            name: "sanctum-sols",
+            venue: &dad_venue_sanctum_sols::MODULE,
+            case: "sanctum-sols-swsol",
+        },
+        Module {
+            name: "solayer",
+            venue: &dad_venue_solayer::MODULE,
+            case: "solayer-sonic",
+        },
+        Module {
+            name: "stabble-stable",
+            venue: &dad_venue_stabble_stable::MODULE,
+            case: "stabble-stable-usdt-usdc",
+        },
+        Module {
+            name: "stabble-weighted",
+            venue: &dad_venue_stabble_weighted::MODULE,
+            case: "stabble-weighted-usdc-sol",
+        },
+        Module {
+            name: "stableswap",
+            venue: &dad_venue_stableswap::MODULE,
+            case: "stableswap-usdc-usdt",
+        },
+        Module {
+            name: "stake-pool",
+            venue: &dad_venue_stake_pool::MODULE,
+            case: "stake-pool-referral",
+        },
+        Module {
+            name: "vault-liquid",
+            venue: &dad_venue_vault_liquid::MODULE,
+            case: "vault-liquid-jupsol",
+        },
+        Module {
+            name: "voltr",
+            venue: &dad_venue_voltr::MODULE,
+            case: "voltr-token-2022",
+        },
+        Module {
+            name: "xorca",
+            venue: &dad_venue_xorca::MODULE,
+            case: "xorca-vault",
+        },
     ]
 }
 
@@ -252,7 +407,8 @@ pub fn modules() -> Vec<Module> {
 /// (`Pool::work_out`), what working a pool out costs, and each quote and
 /// spot answer of the pool worked out (`.worked`); and the route of one
 /// step on the pool each way, its shape and its build, and the buy's
-/// build for a new wallet ([`crate::route`]).
+/// build for a new wallet ([`crate::route`]). A module of [`ONE_WAY`] has
+/// those of its way, and its one build for a new wallet.
 pub const MODULE_OPS: [&str; 22] = [
     "open",
     "reopen",
@@ -283,15 +439,24 @@ pub const MODULE_OPS: [&str; 22] = [
 /// the amount its spot answer is (`small_trade_bound.buy`,
 /// `small_trade_bound.sell`). A module that declares none answers it from
 /// the contract's default, which reads nothing.
-pub const DECLARES_A_BOUND: [&str; 10] = [
+pub const DECLARES_A_BOUND: [&str; 19] = [
     "boop-fun",
+    "dexlab",
     "fluxbeam",
     "gavel",
     "heaven",
     "memefun",
     "meteora-damm-v1",
     "moonit",
+    "orca-v1",
+    "orca-v2",
+    "penguin",
     "saber",
+    "saros",
+    "stepn",
+    "token-swap",
+    "stabble-stable",
+    "stabble-weighted",
     "trends",
     "virtuals",
 ];
@@ -309,6 +474,37 @@ pub const FIRST_CALLS: [&str; 9] = [
     "at_spot.buy",
     "at_spot.sell",
 ];
+
+/// **The modules measured one way**, and the way: their pools take one
+/// amount in exactly on one side only. Helium's treasury and xORCA's vault
+/// have no other way; what a vault-liquid pool sells is asked for exact
+/// out.
+pub const ONE_WAY: [(&str, &str); 3] = [
+    ("helium", "sell"),
+    ("vault-liquid", "sell"),
+    ("xorca", "buy"),
+];
+
+/// The ways the module `name` is measured, the buy first.
+pub fn ways(name: &str) -> &'static [&'static str] {
+    match ONE_WAY.iter().find(|(module, _)| *module == name) {
+        Some((_, "buy")) => &["buy"],
+        Some(_) => &["sell"],
+        None => &["buy", "sell"],
+    }
+}
+
+/// `calls` ([`MODULE_OPS`], [`FIRST_CALLS`]) as they are made on the
+/// module `name`: without those of a way it is not measured.
+pub fn calls_of(name: &str, calls: &[&'static str]) -> Vec<&'static str> {
+    let ways = ways(name);
+    let other = |part: &str| matches!(part, "buy" | "sell") && !ways.contains(&part);
+    calls
+        .iter()
+        .copied()
+        .filter(|call| !call.split('.').any(other))
+        .collect()
+}
 
 /// What one call did, besides taking time. Every number is exact: the
 /// same on every run and under both profiles, whatever the machine does,
@@ -833,50 +1029,42 @@ fn first_quoted(pool: &dyn Pool, chain: &Chain, input: Address) -> Result<(u64, 
         .ok_or_else(|| format!("{}: no amount is quoted", pool.key()))
 }
 
-/// **A buy the pool quotes**: exact in at the first of [`AMOUNTS`] it
-/// quotes, and exact out where its program pins what a buy pays and not
-/// what it spends, so that no amount is quoted exact in.
-#[derive(Debug, Clone, Copy)]
-struct Bought {
-    mode: Mode,
-    /// The amount asked: what is spent exact in, what is paid exact out.
-    asked: u64,
-    quoted: Quoted,
+/// The mint the way `side` takes in.
+fn input_of(pool: &dyn Pool, side: &str) -> Address {
+    let pair = pool.pair();
+    if side == "buy" {
+        pair.quote.mint
+    } else {
+        pair.base.mint
+    }
 }
 
-impl Bought {
-    fn of(pool: &dyn Pool, chain: &Chain) -> Result<Self, String> {
-        let clock = chain.clock();
-        let input = pool.pair().quote.mint;
-        [Mode::ExactIn, Mode::ExactOut]
-            .into_iter()
-            .flat_map(|mode| AMOUNTS.map(|asked| (mode, asked)))
-            .find_map(|(mode, asked)| {
-                let quoted = pool.quote(&query(chain, &clock, input, asked, mode)).ok()?;
-                Some(Self {
-                    mode,
-                    asked,
-                    quoted,
-                })
+/// A swap a pool quotes: its way, what goes in, and the quote.
+type Swap = (&'static str, Address, u64, Quoted);
+
+/// **The swaps the module `name` is measured on**, one each way: the
+/// first of [`AMOUNTS`] the pool quotes, and where it is measured both
+/// ways the first whose purchase it also buys back.
+fn swaps(name: &str, pool: &dyn Pool, chain: &Chain) -> Result<Vec<Swap>, String> {
+    let clock = chain.clock();
+    let of = |spend: u64| {
+        let mut amount = spend;
+        ways(name)
+            .iter()
+            .map(|side| {
+                let input = input_of(pool, side);
+                let q = query(chain, &clock, input, amount, Mode::ExactIn);
+                let quoted = pool.quote(&q).ok()?;
+                let swap = (*side, input, amount, quoted);
+                amount = quoted.amount;
+                Some(swap)
             })
-            .ok_or_else(|| format!("{}: no buy is quoted", pool.key()))
-    }
-
-    /// What the buy spends.
-    fn spends(&self) -> u64 {
-        match self.mode {
-            Mode::ExactIn => self.asked,
-            Mode::ExactOut => self.quoted.amount,
-        }
-    }
-
-    /// What the buy pays.
-    fn pays(&self) -> u64 {
-        match self.mode {
-            Mode::ExactIn => self.quoted.amount,
-            Mode::ExactOut => self.asked,
-        }
-    }
+            .collect::<Option<Vec<Swap>>>()
+    };
+    AMOUNTS
+        .iter()
+        .find_map(|spend| of(*spend))
+        .ok_or_else(|| format!("{}: no amount is quoted", pool.key()))
 }
 
 /// A module's pool, opened, and the swaps its operations were made of.
@@ -884,7 +1072,8 @@ struct Opened {
     chain: Rc<Chain>,
     candidate: Candidate,
     pool: Arc<dyn Pool>,
-    /// What the buy spends and what it was quoted.
+    /// What the buy spends and what it was quoted: the sale, of a module
+    /// that only sells.
     buy: (u64, Quoted),
     /// The leg of the buy.
     buy_req: LegReq,
@@ -900,17 +1089,8 @@ fn module(ops: &mut Vec<Op>, module: &Module) -> Result<Opened, String> {
     let pool = venue
         .open(&candidate, &*chain)
         .map_err(|refusal| format!("{case}: {refusal}"))?;
-    let pair = pool.pair();
-    let bought = Bought::of(&*pool, &chain)?;
-    let sold = pool
-        .quote(&query(
-            &*chain,
-            &clock,
-            pair.base.mint,
-            bought.pays(),
-            Mode::ExactIn,
-        ))
-        .map_err(|refusal| format!("{case}: selling what was bought: {refusal}"))?;
+    let sides = swaps(name, &*pool, &chain)?;
+    let (_, first, spend, bought) = sides[0];
 
     ops.push(
         Op::new(
@@ -951,20 +1131,13 @@ fn module(ops: &mut Vec<Op>, module: &Module) -> Result<Opened, String> {
                 format!("{name}.reads"),
                 format!("{case}: what the widest quote reads"),
                 move |accounts| {
-                    black_box(pool.reads(&pair.quote.mint, Walk::WIDEST, accounts));
+                    black_box(pool.reads(&first, Walk::WIDEST, accounts));
                 },
             )
             .on(&chain),
         );
     }
-    let buy_req = request(
-        &*pool,
-        pair.quote.mint,
-        bought.asked,
-        &bought.quoted,
-        bought.mode,
-    );
-    let sell_req = request(&*pool, pair.base.mint, bought.pays(), &sold, Mode::ExactIn);
+    let buy_req = request(&*pool, first, spend, &bought, Mode::ExactIn);
     // What each side's amount is worth at the spot rate, listed after the
     // module's row, and the pool worked out, after that.
     let mut worth = Vec::new();
@@ -1001,15 +1174,8 @@ fn module(ops: &mut Vec<Op>, module: &Module) -> Result<Opened, String> {
             .on(&chain),
         );
     }
-    for (side, input, amount, quoted, req) in [
-        ("buy", pair.quote.mint, bought.asked, bought.quoted, buy_req),
-        ("sell", pair.base.mint, bought.pays(), sold, sell_req),
-    ] {
-        let mode = req.mode;
-        let way = match mode {
-            Mode::ExactIn => "in",
-            Mode::ExactOut => "out",
-        };
+    for &(side, input, amount, quoted) in &sides {
+        let req = request(&*pool, input, amount, &quoted, Mode::ExactIn);
         let turns = quoted
             .walk_steps
             .map_or(String::new(), |turns| format!(", {turns} turns"));
@@ -1021,10 +1187,10 @@ fn module(ops: &mut Vec<Op>, module: &Module) -> Result<Opened, String> {
             worked.push(
                 Op::new(
                     format!("{name}.{what}.{side}.worked"),
-                    format!("{case}: {amount} atoms {way}, the pool worked out{turns}"),
+                    format!("{case}: {amount} atoms in, the pool worked out{turns}"),
                     move |accounts| {
                         let standing = Standing(accounts);
-                        let q = query(&standing, &clock, input, amount, mode);
+                        let q = query(&standing, &clock, input, amount, Mode::ExactIn);
                         match what {
                             "quote" => drop(black_box(pool.quote(&q).ok())),
                             "at_spot" => drop(black_box(pool.at_spot(&q).ok())),
@@ -1040,10 +1206,10 @@ fn module(ops: &mut Vec<Op>, module: &Module) -> Result<Opened, String> {
             ops.push(
                 Op::new(
                     format!("{name}.quote.{side}"),
-                    format!("{case}: {amount} atoms {way}{turns}"),
+                    format!("{case}: {amount} atoms in{turns}"),
                     move |accounts| {
                         black_box(
-                            pool.quote(&query(accounts, &clock, input, amount, mode))
+                            pool.quote(&query(accounts, &clock, input, amount, Mode::ExactIn))
                                 .ok(),
                         );
                     },
@@ -1054,12 +1220,12 @@ fn module(ops: &mut Vec<Op>, module: &Module) -> Result<Opened, String> {
         ops.push(
             Op::fresh(
                 format!("{name}.quote.{side}.opened"),
-                format!("{case}: {amount} atoms {way}, the first quote of a pool just opened"),
+                format!("{case}: {amount} atoms in, the first quote of a pool just opened"),
                 move |accounts| {
                     let pool = venue.open(&candidate, accounts).ok();
                     Box::new(move |accounts: &dyn Accounts| {
                         black_box(pool.and_then(|pool| {
-                            pool.quote(&query(accounts, &clock, input, amount, mode))
+                            pool.quote(&query(accounts, &clock, input, amount, Mode::ExactIn))
                                 .ok()
                         }));
                     })
@@ -1072,10 +1238,10 @@ fn module(ops: &mut Vec<Op>, module: &Module) -> Result<Opened, String> {
             worth.push(
                 Op::new(
                     format!("{name}.at_spot.{side}"),
-                    format!("{case}: what {amount} atoms {way} are worth at the spot rate"),
+                    format!("{case}: what {amount} atoms in are worth at the spot rate"),
                     move |accounts| {
                         black_box(
-                            pool.at_spot(&query(accounts, &clock, input, amount, mode))
+                            pool.at_spot(&query(accounts, &clock, input, amount, Mode::ExactIn))
                                 .ok(),
                         );
                     },
@@ -1085,18 +1251,23 @@ fn module(ops: &mut Vec<Op>, module: &Module) -> Result<Opened, String> {
         }
         if DECLARES_A_BOUND.contains(&name) {
             let pool = Arc::clone(&pool);
-            let bound = pool.small_trade_bound(&query(&*chain, &clock, input, amount, mode));
+            let bound =
+                pool.small_trade_bound(&query(&*chain, &clock, input, amount, Mode::ExactIn));
             worth.push(
                 Op::new(
                     format!("{name}.small_trade_bound.{side}"),
                     format!(
-                        "{case}: the most {amount} atoms {way} are paid over their spot answer, \
+                        "{case}: the most {amount} atoms in are paid over their spot answer, \
                          {bound}"
                     ),
                     move |accounts| {
-                        black_box(
-                            pool.small_trade_bound(&query(accounts, &clock, input, amount, mode)),
-                        );
+                        black_box(pool.small_trade_bound(&query(
+                            accounts,
+                            &clock,
+                            input,
+                            amount,
+                            Mode::ExactIn,
+                        )));
                     },
                 )
                 .on(&chain),
@@ -1132,28 +1303,15 @@ fn module(ops: &mut Vec<Op>, module: &Module) -> Result<Opened, String> {
     ops.extend(worth);
     ops.extend(worked);
     // The route of one step on the pool, each way: its shape, its build.
-    let sides = [
-        (
-            "buy",
-            bought.mode,
-            dad_search::route::Step {
-                amount_in: bought.spends(),
-                amount_out: bought.pays(),
-                ..step(&*pool, pair.quote.mint, bought.asked, &bought.quoted)
-            },
-        ),
-        (
-            "sell",
-            Mode::ExactIn,
-            step(&*pool, pair.base.mint, bought.pays(), &sold),
-        ),
-    ];
+    let sides = sides
+        .iter()
+        .map(|(side, input, amount, quoted)| (*side, step(&*pool, *input, *amount, quoted)));
     crate::route::ops(ops, name, case, &chain, venue, &pool, sides)?;
     Ok(Opened {
         chain,
         candidate,
         pool,
-        buy: (bought.asked, bought.quoted),
+        buy: (spend, bought),
         buy_req,
     })
 }
@@ -1195,10 +1353,8 @@ fn worked_out(
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Known {
     pub candidate: Candidate,
-    /// Whether the buy is asked by what it spends or by what it pays.
-    pub mode: Mode,
-    /// The amount the buy is asked at.
-    pub asked: u64,
+    /// What the first way it is measured spends.
+    pub spend: u64,
 }
 
 /// What [`first_calls`] needs to know of `module`'s case before it makes
@@ -1210,17 +1366,13 @@ pub fn known(module: &Module) -> Result<Known, String> {
         .venue
         .open(&candidate, &chain)
         .map_err(|refusal| format!("{}: {refusal}", module.case))?;
-    let Bought { mode, asked, .. } = Bought::of(&*pool, &chain)?;
-    Ok(Known {
-        candidate,
-        mode,
-        asked,
-    })
+    let (_, _, spend, _) = swaps(module.name, &*pool, &chain)?[0];
+    Ok(Known { candidate, spend })
 }
 
 /// **What each of a module's calls costs the first time it is made**, on
-/// a pool just opened: the calls of [`FIRST_CALLS`], in that order, each
-/// counted alone.
+/// a pool just opened: the calls of [`FIRST_CALLS`] the module has
+/// ([`calls_of`]), in that order, each counted alone.
 ///
 /// Nothing of the module runs here before the first of them: the case is
 /// read from its files, and `known` was found elsewhere. So where this is
@@ -1250,58 +1402,37 @@ pub fn first_calls(module: &Module, known: &Known) -> Result<Vec<Counts>, String
     one(&mut |accounts| pool = venue.open(&known.candidate, accounts).ok());
     let pool = pool.ok_or_else(|| failed("open"))?;
 
-    let mut pair = None;
+    let ways = ways(module.name);
+    let mut first = None;
     one(&mut |accounts| {
-        let of = pool.pair();
-        black_box(pool.reads(&of.quote.mint, Walk::WIDEST, accounts));
-        pair = Some(of);
+        let input = input_of(&*pool, ways[0]);
+        black_box(pool.reads(&input, Walk::WIDEST, accounts));
+        first = Some(input);
     });
-    let pair = pair.ok_or_else(|| failed("reads"))?;
+    let mut input = first.ok_or_else(|| failed("reads"))?;
 
-    let mut bought = None;
-    one(&mut |accounts| {
-        let asked = query(accounts, &clock, pair.quote.mint, known.asked, known.mode);
-        bought = pool.quote(&asked).ok();
-    });
-    let bought = Bought {
-        mode: known.mode,
-        asked: known.asked,
-        quoted: bought.ok_or_else(|| failed("quote of a buy"))?,
-    };
+    // The first way spends what is known, and the second sells what it
+    // bought.
+    let mut amount = known.spend;
+    let mut swaps = Vec::with_capacity(ways.len());
+    for side in ways {
+        let mut quoted = None;
+        one(&mut |accounts| {
+            let asked = query(accounts, &clock, input, amount, Mode::ExactIn);
+            quoted = pool.quote(&asked).ok();
+        });
+        let quoted = quoted.ok_or_else(|| failed(&format!("quote of a {side}")))?;
+        swaps.push((side, input, amount, quoted));
+        amount = quoted.amount;
+        input = input_of(&*pool, "sell");
+    }
 
-    let mut sold = None;
-    one(&mut |accounts| {
-        let asked = query(
-            accounts,
-            &clock,
-            pair.base.mint,
-            bought.pays(),
-            Mode::ExactIn,
-        );
-        sold = pool.quote(&asked).ok();
-    });
-    let sold = sold.ok_or_else(|| failed("quote of a sale"))?;
-
-    for (what, req) in [
-        (
-            "leg of a buy",
-            request(
-                &*pool,
-                pair.quote.mint,
-                known.asked,
-                &bought.quoted,
-                known.mode,
-            ),
-        ),
-        (
-            "leg of a sale",
-            request(&*pool, pair.base.mint, bought.pays(), &sold, Mode::ExactIn),
-        ),
-    ] {
+    for (side, input, amount, quoted) in &swaps {
+        let req = request(&*pool, *input, *amount, quoted, Mode::ExactIn);
         let mut built = false;
         one(&mut |accounts| built = black_box(pool.leg(&req, accounts, &clock)).is_ok());
         if !built {
-            return Err(failed(what));
+            return Err(failed(&format!("leg of a {side}")));
         }
     }
 
@@ -1316,27 +1447,14 @@ pub fn first_calls(module: &Module, known: &Known) -> Result<Vec<Counts>, String
         return Err(failed("reopen"));
     }
 
-    for (what, input, amount, mode) in [
-        (
-            "spot answer of a buy",
-            pair.quote.mint,
-            known.asked,
-            known.mode,
-        ),
-        (
-            "spot answer of a sale",
-            pair.base.mint,
-            bought.pays(),
-            Mode::ExactIn,
-        ),
-    ] {
+    for (side, input, amount, _) in &swaps {
         let mut worth = None;
         one(&mut |accounts| {
-            let asked = query(accounts, &clock, input, amount, mode);
+            let asked = query(accounts, &clock, *input, *amount, Mode::ExactIn);
             worth = black_box(pool.at_spot(&asked)).ok();
         });
         if worth.is_none() {
-            return Err(failed(what));
+            return Err(failed(&format!("spot answer of a {side}")));
         }
     }
     Ok(counts)
@@ -1597,12 +1715,13 @@ fn pumpfun(ops: &mut Vec<Op>, registry: &Rc<Registry>, opened: Opened) -> Result
         crate::route::shaped_and_built(
             ops,
             NAME,
-            (side, Mode::ExactIn),
+            side,
             case,
             &chain,
             &MODULE,
             &pool,
             routed,
+            side == "buy",
         )?;
         warm_leg(ops, format!("{NAME}.leg.{side}.warm"), &chain, &pool, req)?;
         ops.push(

@@ -5,6 +5,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
+use dad_token::address::TOKEN_2022_PROGRAM;
 use dad_tx::budget::{self, Creation, LegUnits};
 use dad_venue::{
     check, Decline, Info, Kind, Leg, LegReq, Mode, Pool, Query, Quoted, Refusal, Role,
@@ -399,6 +400,67 @@ pub fn venue_refuses(
     }
 }
 
+/// **A mint of `pool` its issuer pauses is refused by both**: each mint
+/// of the pair that carries `Pausable` is written paused; the module's
+/// quote of `amount`, each way, is `inactive`, and the leg built before
+/// the pause fails in Token-2022 with its error for it. How many swaps
+/// were refused; the error says which was not.
+pub fn a_paused_mint_is_refused(
+    fresh: &Bench,
+    pool: &dyn Pool,
+    amount: u64,
+) -> Result<usize, String> {
+    /// Token-2022's `MintPaused`.
+    const MINT_PAUSED: u32 = 67;
+    const PAUSABLE: u16 = 26;
+    let pair = pool.pair();
+    let mut refused = 0;
+    for mint in [pair.base.mint, pair.quote.mint] {
+        let mut account = fresh.account(&mint).ok_or("a mint the bench has not")?;
+        // Past the base and its type: each extension is a type, a length
+        // and its value; `Pausable` is an authority and the flag.
+        let mut at = 166;
+        let word = |data: &[u8], at: usize| {
+            let bytes = data.get(at..at + 2)?;
+            Some(u16::from_le_bytes([bytes[0], bytes[1]]))
+        };
+        let flag = loop {
+            match (word(&account.data, at), word(&account.data, at + 2)) {
+                (Some(PAUSABLE), Some(_)) => break Some(at + 4 + 32),
+                (Some(1..), Some(len)) => at += 4 + usize::from(len),
+                _ => break None,
+            }
+        };
+        let Some(flag) = flag else { continue };
+        account.data[flag] = 1;
+        let mut paused = fresh.clone();
+        paused
+            .svm
+            .set_account(mint, account)
+            .map_err(|why| format!("{why:?}"))?;
+        for input in [pair.base.mint, pair.quote.mint] {
+            let what = format!("{mint} paused, {input} in");
+            let answer = quote(&paused, pool, &input, amount, Mode::ExactIn, Walk::WIDEST);
+            if !matches!(answer, Err(Refusal::Inactive(_))) {
+                return Err(format!("{what}: the module answered {answer:?}"));
+            }
+            let mut bench = paused.clone();
+            let req = request(&bench, pool, &input, amount, 1, Mode::ExactIn);
+            let leg = pool
+                .leg(&req, &fresh.chain(), &fresh.clock())
+                .map_err(|why| format!("{what}: {why:?}"))?;
+            let side = pair.side(&input).ok_or("a mint of the pool")?;
+            let trader = bench.trader;
+            bench.fund(&trader, &input, &side.token_program, amount)?;
+            match bench.run(&leg) {
+                Err(why) if is_the_venues(&why, &TOKEN_2022_PROGRAM, MINT_PAUSED) => refused += 1,
+                ran => return Err(format!("{what}: the program answered {:?}", ran.err())),
+            }
+        }
+    }
+    Ok(refused)
+}
+
 /// Whether `why`, the bench's word for a transaction that failed
 /// ([`Bench::send`]), is `program`'s own error `code`: the instruction
 /// failed with that code, and the program whose error it is is `program`.
@@ -681,7 +743,8 @@ pub fn creations_burn_what_is_declared(ran: &Ran) -> Result<(), String> {
         )
     })?;
     // An account found burns a unit less where the leg writes its mint, as
-    // one that mints or burns does (`dad_tx::budget`).
+    // one that mints or burns does (`dad_tx::budget`), and one created up to
+    // three: each program it calls is handed the mint.
     let writes = |mint: &Address| {
         (ran.leg.before.iter().chain([&ran.leg.swap]))
             .flat_map(|ix| &ix.accounts)
@@ -692,9 +755,13 @@ pub fn creations_burn_what_is_declared(ran: &Ran) -> Result<(), String> {
         let under = declared.checked_sub(*burnt).ok_or_else(|| {
             format!("a creation burnt {burnt} compute units, and {declared} is declared for it: {creation:?}")
         })?;
-        let of_a_mint_written = matches!(creation, Creation::Found { .. })
-            && (ran.leg.token_accounts.get(at)).is_some_and(|account| writes(&account.mint));
-        let most = creation_may_be_under(creation) + u64::from(of_a_mint_written);
+        let written = (ran.leg.token_accounts.get(at)).is_some_and(|account| writes(&account.mint));
+        let of_a_mint_written = match creation {
+            _ if !written => 0,
+            Creation::Found { .. } => 1,
+            Creation::Made { .. } | Creation::Funded { .. } => 3,
+        };
+        let most = creation_may_be_under(creation) + of_a_mint_written;
         if under > most {
             return Err(format!(
                 "a creation burnt {burnt} compute units, {under} under the {declared} declared \

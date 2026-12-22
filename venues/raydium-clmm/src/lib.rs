@@ -98,6 +98,9 @@ pub struct Concentrated {
     /// fee. An older build holds the output asked for to what the pool
     /// sends, which is more by the fee, and refuses every such swap.
     pub pins_withheld_output: bool,
+    /// Whether a router lists its pools once at its start
+    /// ([`Venue::census`]): a build of few pools, most trading seldom.
+    pub census: bool,
     /// What its build burns more than this program's does.
     pub more: MoreUnits,
 }
@@ -157,6 +160,7 @@ pub static MODULE: Concentrated = Concentrated {
     dynamic_arrays: None,
     jit: true,
     pins_withheld_output: true,
+    census: false,
     more: MoreUnits::NONE,
 };
 
@@ -289,6 +293,10 @@ impl Venue for Concentrated {
         (role == Role::Array)
             .then(|| accounts::pool_of(data))
             .flatten()
+    }
+
+    fn census(&self) -> bool {
+        self.census
     }
 
     fn open(&self, at: &Candidate, accounts: &dyn Accounts) -> Result<Arc<dyn Pool>, Refusal> {

@@ -1,0 +1,19 @@
+# dad-venue-helium: Helium's subnetwork tokens (MOBILE, IOT) redeemed for the
+# HNT of their treasury.
+[package]
+name = "dad-venue-helium"
+description = "The Helium module: MOBILE and IOT redeemed for the HNT of their treasuries."
+version = "0.1.0"
+edition.workspace = true
+rust-version = "1.98"
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+
+[dependencies]
+# The program's fixed point and the spot rate, exact in 256 bits.
+dad-num = { version = "0.1.1", path = "../../crates/num" }
+# Token accounts, mints and the addresses derived from them.
+dad-token = { version = "0.1.1", path = "../../crates/token" }
+# The contract.
+dad-venue = { version = "0.1.1", path = "../../crates/venue" }

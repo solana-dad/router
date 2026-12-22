@@ -62,6 +62,38 @@ fn opened(prefix: &str, venue: &dyn Venue) -> Vec<Opened> {
     found
 }
 
+/// **No module refuses a spot answer for the amount**, on any of its
+/// recorded pools, either way (`dad_venue::check::spot_ends`): the search
+/// asks a pool that refuses once a request, and would lose one that
+/// answers the other amounts. Every folder of `venues/` is walked, by the
+/// list the proofs of a build are run from: a new module is held here with
+/// no line of its own.
+#[test]
+fn no_module_refuses_a_spot_answer_for_the_amount() {
+    let mut wrong = Vec::new();
+    for (folder, venue) in dad_conformance::prove::modules() {
+        let mut held = 0;
+        for (name, case, bench) in dad_conformance::proof::each_recorded(&format!("{folder}-")) {
+            for pool in pools(venue, &case, &bench).into_iter().flatten() {
+                let pair = pool.pair();
+                for input in [pair.base.mint, pair.quote.mint] {
+                    let (chain, clock) = (bench.chain(), bench.clock());
+                    held += 1;
+                    if let Err(why) =
+                        dad_venue::check::spot_ends(&*pool, &input, Walk::WIDEST, &chain, &clock)
+                    {
+                        wrong.push(format!("{name}: {why}"));
+                    }
+                }
+            }
+        }
+        if held == 0 {
+            wrong.push(format!("{folder}: no recorded pool of it opens"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
 /// The pool of `opened` at the state `bench` has it in now: opened again
 /// by itself where its module does that, by its venue otherwise.
 fn again(venue: &dyn Venue, opened: &Opened, bench: &Bench) -> Arc<dyn Pool> {
@@ -178,6 +210,50 @@ fn ladders_but(prefix: &str, venue: &dyn Venue, thin: &[(&str, &str)]) -> Ladder
         "the ways held by the module's own numbers"
     );
     all
+}
+
+/// **A swap of `amount`, small for each pool of `prefix…`, is paid by the
+/// program what the module quoted, no more than the spot answer and the
+/// bound the pool declares, and no less than that by a part in `within`
+/// and two atoms.** Where the pool's instruction carries the least the
+/// trader takes, the program refuses the swap asked for an atom more than
+/// the answer and the bound; where the rate never moves and no instruction
+/// carries one, the module declines the leg. What it ran, and the ways that quote no such
+/// swap.
+fn small_swaps(prefix: &str, venue: &dyn Venue, amount: u64, within: u64) -> (u32, u32) {
+    let (mut swaps, mut none) = (0, 0);
+    for opened in opened(prefix, venue) {
+        for input in ways(&*opened.pool) {
+            let (bench, pool) = (&opened.bench, &*opened.pool);
+            let what = format!("{}: {input}", opened.name);
+            let Ok(quoted) = quote(bench, pool, &input, amount, Mode::ExactIn, Walk::WIDEST) else {
+                none += 1;
+                continue;
+            };
+            let worth = at_spot(bench, pool, &input, amount, Mode::ExactIn)
+                .unwrap_or_else(|refusal| panic!("{what}: {refusal}"));
+            let bound = beats(bench, pool, &input, amount, Mode::ExactIn);
+            let most = worth + bound;
+            assert!(
+                quoted.amount <= most && most - quoted.amount <= worth / within + bound + 2,
+                "{what}: {amount} quoted {} and worth {worth} and {bound}",
+                quoted.amount
+            );
+            paid(&mut bench.clone(), &opened.case, pool, &input, amount)
+                .unwrap_or_else(|why| panic!("{what}: {why}"));
+            if !pool.requires_swap_program() {
+                let refused = refuses_more(bench, pool, &input, amount, most + 1);
+                assert!(
+                    refused
+                        .as_ref()
+                        .map_or_else(|why| why.starts_with("no leg"), |_| true),
+                    "{what}: {refused:?}"
+                );
+            }
+            swaps += 1;
+        }
+    }
+    (swaps, none)
 }
 
 /// No quote of the ladder pays more than the spot answer, and none that
@@ -810,6 +886,72 @@ mod pancakeswap {
                 within_10_ppm: 6,
                 within_100_ppm: 6,
                 told: 6
+            }
+        );
+    }
+}
+
+mod saros_dlmm {
+    use dad_venue_saros_dlmm::MODULE;
+
+    use super::*;
+
+    const CASES: &str = "saros-dlmm-";
+
+    /// The ways whose active bin holds a few atoms of what goes out and
+    /// the bins past it the rest.
+    const A_FEW_ATOMS_AT_THE_PRICE: [(&str, &str); 1] = [(
+        "saros-dlmm-usdc-usdt",
+        "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    )];
+
+    /// **No swap on a recorded pair is quoted more than its amount is
+    /// worth at the spot rate**, each way, from an atom to the largest
+    /// it fills. The swaps on the program are held to the answer by the
+    /// module's own proofs on its bench.
+    #[test]
+    fn no_swap_is_quoted_more_than_the_spot_answer() {
+        assert_eq!(
+            ladders_but(CASES, &MODULE, &A_FEW_ATOMS_AT_THE_PRICE),
+            Ladders {
+                ways: 13,
+                answered: 1_076,
+                refused: 192,
+                quoted: 370,
+                pinned: 425,
+                within_10_ppm: 7,
+                within_100_ppm: 7,
+                told: 4
+            }
+        );
+    }
+}
+
+mod stabble_clmm {
+    use dad_venue_stabble_clmm::MODULE;
+
+    use super::*;
+
+    const CASES: &str = "stabble-clmm-";
+
+    /// **No swap on a recorded pool is quoted more than its amount is
+    /// worth at the spot rate**, each way, from an atom to the largest
+    /// it fills; and the answer is linear, one rate both ways, and
+    /// refused for the pool's state alone. The swaps on the program are
+    /// held to the answer by the module's own proofs on its bench.
+    #[test]
+    fn no_swap_is_quoted_more_than_the_spot_answer() {
+        assert_eq!(
+            ladders(CASES, &MODULE),
+            Ladders {
+                ways: 10,
+                answered: 980,
+                refused: 0,
+                quoted: 215,
+                pinned: 286,
+                within_10_ppm: 1,
+                within_100_ppm: 1,
+                told: 2
             }
         );
     }
@@ -3648,6 +3790,636 @@ mod saber {
     }
 }
 
+mod stabble_stable {
+    use dad_venue_stabble_stable::{price, StabblePool, MODULE};
+
+    use super::*;
+
+    const CASES: &str = "stabble-stable-";
+
+    /// The spot slope plus the bound of the invariant's settling covers
+    /// the quote at every size the recorded pools fill, in both
+    /// directions.
+    #[test]
+    fn no_swap_is_quoted_more_than_the_spot_answer() {
+        let found = ladders(CASES, &MODULE);
+        println!("COUNT {found:?}");
+        assert_eq!(found, LADDERS);
+    }
+
+    /// **A small swap is paid by the program what the module quoted, and
+    /// no more than the spot answer and the bound the pool declares.** A
+    /// millionth of the input's balance, on every way that has one of a
+    /// thousand atoms at least: the quote is under the answer and the
+    /// bound, within a millionth of the answer and the bound's atoms; the
+    /// program pays the quote, and refuses the swap asked for an atom more
+    /// than the answer and the bound.
+    #[test]
+    fn a_small_swap_is_paid_the_spot_answer_by_the_program() {
+        let (mut swaps, mut shallow) = (0, 0);
+        for opened in opened(CASES, &MODULE) {
+            let chain = opened.bench.chain();
+            let typed = StabblePool::at(opened.pool.key(), &chain).unwrap();
+            for input in ways(&*opened.pool) {
+                let what = format!("{}: {input}", opened.name);
+                let token = if input == typed.state().a.mint {
+                    typed.state().a
+                } else {
+                    typed.state().b
+                };
+                let amount = price::unwrap(token.balance, &token).unwrap_or(0) / 1_000_000;
+                let Ok(quoted) = quote(
+                    &opened.bench,
+                    &*opened.pool,
+                    &input,
+                    amount,
+                    Mode::ExactIn,
+                    Walk::WIDEST,
+                ) else {
+                    shallow += 1;
+                    continue;
+                };
+                if amount < 1_000 {
+                    shallow += 1;
+                    continue;
+                }
+                let worth = at_spot(&opened.bench, &*opened.pool, &input, amount, Mode::ExactIn)
+                    .unwrap_or_else(|refusal| panic!("{what}: {refusal}"));
+                let bound = beats(&opened.bench, &*opened.pool, &input, amount, Mode::ExactIn);
+                let most = worth + bound;
+                // The output is paid in steps of its scale (an atom, or
+                // its factor where it is scaled down): the atom the
+                // program keeps, the fee's rounding and the new balance's
+                // rounding up each cost a step, and the answer's own
+                // rounding an atom.
+                let other = if input == typed.state().a.mint {
+                    typed.state().b
+                } else {
+                    typed.state().a
+                };
+                let step = if other.up { 1 } else { other.factor };
+                assert!(
+                    quoted.amount <= most
+                        && most - quoted.amount <= worth / 1_000_000 + bound + 1 + 3 * step,
+                    "{what}: {amount} quoted {} and worth {worth} and {bound}",
+                    quoted.amount
+                );
+                let mut after = opened.bench.clone();
+                let paid = paid(&mut after, &opened.case, &*opened.pool, &input, amount)
+                    .unwrap_or_else(|why| panic!("{what}: {why}"));
+                assert_eq!(paid.received, Some(quoted.amount), "{what}");
+                refuses_more(&opened.bench, &*opened.pool, &input, amount, most + 1)
+                    .unwrap_or_else(|why| panic!("{what}: {why}"));
+                swaps += 1;
+            }
+        }
+        println!("COUNT small swaps {swaps}, shallow {shallow}");
+        assert_eq!(
+            (swaps, shallow),
+            SMALL,
+            "swaps run, ways too shallow for one"
+        );
+    }
+
+    const LADDERS: Ladders = Ladders {
+        ways: 12,
+        answered: 1176,
+        refused: 0,
+        quoted: 952,
+        pinned: 0,
+        within_10_ppm: 8,
+        within_100_ppm: 9,
+        told: 8,
+    };
+    const SMALL: (usize, usize) = (6, 6);
+}
+
+mod stabble_weighted {
+    use dad_venue_stabble_weighted::{price, WeightedPool, MODULE};
+
+    use super::*;
+
+    const CASES: &str = "stabble-weighted-";
+
+    /// The spot slope plus the bound of the power's roots covers the quote
+    /// at every size the recorded pools fill, in both directions.
+    #[test]
+    fn no_swap_is_quoted_more_than_the_spot_answer() {
+        let found = ladders(CASES, &MODULE);
+        println!("COUNT {found:?}");
+        assert_eq!(found, LADDERS);
+    }
+
+    /// **A small swap is paid by the program what the module quoted, and
+    /// no more than the spot answer and the bound the pool declares.** A
+    /// millionth of the input's balance, on every way that has one of a
+    /// thousand atoms at least: the quote is under the answer and the
+    /// bound, within the curve's bend and the program's nine decimals; the
+    /// program pays the quote, and refuses the swap asked for an atom more
+    /// than the answer and the bound.
+    #[test]
+    fn a_small_swap_is_paid_the_spot_answer_by_the_program() {
+        let (mut swaps, mut shallow) = (0, 0);
+        for opened in opened(CASES, &MODULE) {
+            let chain = opened.bench.chain();
+            let typed = WeightedPool::at(opened.pool.key(), &chain).unwrap();
+            for input in ways(&*opened.pool) {
+                let what = format!("{}: {input}", opened.name);
+                let token = if input == typed.state().a.mint {
+                    typed.state().a
+                } else {
+                    typed.state().b
+                };
+                let amount = price::unwrap(token.balance, &token).unwrap_or(0) / 1_000_000;
+                let Ok(quoted) = quote(
+                    &opened.bench,
+                    &*opened.pool,
+                    &input,
+                    amount,
+                    Mode::ExactIn,
+                    Walk::WIDEST,
+                ) else {
+                    shallow += 1;
+                    continue;
+                };
+                if amount < 1_000 {
+                    shallow += 1;
+                    continue;
+                }
+                let worth = at_spot(&opened.bench, &*opened.pool, &input, amount, Mode::ExactIn)
+                    .unwrap_or_else(|refusal| panic!("{what}: {refusal}"));
+                let bound = beats(&opened.bench, &*opened.pool, &input, amount, Mode::ExactIn);
+                let most = worth + bound;
+                // The program holds the base and the power to nine decimals
+                // and rounds both up: each step is a billionth of the
+                // output's balance, the base's as many times as the power
+                // raises it, four here at the most. Over a millionth of
+                // the input's balance the curve itself bends by two and a
+                // half millionths.
+                let other = if input == typed.state().a.mint {
+                    typed.state().b
+                } else {
+                    typed.state().a
+                };
+                let grain = price::unwrap(other.balance, &other)
+                    .unwrap()
+                    .div_ceil(price::ONE);
+                assert!(
+                    quoted.amount <= most
+                        && most - quoted.amount <= worth / 300_000 + bound + 1 + 10 * grain,
+                    "{what}: {amount} quoted {} and worth {worth} and {bound}",
+                    quoted.amount
+                );
+                let mut after = opened.bench.clone();
+                let paid = paid(&mut after, &opened.case, &*opened.pool, &input, amount)
+                    .unwrap_or_else(|why| panic!("{what}: {why}"));
+                assert_eq!(paid.received, Some(quoted.amount), "{what}");
+                refuses_more(&opened.bench, &*opened.pool, &input, amount, most + 1)
+                    .unwrap_or_else(|why| panic!("{what}: {why}"));
+                swaps += 1;
+            }
+        }
+        println!("COUNT small swaps {swaps}, shallow {shallow}");
+        assert_eq!(
+            (swaps, shallow),
+            SMALL,
+            "swaps run, ways too shallow for one"
+        );
+    }
+
+    const LADDERS: Ladders = Ladders {
+        ways: 14,
+        answered: 1176,
+        refused: 192,
+        quoted: 441,
+        pinned: 0,
+        within_10_ppm: 3,
+        within_100_ppm: 8,
+        told: 6,
+    };
+    const SMALL: (usize, usize) = (7, 7);
+}
+
+mod bankineco {
+    use dad_venue_bankineco::MODULE;
+
+    use super::*;
+
+    const CASES: &str = "bankineco-";
+
+    #[test]
+    fn no_swap_is_quoted_more_than_the_spot_answer() {
+        assert_eq!(ladders(CASES, &MODULE), LADDERS);
+    }
+
+    #[test]
+    fn a_small_swap_is_paid_the_spot_answer_by_the_program() {
+        assert_eq!(small_swaps(CASES, &MODULE, 10_000_000, 100_000), SMALL);
+    }
+
+    const LADDERS: Ladders = Ladders {
+        ways: 8,
+        answered: 783,
+        refused: 0,
+        quoted: 568,
+        pinned: 0,
+        within_10_ppm: 8,
+        within_100_ppm: 8,
+        told: 7,
+    };
+    const SMALL: (u32, u32) = (8, 0);
+}
+
+mod helium {
+    use dad_venue_helium::MODULE;
+
+    use super::*;
+
+    const CASES: &str = "helium-";
+
+    #[test]
+    fn no_swap_is_quoted_more_than_the_spot_answer() {
+        assert_eq!(ladders(CASES, &MODULE), LADDERS);
+    }
+
+    #[test]
+    fn a_small_swap_is_paid_the_spot_answer_by_the_program() {
+        assert_eq!(small_swaps(CASES, &MODULE, 100_000_000, 1_000_000), SMALL);
+    }
+
+    const LADDERS: Ladders = Ladders {
+        ways: 4,
+        answered: 196,
+        refused: 192,
+        quoted: 140,
+        pinned: 0,
+        within_10_ppm: 2,
+        within_100_ppm: 2,
+        told: 2,
+    };
+    const SMALL: (u32, u32) = (2, 2);
+}
+
+mod huma {
+    use dad_venue_huma::MODULE;
+
+    use super::*;
+
+    const CASES: &str = "huma-";
+
+    #[test]
+    fn no_swap_is_quoted_more_than_the_spot_answer() {
+        assert_eq!(ladders(CASES, &MODULE), LADDERS);
+    }
+
+    #[test]
+    fn a_small_swap_is_paid_the_spot_answer_by_the_program() {
+        assert_eq!(small_swaps(CASES, &MODULE, 10_000_000, 1_000_000), SMALL);
+    }
+
+    const LADDERS: Ladders = Ladders {
+        ways: 4,
+        answered: 392,
+        refused: 0,
+        quoted: 196,
+        pinned: 0,
+        within_10_ppm: 4,
+        within_100_ppm: 4,
+        told: 4,
+    };
+    const SMALL: (u32, u32) = (4, 0);
+}
+
+mod jup_earn {
+    use dad_venue_jup_earn::MODULE;
+
+    use super::*;
+
+    const CASES: &str = "jup-earn-";
+
+    #[test]
+    fn no_swap_is_quoted_more_than_the_spot_answer() {
+        assert_eq!(ladders(CASES, &MODULE), LADDERS);
+    }
+
+    #[test]
+    fn a_small_swap_is_paid_the_spot_answer_by_the_program() {
+        assert_eq!(small_swaps(CASES, &MODULE, 10_000_000, 1_000_000), SMALL);
+    }
+
+    const LADDERS: Ladders = Ladders {
+        ways: 14,
+        answered: 1372,
+        refused: 0,
+        quoted: 1054,
+        pinned: 418,
+        within_10_ppm: 14,
+        within_100_ppm: 14,
+        told: 14,
+    };
+    const SMALL: (u32, u32) = (14, 0);
+}
+
+mod perena {
+    use dad_venue_perena::MODULE;
+
+    use super::*;
+
+    const CASES: &str = "perena-";
+
+    #[test]
+    fn no_swap_is_quoted_more_than_the_spot_answer() {
+        assert_eq!(ladders(CASES, &MODULE), LADDERS);
+    }
+
+    #[test]
+    fn a_small_swap_is_paid_the_spot_answer_by_the_program() {
+        assert_eq!(small_swaps(CASES, &MODULE, 1_000, 200), SMALL);
+    }
+
+    const LADDERS: Ladders = Ladders {
+        ways: 10,
+        answered: 979,
+        refused: 0,
+        quoted: 355,
+        pinned: 357,
+        within_10_ppm: 7,
+        within_100_ppm: 7,
+        told: 6,
+    };
+    const SMALL: (u32, u32) = (9, 1);
+}
+
+mod sanctum_multi {
+    use dad_venue_sanctum_multi::MODULE;
+
+    use super::*;
+
+    const CASES: &str = "sanctum-multi-";
+
+    #[test]
+    fn no_swap_is_quoted_more_than_the_spot_answer() {
+        assert_eq!(ladders(CASES, &MODULE), LADDERS);
+    }
+
+    #[test]
+    fn a_small_swap_is_paid_the_spot_answer_by_the_program() {
+        assert_eq!(small_swaps(CASES, &MODULE, 100_000_000, 1_000_000), SMALL);
+    }
+
+    const LADDERS: Ladders = Ladders {
+        ways: 4,
+        answered: 294,
+        refused: 96,
+        quoted: 247,
+        pinned: 0,
+        within_10_ppm: 3,
+        within_100_ppm: 3,
+        told: 3,
+    };
+    const SMALL: (u32, u32) = (3, 1);
+}
+
+mod sanctum_single {
+    use dad_venue_sanctum_single::MODULE;
+
+    use super::*;
+
+    const CASES: &str = "sanctum-single-";
+
+    #[test]
+    fn no_swap_is_quoted_more_than_the_spot_answer() {
+        assert_eq!(ladders(CASES, &MODULE), LADDERS);
+    }
+
+    #[test]
+    fn a_small_swap_is_paid_the_spot_answer_by_the_program() {
+        assert_eq!(small_swaps(CASES, &MODULE, 100_000_000, 1_000_000), SMALL);
+    }
+
+    const LADDERS: Ladders = Ladders {
+        ways: 8,
+        answered: 390,
+        refused: 384,
+        quoted: 201,
+        pinned: 0,
+        within_10_ppm: 3,
+        within_100_ppm: 3,
+        told: 3,
+    };
+    const SMALL: (u32, u32) = (3, 5);
+}
+
+mod sanctum_sols {
+    use dad_venue_sanctum_sols::MODULE;
+
+    use super::*;
+
+    const CASES: &str = "sanctum-sols-";
+
+    #[test]
+    fn no_swap_is_quoted_more_than_the_spot_answer() {
+        assert_eq!(ladders(CASES, &MODULE), LADDERS);
+    }
+
+    #[test]
+    fn a_small_swap_is_paid_the_spot_answer_by_the_program() {
+        assert_eq!(small_swaps(CASES, &MODULE, 10_000_000, 1_000_000), SMALL);
+    }
+
+    const LADDERS: Ladders = Ladders {
+        ways: 4,
+        answered: 392,
+        refused: 0,
+        quoted: 307,
+        pinned: 0,
+        within_10_ppm: 4,
+        within_100_ppm: 4,
+        told: 4,
+    };
+    const SMALL: (u32, u32) = (4, 0);
+}
+
+mod solayer {
+    use dad_venue_solayer::MODULE;
+
+    use super::*;
+
+    const CASES: &str = "solayer-";
+
+    #[test]
+    fn no_swap_is_quoted_more_than_the_spot_answer() {
+        assert_eq!(ladders(CASES, &MODULE), LADDERS);
+    }
+
+    #[test]
+    fn a_small_swap_is_paid_the_spot_answer_by_the_program() {
+        assert_eq!(small_swaps(CASES, &MODULE, 10_000_000, 1_000_000), SMALL);
+    }
+
+    const LADDERS: Ladders = Ladders {
+        ways: 10,
+        answered: 979,
+        refused: 0,
+        quoted: 737,
+        pinned: 0,
+        within_10_ppm: 10,
+        within_100_ppm: 10,
+        told: 9,
+    };
+    const SMALL: (u32, u32) = (9, 1);
+}
+
+mod stableswap {
+    use dad_venue_stableswap::MODULE;
+
+    use super::*;
+
+    const CASES: &str = "stableswap-";
+
+    #[test]
+    fn no_swap_is_quoted_more_than_the_spot_answer() {
+        assert_eq!(ladders(CASES, &MODULE), LADDERS);
+    }
+
+    #[test]
+    fn a_small_swap_is_paid_the_spot_answer_by_the_program() {
+        assert_eq!(small_swaps(CASES, &MODULE, 1_000_000, 100_000), SMALL);
+    }
+
+    const LADDERS: Ladders = Ladders {
+        ways: 12,
+        answered: 980,
+        refused: 192,
+        quoted: 557,
+        pinned: 0,
+        within_10_ppm: 10,
+        within_100_ppm: 10,
+        told: 10,
+    };
+    const SMALL: (u32, u32) = (10, 2);
+}
+
+mod stake_pool {
+    use dad_venue_stake_pool::MODULE;
+
+    use super::*;
+
+    const CASES: &str = "stake-pool-";
+
+    #[test]
+    fn no_swap_is_quoted_more_than_the_spot_answer() {
+        assert_eq!(ladders(CASES, &MODULE), LADDERS);
+    }
+
+    #[test]
+    fn a_small_swap_is_paid_the_spot_answer_by_the_program() {
+        assert_eq!(small_swaps(CASES, &MODULE, 100_000_000, 1_000_000), SMALL);
+    }
+
+    const LADDERS: Ladders = Ladders {
+        ways: 10,
+        answered: 980,
+        refused: 0,
+        quoted: 634,
+        pinned: 0,
+        within_10_ppm: 10,
+        within_100_ppm: 10,
+        told: 6,
+    };
+    const SMALL: (u32, u32) = (5, 5);
+}
+
+mod vault_liquid {
+    use dad_venue_vault_liquid::MODULE;
+
+    use super::*;
+
+    const CASES: &str = "vault-liquid-";
+
+    #[test]
+    fn no_swap_is_quoted_more_than_the_spot_answer() {
+        assert_eq!(ladders(CASES, &MODULE), LADDERS);
+    }
+
+    #[test]
+    fn a_small_swap_is_paid_the_spot_answer_by_the_program() {
+        assert_eq!(small_swaps(CASES, &MODULE, 10_000_000, 1_000_000), SMALL);
+    }
+
+    const LADDERS: Ladders = Ladders {
+        ways: 10,
+        answered: 582,
+        refused: 384,
+        quoted: 174,
+        pinned: 169,
+        within_10_ppm: 3,
+        within_100_ppm: 3,
+        told: 3,
+    };
+    const SMALL: (u32, u32) = (3, 7);
+}
+
+mod voltr {
+    use dad_venue_voltr::MODULE;
+
+    use super::*;
+
+    const CASES: &str = "voltr-";
+
+    #[test]
+    fn no_swap_is_quoted_more_than_the_spot_answer() {
+        assert_eq!(ladders(CASES, &MODULE), LADDERS);
+    }
+
+    #[test]
+    fn a_small_swap_is_paid_the_spot_answer_by_the_program() {
+        assert_eq!(small_swaps(CASES, &MODULE, 10_000_000, 1_000_000), SMALL);
+    }
+
+    const LADDERS: Ladders = Ladders {
+        ways: 14,
+        answered: 1176,
+        refused: 192,
+        quoted: 627,
+        pinned: 0,
+        within_10_ppm: 12,
+        within_100_ppm: 12,
+        told: 10,
+    };
+    const SMALL: (u32, u32) = (12, 2);
+}
+
+mod xorca {
+    use dad_venue_xorca::MODULE;
+
+    use super::*;
+
+    const CASES: &str = "xorca-";
+
+    #[test]
+    fn no_swap_is_quoted_more_than_the_spot_answer() {
+        assert_eq!(ladders(CASES, &MODULE), LADDERS);
+    }
+
+    #[test]
+    fn a_small_swap_is_paid_the_spot_answer_by_the_program() {
+        assert_eq!(small_swaps(CASES, &MODULE, 10_000_000, 1_000_000), SMALL);
+    }
+
+    const LADDERS: Ladders = Ladders {
+        ways: 2,
+        answered: 98,
+        refused: 96,
+        quoted: 96,
+        pinned: 0,
+        within_10_ppm: 1,
+        within_100_ppm: 1,
+        told: 1,
+    };
+    const SMALL: (u32, u32) = (1, 1);
+}
+
 mod add_decimals {
     use dad_venue_add_decimals::MODULE;
 
@@ -3717,24 +4489,38 @@ mod guard {
     };
 
     /// The modules of the repository, each with the prefix of its cases.
-    fn modules() -> [(&'static str, &'static dyn Venue); 29] {
+    fn modules() -> [(&'static str, &'static dyn Venue); 60] {
         [
             ("add-decimals-", &dad_venue_add_decimals::MODULE),
+            ("aldrin-", &dad_venue_aldrin::MODULE),
+            ("bankineco-", &dad_venue_bankineco::MODULE),
+            ("bonkswap-", &dad_venue_bonkswap::MODULE),
             ("boop-fun-", &dad_venue_boop_fun::MODULE),
             ("memefun-", &dad_venue_memefun::MODULE),
             ("byreal-", &dad_venue_byreal::MODULE),
+            ("crema-", &dad_venue_crema::MODULE),
+            ("dexlab-", &dad_venue_dexlab::MODULE),
             ("dlmm-pro-", &dad_venue_dlmm_pro::MODULE),
             ("fluxbeam-", &dad_venue_fluxbeam::MODULE),
             ("gavel-", &dad_venue_gavel::MODULE),
+            ("guacswap-", &dad_venue_guacswap::MODULE),
             ("heaven-", &dad_venue_heaven::MODULE),
+            ("helium-", &dad_venue_helium::MODULE),
+            ("huma-", &dad_venue_huma::MODULE),
+            ("jup-earn-", &dad_venue_jup_earn::MODULE),
             ("juplend-", &dad_venue_juplend::MODULE),
             ("meteora-damm-v1-", &dad_venue_meteora_damm_v1::MODULE),
             ("meteora-damm-v2-", &dad_venue_meteora_damm_v2::MODULE),
             ("meteora-dbc-", &dad_venue_meteora_dbc::MODULE),
             ("meteora-dlmm-", &dad_venue_meteora_dlmm::MODULE),
             ("moonit-", &dad_venue_moonit::MODULE),
+            ("omnipair-", &dad_venue_omnipair::MODULE),
+            ("orca-v1-", &dad_venue_orca_v1::MODULE),
+            ("orca-v2-", &dad_venue_orca_v2::MODULE),
             ("orca-whirlpool-", &dad_venue_orca_whirlpool::MODULE),
             ("pancakeswap-", &dad_venue_pancakeswap::MODULE),
+            ("penguin-", &dad_venue_penguin::MODULE),
+            ("perena-", &dad_venue_perena::MODULE),
             ("pumpfun-", &dad_venue_pumpfun::MODULE),
             ("pumpswap-", &dad_venue_pumpswap::MODULE),
             ("raydium-clmm-", &dad_venue_raydium_clmm::MODULE),
@@ -3744,10 +4530,27 @@ mod guard {
             ("metadao-", &dad_venue_metadao::MODULE),
             ("rise-", &dad_venue_rise::MODULE),
             ("saber-", &dad_venue_saber::MODULE),
+            ("sanctum-multi-", &dad_venue_sanctum_multi::MODULE),
+            ("sanctum-single-", &dad_venue_sanctum_single::MODULE),
+            ("sanctum-sols-", &dad_venue_sanctum_sols::MODULE),
+            ("saros-", &dad_venue_saros::MODULE),
+            ("saros-dlmm-", &dad_venue_saros_dlmm::MODULE),
+            ("scale-amm-", &dad_venue_scale_amm::MODULE),
             ("sendfun-amm-", &dad_venue_sendfun_amm::MODULE),
             ("sendfun-launchpad-", &dad_venue_sendfun_launchpad::MODULE),
+            ("solayer-", &dad_venue_solayer::MODULE),
+            ("stabble-clmm-", &dad_venue_stabble_clmm::MODULE),
+            ("stabble-stable-", &dad_venue_stabble_stable::MODULE),
+            ("stabble-weighted-", &dad_venue_stabble_weighted::MODULE),
+            ("stableswap-", &dad_venue_stableswap::MODULE),
+            ("stake-pool-", &dad_venue_stake_pool::MODULE),
+            ("stepn-", &dad_venue_stepn::MODULE),
+            ("token-swap-", &dad_venue_token_swap::MODULE),
             ("trends-", &dad_venue_trends::MODULE),
+            ("vault-liquid-", &dad_venue_vault_liquid::MODULE),
             ("virtuals-", &dad_venue_virtuals::MODULE),
+            ("voltr-", &dad_venue_voltr::MODULE),
+            ("xorca-", &dad_venue_xorca::MODULE),
         ]
     }
 
@@ -3767,19 +4570,28 @@ mod guard {
     /// first bins hold a few atoms, 267 to 396, and on its pair whose
     /// variable fee is at its most, 19 to 96. On the FluxBeam pool with a
     /// low transfer-fee cap, the largest probes underread by 11 bps in
-    /// both directions. On Moonit's short linear curve, SOL in, the probe
+    /// both directions; on DexLab's pool of a mint whose fee of 2% has a
+    /// low cap, bought with SOL, by 28. On Moonit's short linear curve, SOL in, the probe
     /// of a 20 SOL buy moves the price itself by 38 bps and underreads by
     /// 15: the spot answer is the program's decimal inverse at the margin,
     /// a buy of a thousand lamports paid it within its own two
-    /// thousandths of a bps. On Saber's pool of 992 million of a coin
-    /// against less than one USDC, USDC in, the probe of a large trade
-    /// moves the price itself and underreads by 13. On MemeFun's linear curves, SOL in, the
-    /// largest buys cross the point where the drain stops: the trade's own
-    /// price has the better rate past it, the probe's has not. On Rise's
-    /// markets, the collateral in, the price climbs with every coin sold: the
-    /// probe of a buy of more than the market holds climbs it by itself, and
-    /// underreads by 11 to 58.
-    const THIN: [(&str, &str); 18] = [
+    /// thousandths of a bps. On Orca V2's stable mSOL pool, whose mSOL is a
+    /// twentieth of its SOL, the probe of 1,000 mSOL is 12 under; on its
+    /// stable pool that holds 18.7 USDC against 21,963 of the other side,
+    /// a probe of USDC is a twentieth of what is there, and 13 under. On
+    /// Saber's pool of 992 million of a coin against less than one USDC,
+    /// USDC in, the probe of a large trade moves the price itself and
+    /// underreads by 13; and as much on stabble's pool of 1.3 million of a
+    /// coin against 0.80 USDC, and by 11 on its pool of 0.22 SOL, SOL in,
+    /// where the probe of a 7 SOL trade is 3% of the pool's SOL. Crema's two pools of bSOL are as shallow; its pool
+    /// of stSOL has some thousand atoms of depth at its price and the next
+    /// a hundredth below, and the probe is past them. On MemeFun's linear
+    /// curves, SOL in, the largest buys cross the point where the drain
+    /// stops: the trade's own price has the better rate past it, the probe's
+    /// has not. On Rise's markets, the collateral in, the price climbs with
+    /// every coin sold: the probe of a buy of more than the market holds
+    /// climbs it by itself, and underreads by 11 to 58.
+    const THIN: [(&str, &str); 31] = [
         ("rise-deep", "So11111111111111111111111111111111111111112"),
         ("rise-floor", "So11111111111111111111111111111111111111112"),
         ("rise-ramp", "So11111111111111111111111111111111111111112"),
@@ -3797,6 +4609,50 @@ mod guard {
         (
             "memefun-linear",
             "So11111111111111111111111111111111111111112",
+        ),
+        (
+            "crema-bsol-sol",
+            "bSo13r4TkiE4KumL71LsHTPpL2euBYLFx6h9HP3piy1",
+        ),
+        (
+            "crema-bsol-usdc",
+            "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+        ),
+        (
+            "crema-stsol-sol",
+            "7dHbWXmci3dT8UFYWYZweBLXgycu7Y3iL6trKn1Y7ARj",
+        ),
+        (
+            "dexlab-2022-sol",
+            "HDaPAGVzD9kBEB4iTrNewuk9wrz58J8fXMs9Q3U31u5N",
+        ),
+        (
+            "dexlab-2022-sol-extensions",
+            "DfSebK7iiJMCdQFFvRKtKGfxAo2D5kmEkWhHs5bXoRR4",
+        ),
+        (
+            "dexlab-2022-sol-extensions",
+            "So11111111111111111111111111111111111111112",
+        ),
+        (
+            "dexlab-2022-usdt",
+            "C7Pudxd9B1pKSzjpVf76SRbJxNWef8KSLKyM46JQXyx",
+        ),
+        (
+            "dexlab-2022-usdt",
+            "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
+        ),
+        (
+            "dexlab-2022-sol",
+            "So11111111111111111111111111111111111111112",
+        ),
+        (
+            "orca-v2-stable-msol-sol",
+            "mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So",
+        ),
+        (
+            "orca-v2-stable-one-sided",
+            "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
         ),
         (
             "moonit-line-short",
@@ -3833,6 +4689,14 @@ mod guard {
         (
             "saber-imbalanced",
             "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+        ),
+        (
+            "stabble-stable-imbalanced",
+            "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+        ),
+        (
+            "stabble-stable-scaled-down",
+            "So11111111111111111111111111111111111111112",
         ),
     ];
 
@@ -3906,10 +4770,6 @@ mod guard {
         /// venue that rounds its fee down gives back under an atom of the
         /// fee's mint, which can take a quote to the answer rounded up.
         at_the_answer: u32,
-        /// The trades that cross a point where their curve's rate turns
-        /// better, further from their probe than it falls short by itself:
-        /// within what their bound adds for the far side.
-        across_a_turn: u32,
     }
 
     /// **The guard's condition, on every recorded pool of every module.**
@@ -4218,27 +5078,15 @@ mod guard {
                         // The probe's own answer read as the trade's is,
                         // with the bound its pool declares for it.
                         let probe_worth = spot(small, Mode::ExactIn).saturating_add(over(small));
-                        let short = if proportional {
-                            short_of(probe_worth)
-                        } else {
-                            let at_the_trades_rate =
-                                u128::from(worth) * u128::from(small) / u128::from(amount);
-                            short_of(probe_worth).max(short_of(
-                                u64::try_from(at_the_trades_rate).unwrap_or(u64::MAX),
-                            ))
-                        };
-                        let mut past = forward.saturating_sub(probed).saturating_sub(short + 1);
-                        let turned = past != 0;
-                        if turned {
-                            // A trade past the point where its curve's rate
-                            // turns better has that in its bound, and its
-                            // probe, short of the point, has not.
-                            let grown = over(amount).saturating_sub(over(small));
-                            let grown = (u128::from(grown) * 10_000)
-                                .div_ceil(u128::from(worth.saturating_add(over(amount))).max(1));
-                            past = past.saturating_sub(grown as u16);
-                            all.across_a_turn += 1;
-                        }
+                        // Round the trade's rate up when expressing it on
+                        // the probe's size. Rounding down can hide an atom
+                        // of shortfall, even across a proportional pair.
+                        let at_the_trades_rate =
+                            (u128::from(worth) * u128::from(small)).div_ceil(u128::from(amount));
+                        let short = short_of(probe_worth).max(short_of(
+                            u64::try_from(at_the_trades_rate).unwrap_or(u64::MAX),
+                        ));
+                        let past = forward.saturating_sub(probed).saturating_sub(short + 1);
                         assert!(
                             past == 0,
                             "{what}: {amount}: {probed} by the probe, {forward} forward, and the \
@@ -4256,7 +5104,7 @@ mod guard {
                             }
                             all.furthest_under_of_a_large_probe =
                                 all.furthest_under_of_a_large_probe.max(under);
-                            if short <= 9 && !turned {
+                            if short <= 9 {
                                 all.furthest_under_of_a_large_probe_that_moves_nothing = all
                                     .furthest_under_of_a_large_probe_that_moves_nothing
                                     .max(under);
@@ -4269,32 +5117,31 @@ mod guard {
         assert_eq!(
             all,
             Measures {
-                trades: 27_930,
-                measured: 27_649,
-                unmeasured: 281,
-                cut_across_a_mint_that_withholds: 203,
-                cut: 1_956,
-                cut_and_served_as_a_number: 65,
-                most_read_as_a_number: 3_926,
+                trades: 44_146,
+                measured: 43_791,
+                unmeasured: 355,
+                cut_across_a_mint_that_withholds: 277,
+                cut: 2_443,
+                cut_and_served_as_a_number: 128,
+                most_read_as_a_number: 4_890,
                 least_read_now: 6_238,
-                forward_alone: 355,
-                backward_less: 2_926,
-                decided_otherwise_backward: 1,
-                by_the_probe: 21_959,
-                not_by_the_probe: 5_690,
-                served: 18_635,
+                forward_alone: 487,
+                backward_less: 4_370,
+                decided_otherwise_backward: 2,
+                by_the_probe: 34_570,
+                not_by_the_probe: 9_221,
+                served: 30_828,
                 over_the_fee: 895,
-                over_the_impact: 8_119,
-                furthest_under: 7_500,
+                over_the_impact: 12_068,
+                furthest_under: 8_292,
                 furthest_under_of_a_large_probe: 1_148,
-                over_ten_on_the_thin_ways: 217,
+                over_ten_on_the_thin_ways: 364,
                 furthest_under_of_a_large_probe_that_moves_nothing: 6,
-                dust: 3_849,
-                dust_not_by_the_probe: 3_370,
-                beaten: 503,
-                probes_beaten: 1_193,
-                at_the_answer: 690,
-                across_a_turn: 11
+                dust: 6_704,
+                dust_not_by_the_probe: 6_019,
+                beaten: 603,
+                probes_beaten: 1_540,
+                at_the_answer: 2_344,
             }
         );
         let per_way: Vec<_> = per_way
@@ -4308,26 +5155,59 @@ mod guard {
             [
                 (("add-decimals-", "buy"), (324, 324, u64::MAX)),
                 (("add-decimals-", "sale"), (198, 16, u64::MAX)),
+                (("aldrin-", "buy"), (0, 35, 1)),
+                (("aldrin-", "sale"), (0, 1, u64::MAX)),
+                (("bankineco-", "sale"), (22, 28, 1)),
                 (("boop-fun-", "buy"), (0, 144, 1)),
                 (("boop-fun-", "sale"), (0, 136, 1)),
+                (("dexlab-", "buy"), (0, 74, 1)),
+                (("dexlab-", "sale"), (0, 22, 1)),
                 (("fluxbeam-", "buy"), (0, 56, 4)),
                 (("fluxbeam-", "sale"), (0, 47, 1)),
                 (("gavel-", "buy"), (8, 101, 0)),
                 (("gavel-", "sale"), (25, 22, u64::MAX)),
                 (("heaven-", "buy"), (0, 194, 1)),
                 (("heaven-", "sale"), (18, 64, 0)),
+                (("jup-earn-", "sale"), (30, 0, u64::MAX)),
                 (("memefun-", "buy"), (0, 14, 489)),
                 (("memefun-", "sale"), (0, 6, 3)),
                 (("meteora-damm-v1-", "buy"), (0, 0, 3)),
                 (("meteora-damm-v1-", "sale"), (0, 8, 1)),
                 (("moonit-", "buy"), (8, 247, 0)),
                 (("moonit-", "sale"), (66, 159, 0)),
+                (("orca-v1-", "buy"), (0, 7, 1)),
+                (("orca-v1-", "sale"), (0, 4, 1)),
+                (("orca-v2-", "buy"), (0, 31, 1)),
+                (("orca-v2-", "sale"), (0, 31, 1)),
                 (("orca-whirlpool-", "buy"), (0, 1, u64::MAX)),
+                (("penguin-", "buy"), (0, 8, 1)),
+                (("penguin-", "sale"), (0, 0, 1)),
+                (("perena-", "buy"), (0, 10, 2)),
+                (("perena-", "sale"), (0, 7, 2)),
                 (("raydium-cpmm-", "buy"), (0, 3, u64::MAX)),
                 (("saber-", "buy"), (0, 103, 1)),
                 (("saber-", "sale"), (0, 77, 1)),
+                (("sanctum-sols-", "buy"), (192, 192, u64::MAX)),
+                (("sanctum-sols-", "sale"), (111, 111, u64::MAX)),
+                (("saros-", "buy"), (0, 15, 2)),
+                (("saros-", "sale"), (0, 3, 1_293)),
+                (("scale-amm-", "buy"), (0, 133, 49)),
+                (("scale-amm-", "sale"), (0, 45, 1)),
+                (("solayer-", "buy"), (480, 480, u64::MAX)),
+                (("solayer-", "sale"), (248, 248, u64::MAX)),
+                (("stabble-stable-", "buy"), (0, 0, 2)),
+                (("stabble-stable-", "sale"), (0, 0, 2)),
+                (("stabble-weighted-", "buy"), (0, 4, 2)),
+                (("stabble-weighted-", "sale"), (0, 0, 20)),
+                (("stableswap-", "buy"), (334, 334, u64::MAX)),
+                (("stableswap-", "sale"), (213, 213, u64::MAX)),
+                (("stepn-", "buy"), (0, 49, 1)),
+                (("stepn-", "sale"), (0, 1, u64::MAX)),
+                (("token-swap-", "buy"), (0, 9, 1)),
+                (("token-swap-", "sale"), (0, 1, 1)),
                 (("trends-", "buy"), (0, 123, 1)),
                 (("trends-", "sale"), (10, 29, 0)),
+                (("vault-liquid-", "sale"), (24, 15, u64::MAX)),
                 (("virtuals-", "buy"), (0, 144, 1)),
                 (("virtuals-", "sale"), (33, 172, 0)),
             ],
@@ -4338,10 +5218,9 @@ mod guard {
     }
 
     /// **A route's own price is each pool's answer fed to the next, each
-    /// way.** Seven modules have thirteen recorded pools of SOL against
-    /// USDC: a route there and back crosses two of them, SOL to USDC on one
-    /// and USDC to SOL on another, 156 ways. For every amount of the ladder
-    /// both pools quote, each paying an atom:
+    /// way.** A route there and back crosses two recorded SOL/USDC pools,
+    /// SOL to USDC on one and USDC to SOL on another. For every amount of
+    /// the ladder both pools quote, each paying an atom:
     ///
     /// - forward, the first pool's answer for the amount is given to the
     ///   second; backward, what the route's output costs on the second is
@@ -4368,23 +5247,43 @@ mod guard {
         assert_eq!(
             names,
             [
+                "aldrin-sol-usdc",
+                "crema-sol-usdc",
+                "dexlab-sol-usdc",
                 "dlmm-pro-orders",
                 "dlmm-pro-sol-usdc",
                 "dlmm-pro-timed",
+                "guacswap-sol-usdc",
                 "meteora-damm-v1-sol-usdc",
                 "meteora-dlmm-holes",
                 "meteora-dlmm-limit-orders",
                 "meteora-dlmm-sol-usdc",
+                "omnipair-sol-usdc",
+                "orca-v1-sol-usdc",
+                "orca-v1-thin",
+                "orca-v2-sol-usdc",
+                "orca-v2-thin",
                 "orca-whirlpool-adaptive",
                 "orca-whirlpool-sol-usdc",
                 "orca-whirlpool-splash",
                 "pancakeswap-sol-usdc",
+                "penguin-sol-usdc",
+                "penguin-thin",
                 "pumpswap-flat",
                 "raydium-clmm-sol-usdc",
                 "raydium-cpmm-sol-usdc",
                 "raydium-cpmm-trade-50",
                 "raydium-cpmm-trade-7000",
-                "raydium-v4-sol-usdc"
+                "raydium-v4-sol-usdc",
+                "saros-sol-usdc",
+                "saros-dlmm-sol-usdc",
+                "stabble-clmm-sol-usdc",
+                "stabble-weighted-20-80",
+                "stabble-weighted-25-75",
+                "stabble-weighted-50-50",
+                "stabble-weighted-usdc-sol",
+                "stepn-sol-usdc",
+                "token-swap-constant-price",
             ]
         );
         let (mut routes, mut to_two_bps, mut furthest) = (0, 0, 0u16);
@@ -4482,9 +5381,16 @@ mod guard {
                     let (first, second) = (first.unwrap(), second.unwrap());
                     let kept = (10_000 - u32::from(first)) * (10_000 - u32::from(second));
                     let compounded = (10_000 - kept.div_ceil(10_000)) as u16;
-                    // To two bps, and the atom an answer is rounded up
-                    // by, which is bps of an answer of a few atoms.
-                    let atoms = 10_000u64.div_ceil(worth_there) + 10_000u64.div_ceil(at_middle);
+                    // To two bps, and the atom an answer is rounded up by
+                    // and the bound its pool declares, which are bps of an
+                    // answer of a few atoms and do not grow with it.
+                    let share = |bound: u64, answer: u64| {
+                        bound
+                            .saturating_add(1)
+                            .saturating_mul(10_000)
+                            .div_ceil(answer)
+                    };
+                    let atoms = share(over_there, worth_there) + share(over_back, at_middle);
                     assert!(
                         u64::from(forward.abs_diff(compounded)) <= 2 + atoms,
                         "{what}: {forward}, and its steps {first} and {second}"
@@ -4503,7 +5409,7 @@ mod guard {
                 backward_less,
                 decided_otherwise
             ),
-            (16_719, 14_842, 9_999, 0, 268, 1_626, 0),
+            (60_958, 53_503, 9_999, 0, 1_046, 6_247, 0),
             "routes measured; those whose forward reading is its steps' to two bps; the largest \
              impact among them; routes with an answer cut at a u64, read backward; routes the \
              backward way does not measure; routes it reads less; and of those, the ones its \

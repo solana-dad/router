@@ -197,7 +197,9 @@ impl dad_venue::Pool for DeriversePool {
             Mode::ExactIn => (base_in, true),
             Mode::ExactOut => (!base_in, false),
         };
-        price::at_rate(price, state.dec, q.amount, base_to_quote, up).ok_or(Refusal::NoDepth)
+        // Past a u64, the most there is: never a refusal for the amount.
+        let worth = price::at_rate(price, state.dec, q.amount, base_to_quote, up);
+        Ok(worth.unwrap_or(u64::MAX))
     }
 
     fn leg(&self, req: &LegReq, _accounts: &dyn Accounts, _clock: &Clock) -> Result<Leg, Decline> {

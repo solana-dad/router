@@ -4,8 +4,10 @@
 //!
 //! Modules: [`program`] (address, pool authority, swap tag), [`accounts`]
 //! (the `SwapV1` pool account, decoded without panicking), [`price`] (what a
-//! swap pays, rounded as the program rounds), [`trade`] (the instruction).
-//! [`FluxBeamPool`] is an opened pool that quotes and builds.
+//! swap pays, rounded as the program rounds), [`trade`] (the instruction),
+//! [`decode`] (a fill read back from its transaction).
+//! [`FluxBeamPool`] is an opened pool that quotes and builds. Another
+//! deploy of the same source is a [`Deploy`] of its own, over this crate.
 //!
 //! # What the program supports
 //!
@@ -54,6 +56,7 @@
 #![doc(test(attr(forbid(unsafe_code))))]
 
 pub mod accounts;
+pub mod decode;
 mod pool;
 pub mod price;
 pub mod program;
@@ -72,11 +75,37 @@ pub use pool::{FluxBeamPool, Priced, Reserves};
 use accounts::PoolState;
 use program::{instruction, PROGRAM};
 
-/// The module.
-pub struct FluxBeam;
+/// **A deploy of the program**: what it declares, and what its swap is
+/// declared at. Everything else is this crate's.
+#[derive(Debug, Clone, Copy)]
+pub struct Deploy {
+    /// Its number, names, program, image and the builds it was proved on.
+    pub info: &'static Info,
+    /// What a swap is declared at where the owner takes under a tenth of
+    /// it, and where the owner takes more.
+    pub compute_units: u32,
+    pub large_owner_fee_compute_units: u32,
+}
 
 /// The module's one value: what a registry is handed.
-pub static MODULE: FluxBeam = FluxBeam;
+///
+/// What a swap is declared at is a model of what its instruction burns,
+/// measured on the venue's program on every recorded case, both ways, from
+/// an atom to the most a vault takes.
+///
+/// Most of a swap is the pool tokens the owner's fee is worth, which the
+/// program works out with a square root at every swap that charges one:
+/// the larger the fee against the reserve, the more it burns. A swap of a
+/// pool whose owner takes under a tenth burnt 48,015 to 77,145 units (all
+/// of the token program, then Token-2022 sides and a transfer fee), and
+/// is declared at 100,000: a fifth over the most, and room for the
+/// creation of a token account beside it. One whose owner takes 99% burnt
+/// 64,133 to 107,400, and is declared at 140,000.
+pub static MODULE: Deploy = Deploy {
+    info: &INFO,
+    compute_units: 100_000,
+    large_owner_fee_compute_units: 140_000,
+};
 
 static INFO: Info = Info {
     id: VenueId(128),
@@ -96,12 +125,7 @@ static INFO: Info = Info {
     },
     // Measured by running the program (conformance point 4).
     signer_bound_output: SignerBound::NEITHER,
-    watch: &[Watch {
-        owner: PROGRAM,
-        role: Role::Pool,
-        prefix: &accounts::PREFIX,
-        len: Some(PoolState::LEN),
-    }],
+    watch: &watch(PROGRAM),
     proved: &[ProgramBuild::new(
         PROGRAM,
         "8065afdd131ae8a09e2493c6a03fcd1c5ae7a6fb799dc48bd3ab19de05bf134f",
@@ -109,6 +133,17 @@ static INFO: Info = Info {
     )],
     words: dad_venue::Words::OF_ITS_KIND,
 };
+
+/// What a deploy watches: its pool accounts, by owner, first bytes and
+/// length.
+pub const fn watch(program: Address) -> [Watch; 1] {
+    [Watch {
+        owner: program,
+        role: Role::Pool,
+        prefix: &accounts::PREFIX,
+        len: Some(PoolState::LEN),
+    }]
+}
 
 /// Where the minimum sits in the one swap: a real minimum, of what
 /// reaches the trader, which the `swap` program may write a leg's floor
@@ -130,9 +165,9 @@ fn pool_state(role: Role, data: &[u8]) -> Option<PoolState> {
     (state.mint_a != state.mint_b).then_some(state)
 }
 
-impl Venue for FluxBeam {
+impl Venue for Deploy {
     fn info(&self) -> &'static Info {
-        &INFO
+        self.info
     }
 
     /// The program's one swap, by its tag.
@@ -165,7 +200,7 @@ impl Venue for FluxBeam {
     fn scan(&self, mint: &Address) -> Vec<Scan> {
         [PoolState::MINT_A_AT, PoolState::MINT_B_AT]
             .map(|at| Scan {
-                program: PROGRAM,
+                program: self.info.program,
                 len: Some(PoolState::LEN as u32),
                 at: (at as u16, mint.to_bytes()),
             })
@@ -173,7 +208,7 @@ impl Venue for FluxBeam {
     }
 
     fn open(&self, at: &Candidate, accounts: &dyn Accounts) -> Result<Arc<dyn Pool>, Refusal> {
-        FluxBeamPool::at(at.pool, accounts).map(|pool| Arc::new(pool) as Arc<dyn Pool>)
+        FluxBeamPool::of(*self, at.pool, accounts).map(|pool| Arc::new(pool) as Arc<dyn Pool>)
     }
 
     /// The row is the venue's on chain (`docs/deploy.md`); a maintainer

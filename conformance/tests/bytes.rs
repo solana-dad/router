@@ -90,6 +90,48 @@ fn names(cases: &[&str]) -> Vec<String> {
 
 /// The SOL/USDC market names both mints and both vaults, and trades.
 #[test]
+fn bonkswap() {
+    assert_eq!(
+        said("bonkswap-", &dad_venue_bonkswap::MODULE),
+        Said {
+            pools: 4,
+            named: 4,
+            vaults: 8,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
+#[test]
+fn dexlab() {
+    assert_eq!(
+        said("dexlab-", &dad_venue_dexlab::MODULE),
+        Said {
+            pools: 9,
+            named: 9,
+            vaults: 18,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
+#[test]
+fn guacswap() {
+    assert_eq!(
+        said("guacswap-", &dad_venue_guacswap::MODULE),
+        Said {
+            pools: 3,
+            named: 3,
+            vaults: 6,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
+#[test]
 fn manifest() {
     assert_eq!(
         said("manifest-", &dad_venue_manifest::MODULE),
@@ -131,6 +173,76 @@ fn heaven() {
             vaults: 10,
             stopped: Vec::new(),
             held_back: Vec::new(),
+        }
+    );
+}
+
+/// A pair names both mints. Its vaults are addresses its program derives
+/// from the pair's own, which its bytes do not hold.
+#[test]
+fn omnipair() {
+    assert_eq!(
+        said("omnipair-", &dad_venue_omnipair::MODULE),
+        Said {
+            pools: 7,
+            named: 7,
+            vaults: 0,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
+/// Every pool names its two mints and their vaults, the empty one too.
+#[test]
+fn aldrin() {
+    assert_eq!(
+        said("aldrin-", &dad_venue_aldrin::MODULE),
+        Said {
+            pools: 5,
+            named: 5,
+            vaults: 10,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
+/// Every pool names its two mints and their vaults, the one with no
+/// liquidity too.
+#[test]
+fn crema() {
+    assert_eq!(
+        said("crema-", &dad_venue_crema::MODULE),
+        Said {
+            pools: 6,
+            named: 6,
+            vaults: 12,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
+/// Every pool names its two mints, and its vaults by the addresses its
+/// bytes derive. Two have an account of the fees that is not there.
+#[test]
+fn scale_amm() {
+    assert_eq!(
+        said("scale-amm-", &dad_venue_scale_amm::MODULE),
+        Said {
+            pools: 5,
+            named: 5,
+            vaults: 10,
+            stopped: Vec::new(),
+            held_back: ["scale-amm-no-fee-account", "scale-amm-unsold"]
+                .map(|name| {
+                    (
+                        name.to_string(),
+                        "a token account the fees go to is not there",
+                    )
+                })
+                .to_vec(),
         }
     );
 }
@@ -364,6 +476,34 @@ fn pancakeswap() {
     );
 }
 
+#[test]
+fn saros_dlmm() {
+    assert_eq!(
+        said("saros-dlmm-", &dad_venue_saros_dlmm::MODULE),
+        Said {
+            pools: 7,
+            named: 7,
+            vaults: 0,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
+#[test]
+fn stabble_clmm() {
+    assert_eq!(
+        said("stabble-clmm-", &dad_venue_stabble_clmm::MODULE),
+        Said {
+            pools: 5,
+            named: 5,
+            vaults: 10,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
 /// The instrument names both mints. The vaults live on the two token
 /// accounts the pool reads when it opens, not in the instrument.
 #[test]
@@ -586,6 +726,90 @@ fn meteora_damm_v1() {
     );
 }
 
+#[test]
+fn orca_v1() {
+    assert_eq!(
+        said("orca-v1-", &dad_venue_orca_v1::MODULE),
+        Said {
+            pools: 4,
+            named: 4,
+            vaults: 8,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
+#[test]
+fn orca_v2() {
+    assert_eq!(
+        said("orca-v2-", &dad_venue_orca_v2::MODULE),
+        Said {
+            pools: 7,
+            named: 7,
+            vaults: 14,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
+#[test]
+fn penguin() {
+    assert_eq!(
+        said("penguin-", &dad_venue_penguin::MODULE),
+        Said {
+            pools: 4,
+            named: 4,
+            vaults: 8,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
+#[test]
+fn saros() {
+    assert_eq!(
+        said("saros-", &dad_venue_saros::MODULE),
+        Said {
+            pools: 5,
+            named: 5,
+            vaults: 10,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
+#[test]
+fn stepn() {
+    assert_eq!(
+        said("stepn-", &dad_venue_stepn::MODULE),
+        Said {
+            pools: 4,
+            named: 4,
+            vaults: 8,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
+#[test]
+fn token_swap() {
+    assert_eq!(
+        said("token-swap-", &dad_venue_token_swap::MODULE),
+        Said {
+            pools: 6,
+            named: 6,
+            vaults: 12,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
 /// The paused pool says so in its bytes; the others trade.
 #[test]
 fn saber() {
@@ -596,6 +820,249 @@ fn saber() {
             named: 7,
             vaults: 14,
             stopped: names(&["saber-paused"]),
+            held_back: Vec::new(),
+        }
+    );
+}
+
+/// Every pool trades; their tokens sit in a vault the pools share, which
+/// says nothing of a pool's balances.
+#[test]
+fn stabble_stable() {
+    assert_eq!(
+        said("stabble-stable-", &dad_venue_stabble_stable::MODULE),
+        Said {
+            pools: 6,
+            named: 6,
+            vaults: 0,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
+/// Every pool trades, an empty one too; the vault is shared, as the
+/// stable pools' is.
+#[test]
+fn stabble_weighted() {
+    assert_eq!(
+        said("stabble-weighted-", &dad_venue_stabble_weighted::MODULE),
+        Said {
+            pools: 7,
+            named: 7,
+            vaults: 0,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
+#[test]
+fn bankineco() {
+    assert_eq!(
+        said("bankineco-", &dad_venue_bankineco::MODULE),
+        Said {
+            pools: 4,
+            named: 4,
+            vaults: 0,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
+#[test]
+fn helium() {
+    assert_eq!(
+        said("helium-", &dad_venue_helium::MODULE),
+        Said {
+            pools: 2,
+            named: 2,
+            vaults: 2,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
+#[test]
+fn huma() {
+    assert_eq!(
+        said("huma-", &dad_venue_huma::MODULE),
+        Said {
+            pools: 2,
+            named: 2,
+            vaults: 0,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
+#[test]
+fn jup_earn() {
+    assert_eq!(
+        said("jup-earn-", &dad_venue_jup_earn::MODULE),
+        Said {
+            pools: 7,
+            named: 7,
+            vaults: 0,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
+#[test]
+fn perena() {
+    assert_eq!(
+        said("perena-", &dad_venue_perena::MODULE),
+        Said {
+            pools: 5,
+            named: 5,
+            vaults: 10,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
+#[test]
+fn sanctum_multi() {
+    assert_eq!(
+        said("sanctum-multi-", &dad_venue_sanctum_multi::MODULE),
+        Said {
+            pools: 2,
+            named: 2,
+            vaults: 0,
+            stopped: Vec::new(),
+            held_back: vec![(
+                "sanctum-multi-deposits-only".to_string(),
+                "a swap this way wants the signature of the pool's authority"
+            )],
+        }
+    );
+}
+
+#[test]
+fn sanctum_single() {
+    assert_eq!(
+        said("sanctum-single-", &dad_venue_sanctum_single::MODULE),
+        Said {
+            pools: 4,
+            named: 4,
+            vaults: 0,
+            stopped: names(&["sanctum-single-signed"]),
+            held_back: Vec::new(),
+        }
+    );
+}
+
+#[test]
+fn sanctum_sols() {
+    assert_eq!(
+        said("sanctum-sols-", &dad_venue_sanctum_sols::MODULE),
+        Said {
+            pools: 2,
+            named: 2,
+            vaults: 0,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
+#[test]
+fn solayer() {
+    assert_eq!(
+        said("solayer-", &dad_venue_solayer::MODULE),
+        Said {
+            pools: 5,
+            named: 5,
+            vaults: 5,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
+#[test]
+fn stableswap() {
+    assert_eq!(
+        said("stableswap-", &dad_venue_stableswap::MODULE),
+        Said {
+            pools: 6,
+            named: 6,
+            vaults: 12,
+            stopped: Vec::new(),
+            held_back: vec![
+                (
+                    "stableswap-cash-usdc".to_string(),
+                    "the pair's fee this way is not one the program swaps at"
+                ),
+                (
+                    "stableswap-cash-usdt".to_string(),
+                    "the pair's fee this way is not one the program swaps at"
+                )
+            ],
+        }
+    );
+}
+
+#[test]
+fn stake_pool() {
+    assert_eq!(
+        said("stake-pool-", &dad_venue_stake_pool::MODULE),
+        Said {
+            pools: 5,
+            named: 5,
+            vaults: 0,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
+#[test]
+fn vault_liquid() {
+    assert_eq!(
+        said("vault-liquid-", &dad_venue_vault_liquid::MODULE),
+        Said {
+            pools: 5,
+            named: 5,
+            vaults: 5,
+            stopped: names(&["vault-liquid-disabled"]),
+            held_back: vec![(
+                "vault-liquid-stale".to_string(),
+                "the stake is not counted this epoch"
+            )],
+        }
+    );
+}
+
+#[test]
+fn voltr() {
+    assert_eq!(
+        said("voltr-", &dad_venue_voltr::MODULE),
+        Said {
+            pools: 7,
+            named: 7,
+            vaults: 7,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
+#[test]
+fn xorca() {
+    assert_eq!(
+        said("xorca-", &dad_venue_xorca::MODULE),
+        Said {
+            pools: 1,
+            named: 0,
+            vaults: 0,
+            stopped: Vec::new(),
             held_back: Vec::new(),
         }
     );

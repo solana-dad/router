@@ -10,16 +10,25 @@
 use std::path::Path;
 
 /// Each folder of `venues/`, its module's identifier and its label.
-const MODULES: [(&str, &str, &str); 33] = [
+const MODULES: [(&str, &str, &str); 64] = [
     ("add-decimals", "SaberDecimals", "Saber (Decimals)"),
+    ("aldrin", "Aldrin", "Aldrin"),
     ("archer", "Archer", "Archer"),
+    ("bankineco", "PerenaStar", "Perena Star V2"),
+    ("bonkswap", "Bonkswap", "Bonkswap"),
     ("boop-fun", "BoopFun", "Boop.fun"),
     ("byreal", "Byreal", "Byreal"),
+    ("crema", "Crema", "Crema"),
     ("deriverse", "Deriverse", "Deriverse"),
+    ("dexlab", "DexLab", "DexLab"),
     ("dlmm-pro", "MeteoraDlmmPro", "Meteora DLMM Pro"),
     ("fluxbeam", "FluxBeam", "FluxBeam"),
     ("gavel", "Gavel", "Gavel"),
+    ("guacswap", "Guacswap", "Guacswap"),
     ("heaven", "Heaven", "Heaven"),
+    ("helium", "Helium", "Helium Network"),
+    ("huma", "Huma", "Huma"),
+    ("jup-earn", "JupLendEarn", "Jupiter Lend Earn"),
     ("juplend", "JupLend", "JupLend AMM"),
     ("manifest", "Manifest", "Manifest"),
     ("memefun", "MemeFun", "MemeFun"),
@@ -29,9 +38,14 @@ const MODULES: [(&str, &str, &str); 33] = [
     ("meteora-dbc", "MeteoraDbc", "Meteora DBC"),
     ("meteora-dlmm", "MeteoraDlmm", "Meteora DLMM"),
     ("moonit", "Moonit", "Moonit"),
+    ("omnipair", "Omnipair", "Omnipair"),
     ("openbook-v2", "OpenBookV2", "OpenBook V2"),
+    ("orca-v1", "OrcaV1", "Orca V1"),
+    ("orca-v2", "OrcaV2", "Orca V2"),
     ("orca-whirlpool", "OrcaWhirlpool", "Orca Whirlpool"),
     ("pancakeswap", "PancakeSwap", "PancakeSwap"),
+    ("penguin", "Penguin", "Penguin"),
+    ("perena", "Perena", "Perena"),
     ("pumpfun", "PumpFunBc", "PumpFun"),
     ("pumpswap", "PumpSwap", "PumpSwap"),
     ("raydium-clmm", "RaydiumClmm", "Raydium CLMM"),
@@ -40,14 +54,35 @@ const MODULES: [(&str, &str, &str); 33] = [
     ("raydium-v4", "RaydiumV4", "Raydium AMM V4"),
     ("rise", "Rise", "Rise"),
     ("saber", "Saber", "Saber"),
+    ("sanctum-multi", "SanctumMulti", "Sanctum Multi"),
+    ("sanctum-single", "SanctumSingle", "Sanctum Single"),
+    ("sanctum-sols", "SanctumSols", "Sanctum SOLS"),
+    ("saros", "Saros", "Saros"),
+    ("saros-dlmm", "SarosDlmm", "Saros DLMM"),
+    ("scale-amm", "ScaleAmm", "Scale Amm"),
     ("sendfun-amm", "SendFunAmm", "send.fun AMM"),
     (
         "sendfun-launchpad",
         "SendFunLaunchpad",
         "send.fun Launchpad",
     ),
+    ("solayer", "Solayer", "Solayer"),
+    ("stabble-clmm", "StabbleClmm", "Stabble CLMM"),
+    ("stabble-stable", "StabbleStableSwap", "Stabble Stable Swap"),
+    (
+        "stabble-weighted",
+        "StabbleWeightedSwap",
+        "Stabble Weighted Swap",
+    ),
+    ("stableswap", "Stableswap", "Stableswap"),
+    ("stake-pool", "SplStakePool", "SPL Stake Pool"),
+    ("stepn", "StepN", "StepN"),
+    ("token-swap", "TokenSwap", "Token Swap"),
     ("trends", "Trends", "Trends"),
+    ("vault-liquid", "VaultLiquidUnstake", "VaultLiquidUnstake"),
     ("virtuals", "Virtuals", "Virtuals"),
+    ("voltr", "Voltr", "Voltr"),
+    ("xorca", "XOrca", "XOrca"),
 ];
 
 /// The folders of `venues/` that hold a crate, in the order of their
@@ -126,11 +161,16 @@ fn public_registry_numbers_are_unique_and_pinned() {
 /// `includeDex`, `excludeDex` or a step's `label`. A spelling that named
 /// a venue and names none any more would make `excludeDex` let the venue
 /// through.
-const SPELLINGS: [(&str, &[&str]); 33] = [
+const SPELLINGS: [(&str, &[&str]); 59] = [
+    ("Aldrin", &["Aldrin"]),
+    ("Scale Amm", &["Scale Amm", "ScaleAmm"]),
     ("Archer", &["Archer"]),
     ("Boop.fun", &["Boop.fun", "BoopFun", "Boop"]),
     ("Byreal", &["Byreal", "byreal"]),
+    ("Crema", &["Crema"]),
     ("PancakeSwap", &["PancakeSwap", "pancakeswap"]),
+    ("Stabble CLMM", &["Stabble CLMM", "StabbleClmm"]),
+    ("Saros DLMM", &["Saros DLMM", "SarosDlmm"]),
     ("Meteora DLMM Pro", &["Meteora DLMM Pro", "MeteoraDlmmPro"]),
     ("Deriverse", &["Deriverse"]),
     ("FluxBeam", &["FluxBeam"]),
@@ -165,10 +205,9 @@ const SPELLINGS: [(&str, &[&str]); 33] = [
     ("Meteora DLMM", &["MeteoraDLMM", "dlmm"]),
     ("Moonit", &["Moonshot"]),
     ("OpenBook V2", &["OpenBook V2", "OpenBookV2"]),
-    (
-        "Orca Whirlpool",
-        &["Orca", "OrcaWhirlpool", "whirlpool", "Orca V2", "OrcaV2"],
-    ),
+    ("Orca V1", &["OrcaV1"]),
+    ("Orca V2", &["OrcaV2", "orca-v2"]),
+    ("Orca Whirlpool", &["Orca", "OrcaWhirlpool", "whirlpool"]),
     (
         "PumpFun",
         &[
@@ -233,8 +272,33 @@ const SPELLINGS: [(&str, &[&str]); 33] = [
     ("Trends", &["Trends", "trends"]),
     ("Virtuals", &["Virtuals", "virtuals"]),
     ("MetaDAO", &["MetaDAO", "metadao"]),
+    ("Penguin", &["Penguin"]),
+    ("Saros", &["Saros", "saros-amm"]),
+    ("Token Swap", &["TokenSwap", "spl-token-swap"]),
     ("Saber", &["Saber"]),
     ("Saber (Decimals)", &["Saber (Decimals)", "SaberDecimals"]),
+    (
+        "Stabble Stable Swap",
+        &["Stabble Stable Swap", "StabbleStableSwap"],
+    ),
+    (
+        "Stabble Weighted Swap",
+        &["Stabble Weighted Swap", "StabbleWeightedSwap"],
+    ),
+    ("Stableswap", &["Stableswap"]),
+    ("Perena", &["Perena"]),
+    ("Perena Star V2", &["Perena Star V2", "PerenaStar"]),
+    ("Sanctum SOLS", &["Sanctum SOLS", "SanctumSols"]),
+    ("SPL Stake Pool", &["SPL Stake Pool", "SplStakePool"]),
+    ("Sanctum Single", &["Sanctum Single", "SanctumSingle"]),
+    ("Sanctum Multi", &["Sanctum Multi", "SanctumMulti"]),
+    ("Solayer", &["Solayer"]),
+    ("XOrca", &["XOrca"]),
+    ("VaultLiquidUnstake", &["VaultLiquidUnstake"]),
+    ("Helium Network", &["Helium Network", "Helium"]),
+    ("Jupiter Lend Earn", &["Jupiter Lend Earn", "JupLendEarn"]),
+    ("Huma", &["Huma"]),
+    ("Voltr", &["Voltr"]),
 ];
 
 #[test]

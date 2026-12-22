@@ -166,10 +166,13 @@ impl Position {
             mint: key_at(data, 40)?,
             with_interest: *data.get(72)? == 1,
             amount: u64_at(data, 73)?,
-            limit: bytes(data, 81).map(u128::from_le_bytes)?,
+            // The eight bytes after it, and the four after the seconds it
+            // opens over, are what a later withdrawal's limit is counted
+            // from: this one's is not.
+            limit: u64_at(data, 81)?,
             updated: u64_at(data, 97)?,
             expand_bps: u16_at(data, 105)?,
-            expand_seconds: u64_at(data, 107)?,
+            expand_seconds: u32_at(data, 107)?,
             base: 0,
             most: 0,
             active: *data.get(123)? == 0,

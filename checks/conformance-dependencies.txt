@@ -11,26 +11,40 @@ dad-token               # the token programs' addresses and rules, as the module
 dad-tx                  # the bench sends the bytes this crate writes, under the limits it declares
 dad-venue               # the contract the modules are held to
 dad-venue-add-decimals  # a module under proof
-dad-venue-meteora-damm-v1  # a module under proof
+dad-venue-aldrin       # a module under proof
 dad-venue-archer       # a module under proof
+dad-venue-bankineco     # a module under proof
+dad-venue-bonkswap      # a module under proof
 dad-venue-boop-fun     # a module under proof
 dad-venue-byreal       # a module under proof
+dad-venue-crema        # a module under proof
 dad-venue-deriverse    # a module under proof
+dad-venue-dexlab        # a module under proof
 dad-venue-dlmm-pro  # a module under proof
 dad-venue-fluxbeam      # a module under proof
 dad-venue-gavel         # a module under proof
+dad-venue-guacswap      # a module under proof
 dad-venue-heaven        # a module under proof
+dad-venue-helium          # a module under proof
+dad-venue-huma            # a module under proof
+dad-venue-jup-earn        # a module under proof
 dad-venue-juplend       # a module under proof
 dad-venue-manifest      # a module under proof
 dad-venue-memefun      # a module under proof
 dad-venue-metadao      # a module under proof
+dad-venue-meteora-damm-v1  # a module under proof
 dad-venue-meteora-damm-v2  # a module under proof
 dad-venue-meteora-dbc   # a module under proof
 dad-venue-meteora-dlmm  # a module under proof
 dad-venue-moonit        # a module under proof
+dad-venue-omnipair      # a module under proof
 dad-venue-openbook-v2   # a module under proof
+dad-venue-orca-v1      # a module under proof
+dad-venue-orca-v2       # a module under proof
 dad-venue-orca-whirlpool  # a module under proof
 dad-venue-pancakeswap   # a module under proof
+dad-venue-penguin       # a module under proof
+dad-venue-perena          # a module under proof
 dad-venue-pumpfun       # a module under proof
 dad-venue-pumpswap      # a module under proof
 dad-venue-raydium-clmm  # a module under proof
@@ -39,10 +53,27 @@ dad-venue-raydium-launchlab  # a module under proof
 dad-venue-raydium-v4    # a module under proof
 dad-venue-rise         # a module under proof
 dad-venue-saber         # a module under proof
+dad-venue-sanctum-multi   # a module under proof
+dad-venue-sanctum-single  # a module under proof
+dad-venue-sanctum-sols    # a module under proof
+dad-venue-saros         # a module under proof
+dad-venue-saros-dlmm    # a module under proof
+dad-venue-scale-amm    # a module under proof
 dad-venue-sendfun-amm  # a module under proof
 dad-venue-sendfun-launchpad  # a module under proof
+dad-venue-solayer         # a module under proof
+dad-venue-stabble-clmm  # a module under proof
+dad-venue-stabble-stable  # a module under proof
+dad-venue-stabble-weighted  # a module under proof
+dad-venue-stableswap      # a module under proof
+dad-venue-stake-pool      # a module under proof
+dad-venue-stepn         # a module under proof
+dad-venue-token-swap   # a module under proof
 dad-venue-trends       # a module under proof
+dad-venue-vault-liquid    # a module under proof
 dad-venue-virtuals     # a module under proof
+dad-venue-voltr           # a module under proof
+dad-venue-xorca           # a module under proof
 dad-verify              # the guard on upgrades: a program's build read where the chain keeps it, held to the executables the bench runs
 dad-wire                # SHA-256 with no dependency: an executable is named by its hash
 litesvm                 # the bench: an SVM in the process, running the venues' own programs
@@ -50,6 +81,7 @@ serde_json              # the two tools read a node's answers
 solana-account          # an account as the SVM stores it
 solana-address          # an account's address
 solana-clock            # the chain's clock, set to a case's
+solana-epoch-schedule   # the slots of an epoch, as mainnet has them
 solana-instruction      # the instructions a transaction is made of
 solana-rent             # the chain's rent, set to a case's
 solana-transaction      # the transaction as the runtime reads it

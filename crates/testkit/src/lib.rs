@@ -26,12 +26,15 @@
 //! | [`KitVaults`] | `Vaults` | both ways, inverted by the module | both ways | by a scan of either mint; the coin's pool against wrapped SOL is derived |
 //! | [`KitWalk`] | `Walk` | neither way | both ways | by a scan of either mint |
 //!
+//! [`KitWrapped`] is [`KitVaults`] with a swap that calls another program
+//! than the one that owns its pools.
+//!
 //! # Guarantees
 //!
 //! - Each venue passes `check::descriptor`, `check::bytes` and `check::spot`
 //!   (`check::spot_net` across a withholding mint); each wrong twin fails
 //!   exactly the check that targets it, with that check's words.
-//! - The kit venues are numbers 253, 254 and 255 ([`CURVE_ID`],
+//! - The kit venues are numbers 252 to 255 ([`WRAPPED_ID`], [`CURVE_ID`],
 //!   [`VAULTS_ID`], [`WALK_ID`]), clear of the public and private ranges. A
 //!   registry refuses a kit venue next to a module with the same number.
 //!
@@ -50,17 +53,21 @@ pub mod feed;
 mod math;
 pub mod vaults;
 pub mod walk;
+pub mod wrapped;
 pub mod wrong;
 
 pub use curve::{KitCurve, KIT_CURVE};
 pub use vaults::{KitVaults, KIT_VAULTS};
 pub use walk::{KitWalk, KIT_WALK};
+pub use wrapped::{KitWrapped, KIT_WRAPPED};
 pub use wrong::{Check, Wrong};
 
 use dad_venue::{Accounts, Address, Clock, LegReq, Mode, Pool, Query, Refusal, VenueId, Walk};
 
 /// [`KitCurve`]'s number.
 pub const CURVE_ID: VenueId = VenueId(253);
+/// [`KitWrapped`]'s number.
+pub const WRAPPED_ID: VenueId = VenueId(252);
 /// [`KitVaults`]'s number.
 pub const VAULTS_ID: VenueId = VenueId(254);
 /// [`KitWalk`]'s number.

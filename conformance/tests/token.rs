@@ -80,7 +80,7 @@ fn a_token_account_is_as_long_as_its_mint_makes_it() {
     // The cases' own numbers.
     assert_eq!(
         (seen.len(), extended, longer),
-        (252, 104, 104),
+        (399, 123, 123),
         "mints, under Token-2022, with accounts longer than the token program's"
     );
 }
@@ -542,16 +542,20 @@ fn a_creation_burns_what_is_declared_for_it() {
     // measured at, to the unit; and the lowest is as far under it as the
     // bench lets a creation be ([`creation_may_be_under`]).
     let found = |token_2022| of("found", token_2022);
-    assert_eq!(found(false), (2_838, 2_994, 889), "under the token program");
-    assert_eq!(found(true), (2_857, 3_013, 625), "under Token-2022");
+    assert_eq!(
+        found(false),
+        (2_838, 2_994, 1_657),
+        "under the token program"
+    );
+    assert_eq!(found(true), (2_857, 3_013, 739), "under Token-2022");
     assert_eq!(COMPUTE_UNITS_ACCOUNT_FOUND, 3_013);
     let made = |token_2022| of("made", token_2022);
     assert_eq!(
         made(false),
-        (11_913, 12_027, 1_037),
+        (11_913, 12_027, 1_933),
         "under the token program"
     );
-    assert_eq!(made(true), (14_347, 19_508, 729), "under Token-2022");
+    assert_eq!(made(true), (14_347, 19_508, 862), "under Token-2022");
     assert_eq!(
         (COMPUTE_UNITS_ACCOUNT_MADE, COMPUTE_UNITS_ACCOUNT_MADE_2022),
         (12_027, 19_508)
@@ -562,18 +566,18 @@ fn a_creation_burns_what_is_declared_for_it() {
     let short = |token_2022| of("short of the rent", token_2022);
     assert_eq!(
         short(false),
-        (15_095, 15_108, 889),
+        (15_095, 15_108, 1_657),
         "under the token program"
     );
-    assert_eq!(short(true), (17_529, 22_589, 625), "under Token-2022");
+    assert_eq!(short(true), (17_529, 22_589, 739), "under Token-2022");
     assert_eq!(COMPUTE_UNITS_ACCOUNT_FUNDED, 3_081);
     let covered = |token_2022| of("the rent", token_2022);
     assert_eq!(
         covered(false),
-        (13_248, 13_362, 1_037),
+        (13_248, 13_362, 1_933),
         "under the token program"
     );
-    assert_eq!(covered(true), (15_682, 20_843, 729), "under Token-2022");
+    assert_eq!(covered(true), (15_682, 20_843, 862), "under Token-2022");
     assert_eq!(plain_covered, 15_682, "{what}");
     // And the bench lets a creation be under its number by what its kind
     // was measured to move, and no more.
@@ -598,7 +602,7 @@ fn a_creation_burns_what_is_declared_for_it() {
         under(funded_under(token_2022), plain_covered),
         (6_907, 6_907)
     );
-    assert_eq!(seen.len(), 252, "the mints of the cases");
+    assert_eq!(seen.len(), 399, "the mints of the cases");
     // The numbers are the highest measured, at an address that starts
     // with one byte of its mint's or of the payer's: one address in 128.
     // Each byte more is nine units more, and no number carries room for
@@ -1478,16 +1482,16 @@ fn what_dad_tx_writes_beside_a_leg_and_does_not_count_is_measured() {
         [
             // Wrapped SOL, and the other mints of the token program.
             ((false, 118), 1),
-            ((false, 120), 147),
+            ((false, 120), 275),
             // Under Token-2022: a mint with its metadata and a pointer
             // to it, or with no extension at all; with a transfer hook,
             // or a transfer fee; those with eight extensions; and the two
             // with ten.
-            ((true, 1_466), 70),
-            ((true, 1_682), 2),
-            ((true, 1_705), 23),
-            ((true, 1_867), 2),
-            ((true, 1_898), 5),
+            ((true, 1_466), 78),
+            ((true, 1_682), 3),
+            ((true, 1705), 29),
+            ((true, 1_867), 3),
+            ((true, 1_898), 8),
             ((true, 2_029), 2),
         ],
         "under Token-2022 or not, what closing an empty account burnt, and the recorded \
@@ -1553,26 +1557,30 @@ fn what_a_creation_burns_is_counted_by_the_recorded_mints() {
         [
             // Wrapped SOL, and the other mints of the token program.
             ((false, 13_514, 445), 1),
-            ((false, 13_518, 449), 147),
+            ((false, 13_518, 449), 275),
             // Under Token-2022: a mint with no extension at all; with a
             // transfer fee alone; with its metadata and a pointer to it;
             // with a permanent delegate or a transfer fee too; with a
             // transfer hook; those with eight extensions; and the two
             // with ten, whose number `dad-tx` declares for all of them,
             // the try apart.
-            ((true, 15_948, 3_145), 10),
+            ((true, 15_948, 3_145), 11),
             ((true, 17_815, 5_012), 4),
             ((true, 18_120, 5_315), 5),
-            ((true, 18_141, 5_336), 49),
+            ((true, 18_141, 5_336), 54),
             ((true, 18_161, 5_336), 1),
-            ((true, 18_465, 5_660), 5),
+            ((true, 18_465, 5_660), 7),
+            ((true, 18458, 5653), 1),
             ((true, 18_474, 5_669), 1),
-            ((true, 18_768, 5_963), 5),
-            ((true, 18_770, 5_963), 13),
+            ((true, 18_768, 5_963), 7),
+            ((true, 18770, 5963), 15),
             ((true, 18_773, 5_968), 1),
+            ((true, 19054, 6247), 1),
+            ((true, 19_099, 6_292), 1),
             ((true, 19_716, 6_909), 1),
-            ((true, 20_274, 7_467), 5),
-            ((true, 20_535, 7_726), 2),
+            ((true, 20_274, 7_467), 7),
+            ((true, 20_382, 7_575), 1),
+            ((true, 20_535, 7_726), 3),
             ((true, 20_999, 8_190), 2),
         ],
         "under Token-2022 or not, what a creation of one try burnt, what the token program \
@@ -1836,7 +1844,7 @@ fn a_transfer_burns_what_dad_token_reads_off_its_mint() {
             transfers,
             charged.into_iter().collect::<Vec<_>>()
         ),
-        (252, 504, vec![22, 30, 130, 138, 387]),
+        (399, 798, vec![22, 30, 31, 130, 138, 387]),
         "the recorded mints, their transfers, and how far under its number a fee that takes any \
          burnt"
     );

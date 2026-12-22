@@ -1836,7 +1836,7 @@ fn a_spot_answer_that_is_not_the_rate_fails_the_check() {
         |pool, q| {
             let down = pool.at_spot(q)?;
             Ok(if q.mode == Mode::ExactOut {
-                down + 1
+                down.saturating_add(1)
             } else {
                 down
             })

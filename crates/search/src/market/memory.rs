@@ -264,7 +264,7 @@ impl MemoryMarket {
         self.hubs = hubs.iter().map(|&key| self.add_mint(key)).collect();
     }
 
-    /// **Opens the pool at `at`** with the module whose program owns its
+    /// **Opens the pool at `at`** with the module whose pools' owner owns its
     /// account, on the market's accounts: its number, the same as before
     /// for a pool already held. A pool its module refuses is not held, and
     /// one already held stays as it was.
@@ -274,7 +274,7 @@ impl MemoryMarket {
             .venues
             .iter()
             .enumerate()
-            .find(|(_, v)| v.info().program == account.owner)
+            .find(|(_, v)| v.info().owns_pools(&account.owner))
             .map(|(place, venue)| (place, *venue))
             .ok_or(Refusal::Degenerate(
                 "no venue of the registry owns the account",
@@ -794,6 +794,25 @@ mod tests {
     use dad_testkit::curve::CurveSpec;
     use dad_testkit::vaults::{self, VaultsSpec};
     use dad_testkit::{CLOCK, KIT_CURVE, KIT_VAULTS, KIT_WALK};
+
+    /// **A pool is opened with the venue whose pools its owner owns**, its
+    /// swap another program's.
+    #[test]
+    fn a_wrapped_venues_pool_opens_by_its_owner() {
+        let registry =
+            Registry::new([&KIT_CURVE as &'static dyn Venue, &dad_testkit::KIT_WRAPPED]).unwrap();
+        let mut chain = Chain::new();
+        let spec = VaultsSpec::new(
+            address("wrapped pool"),
+            address("wrapped a"),
+            address("wrapped b"),
+            [1 << 30; 2],
+        );
+        spec.put(&mut chain);
+        let mut market = MemoryMarket::new(&registry, Arc::new(chain));
+        let id = market.open(spec.candidate()).unwrap();
+        assert_eq!(market.pool_id(&spec.key), Some(id));
+    }
 
     /// The kit's venues: the vaults' pools at place 1.
     fn registry() -> Registry {

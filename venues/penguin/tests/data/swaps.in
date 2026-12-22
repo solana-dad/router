@@ -1,0 +1,56 @@
+penguin-empty false 1 no_depth
+penguin-empty false 1000 no_depth
+penguin-empty false 1000000 no_depth
+penguin-empty false 10000000 no_depth
+penguin-empty false 1000000000 no_depth
+penguin-empty false 50000000000 no_depth
+penguin-empty false 500000000000 no_depth
+penguin-empty true 1 no_depth
+penguin-empty true 1000 no_depth
+penguin-empty true 1000000 no_depth
+penguin-empty true 10000000 no_depth
+penguin-empty true 1000000000 no_depth
+penguin-empty true 50000000000 no_depth
+penguin-empty true 500000000000 no_depth
+penguin-sol false 1 no_depth
+penguin-sol false 1000 11348 3 1000
+penguin-sol false 1000000 11346186 3000 1000000
+penguin-sol false 10000000 113251713 30000 10000000
+penguin-sol false 1000000000 9408353668 3000000 1000000000
+penguin-sol false 50000000000 50166317197 150000000 49999999997
+penguin-sol false 500000000000 54503087020 1500000000 499999999137
+penguin-sol true 1 no_depth
+penguin-sol true 1000 87 3 994
+penguin-sol true 1000000 87587 3000 999993
+penguin-sol true 10000000 875733 30000 9999990
+penguin-sol true 1000000000 86030657 3000000 999999991
+penguin-sol true 50000000000 2297915301 150000000 49999999998
+penguin-sol true 500000000000 4354027653 1500000000 499999999135
+penguin-sol-usdc false 1 no_depth
+penguin-sol-usdc false 1000 16708 3 1000
+penguin-sol-usdc false 1000000 7356156 3000 1000000
+penguin-sol-usdc false 10000000 12173483 30000 9999997
+penguin-sol-usdc false 1000000000 13118482 3000000 999952388
+penguin-sol-usdc false 50000000000 13128570 150000000 49770857334
+penguin-sol-usdc false 500000000000 13128756 1500000000 490626809073
+penguin-sol-usdc true 1 no_depth
+penguin-sol-usdc true 1000 59 3 994
+penguin-sol-usdc true 1000000 55220 3000 999992
+penguin-sol-usdc true 10000000 337694 30000 10000000
+penguin-sol-usdc true 1000000000 772210 3000000 999968521
+penguin-sol-usdc true 50000000000 782173 150000000 49999392682
+penguin-sol-usdc true 500000000000 782358 1500000000 490614462675
+penguin-thin false 1 no_depth
+penguin-thin false 1000 5179 3 1000
+penguin-thin false 1000000 7276 3000 982835
+penguin-thin false 10000000 no_depth
+penguin-thin false 1000000000 no_depth
+penguin-thin false 50000000000 no_depth
+penguin-thin false 500000000000 no_depth
+penguin-thin true 1 no_depth
+penguin-thin true 1000 48 3 985
+penguin-thin true 1000000 401 3000 975960
+penguin-thin true 10000000 no_depth
+penguin-thin true 1000000000 no_depth
+penguin-thin true 50000000000 no_depth
+penguin-thin true 500000000000 no_depth
