@@ -6,6 +6,9 @@
 //!
 //! - A buy pins its output: `T` coins cost `c = ⌊xT / (y − T)⌋`, and
 //!   `⌊c / 100⌋` of fee beside it. One that costs nothing is refused.
+//! - The most coins `a` VIRTUAL pays for: the largest cost the fee fits
+//!   beside is `c = ⌊(100a + 99) / 101⌋`, and the most coins that cost no
+//!   more are `⌊((c + 1)y − 1) / (x + c + 1)⌋`.
 //! - A sale of `T` coins takes `g = ⌈xT / (y + T)⌉` out of the curve and is
 //!   paid `g − ⌊g / 100⌋`.
 //!
@@ -62,6 +65,34 @@ impl Curve {
             amount: cost.checked_add(fee)?,
             fee,
         })
+    }
+
+    /// **The most coins `budget` VIRTUAL pays for**, and what they cost:
+    /// `budget`, or less by what buys no other coin. `None` for a budget
+    /// that pays for none.
+    pub fn buy_within(&self, budget: u64) -> Option<(u64, Trade)> {
+        let (hundred, budget) = (u128::from(FEE_DIVISOR), u128::from(budget));
+        // One past the largest cost: under a u64's most, so no product
+        // below passes a u128.
+        let past = (hundred * budget + hundred - 1) / (hundred + 1) + 1;
+        let most = (past * u128::from(self.y)).checked_sub(1)?;
+        let coins = u64::try_from(most / self.x.checked_add(past)?).ok()?;
+        Some((coins, self.buy(coins)?))
+    }
+
+    /// **What a buy within `budget` can beat its rate by**, in coins: the
+    /// cost and its fee are each rounded down, two atoms of VIRTUAL between
+    /// them at the most. Nothing from the budget whose own impact is more.
+    pub fn buy_bound(&self, budget: u64) -> u64 {
+        let (hundred, budget) = (u128::from(FEE_DIVISOR), u128::from(budget));
+        // `(c + 1)y / (x + c + 1)` against `100ay / 101x`, `c + 1` at most
+        // `100(a + 2) / 101`.
+        let moved = (budget * (budget + 2)).saturating_mul(hundred);
+        if moved >= self.x.saturating_mul(2 * (hundred + 1)) {
+            return 0;
+        }
+        let (n, d) = self.rate(true);
+        at_rate(2, &n, &d, true).unwrap_or(0)
     }
 
     /// **What a sale of `coins` is paid**, and its fee. `None` for one the
@@ -132,6 +163,59 @@ pub fn at_rate(amount: u64, n: &U256, d: &U256, up: bool) -> Option<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The coins a budget is said to pay for are the most it does: they cost
+    /// no more, and one more costs more. What is left is under a coin's
+    /// price, or the one atom no cost and its fee add up to. No buy beats
+    /// its rate by more than the bound.
+    #[test]
+    fn a_budget_buys_the_most_it_pays_for() {
+        let curves = [
+            Curve::new(6_000_000_000_000, 0, 1_000_000_000_000_000),
+            Curve::new(6_000_000_000_000, 41_000_000_000_000, 130_000_000_000_000),
+            Curve::new(700, 13, 90_000),
+            Curve::new(90_000, 0, 713),
+            Curve::new(0, 1, 2),
+            Curve::new(u64::MAX, u64::MAX, u64::MAX),
+            Curve::new(1, 0, u64::MAX),
+        ];
+        let budgets = (1..3_000)
+            .chain((0..64).map(|bit| (1 << bit) + 77))
+            .chain([u64::MAX]);
+        let (mut paid, mut none, mut exact) = (0, 0, 0);
+        for (curve, budget) in curves
+            .iter()
+            .flat_map(|curve| budgets.clone().map(move |budget| (curve, budget)))
+        {
+            let costs = |coins: u64| curve.buy(coins).map(|trade| trade.amount);
+            let Some((coins, trade)) = curve.buy_within(budget) else {
+                // The least that costs anything costs more.
+                let least = u64::try_from(u128::from(curve.y).div_ceil(curve.x + 1)).unwrap();
+                assert!(
+                    costs(least).is_none_or(|cost| cost > budget),
+                    "{curve:?} {budget}"
+                );
+                none += 1;
+                continue;
+            };
+            assert_eq!(costs(coins), Some(trade.amount));
+            assert!(trade.amount <= budget, "{curve:?} {budget}");
+            assert!(
+                costs(coins + 1).is_none_or(|cost| cost > budget),
+                "{curve:?} {budget}"
+            );
+            let (n, d) = curve.rate(true);
+            let spot = at_rate(budget, &n, &d, true).unwrap();
+            assert!(
+                coins <= spot.saturating_add(curve.buy_bound(budget)),
+                "{curve:?} {budget}"
+            );
+            paid += 1;
+            exact += u32::from(trade.amount == budget);
+        }
+        println!("{paid} paid, {none} not, {exact} with nothing left");
+        assert!(paid > 10_000 && none > 0 && exact > 0);
+    }
 
     /// The minimum written is the least that pays what is asked: one less
     /// pays less.

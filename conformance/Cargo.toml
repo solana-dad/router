@@ -35,6 +35,7 @@ dad-swap-admin = { path = "../program/admin" }
 dad-token = { path = "../crates/token" }
 dad-tx = { path = "../crates/tx" }
 dad-venue = { path = "../crates/venue" }
+dad-venue-add-decimals = { path = "../venues/add-decimals" }
 dad-venue-archer = { path = "../venues/archer" }
 dad-venue-boop-fun = { path = "../venues/boop-fun" }
 dad-venue-byreal = { path = "../venues/byreal" }
@@ -53,6 +54,7 @@ dad-venue-meteora-damm-v2 = { path = "../venues/meteora-damm-v2" }
 dad-venue-meteora-dbc = { path = "../venues/meteora-dbc" }
 dad-venue-meteora-dlmm = { path = "../venues/meteora-dlmm" }
 dad-venue-moonit = { path = "../venues/moonit" }
+dad-venue-openbook-v2 = { path = "../venues/openbook-v2" }
 dad-venue-orca-whirlpool = { path = "../venues/orca-whirlpool" }
 dad-venue-pancakeswap = { path = "../venues/pancakeswap" }
 dad-venue-pumpswap = { path = "../venues/pumpswap" }
@@ -61,6 +63,7 @@ dad-venue-raydium-cpmm = { path = "../venues/raydium-cpmm" }
 dad-venue-raydium-launchlab = { path = "../venues/raydium-launchlab" }
 dad-venue-raydium-v4 = { path = "../venues/raydium-v4" }
 dad-venue-rise = { path = "../venues/rise" }
+dad-venue-saber = { path = "../venues/saber" }
 dad-venue-sendfun-amm = { path = "../venues/sendfun-amm" }
 dad-venue-sendfun-launchpad = { path = "../venues/sendfun-launchpad" }
 dad-venue-trends = { path = "../venues/trends" }

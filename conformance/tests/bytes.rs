@@ -103,6 +103,22 @@ fn manifest() {
     );
 }
 
+/// Every market names both mints and both vaults, and trades: what stops
+/// one is on the clock.
+#[test]
+fn openbook_v2() {
+    assert_eq!(
+        said("openbook-v2-", &dad_venue_openbook_v2::MODULE),
+        Said {
+            pools: 5,
+            named: 5,
+            vaults: 10,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
 /// Every pool names its coin and SOL with their vaults, SOL's the
 /// config's; none of the recorded pools is stopped or held back.
 #[test]
@@ -564,6 +580,36 @@ fn meteora_damm_v1() {
             pools: 7,
             named: 7,
             vaults: 0,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
+/// The paused pool says so in its bytes; the others trade.
+#[test]
+fn saber() {
+    assert_eq!(
+        said("saber-", &dad_venue_saber::MODULE),
+        Said {
+            pools: 7,
+            named: 7,
+            vaults: 14,
+            stopped: names(&["saber-paused"]),
+            held_back: Vec::new(),
+        }
+    );
+}
+
+/// Nothing in a wrapper's bytes stops it; the wrapped token has no vault.
+#[test]
+fn add_decimals() {
+    assert_eq!(
+        said("add-decimals-", &dad_venue_add_decimals::MODULE),
+        Said {
+            pools: 4,
+            named: 4,
+            vaults: 4,
             stopped: Vec::new(),
             held_back: Vec::new(),
         }

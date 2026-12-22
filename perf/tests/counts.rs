@@ -29,7 +29,7 @@ use dad_venue_raydium_clmm::accounts::TickArray;
 
 /// The operation, its allocations, their bytes, the accounts it reads,
 /// the addresses it derives.
-static HELD: [(&str, u64, u64, u64, u64); 832] = [
+static HELD: [(&str, u64, u64, u64, u64); 908] = [
     ("pda.find", 0, 0, 0, 1),
     ("pda.create", 0, 0, 0, 1),
     ("account.read", 0, 0, 1, 0),
@@ -681,6 +681,48 @@ static HELD: [(&str, u64, u64, u64, u64); 832] = [
     ("raydium-v4.at_spot.buy.worked", 0, 0, 0, 0),
     ("raydium-v4.quote.sell.worked", 0, 0, 0, 0),
     ("raydium-v4.at_spot.sell.worked", 0, 0, 0, 0),
+    ("saber.open", 1, 768, 1, 1),
+    ("saber.reopen", 1, 768, 1, 0),
+    ("saber.reads", 1, 96, 0, 0),
+    ("saber.quote.buy", 0, 0, 4, 0),
+    ("saber.quote.buy.opened", 0, 0, 4, 0),
+    ("saber.leg.buy.warm", 3, 579, 4, 0),
+    ("saber.leg.buy", 3, 579, 4, 2),
+    ("saber.quote.sell", 0, 0, 4, 0),
+    ("saber.quote.sell.opened", 0, 0, 4, 0),
+    ("saber.leg.sell.warm", 3, 579, 4, 0),
+    ("saber.leg.sell", 3, 579, 4, 2),
+    ("saber.row", 0, 0, 0, 0),
+    ("saber.at_spot.buy", 0, 0, 4, 0),
+    ("saber.at_spot.sell", 0, 0, 4, 0),
+    ("saber.small_trade_bound.buy", 0, 0, 4, 0),
+    ("saber.small_trade_bound.sell", 0, 0, 4, 0),
+    ("saber.work_out", 0, 0, 4, 0),
+    ("saber.quote.buy.worked", 0, 0, 0, 0),
+    ("saber.at_spot.buy.worked", 0, 0, 0, 0),
+    ("saber.small_trade_bound.buy.worked", 0, 0, 0, 0),
+    ("saber.quote.sell.worked", 0, 0, 0, 0),
+    ("saber.at_spot.sell.worked", 0, 0, 0, 0),
+    ("saber.small_trade_bound.sell.worked", 0, 0, 0, 0),
+    ("add-decimals.open", 1, 256, 1, 1),
+    ("add-decimals.reopen", 1, 256, 1, 0),
+    ("add-decimals.reads", 1, 64, 0, 0),
+    ("add-decimals.quote.buy", 0, 0, 2, 0),
+    ("add-decimals.quote.buy.opened", 0, 0, 2, 0),
+    ("add-decimals.leg.buy.warm", 3, 510, 0, 0),
+    ("add-decimals.leg.buy", 3, 510, 0, 2),
+    ("add-decimals.quote.sell", 0, 0, 1, 0),
+    ("add-decimals.quote.sell.opened", 0, 0, 1, 0),
+    ("add-decimals.leg.sell.warm", 3, 510, 0, 0),
+    ("add-decimals.leg.sell", 3, 510, 0, 2),
+    ("add-decimals.row", 0, 0, 0, 0),
+    ("add-decimals.at_spot.buy", 0, 0, 2, 0),
+    ("add-decimals.at_spot.sell", 0, 0, 1, 0),
+    ("add-decimals.work_out", 0, 0, 2, 0),
+    ("add-decimals.quote.buy.worked", 0, 0, 0, 0),
+    ("add-decimals.at_spot.buy.worked", 0, 0, 0, 0),
+    ("add-decimals.quote.sell.worked", 0, 0, 0, 0),
+    ("add-decimals.at_spot.sell.worked", 0, 0, 0, 0),
     // The route of one step on each module's pool: its shape, its build
     // for a wallet the thread built for, the buy's for a new wallet.
     ("meteora-damm-v1.shape.buy", 29, 7215, 34, 0),
@@ -799,9 +841,9 @@ static HELD: [(&str, u64, u64, u64, u64); 832] = [
     ("virtuals.quote.sell.worked", 0, 0, 0, 0),
     ("virtuals.at_spot.sell.worked", 0, 0, 0, 0),
     ("virtuals.small_trade_bound.sell.worked", 0, 0, 0, 0),
-    ("virtuals.shape.buy", 22, 5708, 26, 0),
-    ("virtuals.build.buy", 17, 6022, 26, 0),
-    ("virtuals.build.new-wallet", 17, 6022, 26, 2),
+    ("virtuals.shape.buy", 21, 5847, 26, 0),
+    ("virtuals.build.buy", 17, 6225, 26, 0),
+    ("virtuals.build.new-wallet", 17, 6225, 26, 2),
     ("virtuals.shape.sell", 21, 5858, 24, 0),
     ("virtuals.build.sell", 17, 6236, 24, 0),
     ("rise.open", 1, 1056, 3, 3),
@@ -828,6 +870,40 @@ static HELD: [(&str, u64, u64, u64, u64); 832] = [
     ("rise.build.new-wallet", 24, 7002, 32, 2),
     ("rise.shape.sell", 24, 6509, 32, 0),
     ("rise.build.sell", 20, 6887, 32, 0),
+    ("saber.shape.buy", 21, 5806, 27, 0),
+    ("saber.build.buy", 17, 6184, 27, 0),
+    ("saber.build.new-wallet", 17, 6184, 27, 2),
+    ("saber.shape.sell", 21, 5806, 27, 0),
+    ("saber.build.sell", 17, 6184, 27, 0),
+    ("add-decimals.shape.buy", 21, 5717, 18, 0),
+    ("add-decimals.build.buy", 17, 6095, 18, 0),
+    ("add-decimals.build.new-wallet", 17, 6095, 18, 2),
+    ("add-decimals.shape.sell", 21, 5717, 18, 0),
+    ("add-decimals.build.sell", 17, 6095, 18, 0),
+    ("openbook-v2.open", 1, 584, 1, 0),
+    ("openbook-v2.reopen", 1, 584, 1, 0),
+    ("openbook-v2.reads", 1, 64, 0, 0),
+    ("openbook-v2.quote.buy", 0, 0, 2, 0),
+    ("openbook-v2.quote.buy.opened", 0, 0, 2, 0),
+    ("openbook-v2.leg.buy.warm", 3, 835, 2, 0),
+    ("openbook-v2.leg.buy", 3, 835, 2, 2),
+    ("openbook-v2.quote.sell", 0, 0, 2, 0),
+    ("openbook-v2.quote.sell.opened", 0, 0, 2, 0),
+    ("openbook-v2.leg.sell.warm", 3, 835, 2, 0),
+    ("openbook-v2.leg.sell", 3, 835, 2, 2),
+    ("openbook-v2.row", 0, 0, 0, 0),
+    ("openbook-v2.at_spot.buy", 0, 0, 2, 0),
+    ("openbook-v2.at_spot.sell", 0, 0, 2, 0),
+    ("openbook-v2.work_out", 0, 0, 3, 0),
+    ("openbook-v2.quote.buy.worked", 0, 0, 0, 0),
+    ("openbook-v2.at_spot.buy.worked", 0, 0, 0, 0),
+    ("openbook-v2.quote.sell.worked", 0, 0, 0, 0),
+    ("openbook-v2.at_spot.sell.worked", 0, 0, 0, 0),
+    ("openbook-v2.shape.buy", 21, 6105, 34, 0),
+    ("openbook-v2.build.buy", 17, 6483, 34, 0),
+    ("openbook-v2.build.new-wallet", 17, 6483, 34, 2),
+    ("openbook-v2.shape.sell", 21, 6105, 34, 0),
+    ("openbook-v2.build.sell", 17, 6483, 34, 0),
     ("sendfun-amm.open", 1, 528, 2, 2),
     ("sendfun-amm.reopen", 1, 528, 1, 0),
     ("sendfun-amm.reads", 1, 32, 0, 0),
@@ -1050,7 +1126,7 @@ fn a_spot_answer_costs_no_more_than_its_quote() {
             looked_at += 1;
         }
     }
-    assert_eq!(looked_at, 60);
+    assert_eq!(looked_at, 66);
     // And on the kinds of pool a module's own case is not.
     for kind in ["product", "withheld"] {
         let (spot, read) = op(&mut ops, &format!("meteora-damm-v2.at_spot.{kind}")).counted();
@@ -1100,7 +1176,7 @@ fn a_bound_costs_no_more_than_its_spot_answer() {
             looked_at += 1;
         }
     }
-    assert_eq!(looked_at, 18);
+    assert_eq!(looked_at, 20);
 }
 
 /// **A quote of a pool that is followed derives no address**: every quote
@@ -1217,7 +1293,7 @@ fn a_pool_worked_out_reads_nothing() {
             assert_eq!(held(&counts), (0, 0, 0, 0), "{}", op.name);
         }
     }
-    assert_eq!(looked_at, 30 * 4 + 18 + 2);
+    assert_eq!(looked_at, 33 * 4 + 20 + 2);
     let mut read = 0;
     for module in ops::modules() {
         for side in ["buy", "sell"] {
@@ -1255,7 +1331,7 @@ fn a_route_on_a_pool_that_is_followed_derives_nothing() {
         }
     }
     // Each module's two sides, and two more kinds of curve.
-    assert_eq!((shapes, builds), (62, 62));
+    assert_eq!((shapes, builds), (68, 68));
 }
 
 /// **Opening a pool again never derives more than opening it**: a module

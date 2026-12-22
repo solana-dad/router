@@ -9,10 +9,15 @@
 //!
 //! # What the program supports
 //!
-//! - `buy` pins its output and `sell` its input. An exact-out buy is quoted
-//!   and built; an exact-in one is `unsupported`, and its leg declined: the
-//!   program has no instruction that takes a given amount of VIRTUAL. An
-//!   exact-out sale is `unsupported`, its leg declined (`exact_out_shape`).
+//! - `buy` pins its output and `sell` its input. An exact-out sale is
+//!   `unsupported`, its leg declined (`exact_out_shape`).
+//! - No instruction takes a given amount of VIRTUAL. An exact-in buy is
+//!   quoted at the most coins the amount pays for
+//!   ([`price::Curve::buy_within`]) and built as a `buy` of those coins with
+//!   the amount as its ceiling. [`VirtualsPool::traded`] says what it
+//!   spends: the amount, or an atom of VIRTUAL less (on a curve all but
+//!   emptied, less by under what one more atom of the coin costs). What is
+//!   left stays in the trader's account ([`dad_venue::Pool::keeps_input`]).
 //! - It pays only the wallet that signs, both ways: a leg for another
 //!   recipient is declined (`recipient`).
 //! - The buy that leaves a curve with its last eighth of the coins graduates
@@ -29,20 +34,26 @@
 //!
 //! # Guarantees
 //!
-//! - A buy's ceiling is the request's own. The program holds a sale's
+//! - An exact-in buy receives the coins quoted or fails: alone, first,
+//!   in the middle or last in a route. The program holds a sale's
 //!   minimum to its amount before the fee: a leg writes the least such
 //!   amount that pays the trader the request's minimum
 //!   ([`price::gross_of`]), zero included.
 //! - Spot price ([`dad_venue::Pool::at_spot`]): the rate of a trade of no
 //!   size, after the fee, on both sides in both modes. The program rounds a
 //!   sale up and each fee down: a trade can be an atom of VIRTUAL better
-//!   than the rate. The pool declares it
-//!   ([`dad_venue::Pool::small_trade_bound`]).
+//!   than the rate, and a small exact-in buy two atoms' worth of coins. The
+//!   pool declares it ([`dad_venue::Pool::small_trade_bound`]).
 //!
 //! # Limits
 //!
-//! - No route buys on a curve after another step or with a split's share:
-//!   a buy's input is what its output costs.
+//! - An exact-in buy has no use for the request's slippage: its coins are
+//!   fixed when it is built, and the program refuses it once they cost more
+//!   than what it is given, because the curve moved or because the step
+//!   before it delivered less than its quote. Where that step delivers
+//!   more, the difference stays in the trader's VIRTUAL account.
+//! - A route that buys on a curve leaves the trader's VIRTUAL account open,
+//!   and its rent in it.
 //! - A curve whose launch was not finished, and one that graduated, is
 //!   `inactive`.
 
@@ -118,7 +129,7 @@ static RULES: [FloorRule; 1] = [FloorRule {
     mode_val: 0,
     zero_off: 0,
     zero_len: 0,
-    min_off: trade::MIN_OUT_AT,
+    min_off: trade::LIMIT_AT,
 }];
 
 impl Venue for Virtuals {

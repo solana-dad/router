@@ -333,9 +333,9 @@ mod virtuals {
 
     /// **No trade on a recorded curve is quoted more than its amount is
     /// worth at the spot rate and the bound the curve declares for it**
-    /// (`Pool::small_trade_bound`: its
-    /// program's roundings), each way, from an atom to the largest it fills; and the answer is linear, one rate both ways, and
-    /// refused for the curve's state alone. The module's own tests hold
+    /// (`Pool::small_trade_bound`: its program's roundings), each way, from
+    /// an atom to the largest it fills; and the answer is linear, one rate
+    /// both ways, and refused for the curve's state alone. The module's own tests hold
     /// the bound under its page's; the small trades on the program are
     /// its own proof on its bench.
     #[test]
@@ -365,15 +365,15 @@ mod virtuals {
             (
                 Ladders {
                     ways: 10,
-                    answered: 582,
+                    answered: 585,
                     refused: 384,
-                    quoted: 203,
+                    quoted: 494,
                     pinned: 194,
-                    within_10_ppm: 3,
-                    within_100_ppm: 3,
-                    told: 3,
+                    within_10_ppm: 6,
+                    within_100_ppm: 6,
+                    told: 6,
                 },
-                61
+                160
             ),
             "the ladders, and the quotes that beat their answer within the bound"
         );
@@ -3555,6 +3555,150 @@ mod meteora_damm_v1 {
     }
 }
 
+mod saber {
+    use dad_venue_saber::{SaberPool, MODULE};
+
+    use super::*;
+
+    const CASES: &str = "saber-";
+
+    /// The spot slope plus Saber's rounding bound covers the quote at
+    /// every size the recorded pools fill, in both directions. The
+    /// imbalanced pool is priced separately in each direction because
+    /// Newton's integer rounding can leave different invariants.
+    #[test]
+    fn no_swap_is_quoted_more_than_the_spot_answer() {
+        assert_eq!(
+            ladders(CASES, &MODULE),
+            Ladders {
+                ways: 14,
+                answered: 980,
+                refused: 384,
+                quoted: 956,
+                pinned: 0,
+                within_10_ppm: 10,
+                within_100_ppm: 10,
+                told: 8,
+            }
+        );
+    }
+
+    /// **A small swap is paid by the program what the module quoted, and
+    /// no more than the spot answer and the bound the pool declares.** A
+    /// millionth of the input's reserve, on every way that has one of a
+    /// thousand atoms at least: the quote is under the answer and the
+    /// bound, within a millionth of the answer and the bound's atoms; the
+    /// program pays the quote, and refuses the swap asked for an atom more
+    /// than the answer and the bound.
+    #[test]
+    fn a_small_swap_is_paid_the_spot_answer_by_the_program() {
+        let (mut swaps, mut shallow) = (0, 0);
+        for opened in opened(CASES, &MODULE) {
+            let chain = opened.bench.chain();
+            let typed = SaberPool::at(opened.pool.key(), &chain).unwrap();
+            let Ok(reserves) = typed.tracked_reserves(&chain) else {
+                continue;
+            };
+            for input in ways(&*opened.pool) {
+                let what = format!("{}: {input}", opened.name);
+                let reserve_in = if input == typed.state().a.mint {
+                    reserves.a
+                } else {
+                    reserves.b
+                };
+                let amount = reserve_in / 1_000_000;
+                let Ok(quoted) = quote(
+                    &opened.bench,
+                    &*opened.pool,
+                    &input,
+                    amount,
+                    Mode::ExactIn,
+                    Walk::WIDEST,
+                ) else {
+                    shallow += 1;
+                    continue;
+                };
+                if amount < 1_000 {
+                    shallow += 1;
+                    continue;
+                }
+                let worth = at_spot(&opened.bench, &*opened.pool, &input, amount, Mode::ExactIn)
+                    .unwrap_or_else(|refusal| panic!("{what}: {refusal}"));
+                let bound = beats(&opened.bench, &*opened.pool, &input, amount, Mode::ExactIn);
+                let most = worth + bound;
+                assert!(
+                    quoted.amount <= most && most - quoted.amount <= worth / 1_000_000 + bound + 2,
+                    "{what}: {amount} quoted {} and worth {worth} and {bound}",
+                    quoted.amount
+                );
+                let mut after = opened.bench.clone();
+                let paid = paid(&mut after, &opened.case, &*opened.pool, &input, amount)
+                    .unwrap_or_else(|why| panic!("{what}: {why}"));
+                assert_eq!(paid.received, Some(quoted.amount), "{what}");
+                refuses_more(&opened.bench, &*opened.pool, &input, amount, most + 1)
+                    .unwrap_or_else(|why| panic!("{what}: {why}"));
+                swaps += 1;
+            }
+        }
+        assert_eq!(
+            (swaps, shallow),
+            (8, 6),
+            "swaps run, ways too shallow for one"
+        );
+    }
+}
+
+mod add_decimals {
+    use dad_venue_add_decimals::MODULE;
+
+    use super::*;
+
+    const CASES: &str = "add-decimals-";
+
+    /// **No trade of a recorded wrapper is quoted more than its amount is
+    /// worth at the rate**, each way, from an atom to the largest it fills;
+    /// and the answer is linear, one rate both ways.
+    #[test]
+    fn no_trade_is_quoted_more_than_the_rate() {
+        assert_eq!(
+            ladders(CASES, &MODULE),
+            Ladders {
+                ways: 8,
+                answered: 784,
+                refused: 0,
+                quoted: 530,
+                pinned: 0,
+                within_10_ppm: 8,
+                within_100_ppm: 8,
+                told: 8,
+            }
+        );
+    }
+
+    /// **A trade of whole atoms is paid its worth at the rate by the
+    /// program**, each way: a wrapper has no size and no fee.
+    #[test]
+    fn a_trade_is_paid_the_rate_by_the_program() {
+        let mut trades = 0;
+        for opened in opened(CASES, &MODULE) {
+            for input in ways(&*opened.pool) {
+                let what = format!("{}: {input}", opened.name);
+                for amount in [1_000_000, 50_000_000] {
+                    let worth =
+                        at_spot(&opened.bench, &*opened.pool, &input, amount, Mode::ExactIn)
+                            .unwrap_or_else(|refusal| panic!("{what}: {refusal}"));
+                    let mut after = opened.bench.clone();
+                    let paid = paid(&mut after, &opened.case, &*opened.pool, &input, amount)
+                        .unwrap_or_else(|why| panic!("{what}: {why}"));
+                    assert_eq!(paid.received, Some(worth), "{what}: {amount}");
+                    trades += 1;
+                }
+            }
+        }
+        assert_eq!(trades, 16);
+    }
+}
+
 mod guard {
     use dad_conformance::spot::{beats, ladder, withheld};
     use dad_search::guard::{
@@ -3573,8 +3717,9 @@ mod guard {
     };
 
     /// The modules of the repository, each with the prefix of its cases.
-    fn modules() -> [(&'static str, &'static dyn Venue); 27] {
+    fn modules() -> [(&'static str, &'static dyn Venue); 29] {
         [
+            ("add-decimals-", &dad_venue_add_decimals::MODULE),
             ("boop-fun-", &dad_venue_boop_fun::MODULE),
             ("memefun-", &dad_venue_memefun::MODULE),
             ("byreal-", &dad_venue_byreal::MODULE),
@@ -3598,6 +3743,7 @@ mod guard {
             ("raydium-v4-", &dad_venue_raydium_v4::MODULE),
             ("metadao-", &dad_venue_metadao::MODULE),
             ("rise-", &dad_venue_rise::MODULE),
+            ("saber-", &dad_venue_saber::MODULE),
             ("sendfun-amm-", &dad_venue_sendfun_amm::MODULE),
             ("sendfun-launchpad-", &dad_venue_sendfun_launchpad::MODULE),
             ("trends-", &dad_venue_trends::MODULE),
@@ -3625,13 +3771,15 @@ mod guard {
     /// of a 20 SOL buy moves the price itself by 38 bps and underreads by
     /// 15: the spot answer is the program's decimal inverse at the margin,
     /// a buy of a thousand lamports paid it within its own two
-    /// thousandths of a bps. On MemeFun's linear curves, SOL in, the
+    /// thousandths of a bps. On Saber's pool of 992 million of a coin
+    /// against less than one USDC, USDC in, the probe of a large trade
+    /// moves the price itself and underreads by 13. On MemeFun's linear curves, SOL in, the
     /// largest buys cross the point where the drain stops: the trade's own
     /// price has the better rate past it, the probe's has not. On Rise's
     /// markets, the collateral in, the price climbs with every coin sold: the
     /// probe of a buy of more than the market holds climbs it by itself, and
     /// underreads by 11 to 58.
-    const THIN: [(&str, &str); 17] = [
+    const THIN: [(&str, &str); 18] = [
         ("rise-deep", "So11111111111111111111111111111111111111112"),
         ("rise-floor", "So11111111111111111111111111111111111111112"),
         ("rise-ramp", "So11111111111111111111111111111111111111112"),
@@ -3681,6 +3829,10 @@ mod guard {
         (
             "raydium-cpmm-guarded-thin",
             "LLYuwZ33keFihgwoxXsBawy31AiRFLFSva32TYq5TvD",
+        ),
+        (
+            "saber-imbalanced",
+            "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
         ),
     ];
 
@@ -4117,31 +4269,31 @@ mod guard {
         assert_eq!(
             all,
             Measures {
-                trades: 26_174,
-                measured: 25_893,
+                trades: 27_930,
+                measured: 27_649,
                 unmeasured: 281,
                 cut_across_a_mint_that_withholds: 203,
-                cut: 1_826,
+                cut: 1_956,
                 cut_and_served_as_a_number: 65,
                 most_read_as_a_number: 3_926,
                 least_read_now: 6_238,
-                forward_alone: 336,
-                backward_less: 2_924,
+                forward_alone: 355,
+                backward_less: 2_926,
                 decided_otherwise_backward: 1,
-                by_the_probe: 20_382,
-                not_by_the_probe: 5_511,
-                served: 17_326,
+                by_the_probe: 21_959,
+                not_by_the_probe: 5_690,
+                served: 18_635,
                 over_the_fee: 895,
-                over_the_impact: 7_672,
-                furthest_under: 7_110,
+                over_the_impact: 8_119,
+                furthest_under: 7_500,
                 furthest_under_of_a_large_probe: 1_148,
-                over_ten_on_the_thin_ways: 211,
+                over_ten_on_the_thin_ways: 217,
                 furthest_under_of_a_large_probe_that_moves_nothing: 6,
-                dust: 3_639,
-                dust_not_by_the_probe: 3_205,
-                beaten: 386,
-                probes_beaten: 1_031,
-                at_the_answer: 168,
+                dust: 3_849,
+                dust_not_by_the_probe: 3_370,
+                beaten: 503,
+                probes_beaten: 1_193,
+                at_the_answer: 690,
                 across_a_turn: 11
             }
         );
@@ -4154,6 +4306,8 @@ mod guard {
         assert_eq!(
             per_way,
             [
+                (("add-decimals-", "buy"), (324, 324, u64::MAX)),
+                (("add-decimals-", "sale"), (198, 16, u64::MAX)),
                 (("boop-fun-", "buy"), (0, 144, 1)),
                 (("boop-fun-", "sale"), (0, 136, 1)),
                 (("fluxbeam-", "buy"), (0, 56, 4)),
@@ -4170,8 +4324,11 @@ mod guard {
                 (("moonit-", "sale"), (66, 159, 0)),
                 (("orca-whirlpool-", "buy"), (0, 1, u64::MAX)),
                 (("raydium-cpmm-", "buy"), (0, 3, u64::MAX)),
+                (("saber-", "buy"), (0, 103, 1)),
+                (("saber-", "sale"), (0, 77, 1)),
                 (("trends-", "buy"), (0, 123, 1)),
                 (("trends-", "sale"), (10, 29, 0)),
+                (("virtuals-", "buy"), (0, 144, 1)),
                 (("virtuals-", "sale"), (33, 172, 0)),
             ],
             "each way of a module where the atom of the answer is taken off a trade, a probe is \

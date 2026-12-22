@@ -23,8 +23,9 @@ use crate::program::{instruction, PLATFORM, PLATFORM_VAULT, PROGRAM};
 pub const DATA_LEN: usize = 24;
 /// Where a sale's input sits in the data: what a route's step patches.
 pub const AMOUNT_IN_AT: u16 = 8;
-/// Where a sale's minimum sits: a real minimum, zero included.
-pub const MIN_OUT_AT: u16 = 16;
+/// Where the limit sits: a sale's minimum, a real one, zero included, and
+/// the most a buy pays, which a route's step patches.
+pub const LIMIT_AT: u16 = 16;
 
 /// The accounts of a trade, each already resolved.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -564,6 +564,28 @@ Not proved: a vault frozen by its mint's issuer (a quote reads no vault; the pro
 |---|---:|---|
 | Plasma | 363,331,997 | `aaed24eabdb2292129a86bcbc77fe31c1474bcb887260a535d1aeb844fd019fa` |
 
+### OpenBook V2
+
+`tests/openbook_v2.rs`, on five markets: a deep book, one with a taker fee, one of a tight spread, one that pays its makers a rebate, and one with orders on one side alone. 52 takes, 25 of them of several orders, pay the module's quote to the atom, each way, and take from the trader the lots filled and no more; the events each adds to the heap are the ones counted. Where the module has no number for the depth, a sale of more lots than the bids hold, written by hand, sells a part and succeeds: the program holds no minimum.
+
+Also proved: orders that expired on the best of a side are passed as the program passes them, the first five leaving an event each; a heap with no room for the take's events is refused by both; a market past its last second or whose admin signs is refused by both.
+
+Through the deployed `swap` program: WIF sold on the book and its USDC into SOL on a CPMM pool, and SOL to USDC to WIF, pay the quote of the last hop to the atom, and what is under a lot stays with the trader. A sale built on one book and landed after another took its best bids is refused (`LegRate`), where the leg alone would have been paid what was left, down to a thousandth of the quote. With no row for the venue nothing is built.
+
+Not proved: a market with an oracle or an admin (not priced); a vault frozen by its mint's issuer (a quote reads no vault; the program would refuse the take). No trade decoder.
+
+| Case | Slot | What it holds |
+|---|---:|---|
+| `openbook-v2-deep` | 484,128,915 | WIF against USDC, a deep book on both sides |
+| `openbook-v2-tight` | 484,129,041 | a tight spread, many orders at close prices |
+| `openbook-v2-fee` | 484,128,970 | a market with a taker fee: it is kept out of a buy's budget and never charged |
+| `openbook-v2-rebate` | 484,129,100 | a market whose makers are paid a rebate by the taker |
+| `openbook-v2-one-sided` | 484,129,214 | orders on one side alone |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---:|---|
+| OpenBook V2 | 250,859,864 | `a3eb0fad20778b31a20c6b98e4e61b8e9425ccbfb27a96f8165f70c0381bafa8` |
+
 ### Archer
 
 `tests/archer.rs`, on the SOL/USDC market. A sell of 1 SOL and a buy of
@@ -742,6 +764,47 @@ Not proved: a launch, which the program trades by other instructions until it gr
 
 ### send.fun AMM
 
+### Saber
+
+`tests/saber.rs`, on seven pools: USDC against USDT, its amplification ramped down and the ramp over; one all on one side, 992 million of a coin against 0.67 USDC; one of a coin against less than a thousandth of a SOL; a paused one; two coins of nine decimals; an amplification of one with a fee of 6%, half of it the admin's; and two coins of eight decimals.
+
+Also proved: a frozen vault, either one; an admin-fee account closed, which stops the swaps that pay out of its side though the admin's share is nothing; another wallet paid, another payer; the invariant and the new reserve turn for turn as the program's Newton's method settles them, which the compute declared counts.
+
+Not proved: a swap on the clock while an amplification ramps (no pool ramped when the cases were recorded; the crate's tests hold the formula); a swap whose invariant takes so many turns that no transaction holds what the leg would declare: the module refuses it (`unsupported`) where the program alone would run it, thirteen sizes of the ladder on the pool all on one side. No exact output (no instruction). No trade decoder.
+
+| Case | Slot | What it holds |
+|---|---:|---|
+| `saber-usdc-usdt` | 483,925,711 | USDC against USDT, 198,013 and 828,488, the ramp from 8,000 to 5,000 over |
+| `saber-imbalanced` | 483,925,830 | 992,300,016 of a coin against 0.67 USDC, all 256 turns for the invariant from the coin's side |
+| `saber-sol` | 483,925,887 | 946,440,980 of a coin against 0.000338 wrapped SOL |
+| `saber-paused` | 483,925,940 | a paused pool of a coin against USDC |
+| `saber-nine-decimals` | 483,925,995 | 151,352 against 132,127, nine decimals each, an amplification of 1,000 |
+| `saber-amp-one-high-fee` | 483,926,049 | a billion a side, an amplification of one, a fee of 6% and half of it the admin's |
+| `saber-eight-decimals` | 483,926,110 | 100,531 against 72,770, eight decimals each, an amplification of 750 |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---:|---|
+| Saber | 119,721,738 | `eeacf0770556dabc19c0c5e11e3f3d743367e200781bdc3d9d1c5b49c2ca6992` |
+
+### Saber (Decimals)
+
+`tests/add_decimals.rs`, on four wrappers, one of each multiplier the program's wrappers have on chain: ten, a hundred, a thousand and a million. The instruction carries no minimum, so what reaches the trader is compared with the quote at every size.
+
+Also proved: a request above the rate, declined before it is sent; the atoms an unwrap leaves with the trader, which are why the leg names no input to rewrite; a frozen vault, refused by both; a deposit past what the wrapped token's supply can count, stopped at the same atom by both; another wallet named to receive, refused by both, the program paying the one that signs; another payer.
+
+`tests/route.rs` writes both Saber rows on the bench, then runs USDT → USDC → wrapped USDC through the `swap` program. The wrapper receives the first leg’s USDC credit, leaves no middle balance, and pays the quoted wrapped amount. An unwrap that leaves dust goes alone. No exact output (no instruction). No trade decoder.
+
+| Case | Slot | What it holds |
+|---|---:|---|
+| `add-decimals-usdc` | 484,147,061 | USDC given nine decimals, 67,222 of it held |
+| `add-decimals-usdt` | 484,147,112 | USDT given eight, 561 held |
+| `add-decimals-times-ten` | 484,147,162 | a coin of eight decimals given nine, 7,609 held |
+| `add-decimals-times-a-million` | 484,147,212 | a coin of nine given fifteen, 0.08 held |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---:|---|
+| Saber (Decimals) | 114,149,094 | `2d0f6e341290fba2df6f2225183e7826bd9a386c80344d0f756b24e48e7cce30` |
+
 `tests/sendfun_amm.rs`, on the two pools that hold wrapped SOL on mainnet, both of a creator's fee of ten basis points: each way over a ladder of amounts from an atom to more than a pool holds, 30 trades paid the quote to the atom, an atom more refused by the program for its minimum, and 6 refused by both where the module has no number.
 
 Also proved: the rates of a trade that names no partner, read from its platform's partner config: at six pairs of the program's rate and the LPs' written there, 72 trades paid the quote to the atom, and a config that leaves nothing of a trade, that is not one, or that is absent refused by both; another wallet paying for the trader, beside the creation of the token accounts and alone; another input written where the leg says; the units each leg declares, for every wallet; a paused pool refused by both; trades read back by the decoder (`tests/decode_sendfun_amm.rs`).
@@ -796,7 +859,11 @@ Not proved: a curve whose market value has passed the first step of the fees, wh
 
 ### Virtuals
 
-`tests/virtuals.rs`, on five curves. A buy is held by what it receives and a sale by what it gives, the amounts the program pins.
+`tests/virtuals.rs`, on five curves. A buy is held by what it receives and by what it is given to spend, a sale by what it gives.
+
+The program has no buy of a given input: the module quotes the most coins the amount pays for and sends them with the amount as the most they may cost. Thirty such buys receive the quote to the atom and spend what the module says; 24 spend the whole amount, three an atom less, and three, on a curve all but emptied, less by under what one more atom of the coin costs. One coin's atom more is refused.
+
+Through the deployed `swap` program, and without a row for the venue on the curve alone: such a buy alone, first, last and in the middle of a route, 45 of them on the three curves that trade, pays the quote of the last step to the atom, and so does a sale on one curve that pays for a buy on another. What is left of the VIRTUAL stays in the trader's account, which the route leaves open. Fed less than its coins cost, or landed after another buy, the whole transaction is refused whatever the slippage; fed more, the difference stays with the trader. The pools of USDC against VIRTUAL and of the coin against SOL beside the curve are two recorded CPMM pools with one side written over: no recorded pool trades a coin that is still on its curve.
 
 Also proved: the units each leg declares, for every wallet, the search for a curve's vaults counted; the buy that graduates a curve, which it leaves inactive; what the program cannot do, refused and declined; trades read back by the decoder (`tests/decode_virtuals.rs`), with their log lines and without.
 

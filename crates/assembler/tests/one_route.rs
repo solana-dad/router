@@ -647,6 +647,76 @@ fn a_venue_with_no_row_is_sent_alone_or_not_at_all() {
     assert_eq!(routed.form, Form::Route);
 }
 
+/// A venue without its own minimum can never use either direct fallback.
+/// The second fallback is reachable even with a row, when a leg cannot be
+/// fed input by the program. A regular leg still builds with a row.
+#[test]
+fn a_pool_that_needs_the_swap_program_cannot_fall_back_to_direct() {
+    struct Guarded(Arc<dyn Pool>, bool);
+    impl Pool for Guarded {
+        fn info(&self) -> &'static Info {
+            self.0.info()
+        }
+        fn key(&self) -> Address {
+            self.0.key()
+        }
+        fn pair(&self) -> Pair {
+            self.0.pair()
+        }
+        fn reads(&self, input: &Address, walk: Walk, accounts: &dyn Accounts) -> Vec<Address> {
+            self.0.reads(input, walk, accounts)
+        }
+        fn quote(&self, q: &Query<'_>) -> Result<Quoted, Refusal> {
+            self.0.quote(q)
+        }
+        fn at_spot(&self, q: &Query<'_>) -> Result<u64, Refusal> {
+            self.0.at_spot(q)
+        }
+        fn requires_swap_program(&self) -> bool {
+            true
+        }
+        fn leg(
+            &self,
+            req: &LegReq,
+            accounts: &dyn Accounts,
+            clock: &Clock,
+        ) -> Result<Leg, Decline> {
+            let mut leg = self.0.leg(req, accounts, clock)?;
+            if !self.1 {
+                leg.amount_in_at = None;
+            }
+            Ok(leg)
+        }
+    }
+    let m = market();
+    let none = deploy(&[]);
+    let row = deploy(&[&KIT_VAULTS]);
+    let facts = Facts(Vec::new());
+    let steps = two_steps(&m, 2_000_000_000);
+    let patchable = Guarded(m.sol_x.clone(), true);
+    let alone = planned(&[&patchable], &m.chain, &steps[..1]);
+    let two = planned(&[&patchable, &*m.x_y], &m.chain, &steps);
+    let req = request(&none, &facts, Mode::ExactIn);
+    assert_eq!(
+        run(&alone, &req).map(|b| b.form),
+        Err(Declined::VenueNotAllowed(VAULTS_ID))
+    );
+    assert_eq!(
+        run(&two, &req).map(|b| b.form),
+        Err(Declined::VenueNotAllowed(VAULTS_ID))
+    );
+    let req = request(&row, &facts, Mode::ExactIn);
+    assert_eq!(run(&alone, &req).map(|b| b.form), Ok(Form::Route));
+    let not_patchable = Guarded(m.sol_x.clone(), false);
+    let alone = planned(&[&not_patchable], &m.chain, &steps[..1]);
+    assert_eq!(
+        run(&alone, &req).map(|b| b.form),
+        Err(Declined::Unbuildable(
+            "the venue's own instruction cannot enforce the minimum output",
+        ))
+    );
+}
+
 /// **A row at another number is no row of the venue.** The config's row
 /// of the kit vaults' program, written at the number 200, would make the
 /// program tag the step with 200: the route of two steps through it is

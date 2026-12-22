@@ -64,8 +64,9 @@ pub const TRANSCRIPT: &str = "DAD_CONFORMANCE_TRANSCRIPT";
 
 /// The modules, each under the name of its folder in `venues/`, which is
 /// what its cases' names start with and its proofs are named by.
-pub fn modules() -> [(&'static str, &'static dyn Venue); 30] {
+pub fn modules() -> [(&'static str, &'static dyn Venue); 33] {
     [
+        ("add-decimals", &dad_venue_add_decimals::MODULE),
         ("archer", &dad_venue_archer::MODULE),
         ("boop-fun", &dad_venue_boop_fun::MODULE),
         ("byreal", &dad_venue_byreal::MODULE),
@@ -83,6 +84,7 @@ pub fn modules() -> [(&'static str, &'static dyn Venue); 30] {
         ("meteora-dbc", &dad_venue_meteora_dbc::MODULE),
         ("meteora-dlmm", &dad_venue_meteora_dlmm::MODULE),
         ("moonit", &dad_venue_moonit::MODULE),
+        ("openbook-v2", &dad_venue_openbook_v2::MODULE),
         ("orca-whirlpool", &dad_venue_orca_whirlpool::MODULE),
         ("pancakeswap", &dad_venue_pancakeswap::MODULE),
         ("pumpfun", &dad_venue_pumpfun::MODULE),
@@ -92,6 +94,7 @@ pub fn modules() -> [(&'static str, &'static dyn Venue); 30] {
         ("raydium-launchlab", &dad_venue_raydium_launchlab::MODULE),
         ("raydium-v4", &dad_venue_raydium_v4::MODULE),
         ("rise", &dad_venue_rise::MODULE),
+        ("saber", &dad_venue_saber::MODULE),
         ("sendfun-amm", &dad_venue_sendfun_amm::MODULE),
         ("sendfun-launchpad", &dad_venue_sendfun_launchpad::MODULE),
         ("trends", &dad_venue_trends::MODULE),
@@ -1319,7 +1322,7 @@ mod tests {
         let all = pieces(&token, &tests);
         assert_eq!(
             all.iter().filter(|p| matches!(p, Piece::Trades(_))).count(),
-            26
+            33
         );
         assert!(all.contains(&Piece::Proofs("token".into())));
         assert!(all.contains(&Piece::Proofs("decode_pumpfun".into())));

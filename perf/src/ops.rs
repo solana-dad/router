@@ -76,6 +76,11 @@ pub struct Module {
 pub fn modules() -> Vec<Module> {
     vec![
         Module {
+            name: "add-decimals",
+            venue: &dad_venue_add_decimals::MODULE,
+            case: "add-decimals-usdc",
+        },
+        Module {
             name: "archer",
             venue: &dad_venue_archer::MODULE,
             case: "archer-sol-usdc",
@@ -161,6 +166,11 @@ pub fn modules() -> Vec<Module> {
             case: "moonit-product",
         },
         Module {
+            name: "openbook-v2",
+            venue: &dad_venue_openbook_v2::MODULE,
+            case: "openbook-v2-deep",
+        },
+        Module {
             name: "orca-whirlpool",
             venue: &dad_venue_orca_whirlpool::MODULE,
             case: "orca-whirlpool-sol-usdc",
@@ -204,6 +214,11 @@ pub fn modules() -> Vec<Module> {
             name: "rise",
             venue: &dad_venue_rise::MODULE,
             case: "rise-deep",
+        },
+        Module {
+            name: "saber",
+            venue: &dad_venue_saber::MODULE,
+            case: "saber-usdc-usdt",
         },
         Module {
             name: "sendfun-amm",
@@ -268,7 +283,7 @@ pub const MODULE_OPS: [&str; 22] = [
 /// the amount its spot answer is (`small_trade_bound.buy`,
 /// `small_trade_bound.sell`). A module that declares none answers it from
 /// the contract's default, which reads nothing.
-pub const DECLARES_A_BOUND: [&str; 9] = [
+pub const DECLARES_A_BOUND: [&str; 10] = [
     "boop-fun",
     "fluxbeam",
     "gavel",
@@ -276,6 +291,7 @@ pub const DECLARES_A_BOUND: [&str; 9] = [
     "memefun",
     "meteora-damm-v1",
     "moonit",
+    "saber",
     "trends",
     "virtuals",
 ];

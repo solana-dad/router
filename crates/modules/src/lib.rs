@@ -33,6 +33,9 @@ use dad_router::{Module, Named, SideByte, SwapCalls};
 /// does not price.
 pub fn public() -> Vec<Module> {
     vec![
+        Module::new(&dad_venue_add_decimals::MODULE)
+            .swap_calls(WRAPPERS)
+            .experimental(),
         Module::new(&dad_venue_archer::MODULE)
             .swap_calls(ARCHER_SWAP)
             .experimental(),
@@ -79,6 +82,9 @@ pub fn public() -> Vec<Module> {
             .decoder(&dad_venue_meteora_dlmm::decode::DECODER)
             .swap_calls(BINS),
         Module::new(&dad_venue_moonit::MODULE).decoder(&dad_venue_moonit::decode::DECODER),
+        Module::new(&dad_venue_openbook_v2::MODULE)
+            .swap_calls(LOTS_TAKEN)
+            .experimental(),
         Module::new(&dad_venue_orca_whirlpool::MODULE)
             .decoder(&dad_venue_orca_whirlpool::decode::DECODER)
             .swap_calls(WHIRLPOOLS),
@@ -106,6 +112,9 @@ pub fn public() -> Vec<Module> {
         Module::new(&dad_venue_rise::MODULE)
             .decoder(&dad_venue_rise::decode::DECODER)
             .swap_calls(RISE)
+            .experimental(),
+        Module::new(&dad_venue_saber::MODULE)
+            .swap_calls(STABLE_SWAP)
             .experimental(),
         Module::new(&dad_venue_sendfun_amm::MODULE)
             .decoder(&dad_venue_sendfun_amm::decode::DECODER)
@@ -174,6 +183,23 @@ const SIDE_AND_TYPE: SwapCalls = SwapCalls {
     ..NONE
 };
 
+/// **A stable-swap pool**: the one-byte `Swap` tag pins the input.
+const STABLE_SWAP: SwapCalls = SwapCalls {
+    exact_in: &[&dad_venue_saber::program::instruction::SWAP],
+    ..NONE
+};
+
+/// **The decimal wrappers**: `deposit` wraps and `withdraw` unwraps, each
+/// pinning its input; what is no whole atom of the token given back stays
+/// with the trader.
+const WRAPPERS: SwapCalls = SwapCalls {
+    exact_in: &[
+        &dad_venue_add_decimals::program::instruction::DEPOSIT,
+        &dad_venue_add_decimals::program::instruction::WITHDRAW,
+    ],
+    ..NONE
+};
+
 /// **An order book's `Swap` that names lots**, told by its one-byte tag:
 /// it pins its input.
 const ARCHER_SWAP: SwapCalls = SwapCalls {
@@ -185,6 +211,13 @@ const ARCHER_SWAP: SwapCalls = SwapCalls {
 /// it pins its input.
 const MANIFEST_SWAP: SwapCalls = SwapCalls {
     exact_in: &[&dad_venue_manifest::program::instruction::SWAP],
+    ..NONE
+};
+
+/// **An order book's take that settles in the call**, in lots: it pins its
+/// input.
+const LOTS_TAKEN: SwapCalls = SwapCalls {
+    exact_in: &[&dad_venue_openbook_v2::program::instruction::PLACE_TAKE_ORDER],
     ..NONE
 };
 

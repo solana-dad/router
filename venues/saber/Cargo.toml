@@ -1,0 +1,19 @@
+# dad-venue-saber: Saber's stable-swap pools, two vaults on the StableSwap
+# invariant with an amplification that can ramp.
+[package]
+name = "dad-venue-saber"
+description = "The Saber module: stable-swap pools of two vaults on Saber's StableSwap program, the amplification ramp, the trade fee on the output and the admin's share of it."
+version = "0.1.0"
+edition.workspace = true
+rust-version = "1.98"
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+
+[dependencies]
+# The invariant's arithmetic, in 192 bits as the program's, carried in 256.
+dad-num = { version = "0.1.1", path = "../../crates/num" }
+# Token accounts and the addresses derived from them.
+dad-token = { version = "0.1.1", path = "../../crates/token" }
+# The contract.
+dad-venue = { version = "0.1.1", path = "../../crates/venue" }

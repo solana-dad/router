@@ -289,6 +289,18 @@ Creating token accounts, wrapping SOL, the compute budget and the `swap`
 program's instruction around a route are not a module's: they are written
 once, by the code that assembles the transaction.
 
+Three answers of the pool say what an assembler must do with a leg whose
+program holds less than the others:
+
+| Method | What it says |
+|---|---|
+| `Pool::requires_swap_program()` | `true` where the venue's program holds no minimum: it fills what it can and succeeds. Its legs are then built only inside the `swap` program, which holds the route's floor; a direct swap is declined, and so is every route while no row of the config names the venue. |
+| `Pool::amount_in_divisor(input)` | The atoms in one lot of the input, where the number at `amount_in_at` is of lots. The route divides what reaches the leg by it. `None`: the number is of atoms. |
+| `Pool::keeps_input(input)` | `true` where the leg may leave a part of its input in its source: what is under a lot, or under the price of one. The route then holds its source to spend at most the input, not all of it, and an account in the middle that the leg takes from is not closed. |
+
+A module that answers one of them says why in the page of its crate; the
+others keep the defaults (`false`, `None`, `false`).
+
 ## Two facts a route depends on
 
 A search ranks routes with them, an assembler chooses a route's form with

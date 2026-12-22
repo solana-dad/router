@@ -8,6 +8,20 @@ follow [semantic versioning](https://semver.org/).
 
 ### Protocol modules
 
+- A protocol module, experimental: `venues/openbook-v2`, an order book. A
+  quote walks the resting orders, expired ones and the room of the event
+  heap included, in whole lots. Its program holds no minimum, so it is
+  built only through the `swap` program, alone or in a route of several
+  steps, and only once the config names the venue.
+- A pool says where its leg may leave part of its input
+  (`Pool::keeps_input`) and the size of the lots its amount is written in
+  (`Pool::amount_in_divisor`): a route divides the amount, holds its
+  source to the input at most, and leaves open the account in the middle
+  that may keep a remainder.
+- A pool says where its venue's program holds no minimum
+  (`Pool::requires_swap_program`): it is then built only inside the `swap`
+  program, which holds the floor, never as a direct swap, and not at all
+  while the config has no row of its venue.
 - A protocol module, experimental: `venues/gavel`, a constant
   product with a virtual order each leader window that takes a trade back
   to the window's first price. A quote takes the window of its clock: the
@@ -21,7 +35,9 @@ follow [semantic versioning](https://semver.org/).
   trades its token in, with what the program gains between a proposal's
   markets; and the floor-price markets of `venues/rise`. An exact-out quote
   is answered where the program pins its output, a buy of
-  `venues/virtuals`, and is `unsupported` elsewhere.
+  `venues/virtuals`, and is `unsupported` elsewhere. That program has no buy
+  of a given input: one is quoted at the most coins the input pays for and
+  sent with it as the ceiling, alone or anywhere in a route.
 - `venues/deriverse` opens on a router started from nothing. Its pools
   open through the program-wide maps, read from the node since they are no
   longer watched; the pool, standing in for them, did not want them, and

@@ -14,7 +14,9 @@ use dad_venue::{
 use dad_venue_virtuals::accounts::{state, CurveState};
 use dad_venue_virtuals::price::gross_of;
 use dad_venue_virtuals::program::{self, PLATFORM_VAULT, PROGRAM, VIRTUAL_MINT};
-use dad_venue_virtuals::{BUMP_UNITS, BUY_COMPUTE_UNITS, GRADUATING_BUY_COMPUTE_UNITS, MODULE};
+use dad_venue_virtuals::{
+    VirtualsPool, BUMP_UNITS, BUY_COMPUTE_UNITS, GRADUATING_BUY_COMPUTE_UNITS, MODULE,
+};
 
 /// A recorded curve: its name in `data/README.md`, its account, the
 /// account's bytes, and those of its vaults, its coins' first.
@@ -226,6 +228,42 @@ fn every_trade_the_program_ran_is_priced_to_the_atom() {
     assert_eq!(SWAPS.len(), 40);
 }
 
+/// **An amount to spend is quoted at the most coins it pays for**, on every
+/// trade the program ran: what a buy moved is quoted the coins it received
+/// or more, one coin's atom more costs more, and what is spent is the
+/// amount or an atom of VIRTUAL less. The leg asks for the quote's coins and
+/// lets the route write what it may pay.
+#[test]
+fn an_amount_to_spend_buys_the_most_it_pays_for() {
+    let mut left = [0; 2];
+    for &(name, _, coins, moved, _) in SWAPS.iter().filter(|row| row.1) {
+        let (chain, key) = (chain(name), key(name));
+        let pool = VirtualsPool::at(key, &chain).unwrap();
+        for budget in [moved, moved + 1, moved + 100] {
+            let q = query(&chain, VIRTUAL_MINT, budget, Mode::ExactIn);
+            let (most, trade) = pool.traded(&q).unwrap();
+            let quoted = pool.quote(&q).unwrap();
+            assert_eq!((quoted.amount, quoted.fee_amount), (most, trade.fee));
+            assert!(most >= coins, "{name}: {budget}");
+            let cost = |coins| pool.quote(&query(&chain, VIRTUAL_MINT, coins, Mode::ExactOut));
+            assert_eq!(cost(most).unwrap().amount, trade.amount);
+            assert!(cost(most + 1).map_or(true, |more| more.amount > budget));
+            left[usize::try_from(budget - trade.amount).unwrap()] += 1;
+
+            let req = request(name, true, budget, most, Mode::ExactIn);
+            let leg = pool.leg(&req, &chain, &CLOCK).unwrap();
+            assert_eq!(leg.swap.data[8..16], most.to_le_bytes());
+            assert_eq!(leg.swap.data[16..24], budget.to_le_bytes());
+            assert_eq!(leg.amount_in_at, Some(16));
+        }
+    }
+    println!("{left:?}");
+    assert!(left[0] > 0 && left[1] > 0);
+    let pool = opened("deep");
+    assert!(pool.keeps_input(&VIRTUAL_MINT) && !pool.keeps_input(&coin("deep")));
+    assert!(!pool.requires_swap_program());
+}
+
 /// What a curve's account says before it is opened, held to the curve
 /// opened from it, the descriptor's facts to the sale it builds, and what
 /// it works out to what it reads.
@@ -240,6 +278,13 @@ fn the_descriptor_and_the_bytes_hold() {
         let req = request(name, false, coins, quoted.amount, Mode::ExactIn);
         check::descriptor(&MODULE, &*pool, &req, &OTHER_WALLET, &chain, &CLOCK)
             .unwrap_or_else(|why| panic!("{name}: {why}"));
+        let spent = quoted.amount;
+        let bought = pool
+            .quote(&query(&chain, VIRTUAL_MINT, spent, Mode::ExactIn))
+            .unwrap();
+        let req = request(name, true, spent, bought.amount, Mode::ExactIn);
+        check::descriptor(&MODULE, &*pool, &req, &OTHER_WALLET, &chain, &CLOCK)
+            .unwrap_or_else(|why| panic!("{name}: a buy: {why}"));
         check::bytes(&MODULE, &*pool, &chain, &CLOCK).unwrap();
         check::worked_out(&*pool, &[1, 1_000_003, 100_000_000], &chain, &CLOCK).unwrap();
         assert_eq!(
@@ -257,6 +302,8 @@ fn the_descriptor_and_the_bytes_hold() {
 #[test]
 fn the_spot_answer_holds() {
     let mut nearest = [0; 2];
+    // Of the buys of a given input: how near its bound one comes.
+    let mut nearest_to_spend = u64::MAX;
     let opening = 6_000_000_000_000u64;
     let k = u128::from(opening) * 1_000_000_000_000_000;
     for held in [
@@ -271,18 +318,22 @@ fn the_spot_answer_holds() {
         let pool = MODULE
             .open(&Candidate::account(key("deep")), &chain)
             .unwrap();
-        for buy in [true, false] {
+        for (buy, mode) in [
+            (true, Mode::ExactOut),
+            (true, Mode::ExactIn),
+            (false, Mode::ExactIn),
+        ] {
             for amount in (0..50).flat_map(|i| [1u64 << i, (1u64 << i) + 77]).chain([
                 999,
                 1_000_003,
                 333_333_333_333,
             ]) {
-                let q = query(&chain, input("deep", buy), amount, pinned(buy));
+                let q = query(&chain, input("deep", buy), amount, mode);
                 let Ok(quoted) = pool.quote(&q) else {
                     continue;
                 };
                 let (spot, bound) = (pool.at_spot(&q).unwrap(), pool.small_trade_bound(&q));
-                let over = if buy {
+                let over = if mode == Mode::ExactOut {
                     spot.saturating_sub(quoted.amount)
                 } else {
                     quoted.amount.saturating_sub(spot)
@@ -292,11 +343,19 @@ fn the_spot_answer_holds() {
                     "{held} held, buy {buy}, {amount}: {} against {spot}, past {bound}",
                     quoted.amount
                 );
-                nearest[usize::from(buy)] = nearest[usize::from(buy)].max(over);
+                if buy && mode == Mode::ExactIn {
+                    if bound > 0 {
+                        nearest_to_spend = nearest_to_spend.min(bound - over);
+                    }
+                } else {
+                    nearest[usize::from(buy)] = nearest[usize::from(buy)].max(over);
+                }
             }
         }
     }
     assert_eq!(nearest, [1, 1], "a sale's and a buy's, in atoms");
+    println!("{nearest_to_spend} coins under the bound");
+    assert!(nearest_to_spend <= 2);
 }
 
 /// A curve that never launched and one that moved to its pool are
@@ -345,25 +404,27 @@ fn a_vault_that_is_not_held_is_named() {
     }
 }
 
-/// **A buy pins its output and a sale its input**, and nothing else is
-/// quoted or built.
+/// **A sale's output is not pinned**: it is not quoted, no leg is built for
+/// it, and the rate alone is answered. A buy is quoted by either side.
 #[test]
-fn each_side_pins_the_coins() {
+fn a_sale_is_quoted_by_its_input_alone() {
     let (chain, pool) = (chain("deep"), opened("deep"));
-    let buy = query(&chain, VIRTUAL_MINT, 1_000_000, Mode::ExactIn);
     let sale = query(&chain, coin("deep"), 1_000_000, Mode::ExactOut);
-    for q in [buy, sale] {
-        assert!(matches!(pool.quote(&q), Err(Refusal::Unsupported(_))));
-        assert!(pool.at_spot(&q).is_ok());
-    }
+    assert!(matches!(pool.quote(&sale), Err(Refusal::Unsupported(_))));
+    assert!(pool.at_spot(&sale).is_ok());
+    assert_eq!(pool.small_trade_bound(&sale), 0);
     assert!(pool.quotes_exact_out(&VIRTUAL_MINT));
     assert!(!pool.quotes_exact_out(&coin("deep")));
-    let leg = |buy, mode| pool.leg(&request("deep", buy, 9, 7, mode), &chain, &CLOCK);
-    assert!(matches!(leg(true, Mode::ExactIn), Err(Decline::Layout(_))));
-    assert!(matches!(
-        leg(false, Mode::ExactOut),
-        Err(Decline::ExactOutShape(_))
-    ));
+    let leg = pool.leg(
+        &request("deep", false, 9, 7, Mode::ExactOut),
+        &chain,
+        &CLOCK,
+    );
+    assert!(matches!(leg, Err(Decline::ExactOutShape(_))));
+    // An atom of VIRTUAL buys coins; nothing buys none.
+    let least = |amount| pool.quote(&query(&chain, VIRTUAL_MINT, amount, Mode::ExactIn));
+    assert!(least(1).is_ok());
+    assert!(matches!(least(0), Err(Refusal::Degenerate(_))));
 }
 
 /// The leg names the program's ten accounts, the trader the one signer, and

@@ -1,0 +1,90 @@
+// The recorded pools: a name, the pool's address, the clock of the slot
+// they were read at (the slot, the seconds, the epoch), and the accounts a
+// quote reads, each with its address, its owner and its bytes: the pool,
+// its vaults of A and of B, and its admin-fee accounts of A and of B.
+[
+    (
+        "usdc-usdt",
+        "YAkoNb6HKmSxQN9L8hiBE5tPJRsniSSMzND1boHmZxe",
+        (483925711, 1797796586, 1120),
+        &[
+            ("YAkoNb6HKmSxQN9L8hiBE5tPJRsniSSMzND1boHmZxe", "SSwpkEEcbUqx4vtoEByFjSkhKdCT862DNVb52nZg1UZ", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/usdc-usdt-pool.bin")) as &[u8]),
+            ("CfWX7o2TswwbxusJ4hCaPobu2jLCb1hfXuXJQjVq3jQF", "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/usdc-usdt-vault-a.bin")) as &[u8]),
+            ("EnTrdMMpdhugeH6Ban6gYZWXughWxKtVGfCwFn78ZmY3", "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/usdc-usdt-vault-b.bin")) as &[u8]),
+            ("2kc8pwM79bnFuwuz5UiZL9AJx4dMF9wJ8v4xLoYu6Kno", "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/usdc-usdt-admin-a.bin")) as &[u8]),
+            ("4Bf4PFW6gBcUHoG2tja3aA82pwB1etXh2YoJXP4Cm41A", "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/usdc-usdt-admin-b.bin")) as &[u8]),
+        ],
+    ),
+    (
+        "imbalanced",
+        "NorjjEePhxfwLF4vZjUHCrVVKLzQjEEGQFd3wgjEJmh",
+        (483925830, 1797796612, 1120),
+        &[
+            ("NorjjEePhxfwLF4vZjUHCrVVKLzQjEEGQFd3wgjEJmh", "SSwpkEEcbUqx4vtoEByFjSkhKdCT862DNVb52nZg1UZ", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/imbalanced-pool.bin")) as &[u8]),
+            ("34M8pFVqgbV7aqHxvRT5tCv3vu2P1JJYT8J3VaxBK2oG", "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/imbalanced-vault-a.bin")) as &[u8]),
+            ("3AZWBSze3ucsY3xSeuLne3b2pauVqiaJ1SZSV5T9WGWw", "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/imbalanced-vault-b.bin")) as &[u8]),
+            ("J1zz3bnpDA4VQhqGZ2tt7F66BWEMo2Q14FDJEtLkKQig", "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/imbalanced-admin-a.bin")) as &[u8]),
+            ("2xF6zaX1afbbnNHuNgsK7W9ALkAUZ8DKKeHRfpZ8VPno", "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/imbalanced-admin-b.bin")) as &[u8]),
+        ],
+    ),
+    (
+        "sol",
+        "BERTH9caDT1mFBvne1h5hHdE58vxuAVuvh5rs43AYn9r",
+        (483925887, 1797796624, 1120),
+        &[
+            ("BERTH9caDT1mFBvne1h5hHdE58vxuAVuvh5rs43AYn9r", "SSwpkEEcbUqx4vtoEByFjSkhKdCT862DNVb52nZg1UZ", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/sol-pool.bin")) as &[u8]),
+            ("GSt31U8nF6WJBRG7j2EALfNTMd3J8jmotGX9szVTrzvN", "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/sol-vault-a.bin")) as &[u8]),
+            ("7WEqRDS5Dk6kVXFZHrsW5EtdPhy4v6jWK9P5jHhi9oz", "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/sol-vault-b.bin")) as &[u8]),
+            ("EuKC4ABB5bh8WEkqpNTpQdWNeDodz2eBTMiRNDnSKENU", "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/sol-admin-a.bin")) as &[u8]),
+            ("E271s7aw4wMr8u7Gzk7FuEwdZztvYthmFzhnB3Kux4qn", "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/sol-admin-b.bin")) as &[u8]),
+        ],
+    ),
+    (
+        "paused",
+        "CASNrsSdASV1eyEca4mnEwhMqjANkyRLnF5kEGoorBX2",
+        (483925940, 1797796635, 1120),
+        &[
+            ("CASNrsSdASV1eyEca4mnEwhMqjANkyRLnF5kEGoorBX2", "SSwpkEEcbUqx4vtoEByFjSkhKdCT862DNVb52nZg1UZ", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/paused-pool.bin")) as &[u8]),
+            ("7EifTDGz2nEU7DiE2UuuBX9Efkbdfad47mgr7Bqrqo8Y", "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/paused-vault-a.bin")) as &[u8]),
+            ("FoL4JKwgaRUnf5c8wZDYdSam98NepnZ6oJDNFqPLuRvr", "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/paused-vault-b.bin")) as &[u8]),
+            ("85JZT9Zonb4w87vamd87c9oMXFyUpdvJWXHYsAwE3kZx", "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/paused-admin-a.bin")) as &[u8]),
+            ("8K7ZcsQWiq1H4qprW6qXrERAHAfzoVoKCk3W5cX5QuSt", "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/paused-admin-b.bin")) as &[u8]),
+        ],
+    ),
+    (
+        "nine-decimals",
+        "DouVMTbFTjafGAvXjUUZ2hZZbcGFsYXhH5x7GejyQmjT",
+        (483925995, 1797796647, 1120),
+        &[
+            ("DouVMTbFTjafGAvXjUUZ2hZZbcGFsYXhH5x7GejyQmjT", "SSwpkEEcbUqx4vtoEByFjSkhKdCT862DNVb52nZg1UZ", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/nine-decimals-pool.bin")) as &[u8]),
+            ("C5MQPbuYwVKN5VNCYkSLC8iaUkgWbM2yPxpeMhhsXukm", "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/nine-decimals-vault-a.bin")) as &[u8]),
+            ("svkSYboqedQUS7zLxKx7VZjPJ6QAcpBQixFDdUkRCfq", "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/nine-decimals-vault-b.bin")) as &[u8]),
+            ("93atppqNN81mBaJSmPdypCtxFDYcDLCvwLD8m3T8ozm5", "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/nine-decimals-admin-a.bin")) as &[u8]),
+            ("zDitKkv2s1Ao7jYL9R8C8KRnM7ogg5Uex9N6PhTBWfX", "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/nine-decimals-admin-b.bin")) as &[u8]),
+        ],
+    ),
+    (
+        "amp-one-high-fee",
+        "8uBqLjfRrwKxDG92nxDVGbkhbsZfaBqJ8Y2wJoXuHmHU",
+        (483926049, 1797796659, 1120),
+        &[
+            ("8uBqLjfRrwKxDG92nxDVGbkhbsZfaBqJ8Y2wJoXuHmHU", "SSwpkEEcbUqx4vtoEByFjSkhKdCT862DNVb52nZg1UZ", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/amp-one-high-fee-pool.bin")) as &[u8]),
+            ("DBgB7Bw7mQ5Qk7VVcV51qL8FyLDsJDHV5bnJNsPSwVgL", "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/amp-one-high-fee-vault-a.bin")) as &[u8]),
+            ("3efHXgB12zP1EzKivsYTZeqAWc5YYCio9Dri9XATFsu3", "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/amp-one-high-fee-vault-b.bin")) as &[u8]),
+            ("wtQpfbQrUR36eEiuNsS2oGe3XuUuVxysSndRXQbxxHm", "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/amp-one-high-fee-admin-a.bin")) as &[u8]),
+            ("9T9BQYBSzuNTAD3muBj4rFmhW5jX335KFiKSEJNiZ5Us", "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/amp-one-high-fee-admin-b.bin")) as &[u8]),
+        ],
+    ),
+    (
+        "eight-decimals",
+        "RajgMbScQbqqrdJfR2rxfHJiTiY5b6bJ2tTXiF4aPxy",
+        (483926110, 1797796671, 1120),
+        &[
+            ("RajgMbScQbqqrdJfR2rxfHJiTiY5b6bJ2tTXiF4aPxy", "SSwpkEEcbUqx4vtoEByFjSkhKdCT862DNVb52nZg1UZ", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/eight-decimals-pool.bin")) as &[u8]),
+            ("725ZA3fhyBAKb5iopNRrcbSuQa3LXA1656Q3mBvYPxeg", "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/eight-decimals-vault-a.bin")) as &[u8]),
+            ("GLA6i1dSZpUfk2f9Nj8uiG7xyDdAR2reff8oEiZH3617", "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/eight-decimals-vault-b.bin")) as &[u8]),
+            ("4p1XHexGxhqB6jE7jZHN3MPvBVkHgMwz5iHBoZ7so3TN", "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/eight-decimals-admin-a.bin")) as &[u8]),
+            ("FHC91Dckp3E78mVfiiBBUrAhqLJ6LP5XkrCKVkNswGwU", "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/eight-decimals-admin-b.bin")) as &[u8]),
+        ],
+    ),
+]

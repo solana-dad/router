@@ -62,11 +62,12 @@ use dad_venue::{Address, Mode, Pool, Venue};
 use dad_wire::SwapError;
 
 /// Each public venue, and the recorded case of one of its pools of SOL.
-fn venues() -> [(&'static dyn Venue, &'static str); 18] {
+fn venues() -> [(&'static dyn Venue, &'static str); 19] {
     [
         (&dad_venue_byreal::MODULE, "byreal-sol-usd1"),
         (&dad_venue_deriverse::MODULE, "deriverse-sol-usdc"),
         (&dad_venue_dlmm_pro::MODULE, "dlmm-pro-sol-usdc"),
+        (&dad_venue_gavel::MODULE, "gavel-deep"),
         (&dad_venue_manifest::MODULE, "manifest-sol-usdc"),
         (&dad_venue_heaven::MODULE, "heaven-sol"),
         (
@@ -338,8 +339,13 @@ fn one_atom_over(
     let at_the_floor = why.starts_with(&format!("InstructionError({swap}, Custom({}))", {
         SwapError::ClaimBelowFloor.code()
     })) && why.contains(&format!("Program {} failed", deploy.program));
+    // Gavel reports a failed minimum as a builtin error, not a custom code.
+    let gavel_minimum = venue == dad_venue_gavel::MODULE.info().program
+        && why == format!(
+            "InstructionError({swap}, InvalidArgument) | Program {venue} failed: invalid program argument"
+        );
     assert!(
-        at_the_floor || is_an_error_of(&why, &venue),
+        at_the_floor || is_an_error_of(&why, &venue) || gavel_minimum,
         "{what}: one atom over: {why}"
     );
 }
@@ -517,7 +523,7 @@ fn every_venues_leg_inside_a_route_pays_its_quote() {
     assert_eq!(ran.len(), 4 * venues().len() + exact_out);
     assert_eq!(fed.len(), venues().len());
     // Every venue that pins an output pins a buy of its coin here.
-    assert_eq!((exact_out, pinning), (13, 13));
+    assert_eq!((exact_out, pinning), (14, 14));
 }
 
 /// **A leg second in a route is fed what the leg before it delivered**:

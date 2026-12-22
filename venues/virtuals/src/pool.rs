@@ -143,20 +143,32 @@ impl VirtualsPool {
         Ok(buy)
     }
 
-    /// **The trade a query asks for**, as the program prices it: a buy by
-    /// what it receives, a sale by what it gives.
-    pub fn traded(&self, q: &Query<'_>) -> Result<Trade, Refusal> {
+    /// The curve a query's way has something to trade on: refused with no
+    /// coin to leave behind a buy, or no VIRTUAL to pay a sale, whatever the
+    /// amount.
+    fn to_trade(&self, q: &Query<'_>) -> Result<(bool, Curve), Refusal> {
         let buy = self.way(q)?;
-        match (buy, q.mode) {
-            (true, Mode::ExactIn) => return Err(Refusal::Unsupported(PINS_A_BUY)),
-            (false, Mode::ExactOut) => return Err(Refusal::Unsupported(PINS_NO_SALE)),
-            _ => {}
+        let curve = self.curve(q.accounts)?;
+        if (buy && curve.y < 2) || (!buy && curve.held == 0) {
+            return Err(Refusal::NoDepth);
+        }
+        Ok((buy, curve))
+    }
+
+    /// **The trade a query asks for**, as the program prices it: the coins
+    /// it moves, and the VIRTUAL. A buy of a given input is the most coins
+    /// it pays for, and its trade says what it spends of it.
+    pub fn traded(&self, q: &Query<'_>) -> Result<(u64, Trade), Refusal> {
+        let buy = self.way(q)?;
+        if !buy && q.mode == Mode::ExactOut {
+            return Err(Refusal::Unsupported(PINS_NO_SALE));
         }
         let curve = self.curve(q.accounts)?;
-        if buy {
-            curve.buy(q.amount)
-        } else {
-            curve.sell(q.amount)
+        let of = |trade: Option<Trade>| trade.map(|trade| (q.amount, trade));
+        match (buy, q.mode) {
+            (true, Mode::ExactIn) => curve.buy_within(q.amount),
+            (true, Mode::ExactOut) => of(curve.buy(q.amount)),
+            (false, _) => of(curve.sell(q.amount)),
         }
         .ok_or(Refusal::NoDepth)
     }
@@ -176,7 +188,6 @@ impl VirtualsPool {
     }
 }
 
-const PINS_A_BUY: &str = "the program pins the output of a buy, not its input";
 const PINS_NO_SALE: &str = "the program pins no output of a sale";
 
 impl Pool for VirtualsPool {
@@ -201,26 +212,26 @@ impl Pool for VirtualsPool {
         self.vaults().to_vec()
     }
 
+    /// A buy of a given input spends it, or less by what buys no other coin.
+    fn keeps_input(&self, input: &Address) -> bool {
+        *input == self.quote.mint
+    }
+
     fn quote(&self, q: &Query<'_>) -> Result<Quoted, Refusal> {
-        let trade = self.traded(q)?;
+        let (coins, trade) = self.traded(q)?;
+        let bought = q.input == self.quote.mint && q.mode == Mode::ExactIn;
         Ok(Quoted {
-            amount: trade.amount,
+            amount: if bought { coins } else { trade.amount },
             fee_amount: trade.fee,
             fee_mint: VIRTUAL_MINT,
             walk_steps: None,
         })
     }
 
-    /// Answered on both sides in both modes, a buy's input included, which
+    /// Answered on both sides in both modes, a sale's output included, which
     /// no instruction pins.
     fn at_spot(&self, q: &Query<'_>) -> Result<u64, Refusal> {
-        let buy = self.way(q)?;
-        let curve = self.curve(q.accounts)?;
-        // Nothing to trade that way at any amount: a curve with no coin to
-        // leave behind, or with no VIRTUAL to pay a sale.
-        if (buy && curve.y < 2) || (!buy && curve.held == 0) {
-            return Err(Refusal::NoDepth);
-        }
+        let (buy, curve) = self.to_trade(q)?;
         let (n, d) = curve.rate(buy);
         match q.mode {
             Mode::ExactIn => at_rate(q.amount, &n, &d, true),
@@ -232,12 +243,24 @@ impl Pool for VirtualsPool {
     /// **An atom of VIRTUAL, where the program pins the amount**: a sale is
     /// rounded up by less than one and its fee down by less than one, and so
     /// is a buy's cost and its fee; the answer is rounded the trader's way
-    /// already. Nothing for the amounts it pins on neither side.
+    /// already. A buy of a given input is paid those two atoms in coins,
+    /// until its own impact is more ([`Curve::buy_bound`]). Nothing for a
+    /// sale's output, which the program does not pin.
     fn small_trade_bound(&self, q: &Query<'_>) -> u64 {
-        let pinned = (q.input == self.quote.mint) == (q.mode == Mode::ExactOut);
-        u64::from(pinned && self.at_spot(q).is_ok())
+        let Ok((buy, curve)) = self.to_trade(q) else {
+            return 0;
+        };
+        match (buy, q.mode) {
+            (true, Mode::ExactIn) => curve.buy_bound(q.amount),
+            (true, Mode::ExactOut) | (false, Mode::ExactIn) => 1,
+            (false, Mode::ExactOut) => 0,
+        }
     }
 
+    /// **A buy of a given input is the program's one buy**: the quote's
+    /// coins, for the input at most. A route writes what the step before
+    /// delivered as that most. The program sells those coins or refuses:
+    /// the request's slippage has no part in it.
     fn leg(&self, req: &LegReq, accounts: &dyn Accounts, _clock: &Clock) -> Result<Leg, Decline> {
         let buy = if req.input == self.quote.mint && req.output == self.base.mint {
             true
@@ -252,10 +275,8 @@ impl Pool for VirtualsPool {
                 "the program pays only the wallet that signs",
             ));
         }
-        match (buy, req.mode) {
-            (true, Mode::ExactIn) => return Err(Decline::Layout(PINS_A_BUY)),
-            (false, Mode::ExactOut) => return Err(Decline::ExactOutShape(PINS_NO_SALE)),
-            _ => {}
+        if !buy && req.mode == Mode::ExactOut {
+            return Err(Decline::ExactOutShape(PINS_NO_SALE));
         }
         if !self.state.trades() {
             return Err(Decline::Layout(
@@ -277,9 +298,13 @@ impl Pool for VirtualsPool {
             quote_vault: self.quote_vault,
         };
         let (swap, amount_in_at, source, destination, units) = if buy {
+            let (most, most_at) = match req.mode {
+                Mode::ExactIn => (req.amount_in, Some(trade::LIMIT_AT)),
+                Mode::ExactOut => (req.max_in(), None),
+            };
             (
-                trade::buy(&named, req.amount_out, req.max_in()),
-                None,
+                trade::buy(&named, req.amount_out, most),
+                most_at,
                 own_quote,
                 own_coins,
                 self.buy_units(req.amount_out, accounts),

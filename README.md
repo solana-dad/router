@@ -13,6 +13,7 @@ reference](docs/reference/http.md) and [the settings](docs/settings.md).
 
 | Folder | Venue |
 |---|---|
+| `venues/add-decimals` | Saber (Decimals): wrappers that mint a token of more decimals against the one they hold, and give it back, at a fixed rate |
 | `venues/archer` | Archer: a batch-auction order book of maker books, quoted from the resting levels |
 | `venues/boop-fun` | Boop.fun: one launch curve per coin, paid in native SOL, until it graduates |
 | `venues/byreal` | Byreal: concentrated liquidity, a fixed fee taken from the input |
@@ -30,6 +31,7 @@ reference](docs/reference/http.md) and [the settings](docs/settings.md).
 | `venues/meteora-dbc` | Meteora DBC: launch curves of up to twenty segments that migrate into a pool when complete |
 | `venues/meteora-dlmm` | Meteora DLMM: liquidity in single-price bins, with a fee that grows with the bins crossed |
 | `venues/moonit` | Moonit: one launch curve per coin, paid in native SOL |
+| `venues/openbook-v2` | OpenBook V2: an order book, quoted by walking the resting orders and taken in whole lots |
 | `venues/orca-whirlpool` | Orca Whirlpool: concentrated liquidity under a fixed or adaptive fee |
 | `venues/pancakeswap` | PancakeSwap: concentrated liquidity, a fixed fee taken from the input |
 | `venues/pumpfun` | Pump.fun: the bonding curve |
@@ -39,6 +41,7 @@ reference](docs/reference/http.md) and [the settings](docs/settings.md).
 | `venues/raydium-launchlab` | Raydium LaunchLab: launch curves that migrate into a CPMM pool |
 | `venues/raydium-v4` | Raydium AMM v4: constant-product pools priced on their vaults |
 | `venues/rise` | Rise: one floor-price market per coin, minted and burnt on its curve against a collateral |
+| `venues/saber` | Saber: stable-swap pools of two vaults, the amplification's ramp, the trade fee on the output and the admin's share of it |
 | `venues/sendfun-amm` | send.fun AMM: constant-product pools of a send.fun coin against wrapped SOL |
 | `venues/sendfun-launchpad` | send.fun Launchpad: one launch curve per coin, paid in wrapped SOL until it moves to send.fun AMM |
 | `venues/trends` | Trends: one launch curve per coin, paid in wrapped SOL until it moves to Raydium CPMM |

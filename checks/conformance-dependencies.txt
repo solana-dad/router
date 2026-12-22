@@ -10,6 +10,7 @@ dad-swap-admin          # the admin tool's rows and instructions, rehearsed on a
 dad-token               # the token programs' addresses and rules, as the modules read them
 dad-tx                  # the bench sends the bytes this crate writes, under the limits it declares
 dad-venue               # the contract the modules are held to
+dad-venue-add-decimals  # a module under proof
 dad-venue-meteora-damm-v1  # a module under proof
 dad-venue-archer       # a module under proof
 dad-venue-boop-fun     # a module under proof
@@ -27,6 +28,7 @@ dad-venue-meteora-damm-v2  # a module under proof
 dad-venue-meteora-dbc   # a module under proof
 dad-venue-meteora-dlmm  # a module under proof
 dad-venue-moonit        # a module under proof
+dad-venue-openbook-v2   # a module under proof
 dad-venue-orca-whirlpool  # a module under proof
 dad-venue-pancakeswap   # a module under proof
 dad-venue-pumpfun       # a module under proof
@@ -36,6 +38,7 @@ dad-venue-raydium-cpmm  # a module under proof
 dad-venue-raydium-launchlab  # a module under proof
 dad-venue-raydium-v4    # a module under proof
 dad-venue-rise         # a module under proof
+dad-venue-saber         # a module under proof
 dad-venue-sendfun-amm  # a module under proof
 dad-venue-sendfun-launchpad  # a module under proof
 dad-venue-trends       # a module under proof

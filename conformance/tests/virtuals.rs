@@ -4,23 +4,30 @@
 //! longest for, a thin one, one that never launched and one that moved to
 //! its pool) is opened by the module from the bench's accounts. The module
 //! quotes, builds, and the program runs what it built with a slippage of
-//! zero: a buy by what it receives, a sale by what it gives. A limit one
-//! atom tighter than what the program moves reverts.
+//! zero: a buy by what it receives and by what it may spend, a sale by what
+//! it gives. A limit one atom tighter than what the program moves reverts.
+//! A buy of an amount to spend also runs in every place of a route through
+//! the deployed `swap` program.
 
 use std::sync::Arc;
 
+use dad_assembler::{Built, Declined, Form};
 use dad_conformance::bench::WALLETS;
 use dad_conformance::proof::{
     holds, names, one_atom_short, quote, recorded, request, swap, swap_alone, trades_by_its_bytes,
     unaccounted, with_input,
 };
+use dad_conformance::route::{chain, land, step, Ask, Market};
 use dad_conformance::{Bench, Case};
+use dad_search::route::Step;
+use dad_token::address::{TOKEN_PROGRAM, WRAPPED_SOL_MINT};
+use dad_token::pda::ata;
 use dad_venue::{
-    check, Address, Candidate, Decline, LegReq, Mode, Pool, Refusal, Role, Venue, Walk,
+    check, Address, Candidate, Decline, LegReq, Mode, Pool, Query, Refusal, Role, Venue, Walk,
 };
 use dad_venue_virtuals::accounts::CurveState;
-use dad_venue_virtuals::program::PROGRAM;
-use dad_venue_virtuals::MODULE;
+use dad_venue_virtuals::program::{PROGRAM, VIRTUAL_MINT};
+use dad_venue_virtuals::{VirtualsPool, MODULE};
 
 const CASES: &str = "virtuals-";
 
@@ -39,6 +46,21 @@ const LADDER: [u64; 9] = [
     100_000_000_000_000,
     400_000_000_000_000,
     100_000_000_000_000_000,
+];
+
+/// The VIRTUAL a buy is given to spend, an amount no cost and its fee add up
+/// to (100 past a multiple of 101) among them.
+const BUDGETS: [u64; 10] = [
+    1,
+    22,
+    100,
+    10_000,
+    1_000_099,
+    1_000_000_007,
+    77_777_777_777,
+    1_000_000_000_000,
+    30_000_000_000_000,
+    u64::MAX / 4,
 ];
 
 /// The amount the program pins: what a buy receives, what a sale gives.
@@ -196,8 +218,406 @@ fn a_swap_moves_what_the_module_quoted_to_the_atom() {
     );
 }
 
+/// **An amount to spend buys what the module quoted, to the atom, and
+/// spends what it says**, at every size on every curve: the amount, or an
+/// atom of VIRTUAL less, which stays with the trader; more on a curve all
+/// but emptied, by less than one more atom of the coin costs. That atom more
+/// is refused by the program at that amount.
+#[test]
+fn an_amount_to_spend_buys_what_the_module_quoted_to_the_atom() {
+    let (mut ran_all, mut left) = (0, [0; 3]);
+    for (name, case, fresh) in trading() {
+        let pool = VirtualsPool::at(pool_of(&case), &fresh.chain()).unwrap();
+        for budget in BUDGETS {
+            let what = format!("{name}: {budget} to spend");
+            let q = Query {
+                accounts: &fresh.chain(),
+                clock: &fresh.clock(),
+                input: VIRTUAL_MINT,
+                amount: budget,
+                mode: Mode::ExactIn,
+                walk: Walk::WIDEST,
+            };
+            let (coins, trade) = pool
+                .traded(&q)
+                .unwrap_or_else(|refusal| panic!("{what}: {refusal}"));
+            assert_eq!(pool.quote(&q).unwrap().amount, coins, "{what}");
+            let req = request(&fresh, &pool, &VIRTUAL_MINT, budget, coins, Mode::ExactIn);
+            one_atom_short(&fresh, &pool, &req, PAST_THE_LIMIT)
+                .unwrap_or_else(|why| panic!("{what}: an atom more: {why}"));
+            let mut bench = fresh.clone();
+            let ran = swap(&mut bench, &pool, &req)
+                .unwrap_or_else(|decline| panic!("{what}: {decline}"))
+                .ran()
+                .unwrap_or_else(|why| panic!("{what}: quoted {coins}: {why}"));
+            holds(&bench, &case, &pool, &req, &ran, (trade.amount, coins))
+                .unwrap_or_else(|why| panic!("{what}: {why}"));
+            assert_eq!(
+                (
+                    ran.outcome.token_delta(&ran.leg.source),
+                    ran.outcome.token_delta(&ran.leg.destination),
+                ),
+                (-i128::from(trade.amount), i128::from(coins)),
+                "{what}"
+            );
+            // Two atoms or more only where the curve is all but emptied, and
+            // an atom of its coin costs more than one.
+            let over = budget - trade.amount;
+            let next = pool
+                .traded(&Query {
+                    amount: coins + 1,
+                    mode: Mode::ExactOut,
+                    ..q
+                })
+                .map_or(u64::MAX, |(_, next)| next.amount);
+            assert!(next > budget, "{what}");
+            assert!(over < 2 || next - trade.amount > 1, "{what}: {over} left");
+            left[usize::try_from(over.min(2)).unwrap()] += 1;
+            ran_all += 1;
+        }
+    }
+    assert_eq!((ran_all, left), (30, [24, 3, 3]), "buys run, atoms left");
+}
+
+/// The venue and the pools beside it in a route: USDC to VIRTUAL, and the
+/// coin to SOL, on two recorded CPMM pools whose other side is written over
+/// ([`paired`]).
+struct Scene {
+    market: Market,
+    curve: Arc<dyn Pool>,
+    into: Arc<dyn Pool>,
+    out: Arc<dyn Pool>,
+}
+
+const USDC: Address = Address::from_str_const("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
+const USD1: Address = Address::from_str_const("USD1ttGY1N17NEEHLmELoaybftRBUSErhqYiQzvEmuB");
+const CPMM: &dyn Venue = &dad_venue_raydium_cpmm::MODULE;
+
+impl Scene {
+    fn of(curve: &str) -> Scene {
+        let cases = [curve, "raydium-cpmm-sol-usdc", "raydium-cpmm-trade-5000"];
+        let mut market = Market::of(&cases);
+        let curve = market.pool(&MODULE);
+        let coin = curve.pair().base.mint;
+        paired(
+            &mut market,
+            USDC,
+            WRAPPED_SOL_MINT,
+            VIRTUAL_MINT,
+            50_000_000_000_000,
+        );
+        paired(&mut market, USD1, USD1, coin, 100_000_000_000_000);
+        let trading = |mint| {
+            let mut pools = market.pools(CPMM).into_iter();
+            pools
+                .find(|pool| pool.pair().side(&mint).is_some())
+                .unwrap()
+        };
+        let (into, out) = (trading(VIRTUAL_MINT), trading(coin));
+        Scene {
+            market,
+            curve,
+            into,
+            out,
+        }
+    }
+
+    /// The route of `amount` through `pools`, as it is built now.
+    fn built(
+        &self,
+        deploy: &dad_assembler::Deploy,
+        pools: &[&dyn Pool],
+        amount: u64,
+        slippage_bps: u32,
+    ) -> (Vec<Step>, Result<Built, Declined>) {
+        let input = if pools[0].key() == self.into.key() {
+            USDC
+        } else {
+            VIRTUAL_MINT
+        };
+        let steps = chain(&self.market.bench, pools, input, amount);
+        let route: Vec<_> = pools.iter().copied().zip(steps.iter().copied()).collect();
+        let ask = Ask {
+            slippage_bps,
+            ..Ask::EXACT_IN
+        };
+        let accounts = self.market.bench.chain();
+        let built = self
+            .market
+            .build(deploy, &[(&route, 10_000)], &ask, &accounts);
+        (steps, built)
+    }
+
+    fn fund(&mut self, mint: &Address, amount: u64) {
+        let trader = self.market.bench.trader;
+        self.market
+            .bench
+            .fund(&trader, mint, &TOKEN_PROGRAM, amount)
+            .unwrap();
+    }
+
+    fn own(&self, mint: &Address) -> Address {
+        ata(&self.market.bench.trader, &TOKEN_PROGRAM, mint).unwrap()
+    }
+
+    /// The coins `given` VIRTUAL are quoted at, and what they cost.
+    fn bought(&self, given: u64) -> (u64, u64) {
+        let bench = &self.market.bench;
+        let curve = VirtualsPool::at(self.curve.key(), &bench.chain()).unwrap();
+        let (coins, trade) = curve
+            .traded(&Query {
+                accounts: &bench.chain(),
+                clock: &bench.clock(),
+                input: VIRTUAL_MINT,
+                amount: given,
+                mode: Mode::ExactIn,
+                walk: Walk::WIDEST,
+            })
+            .unwrap();
+        (coins, trade.amount)
+    }
+}
+
+/// **A recorded CPMM pool of `known`, its side of `from` made one of `to`**:
+/// the mint its account names, and a vault that holds `amount` of it.
+/// Everything the program checks a pool by stays as it was.
+fn paired(market: &mut Market, known: Address, from: Address, to: Address, amount: u64) {
+    let mut pools = market.pools(CPMM).into_iter();
+    let key = pools
+        .find(|pool| pool.pair().side(&known).is_some())
+        .expect("a pool of the mint")
+        .key();
+    let bench = &mut market.bench;
+    let mut pool = bench.account(&key).unwrap();
+    let side = [168, 200]
+        .into_iter()
+        .position(|at| pool.data[at..at + 32] == from.to_bytes())
+        .expect("a side of the pool");
+    pool.data[168 + 32 * side..][..32].copy_from_slice(&to.to_bytes());
+    let vault = Address::try_from(&pool.data[72 + 32 * side..][..32]).unwrap();
+    bench.svm.set_account(key, pool).unwrap();
+    let mut held = bench.account(&vault).unwrap();
+    held.data[..32].copy_from_slice(&to.to_bytes());
+    held.data[64..72].copy_from_slice(&amount.to_le_bytes());
+    // Not wrapped SOL any more.
+    held.data[109..121].fill(0);
+    bench.svm.set_account(vault, held).unwrap();
+}
+
+/// **An amount to spend buys the quote in every place of a route**, through
+/// the deployed `swap` program and on the curve's own: alone, with a row for
+/// the venue and without one; first, its coins sold for SOL after it; last,
+/// for what USDC was swapped into; and in the middle. The trader receives
+/// the quote of the last step to the atom, the curve is paid what the module
+/// says, and what is left of the VIRTUAL stays in the trader's account,
+/// which the route leaves open.
+#[test]
+fn an_amount_to_spend_buys_its_quote_in_every_place_of_a_route() {
+    let mut left_all = std::collections::BTreeSet::new();
+    let mut landed_all = 0;
+    for (name, _, _) in trading() {
+        for (place, amounts) in [
+            ("direct", [1_000_000_033, 100, 77_777_777_777]),
+            ("alone", [1_000_000_033, 100, 77_777_777_777]),
+            ("first", [1_000_000_033, 5_000_100, 77_777_777_777]),
+            ("last", [1_000_000, 3_333_333, 40_000_007]),
+            ("middle", [1_000_000, 3_333_333, 40_000_007]),
+        ] {
+            for amount in amounts {
+                let what = format!("{name}: {place}, {amount}");
+                let mut scene = Scene::of(&name);
+                let deploy = match place {
+                    "direct" => scene.market.deploy(&[]),
+                    _ => scene.market.deploy(&[&MODULE, CPMM]),
+                };
+                let (into, curve, out) =
+                    (scene.into.clone(), scene.curve.clone(), scene.out.clone());
+                let pools: &[&dyn Pool] = match place {
+                    "first" => &[&*curve, &*out],
+                    "last" => &[&*into, &*curve],
+                    "middle" => &[&*into, &*curve, &*out],
+                    _ => &[&*curve],
+                };
+                let after_another = matches!(place, "last" | "middle");
+                let input = if after_another { USDC } else { VIRTUAL_MINT };
+                scene.fund(&input, amount);
+                let (steps, built) = scene.built(&deploy, pools, amount, 0);
+                let built = built.unwrap_or_else(|why| panic!("{what}: {why:?}"));
+                let form = match place {
+                    "direct" => Form::Direct,
+                    _ => Form::Route,
+                };
+                assert_eq!(built.form, form, "{what}");
+                let landed = land(&scene.market, &built, &built.instructions)
+                    .unwrap_or_else(|why| panic!("{what}: {why}"));
+
+                let given = steps[usize::from(after_another)].amount_in;
+                let (coins, spent) = scene.bought(given);
+                assert_eq!(steps[usize::from(after_another)].amount_out, coins);
+                let left = given - spent;
+                left_all.insert(left);
+                let rent = landed.outcome.lamport_delta(&scene.own(&VIRTUAL_MINT));
+                let moved = |mint: &Address| landed.outcome.token_delta(&scene.own(mint));
+                let coin = curve.pair().base.mint;
+                if after_another {
+                    assert_eq!(moved(&USDC), -i128::from(amount), "{what}");
+                    assert_eq!(moved(&VIRTUAL_MINT), i128::from(left), "{what}");
+                    // The account the route made is there after it.
+                    assert!(rent > 0, "{what}");
+                } else {
+                    assert_eq!(moved(&VIRTUAL_MINT), -i128::from(spent), "{what}");
+                }
+                let paid = i128::from(steps.last().unwrap().amount_out);
+                if matches!(place, "first" | "middle") {
+                    assert_eq!(moved(&coin), 0, "{what}");
+                    let trader = scene.market.bench.trader;
+                    let gained = landed.outcome.lamport_delta(&trader) + rent;
+                    assert_eq!(gained + i128::from(landed.outcome.fee), paid, "{what}");
+                } else {
+                    assert_eq!(moved(&coin), paid, "{what}");
+                }
+                landed_all += 1;
+            }
+        }
+    }
+    assert_eq!(landed_all, 45);
+    assert_eq!(left_all.into_iter().collect::<Vec<_>>(), [0, 1]);
+}
+
+/// **A sale on one curve pays for a buy on another**, both as recorded:
+/// what the buy receives is its quote to the atom.
+#[test]
+fn a_sale_on_one_curve_pays_for_a_buy_on_another() {
+    for (sold, bought) in [
+        ("virtuals-deep", "virtuals-searched"),
+        ("virtuals-searched", "virtuals-deep"),
+    ] {
+        let mut market = Market::of(&[sold, bought]);
+        let deploy = market.deploy(&[&MODULE]);
+        let of = |name: &str| {
+            let case = Case::load(&dad_conformance::proof::cases_dir().join(name)).unwrap();
+            let key = pool_of(&case);
+            let mut pools = market.pools(&MODULE).into_iter();
+            pools.find(|pool| pool.key() == key).unwrap()
+        };
+        let (first, second) = (of(sold), of(bought));
+        let (from, to) = (first.pair().base.mint, second.pair().base.mint);
+        let amount = 1_234_567_890_123;
+        let trader = market.bench.trader;
+        market
+            .bench
+            .fund(&trader, &from, &TOKEN_PROGRAM, amount)
+            .unwrap();
+        let steps = chain(&market.bench, &[&*first, &*second], from, amount);
+        let route = [(&*first, steps[0]), (&*second, steps[1])];
+        let accounts = market.bench.chain();
+        let built = market
+            .build(&deploy, &[(&route, 10_000)], &Ask::EXACT_IN, &accounts)
+            .unwrap();
+        assert_eq!(built.form, Form::Route);
+        let landed = land(&market, &built, &built.instructions).unwrap();
+        let moved = |mint: &Address| {
+            landed
+                .outcome
+                .token_delta(&ata(&trader, &TOKEN_PROGRAM, mint).unwrap())
+        };
+        assert_eq!(moved(&from), -i128::from(amount));
+        assert_eq!(moved(&to), i128::from(steps[1].amount_out));
+        assert!((0..=1).contains(&moved(&VIRTUAL_MINT)));
+    }
+}
+
+/// **What a buy receives is fixed when it is built**: fed less than its
+/// coins cost, or landed on a curve that sold first, the program refuses it
+/// and the transaction with it, whatever slippage the request accepts; fed
+/// more, it buys the same coins and the rest stays with the trader.
+#[test]
+fn a_buy_receives_its_quote_or_nothing() {
+    let refused = format!("Custom({PAST_THE_LIMIT})");
+    let amount = 3_333_333;
+    // The VIRTUAL the first pool holds when the route lands, against what
+    // it held when it was built.
+    for (held, lands) in [
+        (50_000_000_000_000, true),
+        (50_200_000_000_000, true),
+        (49_800_000_000_000, false),
+    ] {
+        let mut scene = Scene::of("virtuals-deep");
+        let deploy = scene.market.deploy(&[&MODULE, CPMM]);
+        let (into, curve) = (scene.into.clone(), scene.curve.clone());
+        scene.fund(&USDC, amount);
+        let (steps, built) = scene.built(&deploy, &[&*into, &*curve], amount, 100);
+        let built = built.unwrap();
+        paired(&mut scene.market, USDC, VIRTUAL_MINT, VIRTUAL_MINT, held);
+        let landed = land(&scene.market, &built, &built.instructions);
+        if !lands {
+            let why = landed
+                .err()
+                .unwrap_or_else(|| panic!("fed less than the coins cost"));
+            assert!(why.contains(&refused), "{why}");
+            continue;
+        }
+        let landed = landed.unwrap();
+        let given = chain(&scene.market.bench, &[&*into], USDC, amount)[0].amount_out;
+        let (_, spent) = scene.bought(steps[1].amount_in);
+        let moved = |mint: &Address| landed.outcome.token_delta(&scene.own(mint));
+        let coin = curve.pair().base.mint;
+        assert_eq!(moved(&coin), i128::from(steps[1].amount_out));
+        assert_eq!(moved(&VIRTUAL_MINT), i128::from(given - spent));
+        assert_eq!(held > 50_000_000_000_000, given - spent > 1);
+    }
+    // Another buy lands first.
+    for rows in [&[][..], &[&MODULE as &dyn Venue][..]] {
+        let mut scene = Scene::of("virtuals-deep");
+        let deploy = scene.market.deploy(rows);
+        let curve = scene.curve.clone();
+        let budget = 1_000_000_000;
+        scene.fund(&VIRTUAL_MINT, budget);
+        let (_, built) = scene.built(&deploy, &[&*curve], budget, 1_000);
+        let built = built.unwrap();
+        let (coins, _) = scene.bought(budget);
+        let bench = &mut scene.market.bench;
+        let first = request(bench, &*curve, &VIRTUAL_MINT, budget, coins, Mode::ExactIn);
+        swap(bench, &*curve, &first).unwrap().ran().unwrap();
+        scene.fund(&VIRTUAL_MINT, budget);
+        let landed = land(&scene.market, &built, &built.instructions);
+        let why = landed
+            .err()
+            .unwrap_or_else(|| panic!("the coins cost more"));
+        assert!(why.contains(&refused), "{why}");
+    }
+}
+
+/// **An exact output of coins, two steps before it**: the first step is
+/// asked for what the coins cost, and the trader receives them to the atom.
+#[test]
+fn an_exact_output_of_coins_after_another_step_is_received() {
+    let mut scene = Scene::of("virtuals-deep");
+    let deploy = scene.market.deploy(&[&MODULE, CPMM]);
+    let (into, curve) = (scene.into.clone(), scene.curve.clone());
+    let bench = &scene.market.bench;
+    let coins = 7_000_000_007;
+    let second = step(bench, &*curve, VIRTUAL_MINT, coins, Mode::ExactOut);
+    let first = step(bench, &*into, USDC, second.amount_in, Mode::ExactOut);
+    scene.fund(&USDC, first.amount_in);
+    let route = [(&*into, first), (&*curve, second)];
+    let ask = Ask {
+        mode: Mode::ExactOut,
+        ..Ask::EXACT_IN
+    };
+    let accounts = scene.market.bench.chain();
+    let built = scene
+        .market
+        .build(&deploy, &[(&route, 10_000)], &ask, &accounts)
+        .unwrap();
+    let landed = land(&scene.market, &built, &built.instructions).unwrap();
+    let moved = |mint: &Address| landed.outcome.token_delta(&scene.own(mint));
+    assert_eq!(moved(&second.output), i128::from(coins));
+    assert_eq!(moved(&USDC), -i128::from(first.amount_in));
+}
+
 /// **What the program cannot do is said, and no leg is built for it**: an
-/// input pinned on a buy, an output on a sale, another wallet paid. A leg
+/// output pinned on a sale, another wallet paid. A leg
 /// for another payer runs.
 #[test]
 fn what_the_program_cannot_do_has_no_leg() {
@@ -209,15 +629,18 @@ fn what_the_program_cannot_do_has_no_leg() {
         let another = dad_conformance::bench::wallet(WALLETS - 1);
         for buy in [true, false] {
             let input = if buy { pair.quote.mint } else { pair.base.mint };
-            let other = if buy { Mode::ExactIn } else { Mode::ExactOut };
-            assert!(matches!(
-                quote(&fresh, &*pool, &input, 1_000_000, other, Walk::WIDEST),
-                Err(Refusal::Unsupported(_))
-            ));
             let req = asked(&fresh, &*pool, buy, 1_000_000_000, 1_000_000_000);
-            assert!(pool
-                .leg(&LegReq { mode: other, ..req }, &chain, &clock)
-                .is_err());
+            if !buy {
+                let mode = Mode::ExactOut;
+                assert!(matches!(
+                    quote(&fresh, &*pool, &input, 1_000_000, mode, Walk::WIDEST),
+                    Err(Refusal::Unsupported(_))
+                ));
+                assert!(matches!(
+                    pool.leg(&LegReq { mode, ..req }, &chain, &clock),
+                    Err(Decline::ExactOutShape(_))
+                ));
+            }
             let to = LegReq {
                 recipient: another,
                 ..req

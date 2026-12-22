@@ -295,6 +295,7 @@ dependencies = [
  "dad-source",
  "dad-testkit",
  "dad-venue",
+ "dad-venue-add-decimals",
  "dad-venue-archer",
  "dad-venue-boop-fun",
  "dad-venue-byreal",
@@ -312,6 +313,7 @@ dependencies = [
  "dad-venue-meteora-dbc",
  "dad-venue-meteora-dlmm",
  "dad-venue-moonit",
+ "dad-venue-openbook-v2",
  "dad-venue-orca-whirlpool",
  "dad-venue-pancakeswap",
  "dad-venue-pumpfun",
@@ -321,6 +323,7 @@ dependencies = [
  "dad-venue-raydium-launchlab",
  "dad-venue-raydium-v4",
  "dad-venue-rise",
+ "dad-venue-saber",
  "dad-venue-sendfun-amm",
  "dad-venue-sendfun-launchpad",
  "dad-venue-trends",
@@ -535,6 +538,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "dad-venue-add-decimals"
+version = "0.1.0"
+dependencies = [
+ "dad-token",
+ "dad-venue",
+]
+
+[[package]]
 name = "dad-venue-archer"
 version = "0.1.0"
 dependencies = [
@@ -718,6 +729,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "dad-venue-openbook-v2"
+version = "0.1.0"
+dependencies = [
+ "dad-token",
+ "dad-venue",
+]
+
+[[package]]
 name = "dad-venue-orca-whirlpool"
 version = "0.1.1"
 dependencies = [
@@ -827,6 +846,15 @@ dependencies = [
  "dad-token",
  "dad-venue",
  "dad-wire",
+]
+
+[[package]]
+name = "dad-venue-saber"
+version = "0.1.0"
+dependencies = [
+ "dad-num",
+ "dad-token",
+ "dad-venue",
 ]
 
 [[package]]

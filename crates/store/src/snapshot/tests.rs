@@ -1247,7 +1247,10 @@ fn started(w: &mut Writer<'_>, first: u64) -> bool {
 /// damaged file; the account written during the save loaded verified).
 #[test]
 fn the_hole_a_load_leaves_ends_past_what_its_checked_blocks_hold() {
-    let (a, _) = store();
+    // The keys' hash is keyed the same at every run: under a random one, all
+    // 100 accounts miss the last shard once in some 600 runs.
+    let ledger = store().1;
+    let a = Store::with_secret(ledger, &[OWNER], 16, [1, 2, 3, 4, 5]);
     let mut w = a.writer().unwrap();
     let head = 1_000_000u64;
     w.slot(&slot(head));

@@ -25,7 +25,19 @@ struct Row {
 }
 
 /// Each folder of `venues/`, and its row.
-const ROWS: [Row; 30] = [
+const ROWS: [Row; 33] = [
+    Row {
+        folder: "add-decimals",
+        dex: "Saber (Decimals)",
+        aliases: &[],
+        words: [
+            "vault_cp",
+            "vault_balances",
+            "numeric",
+            "none",
+            "independent",
+        ],
+    },
     Row {
         folder: "archer",
         dex: "Archer",
@@ -153,6 +165,12 @@ const ROWS: [Row; 30] = [
         words: ["curve", "financials", "closed_form", "both", "curve"],
     },
     Row {
+        folder: "openbook-v2",
+        dex: "OpenBook V2",
+        aliases: &[],
+        words: ["walk", "walk", "numeric", "none", "walk"],
+    },
+    Row {
         folder: "orca-whirlpool",
         dex: "Orca Whirlpool",
         aliases: &["Orca", "OrcaWhirlpool", "whirlpool", "Orca V2", "OrcaV2"],
@@ -249,6 +267,18 @@ const ROWS: [Row; 30] = [
         dex: "Rise",
         aliases: &[],
         words: ["curve", "financials", "numeric", "none", "curve"],
+    },
+    Row {
+        folder: "saber",
+        dex: "Saber",
+        aliases: &[],
+        words: [
+            "vault_cp",
+            "vault_balances",
+            "numeric",
+            "none",
+            "independent",
+        ],
     },
     Row {
         folder: "sendfun-amm",
@@ -348,7 +378,7 @@ fn every_public_module_is_listed_in_todays_words() {
 /// go inside a route (`wireSafe`, as its module states a row of the `swap`
 /// program's config). Every one is `buildable` and `servable`, declines
 /// nothing, holds no pool, and has no verdict.
-const BEFORE_READY: [(&str, bool); 30] = [
+const BEFORE_READY: [(&str, bool); 33] = [
     ("PumpFun", true),
     ("PumpSwap", true),
     ("Raydium AMM V4", true),
@@ -370,6 +400,8 @@ const BEFORE_READY: [(&str, bool); 30] = [
     ("PancakeSwap", true),
     ("Meteora DLMM Pro", true),
     ("JupLend AMM", true),
+    ("Saber", true),
+    ("Saber (Decimals)", true),
     ("Boop.fun", true),
     ("MemeFun", true),
     ("Trends", true),
@@ -379,6 +411,7 @@ const BEFORE_READY: [(&str, bool); 30] = [
     ("send.fun Launchpad", true),
     ("Rise", true),
     ("Gavel", true),
+    ("OpenBook V2", true),
 ];
 
 /// **Before the router has started, `/venues` answers as it does while not

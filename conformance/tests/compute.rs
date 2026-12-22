@@ -43,6 +43,7 @@ use solana_account::Account as Stored;
 /// what its cases' names start with.
 fn modules() -> Vec<(&'static str, &'static dyn Venue)> {
     vec![
+        ("add-decimals", &dad_venue_add_decimals::MODULE),
         ("archer", &dad_venue_archer::MODULE),
         ("boop-fun", &dad_venue_boop_fun::MODULE),
         ("byreal", &dad_venue_byreal::MODULE),
@@ -60,6 +61,7 @@ fn modules() -> Vec<(&'static str, &'static dyn Venue)> {
         ("meteora-dbc", &dad_venue_meteora_dbc::MODULE),
         ("meteora-dlmm", &dad_venue_meteora_dlmm::MODULE),
         ("moonit", &dad_venue_moonit::MODULE),
+        ("openbook-v2", &dad_venue_openbook_v2::MODULE),
         ("orca-whirlpool", &dad_venue_orca_whirlpool::MODULE),
         ("pancakeswap", &dad_venue_pancakeswap::MODULE),
         ("pumpfun", &dad_venue_pumpfun::MODULE),
@@ -69,6 +71,7 @@ fn modules() -> Vec<(&'static str, &'static dyn Venue)> {
         ("raydium-launchlab", &dad_venue_raydium_launchlab::MODULE),
         ("raydium-v4", &dad_venue_raydium_v4::MODULE),
         ("rise", &dad_venue_rise::MODULE),
+        ("saber", &dad_venue_saber::MODULE),
         ("sendfun-amm", &dad_venue_sendfun_amm::MODULE),
         ("sendfun-launchpad", &dad_venue_sendfun_launchpad::MODULE),
         ("trends", &dad_venue_trends::MODULE),
@@ -160,7 +163,10 @@ struct Seen {
 /// the quote: a module whose venue's program checks the minimum against
 /// a release that can exceed what reaches the trader writes it that much
 /// higher ([`LegReq::min_out`]), and a request for the quote itself is
-/// one its program may refuse. The swap is held to pay the quote.
+/// one its program may refuse. The swap is held to pay the quote. A leg
+/// whose program pins the output though its input was given
+/// ([`Pool::keeps_input`]) buys what the request says: it is asked for the
+/// quote itself.
 fn requests(
     bench: &Bench,
     pool: &dyn Pool,
@@ -177,6 +183,8 @@ fn requests(
             Some((amount, paid.amount))
         })
         .collect();
+    let pinned = pool.info().pins(&pool.pair(), input) && pool.keeps_input(input);
+    let under = u64::from(!pinned);
     let mut ends: Vec<(u64, u64)> = priced
         .first()
         .into_iter()
@@ -192,7 +200,7 @@ fn requests(
             };
             let quoted = quote(bench, pool, input, asked, mode, Walk::WIDEST).ok()?;
             let (amount_in, pays, least) = match mode {
-                Mode::ExactIn => (asked, quoted.amount, quoted.amount.saturating_sub(1)),
+                Mode::ExactIn => (asked, quoted.amount, quoted.amount.saturating_sub(under)),
                 Mode::ExactOut => (quoted.amount, asked, asked),
             };
             let mut req = request(bench, pool, input, amount_in, least, mode);
@@ -306,6 +314,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
     assert_eq!(
         cases_held.into_iter().collect::<Vec<_>>(),
         [
+            ("add-decimals", 4),
             ("archer", 1),
             ("boop-fun", 5),
             ("byreal", 2),
@@ -323,6 +332,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("meteora-dbc", 18),
             ("meteora-dlmm", 15),
             ("moonit", 9),
+            ("openbook-v2", 5),
             ("orca-whirlpool", 10),
             ("pancakeswap", 3),
             ("pumpfun", 12),
@@ -332,15 +342,17 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("raydium-launchlab", 11),
             ("raydium-v4", 9),
             ("rise", 7),
+            ("saber", 7),
             ("sendfun-amm", 2),
             ("sendfun-launchpad", 3),
             ("trends", 4),
-            ("virtuals", 5)
+            ("virtuals", 5),
         ]
     );
     assert_eq!(
         not_swapped.into_iter().collect::<Vec<_>>(),
         [
+            ("add-decimals", 8),
             ("archer", 2),
             ("boop-fun", 13),
             ("deriverse", 2),
@@ -355,6 +367,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("meteora-dbc", 22),
             ("meteora-dlmm", 6),
             ("moonit", 12),
+            ("openbook-v2", 11),
             ("pancakeswap", 1),
             ("pumpfun", 19),
             ("pumpswap", 18),
@@ -363,10 +376,11 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("raydium-launchlab", 14),
             ("raydium-v4", 12),
             ("rise", 14),
+            ("saber", 18),
             ("sendfun-amm", 4),
             ("sendfun-launchpad", 7),
             ("trends", 11),
-            ("virtuals", 17)
+            ("virtuals", 11),
         ],
         "the ways and modes with no swap"
     );
@@ -378,7 +392,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("meteora-dlmm", 3),
             ("orca-whirlpool", 3),
             ("pancakeswap", 6),
-            ("raydium-clmm", 6)
+            ("raydium-clmm", 6),
         ]
     );
     // The least a leg of each module declared in the proof: the
@@ -387,6 +401,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
     assert_eq!(
         least_declared.into_iter().collect::<Vec<_>>(),
         [
+            ("add-decimals", 17_000),
             ("archer", 40_000),
             ("boop-fun", 31_500),
             ("byreal", 81_066),
@@ -404,6 +419,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("meteora-dbc", 32_055),
             ("meteora-dlmm", 35_040),
             ("moonit", 33_000),
+            ("openbook-v2", 40_000),
             ("orca-whirlpool", 27_145),
             ("pancakeswap", 90_569),
             ("pumpfun", 62_528),
@@ -413,10 +429,11 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("raydium-launchlab", 51_065),
             ("raydium-v4", 20_000),
             ("rise", 95_000),
+            ("saber", 43_600),
             ("sendfun-amm", 12_500),
             ("sendfun-launchpad", 11_700),
             ("trends", 41_000),
-            ("virtuals", 26_400)
+            ("virtuals", 26_400),
         ],
         "the least a leg of each module declared in the proof"
     );
@@ -441,6 +458,27 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
     assert_eq!(
         seen,
         [
+            (
+                "add-decimals",
+                Before::There,
+                (16, 32, 0, 0),
+                room(9_552, 237),
+                0
+            ),
+            (
+                "add-decimals",
+                Before::Absent,
+                (16, 16, 16, 0),
+                room(11_292, 221),
+                0
+            ),
+            (
+                "add-decimals",
+                Before::Lamports,
+                (16, 16, 0, 16),
+                room(11_908, 217),
+                0
+            ),
             ("archer", Before::There, (4, 8, 0, 0), room(25_786, 390), 0),
             ("archer", Before::Absent, (4, 4, 4, 0), room(27_529, 358), 0),
             (
@@ -781,6 +819,27 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
                 0
             ),
             (
+                "openbook-v2",
+                Before::There,
+                (18, 36, 0, 0),
+                room(19_897, 301),
+                0
+            ),
+            (
+                "openbook-v2",
+                Before::Absent,
+                (18, 18, 18, 0),
+                room(21_635, 281),
+                0
+            ),
+            (
+                "openbook-v2",
+                Before::Lamports,
+                (18, 18, 0, 18),
+                room(22_251, 276),
+                0
+            ),
+            (
                 "orca-whirlpool",
                 Before::There,
                 (79, 158, 0, 0),
@@ -963,6 +1022,21 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
                 room(61_426, 184),
                 0
             ),
+            ("saber", Before::There, (20, 40, 0, 0), room(21_146, 334), 0),
+            (
+                "saber",
+                Before::Absent,
+                (20, 20, 20, 0),
+                room(22_926, 309),
+                0
+            ),
+            (
+                "saber",
+                Before::Lamports,
+                (20, 20, 0, 20),
+                room(23_500, 302),
+                0
+            ),
             (
                 "sendfun-amm",
                 Before::There,
@@ -1029,22 +1103,22 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             (
                 "virtuals",
                 Before::There,
-                (6, 12, 0, 0),
-                room(9_966, 169),
+                (18, 36, 0, 0),
+                room(10_182, 169),
                 0
             ),
             (
                 "virtuals",
                 Before::Absent,
-                (6, 6, 6, 0),
-                room(10_505, 168),
+                (18, 18, 18, 0),
+                room(10_721, 168),
                 0
             ),
             (
                 "virtuals",
                 Before::Lamports,
-                (6, 6, 0, 6),
-                room(11_121, 168),
+                (18, 18, 0, 18),
+                room(11_337, 168),
                 0
             ),
         ],
@@ -1228,6 +1302,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
     assert_eq!(
         seen,
         [
+            (
+                "found, and absent",
+                "add-decimals",
+                16,
+                8_728,
+                (8, 725),
+                Some(175)
+            ),
             ("found, and absent", "archer", 4, 8_730, none, Some(16_712)),
             ("found, and absent", "boop-fun", 8, 8_904, none, Some(551)),
             (
@@ -1331,6 +1413,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             ("found, and absent", "moonit", 24, 8_904, none, Some(2_971)),
             (
                 "found, and absent",
+                "openbook-v2",
+                18,
+                8_730,
+                none,
+                Some(9_311)
+            ),
+            (
+                "found, and absent",
                 "orca-whirlpool",
                 79,
                 16_211,
@@ -1394,6 +1484,7 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 Some(1_124)
             ),
             ("found, and absent", "rise", 27, 13_350, none, Some(17_923)),
+            ("found, and absent", "saber", 20, 8_730, none, Some(12_067)),
             (
                 "found, and absent",
                 "sendfun-amm",
@@ -1414,10 +1505,18 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             (
                 "found, and absent",
                 "virtuals",
-                6,
+                18,
                 8_729,
-                (4, 1_513),
+                (12, 1_513),
                 Some(887)
+            ),
+            (
+                "found, and lamports",
+                "add-decimals",
+                16,
+                11_809,
+                (16, 3_806),
+                None
             ),
             (
                 "found, and lamports",
@@ -1557,6 +1656,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             ),
             (
                 "found, and lamports",
+                "openbook-v2",
+                18,
+                11_811,
+                none,
+                Some(6_230)
+            ),
+            (
+                "found, and lamports",
                 "orca-whirlpool",
                 79,
                 19_292,
@@ -1629,6 +1736,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             ),
             (
                 "found, and lamports",
+                "saber",
+                20,
+                11_811,
+                (0, 0),
+                Some(8_986)
+            ),
+            (
+                "found, and lamports",
                 "sendfun-amm",
                 8,
                 16_758,
@@ -1647,10 +1762,18 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             (
                 "found, and lamports",
                 "virtuals",
-                6,
+                18,
                 11_810,
-                (6, 4_594),
+                (18, 4_594),
                 None
+            ),
+            (
+                "absent, and lamports",
+                "add-decimals",
+                16,
+                2_795,
+                (0, 0),
+                Some(7_011)
             ),
             (
                 "absent, and lamports",
@@ -1790,6 +1913,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             ),
             (
                 "absent, and lamports",
+                "openbook-v2",
+                18,
+                2_797,
+                none,
+                Some(17_047)
+            ),
+            (
+                "absent, and lamports",
                 "orca-whirlpool",
                 79,
                 2_815,
@@ -1862,6 +1993,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             ),
             (
                 "absent, and lamports",
+                "saber",
+                20,
+                2_797,
+                none,
+                Some(19_803)
+            ),
+            (
+                "absent, and lamports",
                 "sendfun-amm",
                 8,
                 2_811,
@@ -1887,7 +2026,7 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             (
                 "absent, and lamports",
                 "virtuals",
-                6,
+                18,
                 2_796,
                 none,
                 Some(6_223)
@@ -2156,6 +2295,14 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
             ),
             (
                 "found, and absent",
+                "openbook-v2",
+                2,
+                17_804,
+                none,
+                Some(1_275)
+            ),
+            (
+                "found, and absent",
                 "orca-whirlpool",
                 32,
                 25_285,
@@ -2211,6 +2358,14 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 None
             ),
             ("found, and absent", "rise", 12, 22_424, none, Some(28_031)),
+            (
+                "found, and absent",
+                "saber",
+                2,
+                17_804,
+                (0, 0),
+                Some(75_969)
+            ),
             (
                 "found, and absent",
                 "sendfun-amm",
@@ -2334,6 +2489,14 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
             ),
             (
                 "found, and lamports",
+                "openbook-v2",
+                2,
+                23_966,
+                (1, 4_887),
+                Some(8_891)
+            ),
+            (
+                "found, and lamports",
                 "orca-whirlpool",
                 32,
                 31_447,
@@ -2395,6 +2558,14 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 28_586,
                 none,
                 Some(21_869)
+            ),
+            (
+                "found, and lamports",
+                "saber",
+                2,
+                23_966,
+                (0, 0),
+                Some(69_807)
             ),
             (
                 "found, and lamports",
@@ -2526,6 +2697,14 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
             ),
             (
                 "absent, and lamports",
+                "openbook-v2",
+                2,
+                5_938,
+                none,
+                Some(16_746)
+            ),
+            (
+                "absent, and lamports",
                 "orca-whirlpool",
                 32,
                 5_938,
@@ -2587,6 +2766,14 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 3_077,
                 none,
                 Some(52_480)
+            ),
+            (
+                "absent, and lamports",
+                "saber",
+                2,
+                5_938,
+                none,
+                Some(91_440)
             ),
             (
                 "absent, and lamports",
@@ -2729,15 +2916,27 @@ struct Own {
 
 /// The modules whose programs look through the account they pay into for
 /// the memo it wants, hand the two accounts to a market that reads them
-/// again, or read them again after the swap, and burn more there than
-/// [`OWN_READ_UNITS`] counts.
-const LOOK_FOR_THE_MEMO: [&str; 5] = [
+/// again, or read both whole more than once, and burn more there than
+/// [`OWN_READ_UNITS`] counts; and OpenBook V2, whose program burns up to 49
+/// for each beside the calls.
+const READ_THEM_MORE: [&str; 7] = [
+    "add-decimals",
     "dlmm-pro",
     "juplend",
     "metadao",
     "meteora-dlmm",
+    "openbook-v2",
     "orca-whirlpool",
 ];
+
+/// The modules whose programs burn the base out of the trader's account
+/// where the others transfer it.
+const BURN_THE_BASE: [&str; 1] = ["add-decimals"];
+
+/// **What a burn from the trader's account at its costliest costs over what
+/// `own_units` says of a transfer from it**, under SPL Token: 9 units more
+/// than from the account as made, where a transfer is held to 7.
+const BURNT_NOT_MOVED_UNITS: i64 = 2;
 
 /// The modules whose programs take their fee of a sale out of the account
 /// the sale was paid into, so that one call of the token program takes
@@ -2770,8 +2969,8 @@ const TAKE_THEIR_FEE_BACK: [&str; 1] = ["virtuals"];
 /// the same call with the account as made, the last from the account no
 /// more than that and [`cleared_units`]; and what the two accounts cost
 /// a leg is no more than those calls' numbers, the clearing once and
-/// [`OWN_READ_UNITS`] for each account, but on the two modules whose
-/// programs look for the memo. By module, what the state cost a leg at
+/// [`OWN_READ_UNITS`] for each account, but on the modules whose
+/// programs read them more. By module, what the state cost a leg at
 /// the most, what the venue's program burnt more beside the calls, and
 /// how far under its number a leg burnt at the least, are pinned: no leg
 /// burns past it. So is what the program burnt more beside the calls
@@ -2869,6 +3068,9 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
                                 )
                                 .unwrap(),
                             );
+                            let burnt =
+                                from && BURN_THE_BASE.contains(&module) && mint == pair.base.mint;
+                            let own = own + if burnt { BURNT_NOT_MOVED_UNITS } else { 0 };
                             // The account the swap takes from is allowed
                             // exactly what it takes: its last call clears
                             // the delegate, once.
@@ -2898,7 +3100,7 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
                         let (under, burnt, calls, _) = run(&mut left, "both").unwrap();
                         let cost = burnt - plain;
                         let read = cost - more(&calls, "both").iter().sum::<i64>();
-                        if !LOOK_FOR_THE_MEMO.contains(&module) {
+                        if !READ_THEM_MORE.contains(&module) {
                             assert!(cost <= term, "{what}: the accounts cost {cost}, {term}");
                         }
                         let entry = seen.entry(module).or_default();
@@ -2942,6 +3144,7 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
     assert_eq!(
         alone,
         [
+            ("add-decimals", 53, 0),
             ("archer", 12, 0),
             ("boop-fun", 13, 13),
             ("byreal", 28, 0),
@@ -2959,6 +3162,7 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("meteora-dbc", 17, 0),
             ("meteora-dlmm", 150, 0),
             ("moonit", 12, 12),
+            ("openbook-v2", 49, 0),
             ("orca-whirlpool", 214, 0),
             ("pancakeswap", 28, 0),
             ("pumpfun", 17, 15),
@@ -2968,10 +3172,11 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("raydium-launchlab", 17, 0),
             ("raydium-v4", 15, 0),
             ("rise", 17, 0),
+            ("saber", 0, 0),
             ("sendfun-amm", 2, 0),
             ("sendfun-launchpad", 2, 0),
             ("trends", 15, 0),
-            ("virtuals", 13, 0)
+            ("virtuals", 13, 0),
         ],
         "by module: what the venue's program burnt more beside the calls with one account \
          alone at its costliest, the other as made, at the most; and with both on a leg of one \
@@ -3003,6 +3208,7 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
     assert_eq!(
         seen,
         [
+            ("add-decimals", (16, 0), 115, 106, 2_834, 0),
             ("archer", (4, 0), 30, 24, 14_852, 0),
             ("boop-fun", (14, 0), 20, 13, 1_133, 0),
             ("byreal", (16, 8), 382, 48, 15_231, 0),
@@ -3020,6 +3226,7 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("meteora-dbc", (100, 24), 366, 32, 36, 0),
             ("meteora-dlmm", (107, 40), 441, 165, 1_359, 0),
             ("moonit", (48, 0), 19, 12, 2_097, 0),
+            ("openbook-v2", (18, 0), 104, 98, 8_581, 0),
             ("orca-whirlpool", (79, 23), 503, 227, 2_216, 0),
             ("pancakeswap", (20, 14), 382, 48, 23_781, 0),
             ("pumpfun", (58, 58), 961, 32, 612, 0),
@@ -3029,10 +3236,11 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("raydium-launchlab", (60, 32), 637, 34, 8_819, 0),
             ("raydium-v4", (48, 0), 36, 30, 3_631, 0),
             ("rise", (27, 27), 214, 32, 4_297, 0),
+            ("saber", (20, 0), 6, 0, 10_715, 0),
             ("sendfun-amm", (8, 8), 336, 2, 175, 0),
             ("sendfun-launchpad", (10, 10), 336, 2, 260, 0),
             ("trends", (10, 10), 362, 28, 1_445, 0),
-            ("virtuals", (6, 0), 37, 26, 244, 0)
+            ("virtuals", (18, 0), 37, 26, 240, 0),
         ],
         "by module: the swaps, those of a mint under Token-2022; what the accounts at their \
          costliest cost a leg at the most, and of it the venue's program beside the calls; \

@@ -1,3 +1,4 @@
+add-decimals 137
 archer 130
 boop-fun 181
 byreal 129
@@ -15,6 +16,7 @@ meteora-damm-v2 7
 meteora-dbc 9
 meteora-dlmm 8
 moonit 12
+openbook-v2 197
 orca-whirlpool 10
 pancakeswap 133
 pumpfun 0
@@ -24,6 +26,7 @@ raydium-cpmm 3
 raydium-launchlab 5
 raydium-v4 2
 rise 188
+saber 136
 sendfun-amm 186
 sendfun-launchpad 187
 trends 183
