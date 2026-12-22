@@ -1125,6 +1125,21 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
                 room(15_293, 221),
                 0
             ),
+            ("saber", Before::There, (20, 40, 0, 0), room(21_146, 334), 0),
+            (
+                "saber",
+                Before::Absent,
+                (20, 20, 20, 0),
+                room(22_926, 309),
+                0
+            ),
+            (
+                "saber",
+                Before::Lamports,
+                (20, 20, 0, 20),
+                room(23_500, 302),
+                0
+            ),
             ("saros", Before::There, (16, 32, 0, 0), room(21_391, 282), 0),
             (
                 "saros",
@@ -1237,21 +1252,6 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
                 Before::Lamports,
                 (16, 16, 0, 16),
                 room(28_808, 275),
-                0
-            ),
-            ("saber", Before::There, (20, 40, 0, 0), room(21_146, 334), 0),
-            (
-                "saber",
-                Before::Absent,
-                (20, 20, 20, 0),
-                room(22_926, 309),
-                0
-            ),
-            (
-                "saber",
-                Before::Lamports,
-                (20, 20, 0, 20),
-                room(23_500, 302),
                 0
             ),
         ],
@@ -1663,6 +1663,7 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 none,
                 Some(1_124)
             ),
+            ("found, and absent", "saber", 20, 8_730, none, Some(12_067)),
             ("found, and absent", "saros", 16, 8730, (0, 0), Some(10830)),
             (
                 "found, and absent",
@@ -1697,7 +1698,6 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 (0, 0),
                 Some(17375)
             ),
-            ("found, and absent", "saber", 20, 8_730, none, Some(12_067)),
             (
                 "found, and lamports",
                 "add-decimals",
@@ -1956,6 +1956,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             ),
             (
                 "found, and lamports",
+                "saber",
+                20,
+                11_811,
+                (0, 0),
+                Some(8_986)
+            ),
+            (
+                "found, and lamports",
                 "saros",
                 16,
                 11811,
@@ -2001,14 +2009,6 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 11811,
                 (0, 0),
                 Some(14294)
-            ),
-            (
-                "found, and lamports",
-                "saber",
-                20,
-                11_811,
-                (0, 0),
-                Some(8_986)
             ),
             (
                 "absent, and lamports",
@@ -2268,6 +2268,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             ),
             (
                 "absent, and lamports",
+                "saber",
+                20,
+                2_797,
+                none,
+                Some(19_803)
+            ),
+            (
+                "absent, and lamports",
                 "saros",
                 16,
                 2797,
@@ -2313,14 +2321,6 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 2797,
                 (0, 0),
                 Some(25111)
-            ),
-            (
-                "absent, and lamports",
-                "saber",
-                20,
-                2_797,
-                none,
-                Some(19_803)
             ),
         ],
         "by what the copy said and what the chain had, and by module: the swaps whose \
@@ -2683,6 +2683,14 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 (16, 7_781),
                 None
             ),
+            (
+                "found, and absent",
+                "saber",
+                2,
+                17_804,
+                (0, 0),
+                Some(75_969)
+            ),
             ("found, and absent", "saros", 2, 17804, (0, 0), Some(2769)),
             (
                 "found, and absent",
@@ -2708,14 +2716,6 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 23_966,
                 (0, 0),
                 Some(3_649)
-            ),
-            (
-                "found, and absent",
-                "saber",
-                2,
-                17_804,
-                (0, 0),
-                Some(75_969)
             ),
             (
                 "found, and lamports",
@@ -2921,6 +2921,14 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
             ),
             (
                 "found, and lamports",
+                "saber",
+                2,
+                23_966,
+                (0, 0),
+                Some(69_807)
+            ),
+            (
+                "found, and lamports",
                 "saros",
                 2,
                 23966,
@@ -2951,14 +2959,6 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 5_938,
                 (0, 0),
                 Some(25_282)
-            ),
-            (
-                "found, and lamports",
-                "saber",
-                2,
-                23_966,
-                (0, 0),
-                Some(69_807)
             ),
             (
                 "absent, and lamports",
@@ -3178,6 +3178,14 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
             ),
             (
                 "absent, and lamports",
+                "saber",
+                2,
+                5_938,
+                none,
+                Some(91_440)
+            ),
+            (
+                "absent, and lamports",
                 "saros",
                 2,
                 5938,
@@ -3207,14 +3215,6 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 5938,
                 (0, 0),
                 Some(28046)
-            ),
-            (
-                "absent, and lamports",
-                "saber",
-                2,
-                5_938,
-                none,
-                Some(91_440)
             ),
         ],
         "by what the copy said and what the chain had, and by module: the swaps whose two \
