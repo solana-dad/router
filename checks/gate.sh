@@ -77,6 +77,8 @@ crates=(
     "dad-venue-raydium-launchlab|-"
     "dad-venue-raydium-v4|-"
     "dad-venue-saber|-"
+    "dad-venue-stabble-stable|-"
+    "dad-venue-stabble-weighted|-"
     "dad-verify|-"
     "dad-wire|-|alloc|std"
 )

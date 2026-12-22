@@ -23,3 +23,5 @@ raydium-cpmm 3
 raydium-launchlab 5
 raydium-v4 2
 saber 136
+stabble-stable 138
+stabble-weighted 139

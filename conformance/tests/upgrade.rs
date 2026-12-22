@@ -240,13 +240,13 @@ fn the_token_programs_builds_are_the_ones_every_case_runs() {
             "{name}"
         );
     }
-    assert_eq!((held, all.len()), (213, 214), "the cases that run them");
+    assert_eq!((held, all.len()), (226, 227), "the cases that run them");
     assert!(TOKEN_BUILDS.iter().all(|b| b.program != ata));
 }
 
 /// The modules, by the name of their folder, which their cases' names
 /// start with.
-fn modules() -> [(&'static str, &'static dyn Venue); 25] {
+fn modules() -> [(&'static str, &'static dyn Venue); 27] {
     [
         ("add-decimals", &dad_venue_add_decimals::MODULE),
         ("archer", &dad_venue_archer::MODULE),
@@ -273,6 +273,8 @@ fn modules() -> [(&'static str, &'static dyn Venue); 25] {
         ("raydium-launchlab", &dad_venue_raydium_launchlab::MODULE),
         ("raydium-v4", &MODULE),
         ("saber", &dad_venue_saber::MODULE),
+        ("stabble-stable", &dad_venue_stabble_stable::MODULE),
+        ("stabble-weighted", &dad_venue_stabble_weighted::MODULE),
     ]
 }
 
@@ -312,5 +314,5 @@ fn an_upgraded_token_program_holds_out_the_pools_that_move_its_tokens() {
         }
     }
     println!("{pools} pools: SPL Token holds out {spl}, Token-2022 {t22}");
-    assert_eq!((pools, spl, t22), (213, 202, 72));
+    assert_eq!((pools, spl, t22), (226, 214, 75));
 }

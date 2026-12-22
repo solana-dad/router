@@ -1,0 +1,19 @@
+# dad-venue-stabble-stable: stabble's stable-swap pools of two tokens, the
+# balances in the pool's account and one shared vault.
+[package]
+name = "dad-venue-stabble-stable"
+description = "The Stabble Stable Swap module: stabble's stable-swap pools of two tokens, the amplification's ramp, the swap fee on the output and the vault the pools share."
+version = "0.1.0"
+edition.workspace = true
+rust-version = "1.98"
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+
+[dependencies]
+# The invariant's arithmetic, in 192 bits as the program's, carried in 256.
+dad-num = { version = "0.1.1", path = "../../crates/num" }
+# Token accounts, mints and the addresses derived from them.
+dad-token = { version = "0.1.1", path = "../../crates/token" }
+# The contract.
+dad-venue = { version = "0.1.1", path = "../../crates/venue" }

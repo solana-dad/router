@@ -1,0 +1,21 @@
+# dad-venue-stabble-weighted: stabble's weighted-swap pools of two tokens,
+# the balances and weights in the pool's account and one shared vault.
+[package]
+name = "dad-venue-stabble-weighted"
+description = "The Stabble Weighted Swap module: stabble's weighted pools of two tokens, the power of their weights in the program's fixed point, the swap fee on the output and the vault the pools share."
+version = "0.1.0"
+edition.workspace = true
+rust-version = "1.98"
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+
+[dependencies]
+# The spot rate's arithmetic, past 128 bits.
+dad-num = { version = "0.1.1", path = "../../crates/num" }
+# Token accounts, mints and the addresses derived from them.
+dad-token = { version = "0.1.1", path = "../../crates/token" }
+# The contract.
+dad-venue = { version = "0.1.1", path = "../../crates/venue" }
+# The vault, its authority and the instruction, which the two programs share.
+dad-venue-stabble-stable = { version = "0.1.0", path = "../stabble-stable" }

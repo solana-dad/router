@@ -721,6 +721,118 @@ fn a_saber_swap_and_wrap_pay_the_two_quotes() {
     assert!(outcome.compute_units <= u64::from(route.compute_units));
 }
 
+/// **A Stabble swap and a Saber swap, their rows written by the admin's
+/// `set_venue`, pay the two quotes**: USDT to USDC on a stabble
+/// stable-swap pool, the USDC back to USDT on a Saber pool. The second
+/// leg is fed what the first delivered, and nothing stays in the middle.
+#[test]
+fn a_stabble_swap_then_a_saber_swap_pay_the_two_quotes() {
+    let (first, mut bench) = case("stabble-stable-usdt-usdc");
+    let (second, _) = case("saber-usdc-usdt");
+    let (swap, _) = case("swap-deploy");
+    add(&mut bench, &second, &first);
+    add(&mut bench, &swap, &first);
+    let venues: [&dyn Venue; 2] = [&dad_venue_stabble_stable::MODULE, &dad_venue_saber::MODULE];
+    let mut deploy = deploy(&mut bench, &[]);
+    let admin = dad_swap_admin::Deploy::at(deploy.program);
+    for (slot, venue) in venues.into_iter().enumerate() {
+        let row = venue.row().of(venue.info()).unwrap().encode();
+        bench
+            .send(&[admin.set_venue(bench.trader, slot as u8, &row)])
+            .unwrap();
+    }
+    deploy.config_data = bench.account(&deploy.config).unwrap().data;
+
+    let stabble = pool_of(&first, &bench, venues[0]);
+    let saber = pool_of(&second, &bench, venues[1]);
+    let usdc: Address = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+        .parse()
+        .unwrap();
+    let usdt = stabble.pair().other(&usdc).unwrap().mint;
+    let amount = 1_000_000;
+    let trader = bench.trader;
+    let token = dad_token::address::TOKEN_PROGRAM;
+    let source = bench.fund(&trader, &usdt, &token, amount).unwrap();
+    let one = step(&bench, &*stabble, usdt, amount, Mode::ExactIn);
+    let two = step(&bench, &*saber, usdc, one.amount_out, Mode::ExactIn);
+    let middle = dad_token::pda::ata(&trader, &token, &usdc).unwrap();
+    let route = built_on(
+        &bench,
+        first.rent_lamports_per_byte,
+        &deploy,
+        &[&*stabble, &*saber],
+        &[one, two],
+        Mode::ExactIn,
+    )
+    .unwrap();
+    assert_eq!(route.form, Form::Route);
+    let outcome = bench.send(&route.instructions).unwrap();
+    // The trader's USDT account gives the amount and receives the second
+    // leg's output.
+    assert_eq!(
+        outcome.token_delta(&source),
+        i128::from(two.amount_out) - i128::from(amount)
+    );
+    assert_eq!(outcome.token_delta(&middle), 0);
+    assert!(outcome.compute_units <= u64::from(route.compute_units));
+}
+
+/// **A Stabble weighted swap and a Stabble stable swap, their rows
+/// written by the admin's `set_venue`, pay the two quotes**: USDC to SOL
+/// on a weighted pool, the SOL to an LST on a stable-swap pool, both out
+/// of the vault the two programs share.
+#[test]
+fn a_stabble_weighted_swap_then_a_stable_swap_pay_the_two_quotes() {
+    let (first, mut bench) = case("stabble-weighted-usdc-sol");
+    let (second, _) = case("stabble-stable-sol-lst");
+    let (swap, _) = case("swap-deploy");
+    add(&mut bench, &second, &first);
+    add(&mut bench, &swap, &first);
+    let venues: [&dyn Venue; 2] = [
+        &dad_venue_stabble_weighted::MODULE,
+        &dad_venue_stabble_stable::MODULE,
+    ];
+    let mut deploy = deploy(&mut bench, &[]);
+    let admin = dad_swap_admin::Deploy::at(deploy.program);
+    for (slot, venue) in venues.into_iter().enumerate() {
+        let row = venue.row().of(venue.info()).unwrap().encode();
+        bench
+            .send(&[admin.set_venue(bench.trader, slot as u8, &row)])
+            .unwrap();
+    }
+    deploy.config_data = bench.account(&deploy.config).unwrap().data;
+
+    let weighted = pool_of(&first, &bench, venues[0]);
+    let stable = pool_of(&second, &bench, venues[1]);
+    let sol = dad_token::address::WRAPPED_SOL_MINT;
+    let usdc = weighted.pair().other(&sol).unwrap().mint;
+    let lst = stable.pair().other(&sol).unwrap();
+    let amount = 1_000_000;
+    let trader = bench.trader;
+    let token = dad_token::address::TOKEN_PROGRAM;
+    let source = bench.fund(&trader, &usdc, &token, amount).unwrap();
+    let one = step(&bench, &*weighted, usdc, amount, Mode::ExactIn);
+    let two = step(&bench, &*stable, sol, one.amount_out, Mode::ExactIn);
+    let destination = dad_token::pda::ata(&trader, &lst.token_program, &lst.mint).unwrap();
+    let route = built_on(
+        &bench,
+        first.rent_lamports_per_byte,
+        &deploy,
+        &[&*weighted, &*stable],
+        &[one, two],
+        Mode::ExactIn,
+    )
+    .unwrap();
+    assert_eq!(route.form, Form::Route);
+    let outcome = bench.send(&route.instructions).unwrap();
+    assert_eq!(outcome.token_delta(&source), -i128::from(amount));
+    assert_eq!(
+        outcome.token_delta(&destination),
+        i128::from(two.amount_out)
+    );
+    assert!(outcome.compute_units <= u64::from(route.compute_units));
+}
+
 /// **A split as built runs, and pays its two quotes to the atom**: SOL to
 /// USDC, three fifths on the DLMM pool and two on a Raydium CPMM pool
 /// (recorded on its own and put on the same bench), built as one

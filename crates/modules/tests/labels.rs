@@ -10,7 +10,7 @@
 use std::path::Path;
 
 /// Each folder of `venues/`, its module's identifier and its label.
-const MODULES: [(&str, &str, &str); 25] = [
+const MODULES: [(&str, &str, &str); 27] = [
     ("add-decimals", "SaberDecimals", "Saber (Decimals)"),
     ("archer", "Archer", "Archer"),
     ("byreal", "Byreal", "Byreal"),
@@ -36,6 +36,12 @@ const MODULES: [(&str, &str, &str); 25] = [
     ("raydium-launchlab", "RaydiumLaunchLab", "RaydiumLaunchpad"),
     ("raydium-v4", "RaydiumV4", "Raydium AMM V4"),
     ("saber", "Saber", "Saber"),
+    ("stabble-stable", "StabbleStableSwap", "Stabble Stable Swap"),
+    (
+        "stabble-weighted",
+        "StabbleWeightedSwap",
+        "Stabble Weighted Swap",
+    ),
 ];
 
 /// The folders of `venues/` that hold a crate, in the order of their
@@ -114,7 +120,7 @@ fn public_registry_numbers_are_unique_and_pinned() {
 /// `includeDex`, `excludeDex` or a step's `label`. A spelling that named
 /// a venue and names none any more would make `excludeDex` let the venue
 /// through.
-const SPELLINGS: [(&str, &[&str]); 25] = [
+const SPELLINGS: [(&str, &[&str]); 27] = [
     ("Archer", &["Archer"]),
     ("Byreal", &["Byreal", "byreal"]),
     ("PancakeSwap", &["PancakeSwap", "pancakeswap"]),
@@ -205,6 +211,14 @@ const SPELLINGS: [(&str, &[&str]); 25] = [
     ),
     ("Saber", &["Saber"]),
     ("Saber (Decimals)", &["Saber (Decimals)", "SaberDecimals"]),
+    (
+        "Stabble Stable Swap",
+        &["Stabble Stable Swap", "StabbleStableSwap"],
+    ),
+    (
+        "Stabble Weighted Swap",
+        &["Stabble Weighted Swap", "StabbleWeightedSwap"],
+    ),
 ];
 
 #[test]

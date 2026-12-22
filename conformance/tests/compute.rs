@@ -68,6 +68,8 @@ fn modules() -> Vec<(&'static str, &'static dyn Venue)> {
         ("raydium-launchlab", &dad_venue_raydium_launchlab::MODULE),
         ("raydium-v4", &dad_venue_raydium_v4::MODULE),
         ("saber", &dad_venue_saber::MODULE),
+        ("stabble-stable", &dad_venue_stabble_stable::MODULE),
+        ("stabble-weighted", &dad_venue_stabble_weighted::MODULE),
     ]
 }
 
@@ -326,6 +328,8 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("raydium-launchlab", 11),
             ("raydium-v4", 9),
             ("saber", 7),
+            ("stabble-stable", 6),
+            ("stabble-weighted", 7),
         ]
     );
     assert_eq!(
@@ -352,6 +356,8 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("raydium-launchlab", 14),
             ("raydium-v4", 12),
             ("saber", 18),
+            ("stabble-stable", 12),
+            ("stabble-weighted", 16),
         ],
         "the ways and modes with no swap"
     );
@@ -397,6 +403,8 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("raydium-launchlab", 51_065),
             ("raydium-v4", 20_000),
             ("saber", 43_600),
+            ("stabble-stable", 98_000),
+            ("stabble-weighted", 58_000),
         ],
         "the least a leg of each module declared in the proof"
     );
@@ -922,6 +930,48 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
                 room(23_500, 302),
                 0
             ),
+            (
+                "stabble-stable",
+                Before::There,
+                (24, 48, 0, 0),
+                room(39_823, 294),
+                0
+            ),
+            (
+                "stabble-stable",
+                Before::Absent,
+                (24, 24, 24, 0),
+                room(43_801, 282),
+                0
+            ),
+            (
+                "stabble-stable",
+                Before::Lamports,
+                (24, 24, 0, 24),
+                room(44_417, 280),
+                0
+            ),
+            (
+                "stabble-weighted",
+                Before::There,
+                (21, 42, 0, 0),
+                room(32_485, 297),
+                0
+            ),
+            (
+                "stabble-weighted",
+                Before::Absent,
+                (21, 21, 21, 0),
+                room(36_463, 282),
+                0
+            ),
+            (
+                "stabble-weighted",
+                Before::Lamports,
+                (21, 21, 0, 21),
+                room(37_079, 279),
+                0
+            ),
         ],
         "by module and state: swaps, creations that found, made and made at an address with \
          lamports, the least room, the furthest a leg burnt over its number"
@@ -1276,6 +1326,22 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             ),
             ("found, and absent", "saber", 20, 8_730, none, Some(12_067)),
             (
+                "found, and absent",
+                "stabble-stable",
+                24,
+                15_746,
+                none,
+                Some(24_007)
+            ),
+            (
+                "found, and absent",
+                "stabble-weighted",
+                21,
+                15_485,
+                none,
+                Some(16_669)
+            ),
+            (
                 "found, and lamports",
                 "add-decimals",
                 16,
@@ -1476,6 +1542,22 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 Some(8_986)
             ),
             (
+                "found, and lamports",
+                "stabble-stable",
+                24,
+                18_827,
+                none,
+                Some(20_926)
+            ),
+            (
+                "found, and lamports",
+                "stabble-weighted",
+                21,
+                18_566,
+                none,
+                Some(13_588)
+            ),
+            (
                 "absent, and lamports",
                 "add-decimals",
                 16,
@@ -1674,6 +1756,22 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 2_797,
                 none,
                 Some(19_803)
+            ),
+            (
+                "absent, and lamports",
+                "stabble-stable",
+                24,
+                2_815,
+                none,
+                Some(40_720)
+            ),
+            (
+                "absent, and lamports",
+                "stabble-weighted",
+                21,
+                2_815,
+                none,
+                Some(26_749)
             ),
         ],
         "by what the copy said and what the chain had, and by module: the swaps whose \
@@ -2009,6 +2107,22 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 Some(75_969)
             ),
             (
+                "found, and absent",
+                "stabble-stable",
+                4,
+                17_804,
+                none,
+                Some(39_881)
+            ),
+            (
+                "found, and absent",
+                "stabble-weighted",
+                6,
+                17_804,
+                none,
+                Some(20_141)
+            ),
+            (
                 "found, and lamports",
                 "archer",
                 2,
@@ -2175,6 +2289,22 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 23_966,
                 (0, 0),
                 Some(69_807)
+            ),
+            (
+                "found, and lamports",
+                "stabble-stable",
+                4,
+                23_966,
+                none,
+                Some(33_719)
+            ),
+            (
+                "found, and lamports",
+                "stabble-weighted",
+                6,
+                23_966,
+                none,
+                Some(13_979)
             ),
             (
                 "absent, and lamports",
@@ -2344,6 +2474,22 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 none,
                 Some(91_440)
             ),
+            (
+                "absent, and lamports",
+                "stabble-stable",
+                4,
+                5_938,
+                none,
+                Some(55_352)
+            ),
+            (
+                "absent, and lamports",
+                "stabble-weighted",
+                6,
+                5_938,
+                none,
+                Some(35_612)
+            ),
         ],
         "by what the copy said and what the chain had, and by module: the swaps whose two \
          creations met another thing, the most they burnt over what was declared for them, \
@@ -2464,13 +2610,18 @@ struct Own {
 /// again, or read both whole more than once, and burn more there than
 /// [`OWN_READ_UNITS`] counts; and OpenBook V2, whose program burns up to 49
 /// for each beside the calls.
-const READ_THEM_MORE: [&str; 6] = [
+/// [`OWN_READ_UNITS`] counts. stabble's program reads both through
+/// [`OWN_READ_UNITS`] counts. stabble's programs read both through
+/// Anchor's token interface, extensions and all.
+const READ_THEM_MORE: [&str; 8] = [
     "add-decimals",
     "dlmm-pro",
     "juplend",
     "meteora-dlmm",
     "openbook-v2",
     "orca-whirlpool",
+    "stabble-stable",
+    "stabble-weighted",
 ];
 
 /// The modules whose programs burn the base out of the trader's account
@@ -2708,6 +2859,8 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("raydium-launchlab", 17, 0),
             ("raydium-v4", 15, 0),
             ("saber", 0, 0),
+            ("stabble-stable", 273, 0),
+            ("stabble-weighted", 273, 0),
         ],
         "by module: what the venue's program burnt more beside the calls with one account \
          alone at its costliest, the other as made, at the most; and with both on a leg of one \
@@ -2764,6 +2917,8 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("raydium-launchlab", (60, 32), 637, 34, 8_819, 0),
             ("raydium-v4", (48, 0), 36, 30, 3_631, 0),
             ("saber", (20, 0), 6, 0, 10_715, 0),
+            ("stabble-stable", (24, 8), 622, 288, 16_834, 0),
+            ("stabble-weighted", (21, 2), 349, 286, 14_106, 0),
         ],
         "by module: the swaps, those of a mint under Token-2022; what the accounts at their \
          costliest cost a leg at the most, and of it the venue's program beside the calls; \

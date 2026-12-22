@@ -479,6 +479,38 @@ fn saber() {
     );
 }
 
+/// Every pool trades; their tokens sit in a vault the pools share, which
+/// says nothing of a pool's balances.
+#[test]
+fn stabble_stable() {
+    assert_eq!(
+        said("stabble-stable-", &dad_venue_stabble_stable::MODULE),
+        Said {
+            pools: 6,
+            named: 6,
+            vaults: 0,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
+/// Every pool trades, an empty one too; the vault is shared, as the
+/// stable pools' is.
+#[test]
+fn stabble_weighted() {
+    assert_eq!(
+        said("stabble-weighted-", &dad_venue_stabble_weighted::MODULE),
+        Said {
+            pools: 7,
+            named: 7,
+            vaults: 0,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
 /// Nothing in a wrapper's bytes stops it; the wrapped token has no vault.
 #[test]
 fn add_decimals() {

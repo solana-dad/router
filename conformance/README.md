@@ -722,6 +722,52 @@ Also proved: a request above the rate, declined before it is sent; the atoms an 
 |---|---:|---|
 | Saber (Decimals) | 114,149,094 | `2d0f6e341290fba2df6f2225183e7826bd9a386c80344d0f756b24e48e7cce30` |
 
+
+### Stabble Stable Swap
+
+`tests/stabble_stable.rs`, on six pools of two tokens: USDT against USDC, the amplification ramped from 4,000 to 5,500 and the ramp over; SOL against an LST, ramped down from 75 to 15; PYUSD of Token-2022 against USDC; a coin of six decimals against SOL scaled down by two, 0.22 SOL against 15.9 million of the coin and a fee of 0.35%; 0.80 USDC against 1.3 million of a coin of six decimals; and two stocks of Token-2022, of eight and six decimals.
+
+Also proved: every account a swap reads and names; another wallet paid, another payer; the input written where the leg says; a paused pool and a paused mint, refused by both; the invariant and the new balance turn for turn as the program's Newton's method settles them, which the compute declared counts. The tokens sit in the vault program's shared accounts, and the swap's fee share leaves to the vault's beneficiary: both programs run.
+
+Not proved: a swap on the clock while an amplification ramps (no pool of two tokens ramped when the cases were recorded; the crate's tests hold the formula); pools of three to five tokens, which the module does not open; a mint that withholds a transfer fee (`unsupported`, none recorded). No exact output (the program pins only the input). No trade decoder.
+
+| Case | Slot | What it holds |
+|---|---:|---|
+| `stabble-stable-usdt-usdc` | 484,285,824 | 14,996 USDT against 2,935 USDC, the ramp from 4,000 to 5,500 over |
+| `stabble-stable-sol-lst` | 484,287,936 | 24.43 SOL against 24.56 of an LST, the ramp from 75 to 15 over |
+| `stabble-stable-token-2022` | 484,288,022 | 40.44 PYUSD of Token-2022 against 74.48 USDC |
+| `stabble-stable-scaled-down` | 484,288,109 | 15,865,708 of a coin against 0.22 SOL, SOL's amounts scaled down by two, a fee of 0.35% |
+| `stabble-stable-imbalanced` | 484,290,111 | 0.80 USDC against 1,335,187 of a coin of six decimals |
+| `stabble-stable-xstocks` | 484,290,208 | two stocks of Token-2022, 0.89 and 8.38, of eight and six decimals |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---:|---|
+| Stabble Stable Swap | 471,391,543 | `44ef6ba373be0003cc1c1e3c4b93c077723647893b99f5de6eacd4c869c5eab1` |
+| Stabble Vault | 346,353,426 | `3f4a951238225053fd9f7abc4f292b2da2e2ff9ae18df84864395615997aabbc` |
+
+### Stabble Weighted Swap
+
+`tests/stabble_weighted.rs`, on seven pools of two tokens: JUP against a coin of nine decimals at 80/20 and a fee of 2%; USDC against SOL at 80/20, 50/50 and 20/80, a fee of 1%; a coin of nine decimals against JUP at 50/50 and a fee of 0.01%; a stock of Token-2022 against USDC at 80/20; and an empty pool of SOL against USDC at 25/75, run with balances the test writes.
+
+Also proved: every account a swap reads and names; another wallet paid, another payer; the input written where the leg says; more than 30% of a balance, a paused pool and a paused mint, refused by both. The power of the weights is the program's own 34.30 fixed point, its products truncated: a sale too small for it is worth nothing, and the module says so. The tokens sit in the vault program's shared accounts, and the swap's fee share leaves to the vault's beneficiary: both programs run.
+
+Not proved: a pool of more than two tokens, which the module does not open; a mint that withholds a transfer fee (`unsupported`, none recorded). No exact output (the program pins only the input). No trade decoder.
+
+| Case | Slot | What it holds |
+|---|---:|---|
+| `stabble-weighted-80-20` | 484,348,094 | 7,757.77 JUP at 80 against 6,370.57 of a coin at 20, a fee of 2% |
+| `stabble-weighted-usdc-sol` | 484,348,178 | 5,987.90 USDC at 80 against 26.14 SOL at 20, a fee of 1% |
+| `stabble-weighted-50-50` | 484,348,259 | 215.79 SOL against 12,351.48 USDC, a fee of 1% |
+| `stabble-weighted-20-80` | 484,348,341 | 116.27 USDC at 20 against 8.11 SOL at 80, a fee of 1% |
+| `stabble-weighted-low-fee` | 484,348,424 | 3,156.01 of a coin against 0.90 JUP, a fee of 0.01% |
+| `stabble-weighted-xstock` | 484,348,508 | 0.01 of a stock of Token-2022 at 80 against 1.81 USDC at 20, a fee of 2% |
+| `stabble-weighted-25-75` | 484,348,591 | an empty pool of SOL at 25 against USDC at 75, a fee of 0.2% |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---:|---|
+| Stabble Weighted Swap | 471,391,464 | `729ca2c3fbfe4c1f4e878533332cc25000b321dd7456499caa6ccb07bbf63315` |
+| Stabble Vault | 346,353,426 | `3f4a951238225053fd9f7abc4f292b2da2e2ff9ae18df84864395615997aabbc` |
+
 ## A route through the `swap` program
 
 `tests/route.rs` runs what `dad-assembler` builds for a route, unchanged, on

@@ -40,6 +40,9 @@ venues/*        -> dad-decode
 # the build reads differently.
 venues/byreal   -> dad-venue-raydium-clmm
 venues/pancakeswap -> dad-venue-raydium-clmm
+# Stabble's weighted pools share the stable ones' vault program and its
+# reads.
+venues/stabble-weighted -> dad-venue-stabble-stable
 
 # Layer 0.
 dad-cells       ->
