@@ -64,13 +64,14 @@ pub const TRANSCRIPT: &str = "DAD_CONFORMANCE_TRANSCRIPT";
 
 /// The modules, each under the name of its folder in `venues/`, which is
 /// what its cases' names start with and its proofs are named by.
-pub fn modules() -> [(&'static str, &'static dyn Venue); 56] {
+pub fn modules() -> [(&'static str, &'static dyn Venue); 64] {
     [
         ("add-decimals", &dad_venue_add_decimals::MODULE),
         ("aldrin", &dad_venue_aldrin::MODULE),
         ("archer", &dad_venue_archer::MODULE),
         ("bankineco", &dad_venue_bankineco::MODULE),
         ("bonkswap", &dad_venue_bonkswap::MODULE),
+        ("boop-fun", &dad_venue_boop_fun::MODULE),
         ("byreal", &dad_venue_byreal::MODULE),
         ("crema", &dad_venue_crema::MODULE),
         ("deriverse", &dad_venue_deriverse::MODULE),
@@ -85,6 +86,8 @@ pub fn modules() -> [(&'static str, &'static dyn Venue); 56] {
         ("jup-earn", &dad_venue_jup_earn::MODULE),
         ("juplend", &dad_venue_juplend::MODULE),
         ("manifest", &dad_venue_manifest::MODULE),
+        ("memefun", &dad_venue_memefun::MODULE),
+        ("metadao", &dad_venue_metadao::MODULE),
         ("meteora-damm-v1", &dad_venue_meteora_damm_v1::MODULE),
         ("meteora-damm-v2", &dad_venue_meteora_damm_v2::MODULE),
         ("meteora-dbc", &dad_venue_meteora_dbc::MODULE),
@@ -104,6 +107,7 @@ pub fn modules() -> [(&'static str, &'static dyn Venue); 56] {
         ("raydium-cpmm", &dad_venue_raydium_cpmm::MODULE),
         ("raydium-launchlab", &dad_venue_raydium_launchlab::MODULE),
         ("raydium-v4", &dad_venue_raydium_v4::MODULE),
+        ("rise", &dad_venue_rise::MODULE),
         ("saber", &dad_venue_saber::MODULE),
         ("sanctum-multi", &dad_venue_sanctum_multi::MODULE),
         ("sanctum-single", &dad_venue_sanctum_single::MODULE),
@@ -111,6 +115,8 @@ pub fn modules() -> [(&'static str, &'static dyn Venue); 56] {
         ("saros", &dad_venue_saros::MODULE),
         ("saros-dlmm", &dad_venue_saros_dlmm::MODULE),
         ("scale-amm", &dad_venue_scale_amm::MODULE),
+        ("sendfun-amm", &dad_venue_sendfun_amm::MODULE),
+        ("sendfun-launchpad", &dad_venue_sendfun_launchpad::MODULE),
         ("solayer", &dad_venue_solayer::MODULE),
         ("stabble-clmm", &dad_venue_stabble_clmm::MODULE),
         ("stabble-stable", &dad_venue_stabble_stable::MODULE),
@@ -119,7 +125,9 @@ pub fn modules() -> [(&'static str, &'static dyn Venue); 56] {
         ("stake-pool", &dad_venue_stake_pool::MODULE),
         ("stepn", &dad_venue_stepn::MODULE),
         ("token-swap", &dad_venue_token_swap::MODULE),
+        ("trends", &dad_venue_trends::MODULE),
         ("vault-liquid", &dad_venue_vault_liquid::MODULE),
+        ("virtuals", &dad_venue_virtuals::MODULE),
         ("voltr", &dad_venue_voltr::MODULE),
         ("xorca", &dad_venue_xorca::MODULE),
     ]

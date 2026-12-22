@@ -60,13 +60,14 @@ use crate::rpc::UPGRADEABLE_LOADER;
 
 /// **The public modules**, each of a folder of `venues/`: the only rows a
 /// config of the bench is written with.
-pub fn public() -> [&'static dyn Venue; 56] {
+pub fn public() -> [&'static dyn Venue; 64] {
     [
         &dad_venue_add_decimals::MODULE,
         &dad_venue_aldrin::MODULE,
         &dad_venue_archer::MODULE,
         &dad_venue_bankineco::MODULE,
         &dad_venue_bonkswap::MODULE,
+        &dad_venue_boop_fun::MODULE,
         &dad_venue_byreal::MODULE,
         &dad_venue_crema::MODULE,
         &dad_venue_deriverse::MODULE,
@@ -81,6 +82,8 @@ pub fn public() -> [&'static dyn Venue; 56] {
         &dad_venue_jup_earn::MODULE,
         &dad_venue_juplend::MODULE,
         &dad_venue_manifest::MODULE,
+        &dad_venue_memefun::MODULE,
+        &dad_venue_metadao::MODULE,
         &dad_venue_meteora_damm_v1::MODULE,
         &dad_venue_meteora_damm_v2::MODULE,
         &dad_venue_meteora_dbc::MODULE,
@@ -100,6 +103,7 @@ pub fn public() -> [&'static dyn Venue; 56] {
         &dad_venue_raydium_cpmm::MODULE,
         &dad_venue_raydium_launchlab::MODULE,
         &dad_venue_raydium_v4::MODULE,
+        &dad_venue_rise::MODULE,
         &dad_venue_saber::MODULE,
         &dad_venue_sanctum_multi::MODULE,
         &dad_venue_sanctum_single::MODULE,
@@ -107,6 +111,8 @@ pub fn public() -> [&'static dyn Venue; 56] {
         &dad_venue_saros::MODULE,
         &dad_venue_saros_dlmm::MODULE,
         &dad_venue_scale_amm::MODULE,
+        &dad_venue_sendfun_amm::MODULE,
+        &dad_venue_sendfun_launchpad::MODULE,
         &dad_venue_solayer::MODULE,
         &dad_venue_stabble_clmm::MODULE,
         &dad_venue_stabble_stable::MODULE,
@@ -115,7 +121,9 @@ pub fn public() -> [&'static dyn Venue; 56] {
         &dad_venue_stake_pool::MODULE,
         &dad_venue_stepn::MODULE,
         &dad_venue_token_swap::MODULE,
+        &dad_venue_trends::MODULE,
         &dad_venue_vault_liquid::MODULE,
+        &dad_venue_virtuals::MODULE,
         &dad_venue_voltr::MODULE,
         &dad_venue_xorca::MODULE,
     ]

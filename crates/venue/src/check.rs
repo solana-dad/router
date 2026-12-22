@@ -1127,6 +1127,7 @@ pub fn spot_net(
     // amounts it quotes with what they are worth, for the twelfth.
     let mut said: Vec<Said> = Vec::new();
     let mut priced: Vec<(u64, u64, u64)> = Vec::new();
+    let mut unpinned = 0u32;
     let hears = |amount: u64, mode: Mode, answer: &Result<u64, Refusal>| {
         answer.as_ref().ok().map(|answer| Said {
             amount,
@@ -1220,7 +1221,7 @@ pub fn spot_net(
             }
             // A venue that only pins the output on that side is quoted there
             // the other way.
-            Err(Refusal::Unsupported(_)) if pool.quotes_exact_out(input) => {}
+            Err(Refusal::Unsupported(_)) if pool.quotes_exact_out(input) => unpinned += 1,
             Err(refusal @ (Refusal::Inactive(_) | Refusal::Unsupported(_))) => {
                 return Err(format!(
                     "{name}: a quote of {amount} is refused for the pool's state ({refusal}), \
@@ -1303,6 +1304,14 @@ pub fn spot_net(
                 ));
             }
         }
+    }
+
+    if unpinned != 0 && held.quoted != 0 {
+        return Err(format!(
+            "{name}: whether an input is quoted depends on the side alone, and {unpinned} \
+             amounts are unsupported beside {} that are quoted",
+            held.quoted
+        ));
     }
 
     // 9. Monotone.

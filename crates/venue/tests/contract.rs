@@ -2117,6 +2117,28 @@ fn a_spot_answer_that_is_not_the_rate_fails_the_check() {
     };
     let err = verdict(|pool, q| pool.at_spot(q), closed, QUOTE).expect_err("the lie passed");
     assert!(err.contains("refused for the pool's state"), "{err}");
+    // A side whose program pins only its output: no input is quoted, and
+    // the outputs are held. Where one input is quoted all the same, whether
+    // an input is depends on the amount.
+    let pinned: Quote = |pool, q| match q.mode {
+        Mode::ExactIn => pool
+            .quote(q)
+            .and(Err(Refusal::Unsupported("the program pins the output"))),
+        Mode::ExactOut => pool.quote(q),
+    };
+    let held = verdict(|pool, q| pool.at_spot(q), pinned, QUOTE).unwrap();
+    assert!(held.quoted == 0 && held.pinned > 0, "{held:?}");
+    let some: Quote = |pool, q| match (q.mode, q.amount) {
+        (Mode::ExactIn, 1_001..) => pool
+            .quote(q)
+            .and(Err(Refusal::Unsupported("the program pins the output"))),
+        _ => pool.quote(q),
+    };
+    let err = verdict(|pool, q| pool.at_spot(q), some, QUOTE).expect_err("the lie passed");
+    assert!(err.contains("depends on the side alone"), "{err}");
+    // The side it does not pin has no such excuse.
+    let err = verdict(|pool, q| pool.at_spot(q), pinned, BASE).expect_err("the lie passed");
+    assert!(err.contains("refused for the pool's state"), "{err}");
     // Refused the same way, it passes, and holds nothing.
     let refuses: Spot = |pool, q| {
         pool.at_spot(q)

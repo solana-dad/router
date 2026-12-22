@@ -18,6 +18,7 @@ reference](docs/reference/http.md) and [the settings](docs/settings.md).
 | `venues/archer` | Archer: a batch-auction order book of maker books, quoted from the resting levels |
 | `venues/bankineco` | Perena Star: vaults whose shares are savings dollars, minted and burnt for the vault's base asset at the vault's own price of a share, less its fee each way |
 | `venues/bonkswap` | Bonkswap: constant-product pools on reserves the pool's own account keeps |
+| `venues/boop-fun` | Boop.fun: one launch curve per coin, paid in native SOL, until it graduates |
 | `venues/byreal` | Byreal: concentrated liquidity, a fixed fee taken from the input |
 | `venues/crema` | Crema: concentrated liquidity, a fixed fee taken from the input |
 | `venues/deriverse` | Deriverse: a hybrid order book and pool, filled from both |
@@ -32,6 +33,8 @@ reference](docs/reference/http.md) and [the settings](docs/settings.md).
 | `venues/jup-earn` | Jupiter Lend Earn: a token lent for its interest-bearing token and back, at the rate of the lending market JupLend's pools share |
 | `venues/juplend` | JupLend: pools whose reserves are positions in a lending market, inside a range around a center price |
 | `venues/manifest` | Manifest: an order book, quoted by walking the resting orders |
+| `venues/memefun` | MemeFun: one launch curve per coin that never graduates, paid in wrapped SOL |
+| `venues/metadao` | MetaDAO: the pool each futarchy DAO trades its token in, a proposal's arbitrage included |
 | `venues/meteora-damm-v1` | Meteora DAMM v1: pools of shares of Meteora vaults, constant product or stable curve |
 | `venues/meteora-damm-v2` | Meteora DAMM v2: pools priced on their own tracked reserves, with scheduled or dynamic fees |
 | `venues/meteora-dbc` | Meteora DBC: launch curves of up to twenty segments that migrate into a pool when complete |
@@ -51,6 +54,7 @@ reference](docs/reference/http.md) and [the settings](docs/settings.md).
 | `venues/raydium-cpmm` | Raydium CPMM: constant-product pools, with a creator fee and Token-2022 transfer fees |
 | `venues/raydium-launchlab` | Raydium LaunchLab: launch curves that migrate into a CPMM pool |
 | `venues/raydium-v4` | Raydium AMM v4: constant-product pools priced on their vaults |
+| `venues/rise` | Rise: one floor-price market per coin, minted and burnt on its curve against a collateral |
 | `venues/saber` | Saber: stable-swap pools of two vaults, the amplification's ramp, the trade fee on the output and the admin's share of it |
 | `venues/sanctum-multi` | Sanctum Multi: the same program on Sanctum's deploy for stake pools of several validators |
 | `venues/sanctum-single` | Sanctum Single: the same program on Sanctum's deploy for stake pools of one validator |
@@ -58,6 +62,8 @@ reference](docs/reference/http.md) and [the settings](docs/settings.md).
 | `venues/saros` | Saros: constant-product pools on a deploy of SPL Token Swap, most charging only the owner's fee |
 | `venues/saros-dlmm` | Saros DLMM: liquidity in single-price bins, a volatile fee, and an optional rewarder hook |
 | `venues/scale-amm` | Scale's AMM: constant-product pools over a fixed shift, on reserves the pool's own account keeps |
+| `venues/sendfun-amm` | send.fun AMM: constant-product pools of a send.fun coin against wrapped SOL |
+| `venues/sendfun-launchpad` | send.fun Launchpad: one launch curve per coin, paid in wrapped SOL until it moves to send.fun AMM |
 | `venues/solayer` | Solayer: vaults that mint a token of their own for the token they hold and give it back for it, one for one |
 | `venues/stabble-clmm` | Stabble CLMM: concentrated liquidity on a build of Raydium's program, a fixed fee taken from the input |
 | `venues/stabble-stable` | Stabble Stable Swap: stable-swap pools of two tokens whose balances the pool keeps, the amplification's ramp, the swap fee on the output, in a vault the pools share |
@@ -66,7 +72,9 @@ reference](docs/reference/http.md) and [the settings](docs/settings.md).
 | `venues/stake-pool` | SPL Stake Pool: SOL for a stake pool's token and back out of the pool's reserve, at what the pool counts its stake to be worth, less its fee each way |
 | `venues/stepn` | StepN: constant-product pools on a deploy of SPL Token Swap |
 | `venues/token-swap` | Token Swap: SPL Token Swap's own deploy, and the base of the deploys built from its source |
+| `venues/trends` | Trends: one launch curve per coin, paid in wrapped SOL until it moves to Raydium CPMM |
 | `venues/vault-liquid` | Vault's liquid unstaker: stake pools' tokens for SOL out of one pool at what their stake is worth, and the ones it holds back for SOL |
+| `venues/virtuals` | Virtuals: one launch curve per coin, paid in VIRTUAL until it moves to Meteora DAMM v1 |
 | `venues/voltr` | Voltr: an asset deposited for shares of a vault and withdrawn at once |
 | `venues/xorca` | xORCA: ORCA staked for xORCA at the rate of the vault that backs it, one way: the way back is paid days later |
 

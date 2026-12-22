@@ -41,6 +41,7 @@ dad-venue-add-decimals = { path = "../venues/add-decimals" }
 dad-venue-archer = { path = "../venues/archer" }
 dad-venue-bankineco = { path = "../venues/bankineco" }
 dad-venue-bonkswap = { path = "../venues/bonkswap" }
+dad-venue-boop-fun = { path = "../venues/boop-fun" }
 dad-venue-byreal = { path = "../venues/byreal" }
 dad-venue-crema = { path = "../venues/crema" }
 dad-venue-deriverse = { path = "../venues/deriverse" }
@@ -57,6 +58,8 @@ dad-venue-juplend = { path = "../venues/juplend" }
 dad-venue-omnipair = { path = "../venues/omnipair" }
 dad-venue-pumpfun = { path = "../venues/pumpfun" }
 dad-venue-manifest = { path = "../venues/manifest" }
+dad-venue-memefun = { path = "../venues/memefun" }
+dad-venue-metadao = { path = "../venues/metadao" }
 dad-venue-meteora-damm-v1 = { path = "../venues/meteora-damm-v1" }
 dad-venue-meteora-damm-v2 = { path = "../venues/meteora-damm-v2" }
 dad-venue-meteora-dbc = { path = "../venues/meteora-dbc" }
@@ -75,6 +78,7 @@ dad-venue-raydium-clmm = { path = "../venues/raydium-clmm" }
 dad-venue-raydium-cpmm = { path = "../venues/raydium-cpmm" }
 dad-venue-raydium-launchlab = { path = "../venues/raydium-launchlab" }
 dad-venue-raydium-v4 = { path = "../venues/raydium-v4" }
+dad-venue-rise = { path = "../venues/rise" }
 dad-venue-saros = { path = "../venues/saros" }
 dad-venue-saros-dlmm = { path = "../venues/saros-dlmm" }
 dad-venue-stepn = { path = "../venues/stepn" }
@@ -83,12 +87,16 @@ dad-venue-saber = { path = "../venues/saber" }
 dad-venue-sanctum-multi = { path = "../venues/sanctum-multi" }
 dad-venue-sanctum-single = { path = "../venues/sanctum-single" }
 dad-venue-sanctum-sols = { path = "../venues/sanctum-sols" }
+dad-venue-sendfun-amm = { path = "../venues/sendfun-amm" }
+dad-venue-sendfun-launchpad = { path = "../venues/sendfun-launchpad" }
 dad-venue-solayer = { path = "../venues/solayer" }
 dad-venue-stabble-stable = { path = "../venues/stabble-stable" }
 dad-venue-stabble-weighted = { path = "../venues/stabble-weighted" }
 dad-venue-stableswap = { path = "../venues/stableswap" }
 dad-venue-stake-pool = { path = "../venues/stake-pool" }
+dad-venue-trends = { path = "../venues/trends" }
 dad-venue-vault-liquid = { path = "../venues/vault-liquid" }
+dad-venue-virtuals = { path = "../venues/virtuals" }
 dad-venue-voltr = { path = "../venues/voltr" }
 dad-venue-xorca = { path = "../venues/xorca" }
 # The guard on upgrades: a program's build read where the chain keeps it,

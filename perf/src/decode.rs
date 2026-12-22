@@ -172,12 +172,44 @@ pub fn decoders() -> Vec<Listed> {
             folder: "dlmm-pro",
             decoder: &dad_venue_dlmm_pro::decode::DECODER,
         },
+        Listed {
+            folder: "boop-fun",
+            decoder: &dad_venue_boop_fun::decode::DECODER,
+        },
+        Listed {
+            folder: "memefun",
+            decoder: &dad_venue_memefun::decode::DECODER,
+        },
+        Listed {
+            folder: "metadao",
+            decoder: &dad_venue_metadao::decode::DECODER,
+        },
+        Listed {
+            folder: "trends",
+            decoder: &dad_venue_trends::decode::DECODER,
+        },
+        Listed {
+            folder: "virtuals",
+            decoder: &dad_venue_virtuals::decode::DECODER,
+        },
+        Listed {
+            folder: "rise",
+            decoder: &dad_venue_rise::decode::DECODER,
+        },
+        Listed {
+            folder: "sendfun-amm",
+            decoder: &dad_venue_sendfun_amm::decode::DECODER,
+        },
+        Listed {
+            folder: "sendfun-launchpad",
+            decoder: &dad_venue_sendfun_launchpad::decode::DECODER,
+        },
     ]
 }
 
 /// **A module's recorded transactions**, each its row's name, what it is,
 /// and its file's hash. Cross-venue recordings live in the conformance corpus.
-const RECORDED: [(&str, &str, &str, &str); 51] = [
+const RECORDED: [(&str, &str, &str, &str); 71] = [
     (
         "decode.pumpfun.buy",
         "a buy of the curve's newest instruction family, on SOL",
@@ -483,6 +515,126 @@ const RECORDED: [(&str, &str, &str, &str); 51] = [
         "a pool created with its creator's buy",
         "heaven",
         "aeac1228f97f23770cbb6f3f7f6dcb0a79f4cb1dd7847ef3caa7bd4b4885fdd7",
+    ),
+    (
+        "decode.boop-fun.first_buy",
+        "a coin's first buy, top level",
+        "boop-fun",
+        "7d324df7feec31134b87eba2dfe2bf1e8fdc4e1465a238cb7786bdb3b4a16687",
+    ),
+    (
+        "decode.boop-fun.routed_sale",
+        "a sale in a route",
+        "boop-fun",
+        "e671799033e12fe0a6926bedad4f38503e1f08789595b5501ea8d72f99d71a1c",
+    ),
+    (
+        "decode.boop-fun.create",
+        "a coin created and its curve deployed",
+        "boop-fun",
+        "4d4581db9e81a7906b1f44e8d94255c46d9f8b8c1aa193295b119b7831395a8c",
+    ),
+    (
+        "decode.memefun.buy",
+        "a buy, top level",
+        "memefun",
+        "5fcee4aeeb4f2a7cc88b0f62f47cbc8a179732549831eec99de7d8bd04b0177e",
+    ),
+    (
+        "decode.memefun.routed_sale",
+        "a sale in a route",
+        "memefun",
+        "e4228924e3a606928a0d1b8acbec71e32139ded20b274df15608062b370c4f37",
+    ),
+    (
+        "decode.memefun.create",
+        "a coin created and its creator's buy",
+        "memefun",
+        "97557cd0248a98cc340d9e6d1df521cf3c3ead2f91e3e193699af7713e275c7c",
+    ),
+    (
+        "decode.metadao.routed_swap",
+        "a swap in a route, a proposal's markets traded in it",
+        "metadao",
+        "773ec4544577d72a502e3fb8545bd7dc2b1899acfca3dcac9371a00d6bfea823",
+    ),
+    (
+        "decode.trends.sale",
+        "a sale, top level",
+        "trends",
+        "f4702f914ce340edec9d8344b83e4ef0966b58b34c393224433381599ef070d8",
+    ),
+    (
+        "decode.trends.routed_buy",
+        "a buy in a route",
+        "trends",
+        "b14e17c05b82260bf71357a850005953b48377ea949a116938875c9ec6c91227",
+    ),
+    (
+        "decode.trends.create",
+        "a coin created and its creator's buy",
+        "trends",
+        "12cc6ca2bc0e3a965d2ab570031fdc6900202c005ff5a60105d60782336821c1",
+    ),
+    (
+        "decode.virtuals.buy",
+        "a buy, top level",
+        "virtuals",
+        "7515dd36b961e802d5535c10203f15653bfc9ee6bd361aed7a8f43c398bd3037",
+    ),
+    (
+        "decode.virtuals.routed_sale",
+        "a sale in a route",
+        "virtuals",
+        "07474575d0d875def88c7e65a5a7933942b05600fbcc023ab9cdc0d554237f34",
+    ),
+    (
+        "decode.rise.buy",
+        "a buy, top level",
+        "rise",
+        "5f535253f15d7323ffde86a238b2398ca8ded9d60b5388f079384af8baf9c7d1",
+    ),
+    (
+        "decode.rise.sale",
+        "a sale, top level",
+        "rise",
+        "7ffc4009b1aaf8989ebcec4edd30164a78f726c0775b3c21799eb2bedda268bb",
+    ),
+    (
+        "decode.rise.routed_buy",
+        "a buy in a route",
+        "rise",
+        "134fbb7c61c2e5fa61093989c8b78b22fa1abeea6bd1dfbe1c7fe8d0eb066872",
+    ),
+    (
+        "decode.rise.routed_sale",
+        "a sale in a route",
+        "rise",
+        "8f936e1b1d0daed95bac862b32dc3f34956a305ce0b9090b9f2213747119b75d",
+    ),
+    (
+        "decode.sendfun-amm.buy",
+        "a buy, top level",
+        "sendfun-amm",
+        "c49468c250f179e313047255767315f0f0a23f172f5aa91effde400543fc347e",
+    ),
+    (
+        "decode.sendfun-amm.routed_sale",
+        "a sale in a route",
+        "sendfun-amm",
+        "2eb5523271da87171e9f0f169242107a1d443ec239a81022cf526f88017fd8bc",
+    ),
+    (
+        "decode.sendfun-launchpad.routed_buy",
+        "a buy in a route",
+        "sendfun-launchpad",
+        "99153234607e827061b33882baffb46cfb4847f9811d2db9e68426f318598b83",
+    ),
+    (
+        "decode.sendfun-launchpad.routed_sale",
+        "a sale in a route",
+        "sendfun-launchpad",
+        "6546313465c50406a1cecf64318020aed2797f0a68ef8613f0a28298bc0659b1",
     ),
 ];
 

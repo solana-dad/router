@@ -239,6 +239,26 @@ Not proved: ten of the program's twenty-five configs have no recorded pool (thei
 |---|---|---|
 | Raydium CPMM | 463,522,946 | `2d9e1c76fd3f760542b19067f3eafaef5febb66bcbfe86bb09f5c7c7b16591de` |
 
+### MetaDAO
+
+`tests/metadao.rs`, on five DAOs' pools (a deep one, one whose vaults the program searches longest for, one deciding a proposal, a thin one and an empty one): each way over a ladder of amounts from an atom to more than a pool can count, 60 swaps paid the quote to the atom, an atom more refused by the program for its minimum, and 12 refused by both where the module has no number.
+
+Also proved: what a proposal's markets add to a swap, with their reserves written over and under the spot market's price, together and apart, so that the program tries from once to a hundred times: 110 swaps, 72 of them with a gain, the module's the program's to the atom; another wallet paying for the trader, beside the creation of the token accounts and alone; another input written where the leg says; the units each leg declares, its tries counted, for every wallet; an empty pool that swaps nothing; trades read back by the decoder (`tests/decode_metadao.rs`).
+
+Not proved: a swap on a proposal's own markets, which trade that proposal's tokens and which the module does not route.
+
+| Case | Recorded at slot | What it is for |
+|---|---:|---|
+| `metadao-deep` | 484,284,967 | the pool that holds the most |
+| `metadao-searched` | 484,285,508 | the pool whose vaults the program searches longest for |
+| `metadao-proposal` | 484,286,159 | a DAO deciding a proposal: its markets trade beside the swap |
+| `metadao-thin` | 484,297,350 | a thin pool |
+| `metadao-empty` | 484,297,439 | a pool that holds nothing |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---:|---|
+| MetaDAO | 459,399,315 | `3784a4566a3b53f37cef18857d98820ee373c0f237b8888c1caf27cd25d06a1d` |
+
 ### Meteora DAMM v2
 
 `tests/meteora_damm_v2.rs`, on sixteen pools.
@@ -681,6 +701,69 @@ Also proved: the bytes other builds of the program read as a fee of the pool's o
 |---|---:|---|
 | PancakeSwap | 432,564,695 | `9ce4a4342cc1bf1dbc7f94da433811593ebd8bcb3ae47487c74421726c0d1978` |
 
+### Boop.fun
+
+`tests/boop_fun.rs`, on five curves, both of the program's formulas among them.
+
+Also proved: a buy past the lamports left to the target takes only what fills the curve and pays what `BoopPool::traded` says, under a minimum the leg scales; the rent of the fee vault a coin's first buy makes, charged to the buyer or paid ahead by another payer; the units each leg declares, for every wallet, from the tries of the addresses the program derives; a graduated curve and a paused config, refused by both; trades read back by the decoder (`tests/decode_boop_fun.rs`), with their log lines and without.
+
+Not proved: a formula the program has not written yet (a curve of another `damping_term` is not opened).
+
+| Case | Recorded at slot | What it is for |
+|---|---:|---|
+| `boop-fun-deep` | 483,932,059 | a curve of the second formula, deep |
+| `boop-fun-first-formula` | 483,932,136 | a curve of the first formula |
+| `boop-fun-fee-200` | 483,932,213 | a fee of 200 basis points |
+| `boop-fun-fresh` | 483,932,290 | a curve that holds no lamports |
+| `boop-fun-graduated` | 483,932,361 | a curve that no longer trades |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---:|---|
+| Boop.fun | 362,618,777 | `3eb1d8e8470d1411c531a2c1d257db8a0cab34d9b97632fad5666ca6f19ce403` |
+
+### MemeFun
+
+`tests/memefun.rs`, on four curves, of the two shapes the program has opened curves with.
+
+Also proved: the units each leg declares, for every wallet; trades read back by the decoder (`tests/decode_memefun.rs`), with their log lines and without.
+
+Not proved: a curve past the lamports where its drain stops or its second fees start, which no recorded curve has reached (module tests only); a shape or a drain no mainnet curve has, which is not opened.
+
+| Case | Recorded at slot | What it is for |
+|---|---:|---|
+| `memefun-tapered` | 484,141,496 | the deepest curve, of the tapered shape |
+| `memefun-linear` | 484,141,652 | a curve of the linear shape |
+| `memefun-early` | 484,141,883 | a curve of the tapered shape that has raised little |
+| `memefun-fresh` | 484,142,059 | a curve that has sold nothing |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---:|---|
+| MemeFun | 453,295,836 | `ea09ced8c82b30646ad6205d50341b8276d334b4e9403d9ec26021b27d0c2bd6` |
+
+### Rise
+
+`tests/rise.rs`, on seven markets, six against wrapped SOL and one against USDC: each way over a ladder of amounts from an atom to more than a market can count, 69 swaps paid the quote to the atom, an atom more refused by the program for its minimum, and 57 refused by both where the module has no number, trades under the market's least among them.
+
+Also proved: amounts drawn at random on every market, 704 swaps paid and 136 refused by both; 448 paid and 116 refused on states written over the recorded ones (a line, reserves that cannot pay a sale whole, other fees and shares, other taxes); another wallet paying for the trader, beside the creation of the token accounts and alone; another input written where the leg says; the units each leg declares, for every wallet, from the times the program halves a buy and from where a sale leaves the market; a market closed one way, refused that way by both; trades read back by the decoder (`tests/decode_rise.rs`).
+
+Not proved: a launch, which the program trades by other instructions until it graduates; a market whose floor does not follow its trades, of which mainnet has none; and a collateral whose transfers can be stopped or taxed. The module opens none of them.
+
+| Case | Recorded at slot | What it is for |
+|---|---:|---|
+| `rise-deep` | 484,419,663 | the largest market, past its hinge |
+| `rise-floor` | 484,419,839 | a market at its floor price |
+| `rise-ramp` | 484,419,926 | a market at the end of its ramp |
+| `rise-reserve` | 484,420,012 | a market whose curve reserve holds collateral, past its ramp |
+| `rise-second` | 484,419,752 | the second largest, past its hinge, of a coin taxed 100 basis points |
+| `rise-taxed` | 484,420,106 | a coin taxed 300 basis points |
+| `rise-usdc` | 484,428,824 | a market of USDC |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---:|---|
+| Rise | 481,811,416 | `5996ae8e2cb10cfea4fcdc95da67b467eb938434d6e1ace1528b1a3af3bf3b58` |
+
+### send.fun AMM
+
 ### Stabble CLMM
 
 `tests/stabble_clmm.rs`, on five pools, the few of the program's that hold liquidity. A swap pays the module's quote to the atom each way, exact input and exact output, and the program refuses the same swap asked for one atom more: 32 exact inputs and 7 exact outputs to the atom, and 88 amounts past a pool's depth refused by both.
@@ -760,6 +843,82 @@ Also proved: a request above the rate, declined before it is sent; the atoms an 
 | Program | Deployed at slot | SHA-256 of the executable |
 |---|---:|---|
 | Saber (Decimals) | 114,149,094 | `2d0f6e341290fba2df6f2225183e7826bd9a386c80344d0f756b24e48e7cce30` |
+
+`tests/sendfun_amm.rs`, on the two pools that hold wrapped SOL on mainnet, both of a creator's fee of ten basis points: each way over a ladder of amounts from an atom to more than a pool holds, 30 trades paid the quote to the atom, an atom more refused by the program for its minimum, and 6 refused by both where the module has no number.
+
+Also proved: the rates of a trade that names no partner, read from its platform's partner config: at six pairs of the program's rate and the LPs' written there, 72 trades paid the quote to the atom, and a config that leaves nothing of a trade, that is not one, or that is absent refused by both; another wallet paying for the trader, beside the creation of the token accounts and alone; another input written where the leg says; the units each leg declares, for every wallet; a paused pool refused by both; trades read back by the decoder (`tests/decode_sendfun_amm.rs`).
+
+Not proved: a trade under another partner's config, which a leg never names; pools quoted in another token, whose transfers call a program (the module does not price them); a creator's fee in another mode (none on mainnet).
+
+| Case | Recorded at slot | What it is for |
+|---|---:|---|
+| `sendfun-amm-deep` | 484,294,161 | the pool that holds the most SOL |
+| `sendfun-amm-second` | 484,294,322 | the other pool of SOL |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---:|---|
+| send.fun AMM | 477,172,806 | `103d3f405c19e5f4150af8ebcc9621a77a3e44b37fafc2266ea7655e29be48e3` |
+
+### send.fun Launchpad
+
+`tests/sendfun_launchpad.rs`, on the two curves that raised the most wrapped SOL on mainnet and one that raised nothing yet: each way over a ladder of amounts from an atom to more than a curve holds, 23 trades paid the quote to the atom, an atom more refused by the program for its minimum, and 20 refused by both where the module has no number (a sale on a curve that raised nothing, a sale paid nothing).
+
+Also proved: the program's rate, read from its platform's partner config: at five rates written there, 75 trades paid and took what the module says to the atom, and a config that leaves nothing of a trade, that is not one, or that is absent refused by both; a buy past the coins left, which the program takes in part (what the last coins cost) and which completes the curve, after which both refuse every trade; another wallet paying for the trader, beside the creation of the token accounts and alone; another input written where the leg says; the units each leg declares, for every wallet; a curve marked closed refused by both; trades read back by the decoder (`tests/decode_sendfun_launchpad.rs`).
+
+Not proved: a trade under another partner's config, which a leg never names; curves quoted in another token (the module does not price them); a creator's fee in another mode or rate (none on mainnet).
+
+| Case | Recorded at slot | What it is for |
+|---|---:|---|
+| `sendfun-launchpad-deep` | 484,321,909 | the curve that raised the most SOL |
+| `sendfun-launchpad-fresh` | 484,322,082 | a curve that raised nothing yet |
+| `sendfun-launchpad-second` | 484,323,579 | the curve that raised the second most |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---:|---|
+| send.fun Launchpad | 477,172,806 | `beb2931ab1636b5c37b165b7efa49c8e729d80338c45fd93e4be2a16571be134` |
+
+### Trends
+
+`tests/trends.rs`, on four curves, of the two openings the program has had.
+
+Also proved: the units each leg declares, for every wallet; a buy past the lamports that fill a curve, taken in part, and the curve it leaves inactive; trades read back by the decoder (`tests/decode_trends.rs`).
+
+Not proved: a curve whose market value has passed the first step of the fees, which no recorded curve has (module tests only).
+
+| Case | Recorded at slot | What it is for |
+|---|---:|---|
+| `trends-deep` | 484,148,790 | the curve that holds the most SOL |
+| `trends-older` | 484,151,039 | a curve of the older opening |
+| `trends-fresh` | 484,151,173 | a curve that has sold nothing |
+| `trends-migrated` | 484,153,382 | a curve that moved to its pool |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---:|---|
+| Trends | 416,564,720 | `467ab615d0d4a10a030a874dedb4e0c194cddc1cf9a0fec77280a06181236cba` |
+
+### Virtuals
+
+`tests/virtuals.rs`, on five curves. A buy is held by what it receives and by what it is given to spend, a sale by what it gives.
+
+The program has no buy of a given input: the module quotes the most coins the amount pays for and sends them with the amount as the most they may cost. Thirty such buys receive the quote to the atom and spend what the module says; 24 spend the whole amount, three an atom less, and three, on a curve all but emptied, less by under what one more atom of the coin costs. One coin's atom more is refused.
+
+Through the deployed `swap` program, and without a row for the venue on the curve alone: such a buy alone, first, last and in the middle of a route, 45 of them on the three curves that trade, pays the quote of the last step to the atom, and so does a sale on one curve that pays for a buy on another. What is left of the VIRTUAL stays in the trader's account, which the route leaves open. Fed less than its coins cost, or landed after another buy, the whole transaction is refused whatever the slippage; fed more, the difference stays with the trader. The pools of USDC against VIRTUAL and of the coin against SOL beside the curve are two recorded CPMM pools with one side written over: no recorded pool trades a coin that is still on its curve.
+
+Also proved: the units each leg declares, for every wallet, the search for a curve's vaults counted; the buy that graduates a curve, which it leaves inactive; what the program cannot do, refused and declined; trades read back by the decoder (`tests/decode_virtuals.rs`), with their log lines and without.
+
+Not proved: a curve that has graduated and not moved yet, which no recorded curve is (module tests, and the curve a graduating buy leaves on the bench).
+
+| Case | Recorded at slot | What it is for |
+|---|---:|---|
+| `virtuals-deep` | 484,156,443 | the curve that holds the most VIRTUAL |
+| `virtuals-searched` | 484,156,576 | a curve whose vaults the program searches nine bumps for |
+| `virtuals-thin` | 484,156,705 | a curve that holds two VIRTUAL |
+| `virtuals-unlaunched` | 484,156,830 | a curve that never opened |
+| `virtuals-moved` | 484,156,955 | a curve that moved to its pool |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---:|---|
+| Virtuals | 319,985,732 | `4fb0c085f7a1afb74e2445c70c46c6744b51acc7879d0e86a61c9460342b3a25` |
 
 
 ### Stabble Stable Swap

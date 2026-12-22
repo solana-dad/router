@@ -6,10 +6,12 @@
 //!    ([`crate::exact_out`]).
 //! 2. **The form**: the `swap` program for every route, and for a single
 //!    step whose venue has a live row in the deploy's config; a single
-//!    step whose venue has none, or whose exact-in leg names no place for
-//!    its input, is sent as its own instruction alone
-//!    ([`crate::direct`]). A route of several steps through a venue with
-//!    no row is declined (`venue_not_allowed`).
+//!    step whose venue has none, whose exact-in leg names no place for
+//!    its input, or that takes lamports out of a System account
+//!    ([`Pool::debits_a_system_account`](dad_venue::Pool::debits_a_system_account)),
+//!    is sent as its own instruction alone ([`crate::direct`]). A route of
+//!    several steps through a venue with no row is declined
+//!    (`venue_not_allowed`), through such a step `unbuildable`.
 //! 3. **The tip** first ([`crate::tip`]), **before** ([`crate::before`]),
 //!    **the swap** ([`crate::swap_ix`], [`crate::claims`]), **after**
 //!    ([`crate::after`]).
@@ -184,7 +186,10 @@ fn one(
     let config = SwapConfig::read(req.deploy)?;
     if let [alone] = steps {
         let info = alone.pool.info();
-        if req.min_profit.is_none() && swap_ix::row_of(&config, &info.program, info.id).is_none() {
+        if req.min_profit.is_none()
+            && (swap_ix::row_of(&config, &info.program, info.id).is_none()
+                || alone.pool.debits_a_system_account(&alone.step.input))
+        {
             if alone.pool.requires_swap_program() {
                 return Err(Declined::VenueNotAllowed(info.id));
             }
@@ -573,6 +578,11 @@ pub(crate) fn parts<'a>(
         let info = planned.pool.info();
         if swap_ix::row_of(&config, &info.program, info.id).is_none() {
             return Err(Declined::VenueNotAllowed(info.id));
+        }
+        if planned.pool.debits_a_system_account(&planned.step.input) {
+            return Err(Declined::Unbuildable(
+                "a step that takes lamports out of a System account is sent alone",
+            ));
         }
     }
     let (first, last) = match (steps.first(), steps.last()) {

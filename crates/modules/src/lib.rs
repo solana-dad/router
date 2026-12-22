@@ -50,6 +50,10 @@ pub fn public() -> Vec<Module> {
             .decoder(&dad_venue_bonkswap::DECODER)
             .swap_calls(ONE_SWAP)
             .experimental(),
+        Module::new(&dad_venue_boop_fun::MODULE)
+            .decoder(&dad_venue_boop_fun::decode::DECODER)
+            .swap_calls(BOOP)
+            .experimental(),
         Module::new(&dad_venue_byreal::MODULE)
             .decoder(&dad_venue_byreal::decode::DECODER)
             .swap_calls(BYREAL),
@@ -88,6 +92,14 @@ pub fn public() -> Vec<Module> {
         Module::new(&dad_venue_juplend::MODULE).swap_calls(MARKET_POOLS),
         Module::new(&dad_venue_manifest::MODULE)
             .swap_calls(MANIFEST_SWAP)
+            .experimental(),
+        Module::new(&dad_venue_memefun::MODULE)
+            .decoder(&dad_venue_memefun::decode::DECODER)
+            .swap_calls(MEMEFUN)
+            .experimental(),
+        Module::new(&dad_venue_metadao::MODULE)
+            .decoder(&dad_venue_metadao::decode::DECODER)
+            .swap_calls(METADAO)
             .experimental(),
         Module::new(&dad_venue_meteora_damm_v1::MODULE)
             .decoder(&dad_venue_meteora_damm_v1::decode::DECODER)
@@ -148,6 +160,10 @@ pub fn public() -> Vec<Module> {
         Module::new(&dad_venue_raydium_v4::MODULE)
             .decoder(&dad_venue_raydium_v4::decode::DECODER)
             .swap_calls(ONE_BYTE_SWAPS),
+        Module::new(&dad_venue_rise::MODULE)
+            .decoder(&dad_venue_rise::decode::DECODER)
+            .swap_calls(RISE)
+            .experimental(),
         Module::new(&dad_venue_saber::MODULE)
             .swap_calls(STABLE_SWAP)
             .experimental(),
@@ -171,6 +187,14 @@ pub fn public() -> Vec<Module> {
         Module::new(&dad_venue_scale_amm::MODULE)
             .decoder(&dad_venue_scale_amm::decode::DECODER)
             .swap_calls(BUY_AND_SELL)
+            .experimental(),
+        Module::new(&dad_venue_sendfun_amm::MODULE)
+            .decoder(&dad_venue_sendfun_amm::decode::DECODER)
+            .swap_calls(SENDFUN_AMM)
+            .experimental(),
+        Module::new(&dad_venue_sendfun_launchpad::MODULE)
+            .decoder(&dad_venue_sendfun_launchpad::decode::DECODER)
+            .swap_calls(SENDFUN_LAUNCHPAD)
             .experimental(),
         Module::new(&dad_venue_solayer::MODULE)
             .swap_calls(WRAPPED_STAKE)
@@ -199,8 +223,16 @@ pub fn public() -> Vec<Module> {
             .decoder(&dad_venue_token_swap::DECODER)
             .swap_calls(TAGGED_SWAP)
             .experimental(),
+        Module::new(&dad_venue_trends::MODULE)
+            .decoder(&dad_venue_trends::decode::DECODER)
+            .swap_calls(TRENDS)
+            .experimental(),
         Module::new(&dad_venue_vault_liquid::MODULE)
             .swap_calls(UNSTAKER)
+            .experimental(),
+        Module::new(&dad_venue_virtuals::MODULE)
+            .decoder(&dad_venue_virtuals::decode::DECODER)
+            .swap_calls(VIRTUALS)
             .experimental(),
         Module::new(&dad_venue_voltr::MODULE)
             .swap_calls(SHARE_VAULTS)
@@ -220,6 +252,16 @@ const NONE: SwapCalls = SwapCalls {
     unquoted: &[],
     surcharged: &[],
     unquoted_routes: &[],
+};
+
+/// **A launch curve's `buy_token` and `sell_token`**: each pins its
+/// input. The program has no exact-out shape.
+const BOOP: SwapCalls = SwapCalls {
+    exact_in: &[
+        &dad_venue_boop_fun::program::instruction::BUY,
+        &dad_venue_boop_fun::program::instruction::SELL,
+    ],
+    ..NONE
 };
 
 /// **A hybrid book and pool's `swap`**: it pins its input. The program
@@ -706,6 +748,70 @@ const BASE_INPUT_OUTPUT: SwapCalls = SwapCalls {
     ..NONE
 };
 
+/// **A launch curve's `swap`, `buy` and `sell`**: each pins its input. The
+/// program has no exact-out shape.
+const MEMEFUN: SwapCalls = SwapCalls {
+    exact_in: &[
+        &dad_venue_memefun::program::instruction::SWAP,
+        &dad_venue_memefun::program::instruction::BUY,
+        &dad_venue_memefun::program::instruction::SELL,
+    ],
+    ..NONE
+};
+
+/// **A floor-price market's `buy` and `sell`**: their input is pinned. The
+/// program has no exact-out shape.
+const RISE: SwapCalls = SwapCalls {
+    exact_in: &[
+        &dad_venue_rise::program::instruction::BUY,
+        &dad_venue_rise::program::instruction::SELL,
+    ],
+    ..NONE
+};
+
+/// **A pool's `buy_exact_in` and `sell_exact_in`**: their input is
+/// pinned. The module builds no exact-out trade.
+const SENDFUN_AMM: SwapCalls = SwapCalls {
+    exact_in: &[
+        &dad_venue_sendfun_amm::program::instruction::BUY_EXACT_IN,
+        &dad_venue_sendfun_amm::program::instruction::SELL_EXACT_IN,
+    ],
+    ..NONE
+};
+
+/// **A launch curve's `buy_exact_in` and `sell_exact_in`**: their input
+/// is pinned. The module builds no exact-out trade.
+const SENDFUN_LAUNCHPAD: SwapCalls = SwapCalls {
+    exact_in: &[
+        &dad_venue_sendfun_launchpad::program::instruction::BUY_EXACT_IN,
+        &dad_venue_sendfun_launchpad::program::instruction::SELL_EXACT_IN,
+    ],
+    ..NONE
+};
+
+/// **A launch curve's `swap`**, either way: its input is pinned. The
+/// program has no exact-out shape.
+const TRENDS: SwapCalls = SwapCalls {
+    exact_in: &[&dad_venue_trends::program::instruction::SWAP],
+    ..NONE
+};
+
+/// **A launch curve's `sell` and `buy`**: the first pins its input, the
+/// second its output.
+const VIRTUALS: SwapCalls = SwapCalls {
+    exact_in: &[&dad_venue_virtuals::program::instruction::SELL],
+    exact_out: &[&dad_venue_virtuals::program::instruction::BUY],
+    ..NONE
+};
+
+/// **A DAO's `spot_swap`**: it pins its input. The program has no
+/// exact-out shape; a swap on a proposal's own market is none of the
+/// pool's.
+const METADAO: SwapCalls = SwapCalls {
+    exact_in: &[&dad_venue_metadao::program::instruction::SPOT_SWAP],
+    ..NONE
+};
+
 #[cfg(test)]
 mod tests {
     use super::public;
@@ -747,7 +853,7 @@ mod tests {
                 Some(m.venue().info().name)
             })
             .collect();
-        assert_eq!(decoded.len(), 31, "{decoded:?}");
+        assert_eq!(decoded.len(), 39, "{decoded:?}");
         assert!(dad_decode::Decoders::new(modules.iter().filter_map(|m| m.decoded())).is_ok());
     }
 }

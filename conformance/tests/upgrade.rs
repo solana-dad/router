@@ -240,19 +240,20 @@ fn the_token_programs_builds_are_the_ones_every_case_runs() {
             "{name}"
         );
     }
-    assert_eq!((held, all.len()), (364, 365), "the cases that run them");
+    assert_eq!((held, all.len()), (399, 400), "the cases that run them");
     assert!(TOKEN_BUILDS.iter().all(|b| b.program != ata));
 }
 
 /// The modules, by the name of their folder, which their cases' names
 /// start with.
-fn modules() -> [(&'static str, &'static dyn Venue); 56] {
+fn modules() -> [(&'static str, &'static dyn Venue); 64] {
     [
         ("add-decimals", &dad_venue_add_decimals::MODULE),
         ("aldrin", &dad_venue_aldrin::MODULE),
         ("archer", &dad_venue_archer::MODULE),
         ("bankineco", &dad_venue_bankineco::MODULE),
         ("bonkswap", &dad_venue_bonkswap::MODULE),
+        ("boop-fun", &dad_venue_boop_fun::MODULE),
         ("byreal", &dad_venue_byreal::MODULE),
         ("crema", &dad_venue_crema::MODULE),
         ("deriverse", &dad_venue_deriverse::MODULE),
@@ -267,6 +268,8 @@ fn modules() -> [(&'static str, &'static dyn Venue); 56] {
         ("jup-earn", &dad_venue_jup_earn::MODULE),
         ("juplend", &dad_venue_juplend::MODULE),
         ("manifest", &dad_venue_manifest::MODULE),
+        ("memefun", &dad_venue_memefun::MODULE),
+        ("metadao", &dad_venue_metadao::MODULE),
         ("meteora-damm-v1", &dad_venue_meteora_damm_v1::MODULE),
         ("meteora-damm-v2", &dad_venue_meteora_damm_v2::MODULE),
         ("meteora-dbc", &dad_venue_meteora_dbc::MODULE),
@@ -285,6 +288,11 @@ fn modules() -> [(&'static str, &'static dyn Venue); 56] {
         ("raydium-clmm", &dad_venue_raydium_clmm::MODULE),
         ("raydium-cpmm", &dad_venue_raydium_cpmm::MODULE),
         ("raydium-launchlab", &dad_venue_raydium_launchlab::MODULE),
+        ("rise", &dad_venue_rise::MODULE),
+        ("sendfun-amm", &dad_venue_sendfun_amm::MODULE),
+        ("sendfun-launchpad", &dad_venue_sendfun_launchpad::MODULE),
+        ("trends", &dad_venue_trends::MODULE),
+        ("virtuals", &dad_venue_virtuals::MODULE),
         ("raydium-v4", &MODULE),
         ("saber", &dad_venue_saber::MODULE),
         ("sanctum-multi", &dad_venue_sanctum_multi::MODULE),
@@ -343,5 +351,5 @@ fn an_upgraded_token_program_holds_out_the_pools_that_move_its_tokens() {
         }
     }
     println!("{pools} pools: SPL Token holds out {spl}, Token-2022 {t22}");
-    assert_eq!((pools, spl, t22), (364, 349, 97));
+    assert_eq!((pools, spl, t22), (399, 384, 117));
 }

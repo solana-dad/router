@@ -3,6 +3,7 @@ aldrin 163
 archer 130
 bankineco 142
 bonkswap 166
+boop-fun 181
 byreal 129
 crema 164
 deriverse 132
@@ -17,6 +18,8 @@ huma 152
 jup-earn 151
 juplend 135
 manifest 131
+memefun 182
+metadao 185
 meteora-damm-v1 6
 meteora-damm-v2 7
 meteora-dbc 9
@@ -36,6 +39,7 @@ raydium-clmm 4
 raydium-cpmm 3
 raydium-launchlab 5
 raydium-v4 2
+rise 188
 saber 136
 sanctum-multi 146
 sanctum-single 145
@@ -43,6 +47,8 @@ sanctum-sols 143
 saros 172
 saros-dlmm 173
 scale-amm 179
+sendfun-amm 186
+sendfun-launchpad 187
 solayer 147
 stabble-clmm 175
 stabble-stable 138
@@ -51,6 +57,8 @@ stableswap 140
 stake-pool 144
 stepn 168
 token-swap 162
+trends 183
 vault-liquid 149
+virtuals 184
 voltr 153
 xorca 148
