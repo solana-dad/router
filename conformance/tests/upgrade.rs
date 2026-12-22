@@ -246,11 +246,13 @@ fn the_token_programs_builds_are_the_ones_every_case_runs() {
 
 /// The modules, by the name of their folder, which their cases' names
 /// start with.
-fn modules() -> [(&'static str, &'static dyn Venue); 34] {
+fn modules() -> [(&'static str, &'static dyn Venue); 37] {
     [
+        ("aldrin", &dad_venue_aldrin::MODULE),
         ("archer", &dad_venue_archer::MODULE),
         ("bonkswap", &dad_venue_bonkswap::MODULE),
         ("byreal", &dad_venue_byreal::MODULE),
+        ("crema", &dad_venue_crema::MODULE),
         ("deriverse", &dad_venue_deriverse::MODULE),
         ("dexlab", &dad_venue_dexlab::MODULE),
         ("dlmm-pro", &dad_venue_dlmm_pro::MODULE),
@@ -278,6 +280,7 @@ fn modules() -> [(&'static str, &'static dyn Venue); 34] {
         ("raydium-launchlab", &dad_venue_raydium_launchlab::MODULE),
         ("saros", &dad_venue_saros::MODULE),
         ("saros-dlmm", &dad_venue_saros_dlmm::MODULE),
+        ("scale-amm", &dad_venue_scale_amm::MODULE),
         ("stabble-clmm", &dad_venue_stabble_clmm::MODULE),
         ("stepn", &dad_venue_stepn::MODULE),
         ("token-swap", &dad_venue_token_swap::MODULE),

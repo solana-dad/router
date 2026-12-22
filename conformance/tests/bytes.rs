@@ -177,6 +177,60 @@ fn omnipair() {
     );
 }
 
+/// Every pool names its two mints and their vaults, the empty one too.
+#[test]
+fn aldrin() {
+    assert_eq!(
+        said("aldrin-", &dad_venue_aldrin::MODULE),
+        Said {
+            pools: 5,
+            named: 5,
+            vaults: 10,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
+/// Every pool names its two mints and their vaults, the one with no
+/// liquidity too.
+#[test]
+fn crema() {
+    assert_eq!(
+        said("crema-", &dad_venue_crema::MODULE),
+        Said {
+            pools: 6,
+            named: 6,
+            vaults: 12,
+            stopped: Vec::new(),
+            held_back: Vec::new(),
+        }
+    );
+}
+
+/// Every pool names its two mints, and its vaults by the addresses its
+/// bytes derive. Two have an account of the fees that is not there.
+#[test]
+fn scale_amm() {
+    assert_eq!(
+        said("scale-amm-", &dad_venue_scale_amm::MODULE),
+        Said {
+            pools: 5,
+            named: 5,
+            vaults: 10,
+            stopped: Vec::new(),
+            held_back: ["scale-amm-no-fee-account", "scale-amm-unsold"]
+                .map(|name| {
+                    (
+                        name.to_string(),
+                        "a token account the fees go to is not there",
+                    )
+                })
+                .to_vec(),
+        }
+    );
+}
+
 /// A curve does not name its mint, and only the complete one is stopped.
 #[test]
 fn pumpfun() {

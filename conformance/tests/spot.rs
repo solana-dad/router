@@ -3215,10 +3215,12 @@ mod guard {
     };
 
     /// The modules of the repository, each with the prefix of its cases.
-    fn modules() -> [(&'static str, &'static dyn Venue); 31] {
+    fn modules() -> [(&'static str, &'static dyn Venue); 34] {
         [
+            ("aldrin-", &dad_venue_aldrin::MODULE),
             ("bonkswap-", &dad_venue_bonkswap::MODULE),
             ("byreal-", &dad_venue_byreal::MODULE),
+            ("crema-", &dad_venue_crema::MODULE),
             ("dexlab-", &dad_venue_dexlab::MODULE),
             ("dlmm-pro-", &dad_venue_dlmm_pro::MODULE),
             ("fluxbeam-", &dad_venue_fluxbeam::MODULE),
@@ -3245,6 +3247,7 @@ mod guard {
             ("raydium-v4-", &dad_venue_raydium_v4::MODULE),
             ("saros-", &dad_venue_saros::MODULE),
             ("saros-dlmm-", &dad_venue_saros_dlmm::MODULE),
+            ("scale-amm-", &dad_venue_scale_amm::MODULE),
             ("stabble-clmm-", &dad_venue_stabble_clmm::MODULE),
             ("stepn-", &dad_venue_stepn::MODULE),
             ("token-swap-", &dad_venue_token_swap::MODULE),
@@ -3859,6 +3862,8 @@ mod guard {
         assert_eq!(
             names,
             [
+                "aldrin-sol-usdc",
+                "crema-sol-usdc",
                 "dexlab-sol-usdc",
                 "dlmm-pro-orders",
                 "dlmm-pro-sol-usdc",

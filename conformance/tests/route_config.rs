@@ -81,6 +81,24 @@ fn a_saros_dlmm_row_rehearsed_on_its_own_deploy_carries_a_route() {
     rehearse_row(&dad_venue_saros_dlmm::MODULE, "saros-dlmm-usdc-usdt", false);
 }
 
+/// The recorded swap program accepts Crema's row as written.
+#[test]
+fn a_crema_row_rehearsed_on_its_own_deploy_carries_a_route() {
+    rehearse_row(&dad_venue_crema::MODULE, "crema-sol-usdc", true);
+}
+
+/// The recorded swap program accepts Aldrin's row as written.
+#[test]
+fn an_aldrin_row_rehearsed_on_its_own_deploy_carries_a_route() {
+    rehearse_row(&dad_venue_aldrin::MODULE, "aldrin-sol-usdc", true);
+}
+
+/// The recorded swap program accepts Scale AMM's row as written.
+#[test]
+fn a_scale_amm_row_rehearsed_on_its_own_deploy_carries_a_route() {
+    rehearse_row(&dad_venue_scale_amm::MODULE, "scale-amm-sol", true);
+}
+
 fn rehearse_row(venue: &dyn Venue, case: &str, from_sol: bool) {
     let mut market = Market::of(&[case]);
     let reference = market.deploy(&[]);

@@ -936,11 +936,39 @@ mint directions. Amounts are compared in atoms, not basis points.
 | `stepn` | 43 | 13 | 0 |
 | `bonkswap` | 37 | 19 | 0 |
 | `guacswap` | 34 | 8 | 0 |
+| `crema` | 208 | 80 | 0 |
+| `aldrin` | 44 | 26 | 0 |
+| `scale_amm` | 74 | 4 | 0 |
 
 Orca V2 covers its deployed stable curve as well as constant product.
 Other SPL Token Swap curves, including constant price and offset, are
 not quoted.
 Each case's `case.txt` names its pool, slot and executable build.
+
+## Crema
+
+Five pools with liquidity and one without; one of them has only dust at
+its price before a gap. The recorded build runs 101
+exact-input and 107 exact-output swaps to the atom, up to 57 turns, and
+refuses 80. A limit one atom past the quote is rejected. The program pays
+only its signer. A swap of one turn burns up to 103,372 CU, one of 57
+791,137; a leg declares 125,000 and 16,000 a turn past the first.
+
+## Aldrin
+
+Five pools of the first program, one of a coin of huge supply and one
+empty. The recorded build pays 44 exact-input swaps to the atom and
+refuses 26; on 25 it takes less than the input, as quoted. It pays only
+its signer. A swap burns 39,317-53,671 CU.
+
+## Scale AMM
+
+Five pools: against SOL, of a Token-2022 coin, of a coin in the platform's
+own, one never sold and one whose fee account is not there, which the
+module says is `inactive` and the program fails. The recorded build pays
+38 exact-input swaps to the atom, and 36 more on pools given from none to
+the five fee accounts one has room for. It pays only its signer. A swap
+burns 37,675-58,549 CU, 4,685 more for each fee account past the first.
 
 ## Omnipair
 
