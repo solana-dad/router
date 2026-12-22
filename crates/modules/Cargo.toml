@@ -29,6 +29,7 @@ dad-venue-meteora-damm-v2 = { version = "0.1.1", path = "../../venues/meteora-da
 dad-venue-meteora-dbc = { version = "0.1.0", path = "../../venues/meteora-dbc" }
 dad-venue-meteora-dlmm = { version = "0.1.1", path = "../../venues/meteora-dlmm" }
 dad-venue-moonit = { version = "0.1.0", path = "../../venues/moonit" }
+dad-venue-openbook-v2 = { version = "0.1.0", path = "../../venues/openbook-v2" }
 dad-venue-orca-whirlpool = { version = "0.1.1", path = "../../venues/orca-whirlpool" }
 dad-venue-pancakeswap = { version = "0.1.0", path = "../../venues/pancakeswap" }
 dad-venue-pumpfun = { version = "0.1.0", path = "../../venues/pumpfun" }

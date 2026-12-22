@@ -151,6 +151,11 @@ pub fn modules() -> Vec<Module> {
             case: "moonit-product",
         },
         Module {
+            name: "openbook-v2",
+            venue: &dad_venue_openbook_v2::MODULE,
+            case: "openbook-v2-deep",
+        },
+        Module {
             name: "orca-whirlpool",
             venue: &dad_venue_orca_whirlpool::MODULE,
             case: "orca-whirlpool-sol-usdc",

@@ -47,6 +47,7 @@ members = [
     "venues/manifest",
     "venues/meteora-dlmm",
     "venues/moonit",
+    "venues/openbook-v2",
     "venues/orca-whirlpool",
     "venues/pancakeswap",
     "venues/pumpfun",

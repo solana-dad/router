@@ -28,6 +28,7 @@ reference](docs/reference/http.md) and [the settings](docs/settings.md).
 | `venues/meteora-dbc` | Meteora DBC: launch curves of up to twenty segments that migrate into a pool when complete |
 | `venues/meteora-dlmm` | Meteora DLMM: liquidity in single-price bins, with a fee that grows with the bins crossed |
 | `venues/moonit` | Moonit: one launch curve per coin, paid in native SOL |
+| `venues/openbook-v2` | OpenBook V2: an order book, quoted by walking the resting orders and taken in whole lots |
 | `venues/orca-whirlpool` | Orca Whirlpool: concentrated liquidity under a fixed or adaptive fee |
 | `venues/pancakeswap` | PancakeSwap: concentrated liquidity, a fixed fee taken from the input |
 | `venues/pumpfun` | Pump.fun: the bonding curve |

@@ -544,6 +544,28 @@ Not proved: a vault frozen by its mint's issuer (a quote reads no vault; the pro
 |---|---:|---|
 | Plasma | 363,331,997 | `aaed24eabdb2292129a86bcbc77fe31c1474bcb887260a535d1aeb844fd019fa` |
 
+### OpenBook V2
+
+`tests/openbook_v2.rs`, on five markets: a deep book, one with a taker fee, one of a tight spread, one that pays its makers a rebate, and one with orders on one side alone. 52 takes, 25 of them of several orders, pay the module's quote to the atom, each way, and take from the trader the lots filled and no more; the events each adds to the heap are the ones counted. Where the module has no number for the depth, a sale of more lots than the bids hold, written by hand, sells a part and succeeds: the program holds no minimum.
+
+Also proved: orders that expired on the best of a side are passed as the program passes them, the first five leaving an event each; a heap with no room for the take's events is refused by both; a market past its last second or whose admin signs is refused by both.
+
+Through the deployed `swap` program: WIF sold on the book and its USDC into SOL on a CPMM pool, and SOL to USDC to WIF, pay the quote of the last hop to the atom, and what is under a lot stays with the trader. A sale built on one book and landed after another took its best bids is refused (`LegRate`), where the leg alone would have been paid what was left, down to a thousandth of the quote. With no row for the venue nothing is built.
+
+Not proved: a market with an oracle or an admin (not priced); a vault frozen by its mint's issuer (a quote reads no vault; the program would refuse the take). No trade decoder.
+
+| Case | Slot | What it holds |
+|---|---:|---|
+| `openbook-v2-deep` | 484,128,915 | WIF against USDC, a deep book on both sides |
+| `openbook-v2-tight` | 484,129,041 | a tight spread, many orders at close prices |
+| `openbook-v2-fee` | 484,128,970 | a market with a taker fee: it is kept out of a buy's budget and never charged |
+| `openbook-v2-rebate` | 484,129,100 | a market whose makers are paid a rebate by the taker |
+| `openbook-v2-one-sided` | 484,129,214 | orders on one side alone |
+
+| Program | Deployed at slot | SHA-256 of the executable |
+|---|---:|---|
+| OpenBook V2 | 250,859,864 | `a3eb0fad20778b31a20c6b98e4e61b8e9425ccbfb27a96f8165f70c0381bafa8` |
+
 ### Archer
 
 `tests/archer.rs`, on the SOL/USDC market. A sell of 1 SOL and a buy of

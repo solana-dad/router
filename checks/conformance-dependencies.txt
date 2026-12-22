@@ -25,6 +25,7 @@ dad-venue-meteora-damm-v2  # a module under proof
 dad-venue-meteora-dbc   # a module under proof
 dad-venue-meteora-dlmm  # a module under proof
 dad-venue-moonit        # a module under proof
+dad-venue-openbook-v2   # a module under proof
 dad-venue-orca-whirlpool  # a module under proof
 dad-venue-pancakeswap   # a module under proof
 dad-venue-pumpfun       # a module under proof

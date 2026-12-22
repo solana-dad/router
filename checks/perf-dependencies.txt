@@ -40,6 +40,7 @@ dad-venue-meteora-damm-v2  # a module that is measured
 dad-venue-meteora-dbc   # a module that is measured
 dad-venue-meteora-dlmm  # a module that is measured
 dad-venue-moonit        # a module that is measured
+dad-venue-openbook-v2   # a module that is measured
 dad-venue-orca-whirlpool  # a module that is measured
 dad-venue-pancakeswap   # a module that is measured
 dad-venue-pumpfun       # a module that is measured

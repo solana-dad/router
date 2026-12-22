@@ -651,9 +651,14 @@ pub(crate) fn parts<'a>(
 
     let seed = i64::try_from(amounts.seed)
         .map_err(|_| Declined::Wire("the deposit does not fit a claim's box"))?;
+    // A first leg that may leave part of its input spends at most the
+    // seed, as an exact-out route does; the floor holds the trader.
+    let keeps = legs
+        .first()
+        .is_some_and(|made| made.planned.pool.keeps_input(&made.req.input));
     let source_box = match req.mode {
-        Mode::ExactIn => (-seed, -seed),
-        Mode::ExactOut => (-seed, 0),
+        Mode::ExactIn if !keeps => (-seed, -seed),
+        Mode::ExactIn | Mode::ExactOut => (-seed, 0),
     };
     let payer_rent = legs
         .iter()
@@ -686,6 +691,7 @@ pub(crate) fn parts<'a>(
             data: std::mem::take(bytes),
             amount_in_at: made.leg.amount_in_at,
             amount_in_mask: made.leg.amount_in_mask,
+            amount_in_divisor: made.planned.pool.amount_in_divisor(&made.req.input),
             source: made.leg.source,
             destination: made.leg.destination,
             amount_in: made.planned.step.amount_in,
