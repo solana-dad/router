@@ -145,8 +145,20 @@ pub fn decoders() -> Vec<Listed> {
             decoder: &dad_venue_raydium_launchlab::decode::DECODER,
         },
         Listed {
+            folder: "aldrin",
+            decoder: &dad_venue_aldrin::decode::DECODER,
+        },
+        Listed {
+            folder: "scale-amm",
+            decoder: &dad_venue_scale_amm::decode::DECODER,
+        },
+        Listed {
             folder: "byreal",
             decoder: &dad_venue_byreal::decode::DECODER,
+        },
+        Listed {
+            folder: "crema",
+            decoder: &dad_venue_crema::decode::DECODER,
         },
         Listed {
             folder: "pancakeswap",

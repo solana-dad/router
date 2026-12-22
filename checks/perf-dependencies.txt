@@ -30,7 +30,10 @@ dad-venue-dexlab        # a module that is measured
 dad-venue-guacswap      # a module that is measured
 dad-venue-meteora-damm-v1  # a module that is measured
 dad-venue-archer       # a module that is measured
+dad-venue-aldrin       # a module that is measured
+dad-venue-scale-amm    # a module that is measured
 dad-venue-byreal       # a module that is measured
+dad-venue-crema        # a module that is measured
 dad-venue-deriverse    # a module that is measured
 dad-venue-dlmm-pro  # a module that is measured
 dad-venue-fluxbeam      # a module that is measured

@@ -8,6 +8,19 @@ follow [semantic versioning](https://semver.org/).
 
 ### Protocol modules
 
+- Experimental support for Aldrin (`venues/aldrin`): the constant-product
+  pools of its first AMM program. Exact in, both ways, priced to the atom
+  the program pays, the input it leaves with the trader included.
+
+- Experimental support for Scale's AMM (`venues/scale-amm`):
+  constant-product pools over a fixed shift, up to five fee beneficiaries
+  and the platform, mints of both token programs. Exact in, both ways,
+  priced to the atom the program pays.
+
+- Experimental support for Crema (`venues/crema`): concentrated liquidity
+  over tick arrays, a fixed fee taken from the input. Exact in and exact
+  out, both ways, priced to the atom the program pays.
+
 - Experimental support for Saros DLMM (`venues/saros-dlmm`): bins of one
   price each, the volatile fee of the pair's references at the quote's
   clock, pairs with and without the rewarder hook, and mints under

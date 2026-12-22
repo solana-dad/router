@@ -74,8 +74,11 @@ dad-venue-bonkswap = { path = "../venues/bonkswap" }
 dad-venue-dexlab = { path = "../venues/dexlab" }
 dad-venue-guacswap = { path = "../venues/guacswap" }
 dad-venue-meteora-damm-v1 = { path = "../venues/meteora-damm-v1" }
+dad-venue-aldrin = { path = "../venues/aldrin" }
+dad-venue-scale-amm = { path = "../venues/scale-amm" }
 dad-venue-archer = { path = "../venues/archer" }
 dad-venue-byreal = { path = "../venues/byreal" }
+dad-venue-crema = { path = "../venues/crema" }
 dad-venue-deriverse = { path = "../venues/deriverse" }
 dad-venue-dlmm-pro = { path = "../venues/dlmm-pro" }
 dad-venue-fluxbeam = { path = "../venues/fluxbeam" }

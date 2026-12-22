@@ -10,10 +10,12 @@
 use std::path::Path;
 
 /// Each folder of `venues/`, its module's identifier and its label.
-const MODULES: [(&str, &str, &str); 34] = [
+const MODULES: [(&str, &str, &str); 37] = [
+    ("aldrin", "Aldrin", "Aldrin"),
     ("archer", "Archer", "Archer"),
     ("bonkswap", "Bonkswap", "Bonkswap"),
     ("byreal", "Byreal", "Byreal"),
+    ("crema", "Crema", "Crema"),
     ("deriverse", "Deriverse", "Deriverse"),
     ("dexlab", "DexLab", "DexLab"),
     ("dlmm-pro", "MeteoraDlmmPro", "Meteora DLMM Pro"),
@@ -42,6 +44,7 @@ const MODULES: [(&str, &str, &str); 34] = [
     ("raydium-v4", "RaydiumV4", "Raydium AMM V4"),
     ("saros", "Saros", "Saros"),
     ("saros-dlmm", "SarosDlmm", "Saros DLMM"),
+    ("scale-amm", "ScaleAmm", "Scale Amm"),
     ("stabble-clmm", "StabbleClmm", "Stabble CLMM"),
     ("stepn", "StepN", "StepN"),
     ("token-swap", "TokenSwap", "Token Swap"),
@@ -123,9 +126,12 @@ fn public_registry_numbers_are_unique_and_pinned() {
 /// `includeDex`, `excludeDex` or a step's `label`. A spelling that named
 /// a venue and names none any more would make `excludeDex` let the venue
 /// through.
-const SPELLINGS: [(&str, &[&str]); 29] = [
+const SPELLINGS: [(&str, &[&str]); 32] = [
+    ("Aldrin", &["Aldrin"]),
+    ("Scale Amm", &["Scale Amm", "ScaleAmm"]),
     ("Archer", &["Archer"]),
     ("Byreal", &["Byreal", "byreal"]),
+    ("Crema", &["Crema"]),
     ("PancakeSwap", &["PancakeSwap", "pancakeswap"]),
     ("Stabble CLMM", &["Stabble CLMM", "StabbleClmm"]),
     ("Saros DLMM", &["Saros DLMM", "SarosDlmm"]),

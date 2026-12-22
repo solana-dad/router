@@ -25,7 +25,19 @@ struct Row {
 }
 
 /// Each folder of `venues/`, and its row.
-const ROWS: [Row; 34] = [
+const ROWS: [Row; 37] = [
+    Row {
+        folder: "aldrin",
+        dex: "Aldrin",
+        aliases: &[],
+        words: [
+            "vault_cp",
+            "vault_balances",
+            "numeric",
+            "none",
+            "independent",
+        ],
+    },
     Row {
         folder: "archer",
         dex: "Archer",
@@ -42,6 +54,12 @@ const ROWS: [Row; 34] = [
         folder: "byreal",
         dex: "Byreal",
         aliases: &["byreal"],
+        words: ["walk", "tick_walk", "closed_form", "both", "walk"],
+    },
+    Row {
+        folder: "crema",
+        dex: "Crema",
+        aliases: &[],
         words: ["walk", "tick_walk", "closed_form", "both", "walk"],
     },
     Row {
@@ -311,6 +329,12 @@ const ROWS: [Row; 34] = [
         words: ["walk", "bin_walk", "closed_form", "both", "walk"],
     },
     Row {
+        folder: "scale-amm",
+        dex: "Scale Amm",
+        aliases: &[],
+        words: ["curve", "financials", "numeric", "none", "curve"],
+    },
+    Row {
         folder: "stabble-clmm",
         dex: "Stabble CLMM",
         aliases: &[],
@@ -408,7 +432,7 @@ fn every_public_module_is_listed_in_todays_words() {
 /// go inside a route (`wireSafe`, as its module states a row of the `swap`
 /// program's config). Every one is `buildable` and `servable`, declines
 /// nothing, holds no pool, and has no verdict.
-const BEFORE_READY: [(&str, bool); 34] = [
+const BEFORE_READY: [(&str, bool); 37] = [
     ("PumpFun", true),
     ("PumpSwap", true),
     ("Raydium AMM V4", true),
@@ -424,6 +448,8 @@ const BEFORE_READY: [(&str, bool); 34] = [
     ("Moonit", true),
     ("FluxBeam", true),
     ("Byreal", true),
+    ("Crema", true),
+    ("Aldrin", true),
     ("Archer", true),
     ("Manifest", true),
     ("Deriverse", true),
@@ -440,6 +466,7 @@ const BEFORE_READY: [(&str, bool); 34] = [
     ("Guacswap", true),
     ("Saros", true),
     ("Saros DLMM", true),
+    ("Scale Amm", true),
     ("Stabble CLMM", true),
     ("Omnipair", true),
     ("Gavel", true),

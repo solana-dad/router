@@ -33,6 +33,10 @@ use dad_router::{Module, Named, SideByte, SwapCalls};
 /// does not price.
 pub fn public() -> Vec<Module> {
     vec![
+        Module::new(&dad_venue_aldrin::MODULE)
+            .decoder(&dad_venue_aldrin::decode::DECODER)
+            .swap_calls(ONE_SWAP)
+            .experimental(),
         Module::new(&dad_venue_archer::MODULE)
             .swap_calls(ARCHER_SWAP)
             .experimental(),
@@ -43,6 +47,10 @@ pub fn public() -> Vec<Module> {
         Module::new(&dad_venue_byreal::MODULE)
             .decoder(&dad_venue_byreal::decode::DECODER)
             .swap_calls(BYREAL),
+        Module::new(&dad_venue_crema::MODULE)
+            .decoder(&dad_venue_crema::decode::DECODER)
+            .swap_calls(AMOUNT_SIDE)
+            .experimental(),
         Module::new(&dad_venue_deriverse::MODULE)
             .swap_calls(DERIVERSE)
             .experimental(),
@@ -127,6 +135,10 @@ pub fn public() -> Vec<Module> {
             .decoder(&dad_venue_saros_dlmm::decode::DECODER)
             .swap_calls(BOOK_SIDE)
             .experimental(),
+        Module::new(&dad_venue_scale_amm::MODULE)
+            .decoder(&dad_venue_scale_amm::decode::DECODER)
+            .swap_calls(BUY_AND_SELL)
+            .experimental(),
         Module::new(&dad_venue_stabble_clmm::MODULE)
             .decoder(&dad_venue_stabble_clmm::decode::DECODER)
             .swap_calls(CONCENTRATED)
@@ -180,6 +192,22 @@ const SIDE_AND_TYPE: SwapCalls = SwapCalls {
     ..NONE
 };
 
+/// **Concentrated pools' `swap` that says the side it pins in a byte**, past
+/// the direction: 1 where the amount is the input and 0 where it is the
+/// output.
+const AMOUNT_SIDE: SwapCalls = {
+    use dad_venue_crema::{program::instruction, trade};
+    SwapCalls {
+        by_byte: &[SideByte {
+            call: &instruction::SWAP,
+            at: trade::MODE_AT as usize,
+            exact_in: trade::MODE_EXACT_IN,
+            exact_out: trade::MODE_EXACT_OUT,
+        }],
+        ..NONE
+    }
+};
+
 /// **A liquidity book's `swap` that says the side it pins in a byte**: the
 /// type, past the direction, is 0 where it pins the input and 1 where it
 /// pins the output.
@@ -192,6 +220,16 @@ const BOOK_SIDE: SwapCalls = {
             exact_in: trade::MODE_EXACT_IN,
             exact_out: trade::MODE_EXACT_OUT,
         }],
+        ..NONE
+    }
+};
+
+/// **A pool's `buy` and `sell` that both pin their input**, told by their
+/// first eight bytes.
+const BUY_AND_SELL: SwapCalls = {
+    use dad_venue_scale_amm::program::instruction;
+    SwapCalls {
+        exact_in: &[&instruction::BUY, &instruction::SELL],
         ..NONE
     }
 };
@@ -500,7 +538,7 @@ mod tests {
                 Some(m.venue().info().name)
             })
             .collect();
-        assert_eq!(decoded.len(), 28, "{decoded:?}");
+        assert_eq!(decoded.len(), 31, "{decoded:?}");
         assert!(dad_decode::Decoders::new(modules.iter().filter_map(|m| m.decoded())).is_ok());
     }
 }

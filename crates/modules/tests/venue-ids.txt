@@ -1,6 +1,8 @@
+aldrin 163
 archer 130
 bonkswap 166
 byreal 129
+crema 164
 deriverse 132
 dexlab 167
 dlmm-pro 134
@@ -29,6 +31,7 @@ raydium-launchlab 5
 raydium-v4 2
 saros 172
 saros-dlmm 173
+scale-amm 179
 stabble-clmm 175
 stepn 168
 token-swap 162

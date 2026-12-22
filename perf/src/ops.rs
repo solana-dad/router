@@ -86,9 +86,19 @@ pub fn modules() -> Vec<Module> {
             case: "bonkswap-bonk-sol",
         },
         Module {
+            name: "aldrin",
+            venue: &dad_venue_aldrin::MODULE,
+            case: "aldrin-sol-usdc",
+        },
+        Module {
             name: "byreal",
             venue: &dad_venue_byreal::MODULE,
             case: "byreal-sol-usd1",
+        },
+        Module {
+            name: "crema",
+            venue: &dad_venue_crema::MODULE,
+            case: "crema-sol-usdc",
         },
         Module {
             name: "deriverse",
@@ -184,6 +194,11 @@ pub fn modules() -> Vec<Module> {
             name: "pancakeswap",
             venue: &dad_venue_pancakeswap::MODULE,
             case: "pancakeswap-sol-usdc",
+        },
+        Module {
+            name: "scale-amm",
+            venue: &dad_venue_scale_amm::MODULE,
+            case: "scale-amm-sol",
         },
         Module {
             name: "stabble-clmm",

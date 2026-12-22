@@ -15,7 +15,10 @@ dad-venue-dexlab        # a module under proof
 dad-venue-guacswap      # a module under proof
 dad-venue-meteora-damm-v1  # a module under proof
 dad-venue-archer       # a module under proof
+dad-venue-aldrin       # a module under proof
+dad-venue-scale-amm    # a module under proof
 dad-venue-byreal       # a module under proof
+dad-venue-crema        # a module under proof
 dad-venue-deriverse    # a module under proof
 dad-venue-dlmm-pro  # a module under proof
 dad-venue-fluxbeam      # a module under proof

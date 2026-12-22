@@ -13,9 +13,11 @@ reference](docs/reference/http.md) and [the settings](docs/settings.md).
 
 | Folder | Venue |
 |---|---|
+| `venues/aldrin` | Aldrin: the constant-product pools of its first AMM program |
 | `venues/archer` | Archer: a batch-auction order book of maker books, quoted from the resting levels |
 | `venues/bonkswap` | Bonkswap: constant-product pools on reserves the pool's own account keeps |
 | `venues/byreal` | Byreal: concentrated liquidity, a fixed fee taken from the input |
+| `venues/crema` | Crema: concentrated liquidity, a fixed fee taken from the input |
 | `venues/deriverse` | Deriverse: a hybrid order book and pool, filled from both |
 | `venues/dexlab` | DexLab: constant-product pools on its deploy of the program FluxBeam runs, Token-2022 mints included |
 | `venues/dlmm-pro` | Meteora DLMM Pro: concentrated liquidity and limit orders on ticks, with a fee that grows with volatility |
@@ -36,6 +38,7 @@ reference](docs/reference/http.md) and [the settings](docs/settings.md).
 | `venues/orca-whirlpool` | Orca Whirlpool: concentrated liquidity under a fixed or adaptive fee |
 | `venues/pancakeswap` | PancakeSwap: concentrated liquidity, a fixed fee taken from the input |
 | `venues/saros-dlmm` | Saros DLMM: liquidity in single-price bins, a volatile fee, and an optional rewarder hook |
+| `venues/scale-amm` | Scale's AMM: constant-product pools over a fixed shift, on reserves the pool's own account keeps |
 | `venues/stabble-clmm` | Stabble CLMM: concentrated liquidity on a build of Raydium's program, a fixed fee taken from the input |
 | `venues/penguin` | Penguin: constant-product pools on a deploy of SPL Token Swap |
 | `venues/pumpfun` | Pump.fun: the bonding curve |
