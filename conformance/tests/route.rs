@@ -94,7 +94,7 @@ fn deploy(bench: &mut Bench, venues: &[&dyn Venue]) -> Deploy {
     let (config, bump) = dad_wire::pda::config_pda(&PROGRAM_ID);
     let mut data = vec![0u8; CONFIG_LEN];
     let mut written = ConfigMut::new(&mut data).unwrap();
-    written.init(&[0xad; 32], bump);
+    written.init(bench.trader.as_array(), bump);
     written.set_params(&Params {
         fee_authority: [0xad; 32],
         max_fee_bps: 1_000,
@@ -207,9 +207,20 @@ fn built(
     steps: &[Step],
     mode: Mode,
 ) -> Result<Built, Declined> {
-    let chain = r.bench.chain();
-    let facts = ReadNow(r.bench.chain());
-    let clock = r.bench.clock();
+    built_on(&r.bench, r.rent, deploy, pools, steps, mode)
+}
+
+fn built_on(
+    bench: &Bench,
+    rent: u64,
+    deploy: &Deploy,
+    pools: &[&dyn Pool],
+    steps: &[Step],
+    mode: Mode,
+) -> Result<Built, Declined> {
+    let chain = bench.chain();
+    let facts = ReadNow(bench.chain());
+    let clock = bench.clock();
     let planned: Vec<PlannedStep<'_>> = pools
         .iter()
         .zip(steps)
@@ -224,9 +235,9 @@ fn built(
         share_bps: 10_000,
     }];
     let req = |version| Request {
-        trader: r.bench.trader,
-        recipient: r.bench.trader,
-        payer: r.bench.payer,
+        trader: bench.trader,
+        recipient: bench.trader,
+        payer: bench.payer,
         mode,
         slippage_bps: 0,
         min_profit: None,
@@ -240,7 +251,7 @@ fn built(
         blockhash: None,
         wallet: &facts,
         clock: &clock,
-        rent: r.rent,
+        rent,
     };
     let v1 = build(&routes, &req(Version::V1), &mut BuildScratch::new())?;
     let v0 = build(&routes, &req(Version::V0), &mut BuildScratch::new())?;
@@ -653,6 +664,61 @@ fn a_step_with_no_row_is_sent_alone_and_pays_its_quote() {
         i128::from(one.amount_out)
     );
     assert!(outcome.compute_units <= u64::from(alone.compute_units));
+}
+
+/// The two rows are written by the real `swap` program. It then invokes
+/// Saber and feeds the actual USDC credit to the wrapper, whose instruction
+/// has an input amount but no minimum of its own.
+#[test]
+fn a_saber_swap_and_wrap_pay_the_two_quotes() {
+    let (first, mut bench) = case("saber-usdc-usdt");
+    let (second, _) = case("add-decimals-usdc");
+    let (swap, _) = case("swap-deploy");
+    add(&mut bench, &second, &first);
+    add(&mut bench, &swap, &first);
+    let venues: [&dyn Venue; 2] = [&dad_venue_saber::MODULE, &dad_venue_add_decimals::MODULE];
+    let mut deploy = deploy(&mut bench, &[]);
+    let admin = dad_swap_admin::Deploy::at(deploy.program);
+    for (slot, venue) in venues.into_iter().enumerate() {
+        let row = venue.row().of(venue.info()).unwrap().encode();
+        bench
+            .send(&[admin.set_venue(bench.trader, slot as u8, &row)])
+            .unwrap();
+    }
+    deploy.config_data = bench.account(&deploy.config).unwrap().data;
+
+    let saber = pool_of(&first, &bench, venues[0]);
+    let wrapper = pool_of(&second, &bench, venues[1]);
+    let usdc: Address = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+        .parse()
+        .unwrap();
+    let usdt = saber.pair().other(&usdc).unwrap().mint;
+    let amount = 1_000_000;
+    let trader = bench.trader;
+    let token = dad_token::address::TOKEN_PROGRAM;
+    let source = bench.fund(&trader, &usdt, &token, amount).unwrap();
+    let one = step(&bench, &*saber, usdt, amount, Mode::ExactIn);
+    let two = step(&bench, &*wrapper, usdc, one.amount_out, Mode::ExactIn);
+    let middle = dad_token::pda::ata(&trader, &token, &usdc).unwrap();
+    let destination = dad_token::pda::ata(&trader, &token, &two.output).unwrap();
+    let route = built_on(
+        &bench,
+        first.rent_lamports_per_byte,
+        &deploy,
+        &[&*saber, &*wrapper],
+        &[one, two],
+        Mode::ExactIn,
+    )
+    .unwrap();
+    assert_eq!(route.form, Form::Route);
+    let outcome = bench.send(&route.instructions).unwrap();
+    assert_eq!(outcome.token_delta(&source), -i128::from(amount));
+    assert_eq!(outcome.token_delta(&middle), 0);
+    assert_eq!(
+        outcome.token_delta(&destination),
+        i128::from(two.amount_out)
+    );
+    assert!(outcome.compute_units <= u64::from(route.compute_units));
 }
 
 /// **A split as built runs, and pays its two quotes to the atom**: SOL to

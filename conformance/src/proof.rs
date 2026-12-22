@@ -680,12 +680,21 @@ pub fn creations_burn_what_is_declared(ran: &Ran) -> Result<(), String> {
             ran.leg.before.len() + 1
         )
     })?;
-    for (creation, burnt) in ran.creations.iter().zip(burnt) {
+    // An account found burns a unit less where the leg writes its mint, as
+    // one that mints or burns does (`dad_tx::budget`).
+    let writes = |mint: &Address| {
+        (ran.leg.before.iter().chain([&ran.leg.swap]))
+            .flat_map(|ix| &ix.accounts)
+            .any(|meta| meta.is_writable && meta.pubkey == *mint)
+    };
+    for (at, (creation, burnt)) in ran.creations.iter().zip(burnt).enumerate() {
         let declared = u64::from(creation.units());
         let under = declared.checked_sub(*burnt).ok_or_else(|| {
             format!("a creation burnt {burnt} compute units, and {declared} is declared for it: {creation:?}")
         })?;
-        let most = creation_may_be_under(creation);
+        let of_a_mint_written = matches!(creation, Creation::Found { .. })
+            && (ran.leg.token_accounts.get(at)).is_some_and(|account| writes(&account.mint));
+        let most = creation_may_be_under(creation) + u64::from(of_a_mint_written);
         if under > most {
             return Err(format!(
                 "a creation burnt {burnt} compute units, {under} under the {declared} declared \

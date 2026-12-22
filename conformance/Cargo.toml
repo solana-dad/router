@@ -35,6 +35,7 @@ dad-swap-admin = { path = "../program/admin" }
 dad-token = { path = "../crates/token" }
 dad-tx = { path = "../crates/tx" }
 dad-venue = { path = "../crates/venue" }
+dad-venue-add-decimals = { path = "../venues/add-decimals" }
 dad-venue-archer = { path = "../venues/archer" }
 dad-venue-byreal = { path = "../venues/byreal" }
 dad-venue-deriverse = { path = "../venues/deriverse" }
@@ -57,6 +58,7 @@ dad-venue-raydium-clmm = { path = "../venues/raydium-clmm" }
 dad-venue-raydium-cpmm = { path = "../venues/raydium-cpmm" }
 dad-venue-raydium-launchlab = { path = "../venues/raydium-launchlab" }
 dad-venue-raydium-v4 = { path = "../venues/raydium-v4" }
+dad-venue-saber = { path = "../venues/saber" }
 # The guard on upgrades: a program's build read where the chain keeps it,
 # held here to the executables the bench runs, and a program upgraded in
 # the SVM flagged in its slot.

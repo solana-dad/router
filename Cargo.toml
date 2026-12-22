@@ -32,6 +32,7 @@ members = [
     "crates/verify",
     "crates/wire",
     "venues/_template",
+    "venues/add-decimals",
     "venues/archer",
     "venues/byreal",
     "venues/deriverse",
@@ -54,6 +55,7 @@ members = [
     "venues/raydium-cpmm",
     "venues/raydium-launchlab",
     "venues/raydium-v4",
+    "venues/saber",
 ]
 # The fuzz targets need a nightly toolchain and are a workspace of their own.
 exclude = ["crates/wire/fuzz"]

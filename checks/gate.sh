@@ -52,6 +52,7 @@ crates=(
     "dad-tx|-"
     "dad-venue|-"
     "dad-venue-template|-"
+    "dad-venue-add-decimals|-"
     "dad-venue-archer|-"
     "dad-venue-byreal|-"
     "dad-venue-deriverse|-"
@@ -74,6 +75,7 @@ crates=(
     "dad-venue-raydium-cpmm|-"
     "dad-venue-raydium-launchlab|-"
     "dad-venue-raydium-v4|-"
+    "dad-venue-saber|-"
     "dad-verify|-"
     "dad-wire|-|alloc|std"
 )

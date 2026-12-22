@@ -43,6 +43,7 @@ use solana_account::Account as Stored;
 /// what its cases' names start with.
 fn modules() -> Vec<(&'static str, &'static dyn Venue)> {
     vec![
+        ("add-decimals", &dad_venue_add_decimals::MODULE),
         ("archer", &dad_venue_archer::MODULE),
         ("byreal", &dad_venue_byreal::MODULE),
         ("deriverse", &dad_venue_deriverse::MODULE),
@@ -65,6 +66,7 @@ fn modules() -> Vec<(&'static str, &'static dyn Venue)> {
         ("raydium-cpmm", &dad_venue_raydium_cpmm::MODULE),
         ("raydium-launchlab", &dad_venue_raydium_launchlab::MODULE),
         ("raydium-v4", &dad_venue_raydium_v4::MODULE),
+        ("saber", &dad_venue_saber::MODULE),
     ]
 }
 
@@ -298,6 +300,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
     assert_eq!(
         cases_held.into_iter().collect::<Vec<_>>(),
         [
+            ("add-decimals", 4),
             ("archer", 1),
             ("byreal", 2),
             ("deriverse", 1),
@@ -319,12 +322,14 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("raydium-clmm", 5),
             ("raydium-cpmm", 26),
             ("raydium-launchlab", 11),
-            ("raydium-v4", 9)
+            ("raydium-v4", 9),
+            ("saber", 7),
         ]
     );
     assert_eq!(
         not_swapped.into_iter().collect::<Vec<_>>(),
         [
+            ("add-decimals", 8),
             ("archer", 2),
             ("deriverse", 2),
             ("dlmm-pro", 20),
@@ -342,7 +347,8 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("raydium-clmm", 3),
             ("raydium-cpmm", 2),
             ("raydium-launchlab", 14),
-            ("raydium-v4", 12)
+            ("raydium-v4", 12),
+            ("saber", 18),
         ],
         "the ways and modes with no swap"
     );
@@ -363,6 +369,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
     assert_eq!(
         least_declared.into_iter().collect::<Vec<_>>(),
         [
+            ("add-decimals", 17_000),
             ("archer", 40_000),
             ("byreal", 81_066),
             ("deriverse", 43_700),
@@ -384,7 +391,8 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("raydium-clmm", 58_059),
             ("raydium-cpmm", 25_500),
             ("raydium-launchlab", 51_065),
-            ("raydium-v4", 20_000)
+            ("raydium-v4", 20_000),
+            ("saber", 43_600),
         ],
         "the least a leg of each module declared in the proof"
     );
@@ -409,6 +417,27 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
     assert_eq!(
         seen,
         [
+            (
+                "add-decimals",
+                Before::There,
+                (16, 32, 0, 0),
+                room(9_552, 237),
+                0
+            ),
+            (
+                "add-decimals",
+                Before::Absent,
+                (16, 16, 16, 0),
+                room(11_292, 221),
+                0
+            ),
+            (
+                "add-decimals",
+                Before::Lamports,
+                (16, 16, 0, 16),
+                room(11_908, 217),
+                0
+            ),
             ("archer", Before::There, (4, 8, 0, 0), room(25_786, 390), 0),
             ("archer", Before::Absent, (4, 4, 4, 0), room(27_529, 358), 0),
             (
@@ -853,6 +882,21 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
                 room(15_293, 221),
                 0
             ),
+            ("saber", Before::There, (20, 40, 0, 0), room(21_146, 334), 0),
+            (
+                "saber",
+                Before::Absent,
+                (20, 20, 20, 0),
+                room(22_926, 309),
+                0
+            ),
+            (
+                "saber",
+                Before::Lamports,
+                (20, 20, 0, 20),
+                room(23_500, 302),
+                0
+            ),
         ],
         "by module and state: swaps, creations that found, made and made at an address with \
          lamports, the least room, the furthest a leg burnt over its number"
@@ -1034,6 +1078,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
     assert_eq!(
         seen,
         [
+            (
+                "found, and absent",
+                "add-decimals",
+                16,
+                8_728,
+                (8, 725),
+                Some(175)
+            ),
             ("found, and absent", "archer", 4, 8_730, none, Some(16_712)),
             (
                 "found, and absent",
@@ -1188,6 +1240,15 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 8_730,
                 none,
                 Some(1_124)
+            ),
+            ("found, and absent", "saber", 20, 8_730, none, Some(12_067)),
+            (
+                "found, and lamports",
+                "add-decimals",
+                16,
+                11_809,
+                (16, 3_806),
+                None
             ),
             (
                 "found, and lamports",
@@ -1366,6 +1427,22 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 Some(482)
             ),
             (
+                "found, and lamports",
+                "saber",
+                20,
+                11_811,
+                (0, 0),
+                Some(8_986)
+            ),
+            (
+                "absent, and lamports",
+                "add-decimals",
+                16,
+                2_795,
+                (0, 0),
+                Some(7_011)
+            ),
+            (
                 "absent, and lamports",
                 "archer",
                 4,
@@ -1540,6 +1617,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 2_797,
                 none,
                 Some(8_860)
+            ),
+            (
+                "absent, and lamports",
+                "saber",
+                20,
+                2_797,
+                none,
+                Some(19_803)
             ),
         ],
         "by what the copy said and what the chain had, and by module: the swaps whose \
@@ -1859,6 +1944,14 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 None
             ),
             (
+                "found, and absent",
+                "saber",
+                2,
+                17_804,
+                (0, 0),
+                Some(75_969)
+            ),
+            (
                 "found, and lamports",
                 "archer",
                 2,
@@ -2009,6 +2102,14 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 23_966,
                 (16, 13_943),
                 None
+            ),
+            (
+                "found, and lamports",
+                "saber",
+                2,
+                23_966,
+                (0, 0),
+                Some(69_807)
             ),
             (
                 "absent, and lamports",
@@ -2162,6 +2263,14 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 none,
                 Some(7_690)
             ),
+            (
+                "absent, and lamports",
+                "saber",
+                2,
+                5_938,
+                none,
+                Some(91_440)
+            ),
         ],
         "by what the copy said and what the chain had, and by module: the swaps whose two \
          creations met another thing, the most they burnt over what was declared for them, \
@@ -2278,9 +2387,25 @@ struct Own {
 }
 
 /// The modules whose programs look through the account they pay into for
-/// the memo it wants, or hand the two accounts to a market that reads them
-/// again, and burn more there than [`OWN_READ_UNITS`] counts.
-const LOOK_FOR_THE_MEMO: [&str; 4] = ["dlmm-pro", "juplend", "meteora-dlmm", "orca-whirlpool"];
+/// the memo it wants, hand the two accounts to a market that reads them
+/// again, or read both whole more than once, and burn more there than
+/// [`OWN_READ_UNITS`] counts.
+const READ_THEM_MORE: [&str; 5] = [
+    "add-decimals",
+    "dlmm-pro",
+    "juplend",
+    "meteora-dlmm",
+    "orca-whirlpool",
+];
+
+/// The modules whose programs burn the base out of the trader's account
+/// where the others transfer it.
+const BURN_THE_BASE: [&str; 1] = ["add-decimals"];
+
+/// **What a burn from the trader's account at its costliest costs over what
+/// `own_units` says of a transfer from it**, under SPL Token: 9 units more
+/// than from the account as made, where a transfer is held to 7.
+const BURNT_NOT_MOVED_UNITS: i64 = 2;
 
 /// **What the trader's own token accounts cost a swap at their
 /// costliest, on every module.** The owner of a token account can leave
@@ -2308,8 +2433,8 @@ const LOOK_FOR_THE_MEMO: [&str; 4] = ["dlmm-pro", "juplend", "meteora-dlmm", "or
 /// the same call with the account as made, the last from the account no
 /// more than that and [`cleared_units`]; and what the two accounts cost
 /// a leg is no more than those calls' numbers, the clearing once and
-/// [`OWN_READ_UNITS`] for each account, but on the two modules whose
-/// programs look for the memo. By module, what the state cost a leg at
+/// [`OWN_READ_UNITS`] for each account, but on the modules whose
+/// programs read them more. By module, what the state cost a leg at
 /// the most, what the venue's program burnt more beside the calls, and
 /// how far under its number a leg burnt at the least, are pinned: no leg
 /// burns past it. So is what the program burnt more beside the calls
@@ -2407,6 +2532,9 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
                                 )
                                 .unwrap(),
                             );
+                            let burnt =
+                                from && BURN_THE_BASE.contains(&module) && mint == pair.base.mint;
+                            let own = own + if burnt { BURNT_NOT_MOVED_UNITS } else { 0 };
                             // The account the swap takes from is allowed
                             // exactly what it takes: its last call clears
                             // the delegate, once.
@@ -2436,7 +2564,7 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
                         let (under, burnt, calls, _) = run(&mut left, "both").unwrap();
                         let cost = burnt - plain;
                         let read = cost - more(&calls, "both").iter().sum::<i64>();
-                        if !LOOK_FOR_THE_MEMO.contains(&module) {
+                        if !READ_THEM_MORE.contains(&module) {
                             assert!(cost <= term, "{what}: the accounts cost {cost}, {term}");
                         }
                         let entry = seen.entry(module).or_default();
@@ -2480,6 +2608,7 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
     assert_eq!(
         alone,
         [
+            ("add-decimals", 53, 0),
             ("archer", 12, 0),
             ("byreal", 28, 0),
             ("deriverse", 0, 0),
@@ -2501,7 +2630,8 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("raydium-clmm", 32, 0),
             ("raydium-cpmm", 17, 0),
             ("raydium-launchlab", 17, 0),
-            ("raydium-v4", 15, 0)
+            ("raydium-v4", 15, 0),
+            ("saber", 0, 0),
         ],
         "by module: what the venue's program burnt more beside the calls with one account \
          alone at its costliest, the other as made, at the most; and with both on a leg of one \
@@ -2533,6 +2663,7 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
     assert_eq!(
         seen,
         [
+            ("add-decimals", (16, 0), 115, 106, 2_834, 0),
             ("archer", (4, 0), 30, 24, 14_852, 0),
             ("byreal", (16, 8), 382, 48, 15_231, 0),
             ("deriverse", (4, 0), 6, 0, 2_808, 0),
@@ -2554,7 +2685,8 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("raydium-clmm", (32, 14), 389, 55, 2_732, 0),
             ("raydium-cpmm", (204, 48), 637, 34, 155, 0),
             ("raydium-launchlab", (60, 32), 637, 34, 8_819, 0),
-            ("raydium-v4", (48, 0), 36, 30, 3_631, 0)
+            ("raydium-v4", (48, 0), 36, 30, 3_631, 0),
+            ("saber", (20, 0), 6, 0, 10_715, 0),
         ],
         "by module: the swaps, those of a mint under Token-2022; what the accounts at their \
          costliest cost a leg at the most, and of it the venue's program beside the calls; \
