@@ -26,6 +26,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use dad_token::address::{CLOCK_SYSVAR, RENT_SYSVAR};
 use solana_address::Address;
@@ -159,6 +160,27 @@ impl Program {
     /// hash.
     pub fn file(&self, programs: &Path) -> PathBuf {
         programs.join(format!("{}.so", self.sha256_hex()))
+    }
+
+    /// Keeps `executable` under `programs`, whole at any moment: written
+    /// under a name of its own, then given the one it is read by, so that
+    /// whoever reads the file meanwhile (a test beside the one that records)
+    /// reads the one there was or this one, never a part.
+    pub fn keep(&self, programs: &Path, executable: &[u8]) -> Result<(), String> {
+        static KEPT: AtomicU64 = AtomicU64::new(0);
+        let path = self.file(programs);
+        let part = programs.join(format!(
+            "{}.{}-{}.part",
+            self.sha256_hex(),
+            std::process::id(),
+            KEPT.fetch_add(1, Ordering::Relaxed)
+        ));
+        std::fs::write(&part, executable)
+            .and_then(|()| std::fs::rename(&part, &path))
+            .map_err(|e| {
+                let _ = std::fs::remove_file(&part);
+                format!("{}: {e}", path.display())
+            })
     }
 
     /// The executable from `programs`, held to the hash and the length the
@@ -717,6 +739,36 @@ mod tests {
             .executable(&dir)
             .unwrap_err()
             .contains("not the executable"));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// **An executable kept again is whole for whoever reads it
+    /// meanwhile**, and leaves nothing else in the folder.
+    ///
+    /// Red (the file written in place): a reader finds a part of it, "not
+    /// the executable the case names".
+    #[test]
+    fn an_executable_kept_again_is_read_whole() {
+        let dir = scratch("kept-again");
+        std::fs::create_dir_all(&dir).unwrap();
+        let bytes = vec![7u8; 1 << 20];
+        let program = Program {
+            sha256: sha256(&bytes),
+            len: bytes.len(),
+            ..a_case().programs[&key(9)]
+        };
+        program.keep(&dir, &bytes).unwrap();
+        std::thread::scope(|s| {
+            let again = s.spawn(|| {
+                for _ in 0..200 {
+                    program.keep(&dir, &bytes).unwrap();
+                }
+            });
+            while !again.is_finished() {
+                assert!(program.executable(&dir).unwrap() == bytes);
+            }
+        });
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

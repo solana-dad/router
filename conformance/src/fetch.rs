@@ -155,8 +155,7 @@ pub fn fetch(
                 ));
             }
         } else if serves {
-            let path = first.file(programs_dir);
-            std::fs::write(&path, executable).map_err(|e| format!("{}: {e}", path.display()))?;
+            first.keep(programs_dir, executable)?;
             report.say(format!(
                 "{address}: {} fetched, {} bytes",
                 first.sha256_hex(),
