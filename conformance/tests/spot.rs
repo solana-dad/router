@@ -3501,10 +3501,10 @@ mod meteora_damm_v1 {
                     ways: 14,
                     answered: 1_368,
                     refused: 0,
-                    quoted: 1_229,
+                    quoted: 1_228,
                     pinned: 0,
-                    within_10_ppm: 11,
-                    within_100_ppm: 12,
+                    within_10_ppm: 10,
+                    within_100_ppm: 11,
                     told: 10,
                 },
                 7
@@ -3570,7 +3570,7 @@ mod meteora_damm_v1 {
                     ways: 14,
                     answered: 1_372,
                     refused: 0,
-                    quoted: 1_237,
+                    quoted: 1_239,
                     pinned: 0,
                     within_10_ppm: 10,
                     within_100_ppm: 11,
@@ -3690,7 +3690,7 @@ mod meteora_damm_v1 {
         }
         assert_eq!(
             (swaps, shallow, stable, covered),
-            (3, 3, 8, 3),
+            (3, 3, 8, 2),
             "swaps run, ways too shallow for one, ways of a stable pool, swaps whose floor the \
              curve covers"
         );
@@ -5220,30 +5220,30 @@ mod guard {
         assert_eq!(
             all,
             Measures {
-                trades: 47_100,
-                measured: 46_745,
+                trades: 47_287,
+                measured: 46_932,
                 unmeasured: 355,
                 cut_across_a_mint_that_withholds: 277,
                 cut: 2_467,
                 cut_and_served_as_a_number: 128,
                 most_read_as_a_number: 4_890,
                 least_read_now: 6_238,
-                forward_alone: 519,
-                backward_less: 4_582,
+                forward_alone: 518,
+                backward_less: 4_593,
                 decided_otherwise_backward: 1,
-                by_the_probe: 36_895,
-                not_by_the_probe: 9_850,
-                served: 33_754,
+                by_the_probe: 37_053,
+                not_by_the_probe: 9_879,
+                served: 33_879,
                 over_the_fee: 897,
-                over_the_impact: 12_094,
+                over_the_impact: 12_156,
                 furthest_under: 8_292,
                 furthest_under_of_a_large_probe: 1_148,
                 over_ten_on_the_thin_ways: 360,
                 furthest_under_of_a_large_probe_that_moves_nothing: 6,
-                dust: 7_336,
-                dust_not_by_the_probe: 6_562,
+                dust: 7_362,
+                dust_not_by_the_probe: 6_588,
                 beaten: 623,
-                probes_beaten: 1_552,
+                probes_beaten: 1_549,
                 at_the_answer: 3_268,
             }
         );
@@ -5277,8 +5277,8 @@ mod guard {
                 (("m-swap-", "sale"), (390, 522, 0)),
                 (("memefun-", "buy"), (0, 14, 489)),
                 (("memefun-", "sale"), (0, 6, 3)),
-                (("meteora-damm-v1-", "buy"), (0, 0, 3)),
-                (("meteora-damm-v1-", "sale"), (0, 8, 1)),
+                (("meteora-damm-v1-", "buy"), (0, 3, 2)),
+                (("meteora-damm-v1-", "sale"), (0, 6, 2)),
                 (("meteora-dlmm-", "buy"), (0, 1, u64::MAX)),
                 (("moonit-", "buy"), (8, 247, 0)),
                 (("moonit-", "sale"), (66, 159, 0)),
@@ -5517,7 +5517,7 @@ mod guard {
                 backward_less,
                 decided_otherwise
             ),
-            (61_206, 53_976, 9_999, 0, 1_026, 6_206, 0),
+            (61_190, 54_069, 9_999, 0, 1_006, 6_229, 0),
             "routes measured; those whose forward reading is its steps' to two bps; the largest \
              impact among them; routes with an answer cut at a u64, read backward; routes the \
              backward way does not measure; routes it reads less; and of those, the ones its \

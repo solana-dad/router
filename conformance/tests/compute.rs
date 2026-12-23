@@ -458,7 +458,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("manifest", 6),
             ("memefun", 9),
             ("metadao", 12),
-            ("meteora-damm-v1", 16),
+            ("meteora-damm-v1", 14),
             ("meteora-dbc", 22),
             ("meteora-dlmm", 4),
             ("moonit", 12),
@@ -1069,22 +1069,22 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             (
                 "meteora-damm-v1",
                 Before::There,
-                (24, 48, 0, 0),
-                room(24_964, 194),
+                (28, 56, 0, 0),
+                room(36_266, 282),
                 0
             ),
             (
                 "meteora-damm-v1",
                 Before::Absent,
-                (24, 24, 24, 0),
-                room(26_702, 191),
+                (28, 28, 28, 0),
+                room(38_004, 272),
                 0
             ),
             (
                 "meteora-damm-v1",
                 Before::Lamports,
-                (24, 24, 0, 24),
-                room(27_318, 191),
+                (28, 28, 0, 28),
+                room(38_620, 270),
                 0
             ),
             (
@@ -2255,10 +2255,10 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             (
                 "found, and absent",
                 "meteora-damm-v1",
-                24,
+                28,
                 8_730,
                 none,
-                Some(14_589)
+                Some(25_981)
             ),
             (
                 "found, and absent",
@@ -2714,10 +2714,10 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             (
                 "found, and lamports",
                 "meteora-damm-v1",
-                24,
+                28,
                 11_811,
                 none,
-                Some(11_508)
+                Some(22_900)
             ),
             (
                 "found, and lamports",
@@ -3229,10 +3229,10 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             (
                 "absent, and lamports",
                 "meteora-damm-v1",
-                24,
+                28,
                 2_797,
                 none,
-                Some(22_325)
+                Some(33_717)
             ),
             (
                 "absent, and lamports",
@@ -3837,10 +3837,10 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
             (
                 "found, and absent",
                 "meteora-damm-v1",
-                8,
+                10,
                 17_804,
                 none,
-                Some(5_249)
+                Some(16_644)
             ),
             (
                 "found, and absent",
@@ -4120,10 +4120,10 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
             (
                 "found, and lamports",
                 "meteora-damm-v1",
-                8,
+                10,
                 23_966,
-                (1, 913),
-                Some(114)
+                none,
+                Some(10_482)
             ),
             (
                 "found, and lamports",
@@ -4473,10 +4473,10 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
             (
                 "absent, and lamports",
                 "meteora-damm-v1",
-                8,
+                10,
                 5_938,
                 none,
-                Some(20_720)
+                Some(32_115)
             ),
             (
                 "absent, and lamports",
@@ -5168,7 +5168,7 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("manifest", 2, 0),
             ("memefun", 2, 0),
             ("metadao", 49, 0),
-            ("meteora-damm-v1", 32, 0),
+            ("meteora-damm-v1", 31, 0),
             ("meteora-damm-v2", 2, 0),
             ("meteora-dbc", 17, 0),
             ("meteora-dlmm", 125, 0),
@@ -5266,7 +5266,7 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("manifest", (12, 4), 336, 2, 4_657, 0),
             ("memefun", (14, 14), 336, 2, 901, 0),
             ("metadao", (16, 0), 104, 98, 722, 0),
-            ("meteora-damm-v1", (24, 0), 63, 58, 3_496, 0),
+            ("meteora-damm-v1", (28, 0), 61, 56, 14_890, 0),
             ("meteora-damm-v2", (128, 32), 336, 2, 3_530, 0),
             ("meteora-dbc", (100, 24), 366, 32, 36, 0),
             ("meteora-dlmm", (106, 39), 416, 140, 2_107, 0),

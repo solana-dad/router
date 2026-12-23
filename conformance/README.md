@@ -448,18 +448,20 @@ Not proved: a depeg pool's refresh from its stake pool (not priced); a pool of L
 
 | Case | Recorded at slot | What it is for |
 |---|---|---|
-| `meteora-damm-v1-sol-usdc` | 470,629,848 | a constant product of USDC and SOL, a fee of 0.25% a fifth of it the protocol's, an account of 1,387 bytes |
-| `meteora-damm-v1-stable` | 470,630,215 | a stable pool of USDT and USDC at an amplification of 100 |
-| `meteora-damm-v1-stable-high-amp` | 470,631,458 | a stable pool of USDC and USDT at an amplification of 8,000 |
-| `meteora-damm-v1-depeg-spl-stake` | 470,630,441 | a stable pool of SOL and a share of an SPL stake pool at the price it caches |
-| `meteora-damm-v1-depeg-marinade` | 470,630,774 | a stable pool of SOL and Marinade's share at the price it caches |
-| `meteora-damm-v1-migrated` | 470,631,004 | the pool a launch curve migrated into, recorded from its coin |
-| `meteora-damm-v1-thin` | 470,631,227 | a thin pool: a hundredth of a SOL |
+| `meteora-damm-v1-sol-usdc` | 485,093,046 | a constant product of USDC and SOL, a fee of 0.25% a fifth of it the protocol's, an account of 1,387 bytes |
+| `meteora-damm-v1-stable` | 485,093,387 | a stable pool of USDT and USDC at an amplification of 100 |
+| `meteora-damm-v1-stable-high-amp` | 485,093,692 | a stable pool of USDC and USDT at an amplification of 8,000 |
+| `meteora-damm-v1-depeg-spl-stake` | 485,092,402 | a stable pool of SOL and a share of an SPL stake pool at the price it caches |
+| `meteora-damm-v1-depeg-marinade` | 485,092,098 | a stable pool of SOL and Marinade's share at the price it caches |
+| `meteora-damm-v1-migrated` | 485,092,753 | the pool a launch curve migrated into, recorded from its coin |
+| `meteora-damm-v1-thin` | 485,093,944 | a thin pool: a hundredth of a SOL |
 
 | Program | Deployed at slot | SHA-256 of the executable |
 |---|---|---|
-| Meteora DAMM v1 | 468,782,174 | `ea4e658199aba1f7d02d9db0e8ade226f99e618f96ffd66f4b7901dbafb97f58` |
+| Meteora DAMM v1 | 485,053,726 | `14f791cb90dfe1d1328fe645a8f0c2edd38abb70d2570635eadf1f0d0fc80ac0` |
 | Meteora's vault program | 457,247,303 | `a3c23d248fa6c4b26a84e2194e53d3a5d6a74d10c878eba10a23589c7b18fdcb` |
+
+The build before it (slot 468,782,174, `ea4e658199aba1f7d02d9db0e8ade226f99e618f96ffd66f4b7901dbafb97f58`) pays the same to the atom on the same cases, and burns more: the numbers a leg declares are over what it burns.
 
 ### Heaven
 

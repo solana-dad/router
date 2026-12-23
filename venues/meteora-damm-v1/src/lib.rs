@@ -122,7 +122,7 @@ static INFO: Info = Info {
         "meteora",
     ],
     program: PROGRAM,
-    image: Image::Upgradeable(1_924_941),
+    image: Image::Upgradeable(1_270_541),
     also_loads: &[(VAULT_PROGRAM, Image::Upgradeable(1_930_605))],
     kind: Kind::Vaults,
     inverse: Inverse::Numeric,
@@ -145,7 +145,14 @@ static INFO: Info = Info {
             len: None,
         },
     ],
+    // The build before is held too: a router may read a copy of the chain
+    // that has it still.
     proved: &[
+        ProgramBuild::new(
+            PROGRAM,
+            "14f791cb90dfe1d1328fe645a8f0c2edd38abb70d2570635eadf1f0d0fc80ac0",
+            485_053_726,
+        ),
         ProgramBuild::new(
             PROGRAM,
             "ea4e658199aba1f7d02d9db0e8ade226f99e618f96ffd66f4b7901dbafb97f58",

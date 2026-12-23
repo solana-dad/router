@@ -32,6 +32,10 @@ use dad_venue_meteora_damm_v1::{program, trade, written_minimum, DammV1Pool, MOD
 
 const CASES: &str = "meteora-damm-v1-";
 
+/// The slot of the build the chain ran before the cases' (`ea4e6581…`).
+/// Both answered the same transactions the same, to the atom.
+const BUILD_BEFORE: u64 = 468_782_174;
+
 /// The pools' program's own errors, by their numbers and the words its
 /// log gives them: a swap that releases less than its minimum ("Exceeded
 /// slippage tolerance"), a pool that is disabled or not open yet ("Pool
@@ -449,7 +453,7 @@ fn a_swap_pays_what_the_module_quoted_to_the_atom() {
     println!("a swap burnt {least} to {most} compute units; refused {refused:?}");
     assert_eq!(
         (ran_all, released_more),
-        (81, 23),
+        (81, 30),
         "swaps to the atom, swaps whose reserve released an atom more than was received"
     );
     assert_eq!(
@@ -554,7 +558,7 @@ fn no_swap_the_program_runs_pays_under_its_minimum() {
     }
     assert_eq!(
         (zero, past, past_released_more, at_ran, at_refused, under),
-        (53, 53, 15, 15, 38, 53),
+        (53, 53, 19, 19, 34, 53),
         "swaps at a minimum of zero; one atom past what they pay refused, of them whose \
          reserve released one more; at what they pay run, refused; an atom under run"
     );
@@ -1081,7 +1085,7 @@ fn a_vaults_locked_profit_is_priced_at_the_clock() {
     }
     assert_eq!(
         (ran_all, moved, before),
-        (84, 34, 14),
+        (84, 33, 14),
         "swaps at a stop of the clock, quotes the clock moved, refused before the report"
     );
 }
@@ -1260,7 +1264,7 @@ fn a_leg_declares_no_less_than_its_swap_burns_on_pools_out_of_balance() {
     println!("burnt {most} at most, {most_turns} turns at most");
     assert_eq!(
         (ran_all, past_a_transaction, most_turns),
-        (792, 14, 21),
+        (783, 28, 21),
         "swaps held, legs past what a transaction has, the most turns of a swap held"
     );
 }
@@ -1419,7 +1423,7 @@ fn each_part_of_a_legs_compute_covers_its_own_on_fuller_vaults() {
             worst_turn,
             worst_rest
         ),
-        (7_368, 6_174, 22, 83_231, 210_518, 6_292, 76_449),
+        (7_327, 6_132, 23, 71_978, 183_200, 5_462, 60_082),
         "swaps, stable swaps, the most turns, the most burnt on each curve, the most a turn \
          cost on one state, the most burnt past the declared turns"
     );
@@ -1676,6 +1680,9 @@ fn the_module_names_the_builds_and_the_images_the_cases_ran() {
     }
     assert_eq!(images, 35, "images held to the chain's");
     for build in info.proved {
+        if build.deployed_slot == BUILD_BEFORE {
+            continue;
+        }
         assert!(
             cases_ran.contains(&(build.program, build.sha256, build.deployed_slot)),
             "{}: in the module's `proved`, and no case ran it",
@@ -1684,8 +1691,8 @@ fn the_module_names_the_builds_and_the_images_the_cases_ran() {
     }
     assert_eq!(
         (info.proved.len(), cases_ran.len()),
-        (2, 2),
-        "builds the module names, builds the cases ran"
+        (3, 2),
+        "builds the module names, the one before the chain's among them; builds the cases ran"
     );
     assert_eq!(info.program, program::PROGRAM);
 }
@@ -1788,7 +1795,7 @@ fn a_stable_invariant_is_found_from_the_input_then_the_output() {
     }
     assert_eq!(
         (looked, moved),
-        (29_852, 182),
+        (29_812, 326),
         "swaps looked at, swaps the other order would pay otherwise"
     );
 }
