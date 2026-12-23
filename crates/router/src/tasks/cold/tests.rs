@@ -6959,10 +6959,9 @@ fn a_pool_between_hubs_that_misses_an_account_is_read_for_the_quote() {
     );
     pair.put(&mut side);
     let vault = pair.state.quote_vault;
-    let Held::Present(missing) = Accounts::get(&side, &vault) else {
-        panic!("the vault is made");
-    };
-    w.node.chain.lock().unwrap().put(vault, missing);
+    // The node holds the whole pool: one with the vault alone, asked for
+    // another of its accounts, says that what the feed wrote is not there.
+    pair.put(&mut w.node.chain.lock().unwrap());
     push(
         &w.router,
         &side,
