@@ -416,25 +416,27 @@ Not proved: a launch pair; a pair whose two mints both withhold; bin order layer
 
 | Case | Recorded at slot | What it is for |
 |---|---|---|
-| `meteora-dlmm-sol-usdc` | 470,633,903 | the deepest SOL/USDC pair, a step of 4 |
-| `meteora-dlmm-stable` | 470,634,100 | USDC against USDT, a step of 1 |
-| `meteora-dlmm-wide` | 470,634,264 | a step of 400, a first bin of a few atoms |
-| `meteora-dlmm-holes` | 470,634,427 | empty arrays around the price both ways, orders, the fee in Y |
-| `meteora-dlmm-far` | 470,634,587 | the next liquidity 53 arrays up and 29 down |
-| `meteora-dlmm-extension` | 470,634,751 | priced past the pair's bitmap, a mint under Token-2022 |
-| `meteora-dlmm-extension-over` | 470,634,911 | arrays past the bitmap over it |
-| `meteora-dlmm-token-2022` | 470,635,073 | a mint under Token-2022 with extensions it does not use |
-| `meteora-dlmm-transfer-fee` | 470,635,239 | a mint that withholds 3 % |
-| `meteora-dlmm-transfer-fee-orders` | 470,635,417 | a mint that withholds 1 %, orders started on a bin |
-| `meteora-dlmm-volatile` | 470,635,687 | the variable fee's accumulator at its most |
-| `meteora-dlmm-thin` | 470,635,952 | a pair a small swap empties |
-| `meteora-dlmm-fee-in-y` | 470,636,114 | the fee taken in token Y |
-| `meteora-dlmm-limit-orders` | 470,636,274 | open orders in bins under the price |
-| `meteora-dlmm-not-open` | 470,636,940 | a pair made with its creator's key, not open |
+| `meteora-dlmm-sol-usdc` | 484,879,214 | the deepest SOL/USDC pair, a step of 4 |
+| `meteora-dlmm-stable` | 484,879,377 | USDC against USDT, a step of 1 |
+| `meteora-dlmm-wide` | 484,880,336 | a step of 400 |
+| `meteora-dlmm-holes` | 484,878,748 | empty arrays between the liquidity over the price, a pair that fills orders, the fee in Y |
+| `meteora-dlmm-far` | 484,878,426 | the next liquidity 53 arrays up and 29 down |
+| `meteora-dlmm-extension` | 484,878,111 | priced past the pair's bitmap, a mint under Token-2022 |
+| `meteora-dlmm-extension-over` | 484,878,271 | arrays past the bitmap over it |
+| `meteora-dlmm-token-2022` | 484,879,685 | a mint under Token-2022 with extensions it does not use |
+| `meteora-dlmm-transfer-fee` | 484,879,850 | a mint that withholds 3 % |
+| `meteora-dlmm-transfer-fee-orders` | 484,880,008 | a mint that withholds 1 %, open orders both sides of the price |
+| `meteora-dlmm-volatile` | 484,880,170 | a step of 100 and a variable fee, for the sequence of swaps |
+| `meteora-dlmm-thin` | 484,888,539 | a thin pair: a few SOL empty it |
+| `meteora-dlmm-fee-in-y` | 484,878,588 | the fee taken in token Y |
+| `meteora-dlmm-limit-orders` | 484,878,903 | open orders in bins over the price |
+| `meteora-dlmm-not-open` | 484,893,997 | a pair made with its creator's key, not open |
 
 | Program | Deployed at slot | SHA-256 of the executable |
 |---|---|---|
-| Meteora DLMM | 423,977,638 | `7a03a1465ca5f2ed1331188adb8feb024d6663b78f00f1f3f5346909946083b5` |
+| Meteora DLMM | 484,841,302 | `54a3415532ebe838778ff29383f6ea3f2e063cb250d39ed1981e8858210e567a` |
+
+The build before it (slot 423,977,638, `7a03a1465ca5f2ed1331188adb8feb024d6663b78f00f1f3f5346909946083b5`) passes the same proofs on the same cases, run with `DAD_CONFORMANCE_UPGRADE`: it pays the same to the atom.
 
 ### Meteora DAMM v1
 

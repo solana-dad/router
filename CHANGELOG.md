@@ -153,6 +153,11 @@ follow [semantic versioning](https://semver.org/).
   fills in part is read as the venue's trade (`Venue::swaps`), never built:
   it pays what the module quotes for the input it took, to the atom but
   where it stops at a tick it names, at most 3 parts in a million less.
+- `venues/meteora-dlmm` is proved on the build its program deployed at slot
+  484,841,302 (`54a34155…`), its cases recorded again on it, and still on
+  the build before it (`7a03a146…`). The new one pays the same to the atom
+  and logs one more event in each swap: a leg declares 1,300 compute units
+  more, whichever build runs it. The program's image is 1,769,061 bytes.
 - `venues/meteora-damm-v1` says its vaults, their token accounts and their
   share mints are shared (`Pool::shared`), and the index reads them as
   they are now at each quote, as it reads a config, instead of opening

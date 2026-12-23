@@ -719,7 +719,7 @@ static HELD: [(&str, u64, u64, u64, u64); 1709] = [
     ("meteora-dlmm.row", 0, 0, 0, 0),
     ("meteora-dlmm.at_spot.buy", 0, 0, 1, 0),
     ("meteora-dlmm.at_spot.sell", 0, 0, 1, 0),
-    ("meteora-dlmm.work_out", 4, 8432, 16, 0),
+    ("meteora-dlmm.work_out", 4, 8304, 16, 0),
     ("meteora-dlmm.quote.buy.worked", 0, 0, 0, 0),
     ("meteora-dlmm.at_spot.buy.worked", 0, 0, 0, 0),
     ("meteora-dlmm.quote.sell.worked", 0, 0, 0, 0),

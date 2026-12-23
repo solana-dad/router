@@ -3196,20 +3196,20 @@ mod meteora_dlmm {
     /// by the program.
     const FIRST_BIN_OF_A_FEW_ATOMS: [(&str, &str); 4] = [
         (
+            "meteora-dlmm-extension-over",
+            "cbbtcf3aa214zXHbiAZQwf4122FBYbraNdFqgw4iMij",
+        ),
+        (
             "meteora-dlmm-holes",
             "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
         ),
         (
             "meteora-dlmm-limit-orders",
-            "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+            "So11111111111111111111111111111111111111112",
         ),
         (
-            "meteora-dlmm-thin",
-            "GM8EysYT8NRSsoULdeYShbRsUdhoUoiB9EN4eW3YETCH",
-        ),
-        (
-            "meteora-dlmm-wide",
-            "SCSuPPNUSypLBsV4darsrYNg4ANPgaGhKhsA3GmMyjz",
+            "meteora-dlmm-sol-usdc",
+            "So11111111111111111111111111111111111111112",
         ),
     ];
 
@@ -3226,11 +3226,11 @@ mod meteora_dlmm {
                 ways: 26,
                 answered: 2_352,
                 refused: 192,
-                quoted: 1_288,
-                pinned: 1_391,
-                within_10_ppm: 22,
-                within_100_ppm: 23,
-                told: 20,
+                quoted: 1_320,
+                pinned: 1_419,
+                within_10_ppm: 23,
+                within_100_ppm: 24,
+                told: 23,
             }
         );
     }
@@ -4652,8 +4652,14 @@ mod guard {
     /// stops: the trade's own price has the better rate past it, the probe's
     /// has not. On Rise's markets, the collateral in, the price climbs with
     /// every coin sold: the probe of a buy of more than the market holds
-    /// climbs it by itself, and underreads by 11 to 58.
-    const THIN: [(&str, &str); 31] = [
+    /// climbs it by itself, and underreads by 11 to 58. On Meteora DLMM's
+    /// pair of a coin that withholds 3 %, the active bin has a fiftieth of
+    /// its coin left and takes half of the coin the probe of the largest
+    /// sale brings: that probe is past it, 13 under with SOL in and 19 with
+    /// the coin. On its pair of a coin that withholds 1 %, SOL in, the
+    /// active bin takes 0.036 SOL and the next is a hundredth over it: the
+    /// probe of 50 SOL is 27 under, and of 300 SOL 82.
+    const THIN: [(&str, &str); 32] = [
         ("rise-deep", "So11111111111111111111111111111111111111112"),
         ("rise-floor", "So11111111111111111111111111111111111111112"),
         ("rise-ramp", "So11111111111111111111111111111111111111112"),
@@ -4729,12 +4735,16 @@ mod guard {
             "6H2UtTiQ9VwwWcGsCZUcUqi5Uus9jYnQVTAiXqGcM1rC",
         ),
         (
-            "meteora-dlmm-volatile",
-            "DKYcjobF7HPtL9RyQBRdeRQ2iWvizpfbgWwPWNXdpump",
+            "meteora-dlmm-transfer-fee",
+            "So11111111111111111111111111111111111111112",
         ),
         (
-            "meteora-dlmm-wide",
-            "SCSuPPNUSypLBsV4darsrYNg4ANPgaGhKhsA3GmMyjz",
+            "meteora-dlmm-transfer-fee",
+            "HcRLc9VDgjLeK154xDawfb1dmVJ98DoSqcwTHGqiDeJR",
+        ),
+        (
+            "meteora-dlmm-transfer-fee-orders",
+            "So11111111111111111111111111111111111111112",
         ),
         (
             "orca-whirlpool-adaptive",
@@ -5197,7 +5207,7 @@ mod guard {
                 over_the_impact: 12_095,
                 furthest_under: 8_292,
                 furthest_under_of_a_large_probe: 1_148,
-                over_ten_on_the_thin_ways: 364,
+                over_ten_on_the_thin_ways: 360,
                 furthest_under_of_a_large_probe_that_moves_nothing: 6,
                 dust: 7_060,
                 dust_not_by_the_probe: 6_345,
@@ -5236,6 +5246,7 @@ mod guard {
                 (("memefun-", "sale"), (0, 6, 3)),
                 (("meteora-damm-v1-", "buy"), (0, 0, 3)),
                 (("meteora-damm-v1-", "sale"), (0, 8, 1)),
+                (("meteora-dlmm-", "buy"), (0, 1, u64::MAX)),
                 (("moonit-", "buy"), (8, 247, 0)),
                 (("moonit-", "sale"), (66, 159, 0)),
                 (("orca-v1-", "buy"), (0, 7, 1)),
@@ -5473,7 +5484,7 @@ mod guard {
                 backward_less,
                 decided_otherwise
             ),
-            (60_958, 53_503, 9_999, 0, 1_046, 6_247, 0),
+            (61_206, 53_976, 9_999, 0, 1_026, 6_206, 0),
             "routes measured; those whose forward reading is its steps' to two bps; the largest \
              impact among them; routes with an answer cut at a u64, read backward; routes the \
              backward way does not measure; routes it reads less; and of those, the ones its \

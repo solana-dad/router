@@ -211,12 +211,12 @@ mod tests {
     ///   fee is withheld in);
     /// - the trader's output account gained what the quote said;
     /// - the events a program logs by calling itself are under its call:
-    ///   one of the swap's, two, and none (it writes `Program data:`).
+    ///   one of the swap's, three, and none (it writes `Program data:`).
     #[test]
     fn the_walk_reads_a_swap_as_the_program_ran_it() {
         let venues: [(&str, &dyn Venue, usize); 3] = [
             ("pumpswap-sol", &dad_venue_pumpswap::MODULE, 1),
-            ("meteora-dlmm-sol-usdc", &dad_venue_meteora_dlmm::MODULE, 2),
+            ("meteora-dlmm-sol-usdc", &dad_venue_meteora_dlmm::MODULE, 3),
             ("raydium-cpmm-sol-usdc", &dad_venue_raydium_cpmm::MODULE, 0),
         ];
         let decoders = Decoders::new([]).unwrap();

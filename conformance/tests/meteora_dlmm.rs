@@ -13,6 +13,7 @@ use dad_conformance::proof::{
     holds, is_an_error_of, is_the_venues, made_for, moves_what_the_leg_says, names, one_atom_short,
     quote, recorded, request, swap, swap_alone, trades_by_its_bytes, unaccounted, with_input, Ran,
 };
+use dad_conformance::prove::{hex, upgraded};
 use dad_conformance::{Bench, Case};
 use dad_token::address::TOKEN_2022_PROGRAM;
 use dad_tx::budget::{Creation, COMPUTE_UNITS_MOST};
@@ -21,7 +22,7 @@ use dad_venue::{
 };
 use dad_venue_meteora_dlmm::accounts::{array_of, BinArray, LbPair, PairType};
 use dad_venue_meteora_dlmm::program::{self, PROGRAM};
-use dad_venue_meteora_dlmm::MODULE;
+use dad_venue_meteora_dlmm::{ARRAYS_MOST, MODULE};
 use solana_account::Account as Stored;
 
 const CASES: &str = "meteora-dlmm-";
@@ -77,6 +78,31 @@ const ANOTHER_PAIRS_ARRAY: u32 = 6_027;
 const NOT_WRITABLE: u32 = 2_000;
 const NOT_ENOUGH_ACCOUNTS: u32 = 3_005;
 const NOT_THE_PROGRAMS: u32 = 3_007;
+
+/// The build deployed at slot 484,841,302, and the one before it.
+const BUILDS: [&str; 2] = [
+    "54a3415532ebe838778ff29383f6ea3f2e063cb250d39ed1981e8858210e567a",
+    "7a03a1465ca5f2ed1331188adb8feb024d6663b78f00f1f3f5346909946083b5",
+];
+
+/// **What a proof measured on the build the bench runs**: `now` on the one
+/// of slot 484,841,302, `before` on the one before it. They pay the same
+/// to the atom; they burn differently.
+fn measured<T>(now: T, before: T) -> T {
+    let (case, _, _) = case("sol-usdc");
+    let runs = hex(&upgraded(&PROGRAM).unwrap_or(case.programs[&PROGRAM].sha256));
+    match BUILDS.iter().position(|build| *build == runs) {
+        Some(0) => now,
+        Some(_) => before,
+        None => panic!("{runs}: a build nothing was measured on"),
+    }
+}
+
+/// Whether a transaction failed for its compute: the meter ran out in a
+/// program's own code, or in what it asked of the runtime.
+fn out_of_compute_units(why: &str) -> bool {
+    why.contains("exceeded CUs meter") || why.contains("ComputationalBudgetExceeded")
+}
 
 /// The pairs of a case: the accounts the module calls a pool.
 fn pools(case: &Case, bench: &Bench) -> Vec<Arc<dyn Pool>> {
@@ -454,7 +480,7 @@ fn a_case_accounts_for_every_account_a_swap_reads() {
         }
     }
     println!("{read} addresses read, {named} named");
-    assert_eq!((read, named), (199, 71_432), "read, named");
+    assert_eq!((read, named), (217, 74_968), "read, named");
 }
 
 /// What one ladder of swaps did.
@@ -509,7 +535,7 @@ fn ladder(mode: Mode) -> (Ladder, u64, f64) {
                         // of compute before its walk is done.
                         (Err(why), Err(declared)) => {
                             assert!(declared > COMPUTE_UNITS_MOST, "{what}: {declared}");
-                            assert!(why.contains("exceeded CUs meter"), "{what}: {why}");
+                            assert!(out_of_compute_units(&why), "{what}: {why}");
                             tally.out_of_compute += 1;
                             continue;
                         }
@@ -550,7 +576,15 @@ fn ladder(mode: Mode) -> (Ladder, u64, f64) {
                     over_share = over_share.max(over as f64 / ran.leg_units() as f64);
                     // One atom more than the quote is not paid, and one
                     // less than it takes is not enough.
+                    // Where the maximum does not buy the one atom asked, the
+                    // program may say first that it bought nothing.
                     one_atom_short(&fresh, &*pool, &req, past_the_limit(mode))
+                        .or_else(|why| match (mode, amount) {
+                            (Mode::ExactOut, 1) => {
+                                one_atom_short(&fresh, &*pool, &req, NOTHING_BOUGHT)
+                            }
+                            _ => Err(why),
+                        })
                         .unwrap_or_else(|why| panic!("{what}: one atom short: {why}"));
                     if mode == Mode::ExactIn {
                         check::descriptor(
@@ -593,20 +627,31 @@ fn an_exact_in_pays_what_the_module_quoted_to_the_atom() {
     let (tally, over_most, over_share) = ladder(Mode::ExactIn);
     assert_eq!(
         tally,
-        Ladder {
-            ran: 143,
-            refused: 126,
-            past: 0,
-            out_of_compute: 1,
-            walked: 51,
-            most_turns: 151,
-        }
+        measured(
+            Ladder {
+                ran: 145,
+                refused: 122,
+                past: 3,
+                out_of_compute: 3,
+                walked: 53,
+                most_turns: 256,
+            },
+            Ladder {
+                ran: 144,
+                refused: 122,
+                past: 2,
+                out_of_compute: 4,
+                walked: 52,
+                most_turns: 231,
+            }
+        )
     );
     // What a leg declares is never under the burn (`ladder` holds it on
     // every swap), and over it by this much at most: in units, on a long
-    // walk, and as a share of the burn.
-    assert_eq!(over_most, 135_336);
-    assert!(over_share < 0.28, "{over_share}");
+    // walk, and as a share of the burn. The turns are declared as the build
+    // before burns them, which burns more at each.
+    assert_eq!(over_most, measured(361_881, 147_119));
+    assert!(over_share < measured(0.38, 0.25), "{over_share}");
 }
 
 /// **A swap that pins its output takes what the module quoted, to the
@@ -617,16 +662,16 @@ fn an_exact_out_takes_what_the_module_quoted_to_the_atom() {
     assert_eq!(
         tally,
         Ladder {
-            ran: 169,
-            refused: 98,
+            ran: 178,
+            refused: 91,
             past: 1,
-            out_of_compute: 3,
-            walked: 48,
-            most_turns: 188,
+            out_of_compute: 1,
+            walked: 54,
+            most_turns: 195,
         }
     );
-    assert_eq!(over_most, 112_433);
-    assert!(over_share < 0.15, "{over_share}");
+    assert_eq!(over_most, measured(349_894, 197_765));
+    assert!(over_share < measured(0.32, 0.17), "{over_share}");
 }
 
 /// **What the module refuses, the program refuses**: an amount the module
@@ -646,6 +691,7 @@ fn an_exact_out_takes_what_the_module_quoted_to_the_atom() {
 #[test]
 fn what_the_module_refuses_the_program_refuses() {
     let (mut no_liquidity, mut no_extension, mut nothing, mut out_of_compute) = (0, 0, 0, 0);
+    let mut past_the_arrays = 0;
     for (name, case, fresh) in recorded(CASES) {
         for pool in pools(&case, &fresh) {
             for input in mints(&*pool) {
@@ -682,6 +728,18 @@ fn what_the_module_refuses_the_program_refuses() {
                             // The search leaves the pair's bitmap for an
                             // extension the pair does not have.
                             no_extension += 1;
+                        } else if is_the_venues(&why, &PROGRAM, NOT_ENOUGH_ACCOUNTS) {
+                            // It walked every array the leg names, as many
+                            // as a leg names at most from the active one on
+                            // (one more where it names the one before), and
+                            // asks for the next.
+                            let arrays = sent.leg.swap.accounts.len() - arrays_named(&sent.leg);
+                            let arrays = &sent.leg.swap.accounts[arrays..];
+                            let active = array_of(state(&fresh, &pool.key()).active_id);
+                            let active = array_key(&pool.key(), active);
+                            let before = arrays.len() > ARRAYS_MOST || arrays[1].pubkey == active;
+                            assert_eq!(arrays.len() - usize::from(before), ARRAYS_MOST, "{what}");
+                            past_the_arrays += 1;
                         } else if is_an_error_of(&why, &PROGRAM) {
                             assert!(
                                 is_the_venues(&why, &PROGRAM, NO_LIQUIDITY_LEFT),
@@ -689,7 +747,7 @@ fn what_the_module_refuses_the_program_refuses() {
                             );
                             no_liquidity += 1;
                         } else {
-                            assert!(why.contains("exceeded CUs meter"), "{what}: {why}");
+                            assert!(out_of_compute_units(&why), "{what}: {why}");
                             assert_eq!(sent.leg.compute_units, COMPUTE_UNITS_MOST, "{what}");
                             out_of_compute += 1;
                         }
@@ -699,10 +757,16 @@ fn what_the_module_refuses_the_program_refuses() {
         }
     }
     assert_eq!(
-        (no_liquidity, no_extension, nothing, out_of_compute),
-        (85, 7, 31, 65),
+        (
+            no_liquidity,
+            no_extension,
+            nothing,
+            past_the_arrays,
+            out_of_compute
+        ),
+        measured((64, 13, 32, 4, 64), (61, 11, 32, 0, 73)),
         "refused by both for no liquidity left, in the pair's bitmap and past it where the pair \
-         has no extension, and for nothing bought; refused by the module where the program runs \
+         has no extension, for nothing bought, and for an array past those a leg names; refused by the module where the program runs \
          out of compute first"
     );
 }
@@ -805,7 +869,7 @@ fn the_program_runs_a_swap_at_a_minimum_of_zero() {
             }
         }
     }
-    assert_eq!(ran_all, 27, "swaps run at a minimum of zero");
+    assert_eq!(ran_all, 28, "swaps run at a minimum of zero");
 }
 
 /// **A leg for another wallet pays that wallet**, each way on every pair
@@ -868,7 +932,7 @@ fn a_leg_for_another_wallet_pays_that_wallet() {
             }
         }
     }
-    assert_eq!(ran_all, 52, "swaps for another wallet");
+    assert_eq!(ran_all, 55, "swaps for another wallet");
 }
 
 /// **Another wallet pays**: the fee and the token accounts are the
@@ -915,7 +979,7 @@ fn a_swap_another_wallet_pays_for_costs_the_trader_its_amounts_only() {
             }
         }
     }
-    assert_eq!(ran_all, 52, "swaps another wallet paid for");
+    assert_eq!(ran_all, 55, "swaps another wallet paid for");
 }
 
 /// **The leg alone**: sent with nothing beside it, where its token
@@ -1018,7 +1082,7 @@ fn a_leg_sent_alone_runs_and_names_writable_what_the_program_writes() {
     }
     assert_eq!(
         (ran_all, refused_read_only, arrays_not_reached),
-        (52, 235, 103),
+        (55, 246, 119),
         "legs run alone, refused with an account read-only, run with an array not reached read-only"
     );
 }
@@ -1072,11 +1136,12 @@ fn another_amount_written_where_the_leg_says_is_the_amount_swapped() {
             }
         }
     }
-    assert_eq!(ran_all, 54, "legs run with another input");
+    assert_eq!(ran_all, 56, "legs run with another input");
 }
 
-/// **The programs of the cases are the builds the module says it was
-/// proved against, and the module names no other**; and their images on
+/// **The programs of the cases are of the builds the module says it was
+/// proved against, and the module names no other than those the numbers
+/// here were measured on**; and their images on
 /// chain are as long as the module and `dad-tx` declare them.
 #[test]
 fn the_module_names_the_builds_and_the_images_the_cases_ran() {
@@ -1113,15 +1178,11 @@ fn the_module_names_the_builds_and_the_images_the_cases_ran() {
         }
     }
     assert_eq!(images, 75, "images held to the chain's");
-    for build in info.proved {
-        assert!(
-            cases_ran.contains(&(build.program, build.sha256, build.deployed_slot)),
-            "{} deployed at {}: in the module's `proved`, and no case ran it",
-            build.program,
-            build.deployed_slot
-        );
-    }
-    assert_eq!((info.proved.len(), cases_ran.len()), (1, 1));
+    // The proofs hold on each build the module names, the cases' own and the
+    // other in its place ([`measured`]).
+    let proved: Vec<String> = info.proved.iter().map(|b| hex(&b.sha256)).collect();
+    assert_eq!(proved, BUILDS);
+    assert_eq!(cases_ran.len(), 1);
 }
 
 /// The arrays a leg names: every account after the program's own.
@@ -1332,7 +1393,7 @@ fn a_quote_walks_the_arrays_the_leg_names_and_no_more() {
     );
     assert_eq!(
         (same, paid, refused),
-        (599, 599, 33),
+        (615, 615, 39),
         "the same quote, paid within, refused past"
     );
 }
@@ -1791,7 +1852,7 @@ fn a_pair_is_at_the_address_its_account_derives() {
     }
     assert_eq!(
         (by_kind, arrays, extensions, oracles),
-        ([4, 1, 0, 10], 120, 11, 15),
+        ([4, 1, 0, 10], 136, 11, 15),
         "pairs by kind, arrays, extensions, oracles"
     );
 }
@@ -2005,9 +2066,9 @@ fn fee_state(bench: &Bench, key: &Address) -> (u32, u32, i32, i64) {
     )
 }
 
-/// **The variable fee follows the program through a sequence**: on the
-/// recorded pair whose accumulator is at its most, swaps one after the
-/// other, each way, with the clock moved on between them: inside the
+/// **The variable fee follows the program through a sequence**: on a
+/// recorded pair, its accumulator written at its most and its last swap a
+/// filter period ago, swaps one after the other, each way, with the clock moved on between them: inside the
 /// filter period, at it and a second short of it, at the decay period and
 /// a second short of it, and long past it. Each is quoted on the state
 /// the one before left and paid to the atom, and what the program writes
@@ -2020,7 +2081,12 @@ fn the_variable_fee_follows_the_program_through_a_sequence() {
     assert!(f.variable_fee_control > 0);
     let (filter, decay) = (u32::from(f.filter_period), u32::from(f.decay_period));
     let mut bench = fresh;
-    let mut ran_all = 0;
+    let last = bench.clock().unix_timestamp - i64::from(filter);
+    rewrite(&mut bench, &key, |d| {
+        d[40..44].copy_from_slice(&f.max_volatility_accumulator.to_le_bytes());
+        d[56..64].copy_from_slice(&last.to_le_bytes());
+    });
+    let (mut ran_all, mut carried) = (0, 0);
     let [x, y] = mints(&*pool);
     for (wait, input, mode) in [
         (0, x, Mode::ExactIn),
@@ -2077,17 +2143,22 @@ fn the_variable_fee_follows_the_program_through_a_sequence() {
                 0
             };
             assert_eq!(is.0, kept, "{what}: the volatility reference");
+            carried += u32::from(kept > 0);
         } else {
             assert_eq!((is.0, is.2), (was.0, was.2), "{what}: the references stay");
         }
-        assert_eq!(
-            is.3,
-            bench.clock().unix_timestamp,
-            "{what}: the time of the swap"
-        );
+        // A swap that ends in the bin it began in leaves the pair's time.
+        let stayed = state(&bench, &key).active_id == s.active_id;
+        let time = if stayed {
+            was.3
+        } else {
+            bench.clock().unix_timestamp
+        };
+        assert_eq!(is.3, time, "{what}: the time of the swap");
         ran_all += 1;
     }
     assert_eq!(ran_all, 10);
+    assert!(carried > 0, "no swap carried a reference over");
 }
 
 /// **Limit orders are filled after a bin's liquidity, at its price and its
@@ -2369,7 +2440,7 @@ fn a_leg_declares_no_less_than_the_costliest_bins_burn() {
     }
     assert_eq!(
         (ran_all, least),
-        (424, 1_358),
+        (424, measured(2_496, 2_674)),
         "swaps run, the least a leg declared over its burn"
     );
 }
@@ -2576,7 +2647,7 @@ fn a_pair_that_pays_rewards_is_declared_what_they_cost() {
     }
     assert_eq!(
         (ran_all, least_part, least),
-        (432, 193, 1_394),
+        measured((432, 421, 2_701), (432, 193, 2_710)),
         "swaps run with and without rewards, the least declared over the burn for them and \
          over the whole swap"
     );
@@ -2713,7 +2784,7 @@ fn a_destination_that_requires_a_memo_is_declared_the_memo() {
     }
     assert_eq!(
         (ran_all, least_part, least),
-        (6, 123, 2_844),
+        measured((6, 148, 3_267), (6, 123, 4_161)),
         "swaps run into the account with and without a memo required, the least declared over \
          the burn for the memo and over the whole swap"
     );
@@ -2909,7 +2980,7 @@ fn each_extension_of_a_mint_is_declared_what_it_costs() {
     }
     assert_eq!(
         (ran_all, least_part, least),
-        (28, 1_162, 4_465),
+        measured((28, 1_729, 5_286), (28, 1_162, 5_758)),
         "swaps run with fewer extensions and more, the least declared over the burn for them \
          and over the whole swap"
     );
@@ -3065,7 +3136,7 @@ fn a_walk_through_the_extension_is_declared_what_it_reads() {
     }
     assert_eq!(
         (ran_all, least_part, least),
-        (36, 178, 3_664),
+        measured((36, 228, 6_880), (36, 178, 4_964)),
         "swaps run through the extension, the least declared over the burn for what they read \
          of it and over the whole swap"
     );
@@ -3211,7 +3282,7 @@ fn a_swap_in_the_first_bin_is_paid_the_spot_answer_by_the_program() {
             }
         }
     }
-    assert_eq!(paid_all, 28, "swaps in the first bin paid the answer");
+    assert_eq!(paid_all, 27, "swaps in the first bin paid the answer");
     println!("furthest under the answer: {nearest_ppm} ppm");
 }
 
