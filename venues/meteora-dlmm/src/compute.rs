@@ -14,6 +14,8 @@
 //! - the instruction, by its mode: what a swap of one turn burns, less
 //!   that turn ([`BASE_IN`], [`BASE_OUT`]); the second form a little more
 //!   ([`FORM_TWO`]);
+//! - the event the build of slot 484,841,302 logs beside the two of the
+//!   build before it ([`EVENT`]);
 //! - each array the instruction names ([`NAMED`]), the array before the
 //!   active one where it names it ([`PRECEDING`]), and the bitmap
 //!   extension where it names it ([`EXTENSION`]);
@@ -51,6 +53,13 @@ pub(crate) const BASE_OUT: u32 = 28_600;
 /// The second form over the first: it names the memo program and reads a
 /// count of a hook's accounts. Measured at 705 and 946.
 pub(crate) const FORM_TWO: u32 = 1_000;
+/// The third event of a swap, which the build of slot 484,841,302 logs by
+/// calling itself and the build before it does not. Measured at most at
+/// 1,233 over the same swap on that build, in a swap of one turn. The new
+/// build burns less at each turn, so a longer walk makes up for it; the
+/// turns are declared as the build before it burns them, and a leg holds
+/// on either.
+pub(crate) const EVENT: u32 = 1_300;
 /// Each array named. Measured at 313.
 pub(crate) const NAMED: u32 = 320;
 /// The array before the active one, named first: the program reads it
@@ -169,6 +178,7 @@ pub(crate) fn units(burn: &Burn) -> u32 {
         (BASE_OUT, TURN_OUT, ORDERS_OUT)
     };
     let mut units = u64::from(base)
+        + u64::from(EVENT)
         + part(turn, burn.turns.max(1))
         + part(orders, burn.turns_with_orders)
         + part(NAMED, burn.arrays)
@@ -237,13 +247,13 @@ mod tests {
     #[test]
     fn a_leg_declares_the_sum_of_its_parts() {
         let one = units(&burn());
-        assert_eq!(one, BASE_IN + TURN_IN + NAMED);
+        assert_eq!(one, BASE_IN + EVENT + TURN_IN + NAMED);
         assert_eq!(
             units(&Burn {
                 exact_in: false,
                 ..burn()
             }),
-            BASE_OUT + TURN_OUT + NAMED
+            BASE_OUT + EVENT + TURN_OUT + NAMED
         );
         // A walk of no turn is declared at one: the program's first.
         assert_eq!(units(&Burn { turns: 0, ..burn() }), one);

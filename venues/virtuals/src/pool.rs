@@ -6,8 +6,8 @@ use std::sync::Arc;
 use dad_token::address::TOKEN_PROGRAM;
 use dad_token::{account, pda};
 use dad_venue::{
-    Accounts, Address, Clock, Decline, Info, Leg, LegReq, Mode, Pair, Pool, Query, Quoted, Refusal,
-    Side, TokenAccount, Walk, Worked,
+    Accounts, Address, Clock, Decline, Info, Kept, Leg, LegReq, Mode, Pair, Pool, Query, Quoted,
+    Refusal, Side, TokenAccount, Walk, Worked,
 };
 
 use crate::accounts::CurveState;
@@ -213,8 +213,12 @@ impl Pool for VirtualsPool {
     }
 
     /// A buy of a given input spends it, or less by what buys no other coin.
-    fn keeps_input(&self, input: &Address) -> bool {
-        *input == self.quote.mint
+    fn keeps_input(&self, q: &Query<'_>) -> Kept {
+        if q.input == self.quote.mint {
+            Kept::Lots
+        } else {
+            Kept::Nothing
+        }
     }
 
     fn quote(&self, q: &Query<'_>) -> Result<Quoted, Refusal> {

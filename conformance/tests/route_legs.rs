@@ -772,16 +772,12 @@ fn archer_goes_alone_also_with_a_row() {
 }
 
 /// **FluxBeam, whose program can leave atoms of the input with the
-/// trader**: it takes back the least input that keeps its product. A
-/// route of the `swap` program holds its source to the whole input, and
-/// such a swap was refused there (`ClaimAboveCap`, selling the coin for
-/// SOL). Its leg now names a place for its input only where the program
-/// takes it whole: SOL to the coin, and the coin into a route after
-/// another leg, go through the `swap` program and pay their quote; the
-/// coin to SOL alone goes as FluxBeam's own instruction where atoms would
-/// stay, and pays its quote; nothing built is refused when it runs.
+/// trader**: it takes back the least input that keeps its product, so the
+/// route lets its source keep them (`Pool::keeps_input`). SOL to the coin,
+/// the coin after another leg, the coin to SOL and the coin to SOL to
+/// another go through the `swap` program and pay their quote.
 #[test]
-fn fluxbeam_goes_through_the_swap_program_where_it_takes_the_whole_input() {
+fn fluxbeam_goes_through_the_swap_program_each_way() {
     let venue: &dyn Venue = &dad_venue_fluxbeam::MODULE;
     let connector: &dyn Venue = &dad_venue_raydium_cpmm::MODULE;
     let mut market = Market::of(&["fluxbeam-deep", "raydium-cpmm-sol-usdc"]);
@@ -823,48 +819,19 @@ fn fluxbeam_goes_through_the_swap_program_where_it_takes_the_whole_input() {
     );
     println!("{}: burnt {} of {}", r.what, r.burnt, r.declared);
 
-    // X to SOL and X to SOL to Y, as each is built: what is built lands.
+    // X to SOL and X to SOL to Y: X's atoms are the many of the pool.
     let held_x = one[0].amount_out;
     market
         .bench
         .fund(&trader, &x.mint, &x.token_program, held_x)
         .unwrap();
     let sold = sellable(&market, own, x.mint, held_x);
-    let mut forms = Vec::new();
     for (pools, what) in [
         (vec![own], "FluxBeam: X to SOL"),
         (vec![own, other], "FluxBeam: X to SOL to Y"),
     ] {
         let steps = chain(&market.bench, &pools, x.mint, sold);
-        let route: Vec<(&dyn Pool, Step)> =
-            pools.iter().copied().zip(steps.iter().copied()).collect();
-        match market.build(
-            &deploy,
-            &[(&route, 10_000)],
-            &Ask::EXACT_IN,
-            &market.bench.chain(),
-        ) {
-            Ok(built) => {
-                let ran = land(&market, &built, &built.instructions)
-                    .unwrap_or_else(|why| panic!("{what}: {why}"));
-                if pools.len() == 1 {
-                    assert!(built.rent.exact);
-                    assert_eq!(
-                        ran.outcome.lamport_delta(&trader),
-                        i128::from(steps[0].amount_out)
-                            - i128::from(ran.outcome.fee)
-                            - i128::from(built.rent.retained()),
-                        "{what}: pays its quote"
-                    );
-                }
-                forms.push(format!("{what}: {:?}", built.form));
-            }
-            Err(why) => forms.push(format!("{what}: declined, {why}")),
-        }
+        let r = holds(&market, &deploy, &pools, &steps, Ask::EXACT_IN, what);
+        println!("{}: burnt {} of {}", r.what, r.burnt, r.declared);
     }
-    println!("{forms:?}");
-    assert!(
-        forms[0].ends_with("Direct") || forms[0].ends_with("Route"),
-        "{forms:?}"
-    );
 }

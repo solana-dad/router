@@ -81,7 +81,7 @@ pub use info::{
 pub use leg::{max_in, min_out, Decline, Leg, LegReq, TokenAccount};
 pub use pool::{
     cl_range, cl_walk, After, Called, Direction, JitBins, JitCl, JitCross, JitCurve, JitRead,
-    JitReads, Pair, Pool, Side,
+    JitReads, Kept, Pair, Pool, Side,
 };
 pub use quote::{Mode, Query, Quoted, Refusal, Walk};
 pub use registry::{Registry, RegistryError};

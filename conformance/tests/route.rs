@@ -1243,10 +1243,10 @@ fn least_for_turns(r: &Route, most: u16) -> Vec<u64> {
 
 /// **A walking leg fed past its quote's turns runs on the limit's margin,
 /// and only so far** (measured): on the DLMM pool of SOL against USDC a
-/// bin walked burns about 5,200 units, which the leg declares at 6,100 a
+/// bin walked burns about 4,500 units, which the leg declares at 6,100 a
 /// bin and the limit a fifth over everything. A route of one step whose
-/// step says it walks one bin, fed what walks seven, runs and pays what
-/// the pool pays for it; fed what walks eight, it runs out of compute.
+/// step says it walks one bin, fed what walks eight, runs and pays what
+/// the pool pays for it; fed what walks nine, it runs out of compute.
 /// The margin is no rule for a leg fed past its quote: an exact-out chain,
 /// which feeds its legs up to twice their quote, is declared from what
 /// its legs walk fed that (the next proof).
@@ -1255,7 +1255,7 @@ fn a_walking_leg_fed_past_its_quotes_turns_runs_out_past_the_margin() {
     let mut r = route();
     let venues: [&dyn Venue; 2] = [&dad_venue_meteora_dlmm::MODULE, &dad_venue_pumpswap::MODULE];
     let deploy = deploy(&mut r.bench, &venues);
-    let least = least_for_turns(&r, 8);
+    let least = least_for_turns(&r, 9);
     let usdc_program = r.dlmm.pair().side(&r.usdc).unwrap().token_program;
     let fed = |turns: usize| {
         let at = step(
@@ -1274,14 +1274,14 @@ fn a_walking_leg_fed_past_its_quotes_turns_runs_out_past_the_margin() {
         let mut bench = r.bench.clone();
         (at, built.compute_units, bench.send(&built.instructions))
     };
-    let (seven, limit, ran) = fed(7);
+    let (eight, limit, ran) = fed(8);
     let ran = ran.unwrap();
     assert!(ran.compute_units <= u64::from(limit));
     assert_eq!(
         gained(&r, &ran, &r.usdc, &usdc_program),
-        i128::from(seven.amount_out)
+        i128::from(eight.amount_out)
     );
-    let (_, _, out) = fed(8);
+    let (_, _, out) = fed(9);
     let why = out.unwrap_err();
     assert!(
         why.contains("exceeded CUs meter") || why.contains("ComputationalBudgetExceeded"),
@@ -1339,7 +1339,7 @@ impl Pool for NoPin {
 /// walks fed that**: one step on the DLMM pool, its venue taken as one
 /// that pins nothing, asked the USDC that twelve bins' worth of SOL buys
 /// at a slippage of 10,000 basis points, is fed twice that SOL and walks
-/// twenty-five bins. The build asks the pool again at the cap and
+/// twenty-two bins. The build asks the pool again at the cap and
 /// declares the leg from those bins: the route runs under its limit and
 /// the trader receives what the pool pays for the cap. Declared from its
 /// quote's twelve, it runs out of compute.
@@ -1363,7 +1363,7 @@ fn an_exact_out_chain_fed_twice_its_quote_runs_under_its_limit() {
         Walk::WIDEST,
     )
     .unwrap();
-    assert_eq!(at_cap.walk_steps, Some(25));
+    assert_eq!(at_cap.walk_steps, Some(22));
     let chain = r.bench.chain();
     let facts = ReadNow(r.bench.chain());
     let clock = r.bench.clock();

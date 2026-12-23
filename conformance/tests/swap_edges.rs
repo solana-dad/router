@@ -1074,18 +1074,7 @@ fn public_modules() -> [&'static dyn dad_venue::Venue; 66] {
 /// The modules the reference deploy has no row for yet: a row is written
 /// once its module is merged (`program/README.md`). Until then their pools
 /// are swapped on directly, and not inside a route.
-const NO_ROW_YET: [&str; 10] = [
-    "BoopFun",
-    "MemeFun",
-    "Trends",
-    "Virtuals",
-    "SendFunAmm",
-    "SendFunLaunchpad",
-    "MetaDAO",
-    "Rise",
-    "SanctumInfinity",
-    "HyloExchange",
-];
+const NO_ROW_YET: [&str; 0] = [];
 
 /// **Each public module's row is the reference deploy's.** The swap
 /// deploy's case records, slot by slot, the row its config held for the

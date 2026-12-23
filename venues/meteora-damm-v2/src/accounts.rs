@@ -133,9 +133,8 @@ pub struct PoolState {
     /// paid out of. Not the vaults' balances.
     pub token_a_amount: u64,
     pub token_b_amount: u64,
-    /// Which layout the account is of ([`Layout`]): `0`, a pool from
-    /// before the tracked amounts, which the program rewrites from the
-    /// curve before a swap; `1`, a pool that has them.
+    /// Which layout the account is of: a pool of any but
+    /// [`TRACKED_AMOUNTS`] is refused ([`Terms::of`]).
     pub layout_version: u8,
 }
 
@@ -288,28 +287,12 @@ impl Activation {
     }
 }
 
-/// The layout of a pool's account ([`PoolState::layout_version`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Layout {
-    /// From before the tracked amounts: the program writes them from the
-    /// pool's one position before a swap, and the account is of the next
-    /// layout after it.
-    BeforeTrackedAmounts,
-    /// With the amount the pool tracks of each token.
-    TrackedAmounts,
-}
-
-impl Layout {
-    /// The layout a pool's byte says; `None` for one this module does not
-    /// know, which the program takes no swap on.
-    pub const fn of(byte: u8) -> Option<Layout> {
-        match byte {
-            0 => Some(Layout::BeforeTrackedAmounts),
-            1 => Some(Layout::TrackedAmounts),
-            _ => None,
-        }
-    }
-}
+/// The one layout of a pool's account the program swaps on
+/// ([`PoolState::layout_version`]): with the amount the pool tracks of each
+/// token. It once wrote those amounts itself, from the pool's one position,
+/// on a pool of the layout before (`0`); the build it runs now does not, and
+/// stops the swap where they are missing.
+pub const TRACKED_AMOUNTS: u8 = 1;
 
 /// The most a swap's whole fee can be, over 10⁹, by the pool's
 /// [`PoolState::fee_version`]: half, or 99%.
@@ -329,26 +312,21 @@ pub struct Terms {
     pub base_fee: BaseFeeMode,
     pub activation: Activation,
     pub max_fee_numerator: u64,
-    pub layout: Layout,
 }
 
 impl Terms {
-    /// `None` where one of the pool's kinds is not one of the known ones.
+    /// `None` where one of the pool's kinds is not one of the known ones, or
+    /// its account is not of the layout the program swaps on.
     pub const fn of(pool: &PoolState) -> Option<Terms> {
-        let (
-            Some(collect),
-            Some(base_fee),
-            Some(activation),
-            Some(max_fee_numerator),
-            Some(layout),
-        ) = (
+        if pool.layout_version != TRACKED_AMOUNTS {
+            return None;
+        }
+        let (Some(collect), Some(base_fee), Some(activation), Some(max_fee_numerator)) = (
             CollectFeeMode::of(pool.collect_fee_mode),
             BaseFeeMode::of(pool.base_fee.mode),
             Activation::of(pool.activation_type),
             max_fee_numerator(pool.fee_version),
-            Layout::of(pool.layout_version),
-        )
-        else {
+        ) else {
             return None;
         };
         Some(Terms {
@@ -356,7 +334,6 @@ impl Terms {
             base_fee,
             activation,
             max_fee_numerator,
-            layout,
         })
     }
 }
@@ -522,15 +499,11 @@ mod tests {
         assert_eq!(max_fee_numerator(0), Some(500_000_000));
         assert_eq!(max_fee_numerator(1), Some(990_000_000));
         assert_eq!(max_fee_numerator(2), None);
-        assert_eq!(Layout::of(0), Some(Layout::BeforeTrackedAmounts));
-        assert_eq!(Layout::of(1), Some(Layout::TrackedAmounts));
-        assert_eq!(Layout::of(2), None);
         for byte in [6, 99, 128, 255] {
             assert_eq!(CollectFeeMode::of(byte), None);
             assert_eq!(BaseFeeMode::of(byte), None);
             assert_eq!(Activation::of(byte), None);
             assert_eq!(max_fee_numerator(byte), None);
-            assert_eq!(Layout::of(byte), None);
         }
     }
 
@@ -558,7 +531,6 @@ mod tests {
                 base_fee: BaseFeeMode::PriceExponential,
                 activation: Activation::Timestamp,
                 max_fee_numerator: 990_000_000,
-                layout: Layout::TrackedAmounts,
             })
         );
         for (at, unknown) in [
@@ -566,6 +538,8 @@ mod tests {
             (480, 2),
             (484, 3),
             (486, 2),
+            // The layout from before the tracked amounts.
+            (696, 0),
             (696, 2),
             (696, 0x80),
             (696, 0xFF),
@@ -578,12 +552,5 @@ mod tests {
                 "{at}: {unknown}"
             );
         }
-        // A pool from before the tracked amounts is one it knows.
-        let mut first = d.clone();
-        first[696] = 0;
-        assert_eq!(
-            Terms::of(&PoolState::decode(&first).unwrap()).map(|terms| terms.layout),
-            Some(Layout::BeforeTrackedAmounts)
-        );
     }
 }

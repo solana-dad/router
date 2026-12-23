@@ -8,8 +8,8 @@ use std::sync::Arc;
 
 use dad_token::address::TOKEN_PROGRAM;
 use dad_venue::{
-    check, Account, Accounts, Address, Candidate, Clock, Decline, Held, LegReq, Mode, Pool, Query,
-    Refusal, Registry, Role, Venue, Walk,
+    check, Account, Accounts, Address, Candidate, Clock, Decline, Held, Kept, LegReq, Mode, Pool,
+    Query, Refusal, Registry, Role, Venue, Walk,
 };
 use dad_venue_virtuals::accounts::{state, CurveState};
 use dad_venue_virtuals::price::gross_of;
@@ -259,8 +259,10 @@ fn an_amount_to_spend_buys_the_most_it_pays_for() {
     }
     println!("{left:?}");
     assert!(left[0] > 0 && left[1] > 0);
-    let pool = opened("deep");
-    assert!(pool.keeps_input(&VIRTUAL_MINT) && !pool.keeps_input(&coin("deep")));
+    let (chain, pool) = (chain("deep"), opened("deep"));
+    let keeps = |input| pool.keeps_input(&query(&chain, input, 1_000_000, Mode::ExactIn));
+    assert_eq!(keeps(VIRTUAL_MINT), Kept::Lots);
+    assert_eq!(keeps(coin("deep")), Kept::Nothing);
     assert!(!pool.requires_swap_program());
 }
 

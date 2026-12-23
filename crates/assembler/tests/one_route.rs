@@ -21,8 +21,8 @@ use dad_token::pda;
 use dad_tx::exact_out::pin;
 use dad_tx::wire::Version;
 use dad_venue::{
-    max_in, Accounts, Address, Clock, Decline, Info, Instruction, Leg, LegReq, Mode, Pair, Pool,
-    Query, Quoted, Refusal, SignerBound, Venue, Walk,
+    max_in, Accounts, Address, Clock, Decline, Info, Instruction, Kept, Leg, LegReq, Mode, Pair,
+    Pool, Query, Quoted, Refusal, SignerBound, Venue, Walk,
 };
 use dad_wire::admin::Params;
 use dad_wire::config::{ConfigMut, CANONICAL_T22_DENIED, CONFIG_LEN};
@@ -824,6 +824,182 @@ fn a_middle_account_is_closed_only_on_an_absence_read_in_this_request() {
             );
             assert!(usize::from(built.swaps[0]) < ixs.iter().position(|ix| ix == close).unwrap());
         }
+    }
+}
+
+/// **A pool whose legs may leave some of their input** in the account they
+/// pay from.
+struct Leaves(Arc<dyn Pool>, Kept);
+
+impl Pool for Leaves {
+    fn info(&self) -> &'static Info {
+        self.0.info()
+    }
+    fn key(&self) -> Address {
+        self.0.key()
+    }
+    fn pair(&self) -> Pair {
+        self.0.pair()
+    }
+    fn reads(&self, input: &Address, walk: Walk, accounts: &dyn Accounts) -> Vec<Address> {
+        self.0.reads(input, walk, accounts)
+    }
+    fn quote(&self, q: &Query<'_>) -> Result<Quoted, Refusal> {
+        self.0.quote(q)
+    }
+    fn at_spot(&self, q: &Query<'_>) -> Result<u64, Refusal> {
+        self.0.at_spot(q)
+    }
+    fn keeps_input(&self, _q: &Query<'_>) -> Kept {
+        self.1
+    }
+    fn leg(&self, req: &LegReq, accounts: &dyn Accounts, clock: &Clock) -> Result<Leg, Decline> {
+        self.0.leg(req, accounts, clock)
+    }
+}
+
+/// **What a leg may leave in the middle decides the route.** Dust in
+/// wrapped SOL: built whatever is known of the account, and closed where
+/// the transaction made it. Dust in another mint: built, and left open,
+/// only where the wallet has the account. More than dust: built and left
+/// open. Whichever it is, the source of a first leg may keep it.
+#[test]
+fn dust_in_the_middle_closes_in_wrapped_sol_and_else_needs_the_wallets_account() {
+    let mut chain = Chain::new();
+    let x_sol = vaults(&mut chain, "pool x/sol", X, WRAPPED_SOL_MINT);
+    let y_sol = vaults(&mut chain, "pool y/sol", Y, WRAPPED_SOL_MINT);
+    let y_x = vaults(&mut chain, "pool y/x", Y, X);
+    let deploy = deploy(&[&KIT_VAULTS]);
+    // Built, and whether the middle closes; or not built.
+    let no_route = None;
+    for (first, second, input, middle, kept, fact, want) in [
+        (
+            &x_sol,
+            &y_sol,
+            X,
+            WRAPPED_SOL_MINT,
+            Kept::Dust,
+            Fact::Absent,
+            Some(true),
+        ),
+        (
+            &x_sol,
+            &y_sol,
+            X,
+            WRAPPED_SOL_MINT,
+            Kept::Dust,
+            Fact::Exists,
+            Some(false),
+        ),
+        (
+            &x_sol,
+            &y_sol,
+            X,
+            WRAPPED_SOL_MINT,
+            Kept::Dust,
+            Fact::NotKnown,
+            Some(false),
+        ),
+        (
+            &x_sol,
+            &y_sol,
+            X,
+            WRAPPED_SOL_MINT,
+            Kept::Lots,
+            Fact::Absent,
+            Some(false),
+        ),
+        (
+            &x_sol,
+            &y_x,
+            WRAPPED_SOL_MINT,
+            X,
+            Kept::Nothing,
+            Fact::Absent,
+            Some(true),
+        ),
+        (
+            &x_sol,
+            &y_x,
+            WRAPPED_SOL_MINT,
+            X,
+            Kept::Dust,
+            Fact::Absent,
+            no_route,
+        ),
+        (
+            &x_sol,
+            &y_x,
+            WRAPPED_SOL_MINT,
+            X,
+            Kept::Dust,
+            Fact::Lamports(1_000),
+            no_route,
+        ),
+        (
+            &x_sol,
+            &y_x,
+            WRAPPED_SOL_MINT,
+            X,
+            Kept::Dust,
+            Fact::NotKnown,
+            no_route,
+        ),
+        (
+            &x_sol,
+            &y_x,
+            WRAPPED_SOL_MINT,
+            X,
+            Kept::Dust,
+            Fact::Exists,
+            Some(false),
+        ),
+        (
+            &x_sol,
+            &y_x,
+            WRAPPED_SOL_MINT,
+            X,
+            Kept::Lots,
+            Fact::Absent,
+            Some(false),
+        ),
+    ] {
+        let what = format!("{kept:?} of {middle}, {fact:?}");
+        let leaves = Leaves(second.clone(), kept);
+        let steps = [
+            hand(&**first, input, 1_000_000_000, 3_000_000_000),
+            hand(&leaves, middle, 3_000_000_000, 900_000_000),
+        ];
+        let plan = planned(&[&**first, &leaves], &chain, &steps);
+        let account = ata(&TRADER, &middle);
+        let facts = Facts(vec![(account, fact)]);
+        let built = run(&plan, &request(&deploy, &facts, Mode::ExactIn));
+        let Some(closed) = want else {
+            assert_eq!(built.unwrap_err().label(), "unbuildable", "{what}");
+            continue;
+        };
+        assert_eq!(closes_of(&built.unwrap(), &account) == 1, closed, "{what}");
+    }
+    // The leg in front: its source keeps what it leaves, and nothing in
+    // the middle stops it.
+    for (kept, highest) in [
+        (Kept::Nothing, -1_000_000_000),
+        (Kept::Dust, 0),
+        (Kept::Lots, 0),
+    ] {
+        let leaves = Leaves(x_sol.clone(), kept);
+        let steps = [
+            hand(&leaves, WRAPPED_SOL_MINT, 1_000_000_000, 3_000_000_000),
+            hand(&*y_x, X, 3_000_000_000, 900_000_000),
+        ];
+        let plan = planned(&[&leaves, &*y_x], &chain, &steps);
+        let built = run(&plan, &request(&deploy, &Facts(vec![]), Mode::ExactIn)).unwrap();
+        let source = ata(&TRADER, &WRAPPED_SOL_MINT);
+        let claim = claims_of(swap_of(&built))
+            .into_iter()
+            .find(|claim| claim.0 == source)
+            .unwrap();
+        assert_eq!((claim.1, claim.2), (-1_000_000_000, highest), "{kept:?}");
     }
 }
 

@@ -351,9 +351,7 @@ pub fn record(
                         program.deployed_slot
                     ));
                 }
-                let path = program.file(programs);
-                std::fs::write(&path, &executable)
-                    .map_err(|e| format!("{}: {e}", path.display()))?;
+                program.keep(programs, &executable)?;
                 case.programs.insert(*key, program);
             }
             continue;

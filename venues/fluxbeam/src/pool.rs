@@ -11,8 +11,8 @@ use dad_token::fee::TransferFeeConfig;
 use dad_token::mint::MintOf;
 use dad_token::{account as token_account, mint as token_mint, pda};
 use dad_venue::{
-    Accounts, Address, Clock, Decline, Info, Leg, LegReq, Mode, Pair, Pool, Query, Quoted, Refusal,
-    Side, TokenAccount, Walk, Worked,
+    Accounts, Address, Clock, Decline, Info, Kept, Leg, LegReq, Mode, Pair, Pool, Query, Quoted,
+    Refusal, Side, TokenAccount, Walk, Worked,
 };
 
 use crate::accounts::{Curve, PoolState};
@@ -365,6 +365,24 @@ impl Pool for FluxBeamPool {
         keys
     }
 
+    /// The program takes back the least input that keeps its product
+    /// ([`price::may_leave`]), and of an input whose mint withholds a fee,
+    /// what the fee on the smaller transfer rounds to. Of a pool whose
+    /// sides are not held, nothing is ruled out.
+    fn keeps_input(&self, q: &Query<'_>) -> Kept {
+        let Ok((reserve_in, reserve_out, fee_in, _)) = self.sides(q) else {
+            return Kept::Dust;
+        };
+        let withheld = fee_in.map_or(Some(0), |fee| fee.fee(q.amount, q.clock.epoch));
+        if withheld != Some(0)
+            || price::may_leave(q.amount, reserve_in, reserve_out, &self.state.fees)
+        {
+            Kept::Dust
+        } else {
+            Kept::Nothing
+        }
+    }
+
     fn quote(&self, q: &Query<'_>) -> Result<Quoted, Refusal> {
         let priced = self.priced(q)?;
         Ok(Quoted {
@@ -454,7 +472,7 @@ impl Pool for FluxBeamPool {
         self.worked = Worked::out(accounts, |accounts| self.read(accounts));
     }
 
-    fn leg(&self, req: &LegReq, accounts: &dyn Accounts, clock: &Clock) -> Result<Leg, Decline> {
+    fn leg(&self, req: &LegReq, _accounts: &dyn Accounts, _clock: &Clock) -> Result<Leg, Decline> {
         let (gives, receives, vault_in, vault_out) =
             if req.input == self.a.mint && req.output == self.b.mint {
                 (&self.a, &self.b, self.state.vault_a, self.state.vault_b)
@@ -505,28 +523,9 @@ impl Pool for FluxBeamPool {
             mint: side.mint,
             token_program: side.token_program,
         };
-        // Where the program would leave atoms of this input with the
-        // trader (it takes back the least input that keeps its product),
-        // a route that holds its source to the whole input is refused
-        // (`ClaimAboveCap`): the leg names no place for its input, and
-        // goes alone, as its own instruction, where the leftover is the
-        // trader's.
-        let whole = match self.priced(&Query {
-            accounts,
-            clock,
-            input: req.input,
-            amount: req.amount_in,
-            mode: Mode::ExactIn,
-            walk: req.walk,
-        }) {
-            Ok(priced) => priced.takes >= req.amount_in,
-            Err(Refusal::NotHeld(key)) => return Err(Decline::NotHeld(key)),
-            Err(Refusal::Absent(key)) => return Err(Decline::Absent(key)),
-            Err(_) => true,
-        };
         Ok(Leg {
             swap,
-            amount_in_at: whole.then_some(trade::AMOUNT_IN_AT),
+            amount_in_at: Some(trade::AMOUNT_IN_AT),
             amount_in_mask: None,
             source,
             destination,

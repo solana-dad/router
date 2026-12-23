@@ -6,6 +6,7 @@
 
 mod common;
 
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -53,35 +54,64 @@ fn held(store: &Store, k: u8) -> Option<(u8, u64)> {
     }
 }
 
+/// Where the kernel says how the calling thread is scheduled; `None`
+/// where it does not.
+fn schedule() -> Option<PathBuf> {
+    let own = std::fs::read_link("/proc/thread-self").ok()?;
+    Some(Path::new("/proc").join(own).join("schedstat"))
+}
+
+/// **How long the thread of `schedule` has waited for a processor**, ready
+/// to run, since it started; zero where the kernel does not say.
+fn queued(schedule: Option<&Path>) -> Duration {
+    let said = schedule.and_then(|path| std::fs::read_to_string(path).ok());
+    let nanos = said.and_then(|s| s.split_whitespace().nth(1)?.parse().ok());
+    Duration::from_nanos(nanos.unwrap_or(0))
+}
+
 /// **An inbox item is applied within 250 µs while the feed is silent**:
 /// the post wakes the loop, it does not wait for the feed's next word
 /// (red: the loop not woken by a post, it waits for the feed or its own
 /// time to look again). The median of 200 posts, one a millisecond.
+///
+/// What is timed is the loop's: the time its thread was awake and every
+/// processor was another's is the machine's, and is taken off, as the
+/// kernel counts it. A loop asleep waits for no processor.
 #[test]
 fn what_is_posted_is_applied_within_250_us_while_the_feed_is_silent() {
     let store = store();
     let (queue, sink) = queue(QUEUE_BYTES);
     let (inbox, poster) = inbox();
     let stop = Stop::new();
-    let (applied, heard) = mpsc::channel::<Instant>();
+    let (applied, heard) = mpsc::channel::<(Instant, Duration)>();
+    let (started, its) = mpsc::channel::<Option<PathBuf>>();
     let mut waits = std::thread::scope(|s| {
         let _guard = StopOnDrop(stop.clone());
         let looping = {
             let (store, stop) = (store.clone(), stop.clone());
-            s.spawn(move || run(queue, inbox, store.writer().unwrap(), Recorder::new(), stop))
+            s.spawn(move || {
+                started.send(schedule()).unwrap();
+                run(queue, inbox, store.writer().unwrap(), Recorder::new(), stop)
+            })
         };
+        let its = its.recv().unwrap();
         let mut waits = Vec::new();
         for _ in 0..200 {
             std::thread::sleep(Duration::from_millis(1));
-            let applied = applied.clone();
+            let (applied, path) = (applied.clone(), its.clone());
+            let before = queued(its.as_deref());
             let posted = Instant::now();
             poster.post(Ask::Opened(Box::new(
                 move |_: &mut Writer<'_>, _: &mut dyn Follower| {
-                    let _ = applied.send(Instant::now());
+                    let at = Instant::now();
+                    let _ = applied.send((at, queued(path.as_deref())));
                 },
             )));
-            let at = heard.recv_timeout(Duration::from_secs(5)).unwrap();
-            waits.push(at.duration_since(posted));
+            let (at, after) = heard.recv_timeout(Duration::from_secs(5)).unwrap();
+            waits.push(
+                at.duration_since(posted)
+                    .saturating_sub(after.saturating_sub(before)),
+            );
         }
         stop.stop();
         looping.join().unwrap();

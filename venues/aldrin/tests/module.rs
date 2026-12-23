@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use dad_token::address::TOKEN_PROGRAM;
 use dad_venue::{
-    check, Account, Accounts, Address, Candidate, Clock, Held, LegReq, Mode, Pool, Query, Refusal,
-    Venue, Walk,
+    check, Account, Accounts, Address, Candidate, Clock, Held, Kept, LegReq, Mode, Pool, Query,
+    Refusal, Venue, Walk,
 };
 use dad_venue_aldrin::{AldrinPool, MODULE, PROGRAM};
 
@@ -165,6 +165,7 @@ const FIXTURES: &[Fixture] = &[
 fn exact_in_matches_the_amounts_the_program_credits() {
     let rows = include_str!("data/swaps.in");
     assert_eq!(rows.lines().count(), 42);
+    let mut left = 0;
     for fixture in FIXTURES {
         let chain = fixture.chain();
         let pool = AldrinPool::of(fixture.pool(), &chain).unwrap();
@@ -193,8 +194,14 @@ fn exact_in_matches_the_amounts_the_program_credits() {
                 "no_depth" => assert_eq!(got, Err(Refusal::NoDepth), "{row}"),
                 pays => assert_eq!(got.unwrap().amount.to_string(), pays, "{row}"),
             }
+            // A swap that leaves some of its input was said to.
+            if pool.priced(&query).is_ok_and(|p| p.takes < query.amount) {
+                assert_eq!(pool.keeps_input(&query), Kept::Dust, "{row}");
+                left += 1;
+            }
         }
     }
+    assert_eq!(left, 22, "swaps that left some of their input");
 }
 
 #[test]

@@ -9,8 +9,8 @@ use std::sync::Arc;
 
 use dad_token::address::{TOKEN_2022_PROGRAM, TOKEN_PROGRAM};
 use dad_venue::{
-    check, Account, Accounts, Address, Candidate, Clock, Decline, Held, LegReq, Mode, Pool, Query,
-    Refusal, Registry, Role, Venue, Walk,
+    check, Account, Accounts, Address, Candidate, Clock, Decline, Held, Kept, LegReq, Mode, Pool,
+    Query, Refusal, Registry, Role, Venue, Walk,
 };
 use dad_venue_fluxbeam::accounts::{PoolState, PREFIX};
 use dad_venue_fluxbeam::program::{self, PROGRAM};
@@ -364,7 +364,7 @@ fn recorded(name: &str) -> (Address, Chain, Clock) {
 /// module has no number the program refused the swap.
 #[test]
 fn every_quote_is_what_the_program_paid() {
-    let mut held = 0;
+    let (mut held, mut left) = (0, 0);
     for (name, a_in, amount, paid) in SWAPS {
         let (key, chain, clock) = recorded(name);
         let pool = FluxBeamPool::at(key, &chain).unwrap();
@@ -397,9 +397,14 @@ fn every_quote_is_what_the_program_paid() {
                 );
             }
         }
+        // A swap that leaves some of its input was said to.
+        if paid.is_ok_and(|(_, _, takes)| takes < *amount) {
+            assert_eq!(pool.keeps_input(&q), Kept::Dust, "{name}: {amount}");
+            left += 1;
+        }
         held += 1;
     }
-    assert_eq!(held, 140);
+    assert_eq!((held, left), (140, 50));
 }
 
 /// **The contract's four checks on every recorded pool the module

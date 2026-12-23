@@ -37,9 +37,7 @@
 use dad_num::{div_rem_u128, sqrt_floor, U256};
 use dad_venue::{Clock, Refusal};
 
-use crate::accounts::{
-    Activation, BaseFeeMode, CollectFeeMode, DynamicFee, Layout, PoolState, Terms,
-};
+use crate::accounts::{Activation, BaseFeeMode, CollectFeeMode, DynamicFee, PoolState, Terms};
 
 mod spot;
 
@@ -53,11 +51,8 @@ const POW_EXPONENTS: u32 = 0x80000;
 
 const ARITHMETIC: Refusal = Refusal::Degenerate("the pool's fee does not compute");
 /// Why a swap that gives token b has no quote and no leg while the rate
-/// limiter runs: its fee is a function of its size that this module does
-/// not compute, and the program takes such a swap only with the
-/// instructions sysvar as a fifteenth account, which the leg does not
-/// name, and only where no instruction before it in the transaction names
-/// the pool.
+/// limiter runs: this module prices none. The program charged it by its
+/// size until the build of slot 484,841,442, which takes the base fee.
 pub(crate) const RATE_LIMITED: &str = "a swap inside the rate limiter's window";
 
 /// **The variable fee** of a volatility accumulator:
@@ -367,20 +362,10 @@ pub struct Tracked {
 impl Tracked {
     /// **The reserves of `pool` as a swap finds them.** A compounding pool
     /// prices on the amounts its account tracks. Any other pool prices on
-    /// its one position, and a pool from before the tracked amounts has
-    /// them written from that position first, as the program does.
+    /// its one position, and pays out of the amounts it tracks.
     /// [`Refusal::NoDepth`] for a pool with no liquidity, and for a
     /// position with no price.
     pub fn of(pool: &PoolState, terms: &Terms) -> Result<Tracked, Refusal> {
-        Tracked::with(pool, terms, || amounts(pool))
-    }
-
-    /// The same, where `amounts` are those of its position.
-    fn with(
-        pool: &PoolState,
-        terms: &Terms,
-        amounts: impl FnOnce() -> Option<(u64, u64)>,
-    ) -> Result<Tracked, Refusal> {
         // Every swap shares its fee out over the pool's liquidity, on
         // either curve: with none the program divides by nothing.
         if pool.liquidity == 0 {
@@ -399,14 +384,9 @@ impl Tracked {
         if pool.sqrt_price == 0 {
             return Err(Refusal::NoDepth);
         }
-        let (a, b) = if terms.layout == Layout::BeforeTrackedAmounts {
-            amounts().ok_or(Refusal::NoDepth)?
-        } else {
-            (pool.token_a_amount, pool.token_b_amount)
-        };
         Ok(Tracked {
-            a,
-            b,
+            a: pool.token_a_amount,
+            b: pool.token_b_amount,
             curve: Curve::Concentrated {
                 sqrt_price: pool.sqrt_price,
                 liquidity: pool.liquidity,
@@ -417,22 +397,12 @@ impl Tracked {
     }
 }
 
-/// What the position of `pool` holds of each token, as the program writes
-/// it on a pool from before the tracked amounts.
-fn amounts(pool: &PoolState) -> Option<(u64, u64)> {
-    let a = delta_a(pool.sqrt_price, pool.sqrt_max_price, pool.liquidity, true)?;
-    let b = delta_b(pool.sqrt_min_price, pool.sqrt_price, pool.liquidity, true)?;
-    Some((a, b))
-}
-
 /// **What a swap is priced on that no clock moves**, worked out once for a
-/// state of the pool: what a pool from before the tracked amounts holds,
-/// its variable fee, and the fee of each way where it stands still: from
+/// state of the pool: its variable fee, and the fee of each way where it stands still: from
 /// the point a schedule ends at, or a window, and before it on a pool
 /// whose schedule is in price.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Standing {
-    amounts: Option<(u64, u64)>,
     /// The point from which the fee is the last one, where there is one,
     /// and that fee, of a swap that gives token a first.
     settles: Option<u64>,
@@ -446,8 +416,8 @@ pub struct Standing {
 enum Fee {
     /// Over 10⁹.
     At(u64),
-    /// It depends on the size of the swap.
-    OfTheSize,
+    /// None is told: a swap inside the rate limiter's window.
+    Limited,
     /// It does not compute.
     Fails,
 }
@@ -455,9 +425,7 @@ enum Fee {
 impl Standing {
     /// A word of each of its lines.
     pub(crate) fn touch(&self) -> u64 {
-        self.settles.unwrap_or(0)
-            ^ u64::from(self.amounts.is_some())
-            ^ u64::from(self.early.is_some())
+        self.settles.unwrap_or(0) ^ u64::from(self.early.is_some())
     }
 
     pub fn of(pool: &PoolState, terms: &Terms) -> Standing {
@@ -483,15 +451,11 @@ impl Standing {
         let at = |current: u64| {
             [true, false].map(|a_to_b| match numerator(pool, terms, current, a_to_b) {
                 Ok(Some(numerator)) => Fee::At(numerator),
-                Ok(None) => Fee::OfTheSize,
+                Ok(None) => Fee::Limited,
                 Err(_) => Fee::Fails,
             })
         };
         Standing {
-            amounts: match terms.layout {
-                Layout::BeforeTrackedAmounts => amounts(pool),
-                Layout::TrackedAmounts => None,
-            },
             settles,
             settled: settles.map_or([Fee::Fails; 2], at),
             early: (!moves).then(|| at(opens)),
@@ -516,7 +480,7 @@ impl Standing {
         };
         match fees[usize::from(!a_to_b)] {
             Fee::At(numerator) => Ok(Some(numerator)),
-            Fee::OfTheSize => Ok(None),
+            Fee::Limited => Ok(None),
             Fee::Fails => Err(ARITHMETIC),
         }
     }
@@ -548,8 +512,8 @@ pub fn open_at(pool: &PoolState, terms: &Terms, clock: &Clock) -> Result<u64, Re
 }
 
 /// The base fee of a pool that is open at `current`. `Ok(None)` inside the
-/// rate limiter's window, for a swap that gives token b: there the fee
-/// depends on the swap's size.
+/// rate limiter's window, for a swap that gives token b: none is
+/// priced there ([`RATE_LIMITED`]).
 fn base_fee(
     pool: &PoolState,
     terms: &Terms,
@@ -618,8 +582,8 @@ fn base_fee(
 }
 
 /// **The whole fee a swap is charged at `clock`**, over 10⁹: the base fee
-/// and the variable fee, capped. `Ok(None)` where it depends on the size
-/// of the swap (the rate limiter's window).
+/// and the variable fee, capped. `Ok(None)` for a swap that gives token
+/// b inside the rate limiter's window, which is not priced.
 ///
 /// The refusals are the ones a quote gives for the pool's state: a pool
 /// that is disabled or not open yet, a fee that does not compute.
@@ -779,7 +743,7 @@ impl Swap {
             a_to_b,
             fee_numerator,
             fee_on_input,
-            tracked: Tracked::with(pool, terms, || standing.amounts)?,
+            tracked: Tracked::of(pool, terms)?,
             protocol_fee_percent: pool.protocol_fee_percent,
             compounding_fee_bps: pool.compounding_fee_bps,
             protocol_fee_accumulated: if fee_in_a {
@@ -1012,15 +976,14 @@ mod tests {
             fee_version: 0,
             token_a_amount: 1 << 40,
             token_b_amount: 1 << 40,
-            layout_version: (next() % 2) as u8,
+            layout_version: 1,
         };
         (pool, Terms::of(&pool).unwrap())
     }
 
     /// **What stands is what is asked at the clock**: the fee of each way,
     /// the refusals with it, at the point a pool opens at, about the end of
-    /// its schedule or window and far past it, for every kind of fee; and
-    /// what the pool tracks.
+    /// its schedule or window and far past it, for every kind of fee.
     #[test]
     fn what_stands_is_what_is_asked_at_the_clock() {
         let mut x = 0x9e37_79b9_7f4a_7c15u64;
@@ -1061,8 +1024,6 @@ mod tests {
                 }
                 stood += u32::from(standing.settles.is_some_and(|at| current >= at));
             }
-            let kept = Tracked::with(&pool, &terms, || standing.amounts);
-            assert_eq!(kept, Tracked::of(&pool, &terms));
         }
         assert!(
             seen.iter().all(|n| *n > 1_000) && stood > 10_000,
@@ -1847,7 +1808,6 @@ mod tests {
             base_fee: BaseFeeMode::TimeLinear,
             activation: Activation::Slot,
             max_fee_numerator: 500_000_000,
-            layout: Layout::TrackedAmounts,
         };
         let pool = PoolState {
             base_fee: BaseFee {

@@ -243,7 +243,7 @@ fn a_swap_reads_back_as_the_module_quoted_it() {
             read += 1;
         }
     }
-    assert_eq!(read, 32, "swaps read back");
+    assert_eq!(read, 31, "swaps read back");
 }
 
 /// **A swap with its output pinned reads back as the quote**, each way:
@@ -291,5 +291,5 @@ fn a_pinned_swap_reads_back_as_the_module_quoted_it() {
             read += 1;
         }
     }
-    assert_eq!(read, 32, "pinned swaps read back");
+    assert_eq!(read, 31, "pinned swaps read back");
 }

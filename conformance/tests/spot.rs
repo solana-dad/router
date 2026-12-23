@@ -2125,10 +2125,10 @@ mod meteora_damm_v2 {
                 ways: 32,
                 answered: 3_121,
                 refused: 0,
-                quoted: 2_649,
-                pinned: 1_933,
-                within_10_ppm: 17,
-                within_100_ppm: 28,
+                quoted: 2_621,
+                pinned: 1_928,
+                within_10_ppm: 16,
+                within_100_ppm: 25,
                 told: 28,
             }
         );
@@ -2183,7 +2183,7 @@ mod meteora_damm_v2 {
         }
         assert_eq!(
             (swaps, shallow, products, across_a_fee),
-            (28, 4, 6, 3),
+            (27, 5, 6, 3),
             "swaps run, ways too shallow for one; those on a constant product, and those across \
              a mint that withholds"
         );
@@ -2213,7 +2213,7 @@ mod meteora_damm_v2 {
     ///   less than its cost, and the ladder is held to the contract's
     ///   page between the amounts the pool moves;
     /// - the program pays the quote of fourteen swaps to the atom, the
-    ///   four of a billion atoms 18,091 each, and refuses each asked for
+    ///   four of a billion atoms 13,981 each, and refuses each asked for
     ///   an atom more than its amount is worth.
     ///
     /// A mint that withholds all of a transfer with no maximum lets
@@ -2241,7 +2241,7 @@ mod meteora_damm_v2 {
             (100, 10_000_000),
         ];
         let (mut worth_by_hand, mut cost_by_hand, mut quoted_under, mut pinned_over) = (0, 0, 0, 0);
-        let (mut ran, mut for_18_091) = (0, 0);
+        let (mut ran, mut for_13_981) = (0, 0);
         for (bps, maximum) in states {
             let bench = rewritten(&opened.bench, &taxed, bps, maximum);
             let pool = again(&MODULE, &opened, &bench);
@@ -2330,7 +2330,7 @@ mod meteora_damm_v2 {
                 refuses_more(&bench, &*pool, &input, amount, worth + 1)
                     .unwrap_or_else(|why| panic!("{what}: {amount} of {input}: {why}"));
                 ran += 1;
-                for_18_091 += u32::from(input == taxed && paid.quoted.amount == 18_091);
+                for_13_981 += u32::from(input == taxed && paid.quoted.amount == 13_981);
             }
         }
         assert_eq!(
@@ -2340,11 +2340,11 @@ mod meteora_damm_v2 {
                 quoted_under,
                 pinned_over,
                 ran,
-                for_18_091
+                for_13_981
             ),
-            (1_260, 1_260, 1_031, 735, 14, 4),
+            (1_260, 1_260, 1_027, 723, 14, 4),
             "answers and costs worked by hand; quotes held under the answer and pinned quotes \
-             over the cost; swaps run on the program, and those paid 18,091"
+             over the cost; swaps run on the program, and those paid 13,981"
         );
 
         // All of every transfer: nothing trades across the mint.
@@ -3196,20 +3196,20 @@ mod meteora_dlmm {
     /// by the program.
     const FIRST_BIN_OF_A_FEW_ATOMS: [(&str, &str); 4] = [
         (
+            "meteora-dlmm-extension-over",
+            "cbbtcf3aa214zXHbiAZQwf4122FBYbraNdFqgw4iMij",
+        ),
+        (
             "meteora-dlmm-holes",
             "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
         ),
         (
             "meteora-dlmm-limit-orders",
-            "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+            "So11111111111111111111111111111111111111112",
         ),
         (
-            "meteora-dlmm-thin",
-            "GM8EysYT8NRSsoULdeYShbRsUdhoUoiB9EN4eW3YETCH",
-        ),
-        (
-            "meteora-dlmm-wide",
-            "SCSuPPNUSypLBsV4darsrYNg4ANPgaGhKhsA3GmMyjz",
+            "meteora-dlmm-sol-usdc",
+            "So11111111111111111111111111111111111111112",
         ),
     ];
 
@@ -3226,11 +3226,11 @@ mod meteora_dlmm {
                 ways: 26,
                 answered: 2_352,
                 refused: 192,
-                quoted: 1_288,
-                pinned: 1_391,
-                within_10_ppm: 22,
-                within_100_ppm: 23,
-                told: 20,
+                quoted: 1_320,
+                pinned: 1_419,
+                within_10_ppm: 23,
+                within_100_ppm: 24,
+                told: 23,
             }
         );
     }
@@ -4652,8 +4652,14 @@ mod guard {
     /// stops: the trade's own price has the better rate past it, the probe's
     /// has not. On Rise's markets, the collateral in, the price climbs with
     /// every coin sold: the probe of a buy of more than the market holds
-    /// climbs it by itself, and underreads by 11 to 58.
-    const THIN: [(&str, &str); 31] = [
+    /// climbs it by itself, and underreads by 11 to 58. On Meteora DLMM's
+    /// pair of a coin that withholds 3 %, the active bin has a fiftieth of
+    /// its coin left and takes half of the coin the probe of the largest
+    /// sale brings: that probe is past it, 13 under with SOL in and 19 with
+    /// the coin. On its pair of a coin that withholds 1 %, SOL in, the
+    /// active bin takes 0.036 SOL and the next is a hundredth over it: the
+    /// probe of 50 SOL is 27 under, and of 300 SOL 82.
+    const THIN: [(&str, &str); 32] = [
         ("rise-deep", "So11111111111111111111111111111111111111112"),
         ("rise-floor", "So11111111111111111111111111111111111111112"),
         ("rise-ramp", "So11111111111111111111111111111111111111112"),
@@ -4729,12 +4735,16 @@ mod guard {
             "6H2UtTiQ9VwwWcGsCZUcUqi5Uus9jYnQVTAiXqGcM1rC",
         ),
         (
-            "meteora-dlmm-volatile",
-            "DKYcjobF7HPtL9RyQBRdeRQ2iWvizpfbgWwPWNXdpump",
+            "meteora-dlmm-transfer-fee",
+            "So11111111111111111111111111111111111111112",
         ),
         (
-            "meteora-dlmm-wide",
-            "SCSuPPNUSypLBsV4darsrYNg4ANPgaGhKhsA3GmMyjz",
+            "meteora-dlmm-transfer-fee",
+            "HcRLc9VDgjLeK154xDawfb1dmVJ98DoSqcwTHGqiDeJR",
+        ),
+        (
+            "meteora-dlmm-transfer-fee-orders",
+            "So11111111111111111111111111111111111111112",
         ),
         (
             "orca-whirlpool-adaptive",
@@ -5179,28 +5189,28 @@ mod guard {
         assert_eq!(
             all,
             Measures {
-                trades: 45_824,
-                measured: 45_469,
+                trades: 45_836,
+                measured: 45_481,
                 unmeasured: 355,
                 cut_across_a_mint_that_withholds: 277,
-                cut: 2_443,
+                cut: 2_467,
                 cut_and_served_as_a_number: 128,
                 most_read_as_a_number: 4_890,
                 least_read_now: 6_238,
-                forward_alone: 513,
-                backward_less: 4_543,
-                decided_otherwise_backward: 2,
-                by_the_probe: 35_881,
-                not_by_the_probe: 9_588,
-                served: 32_477,
+                forward_alone: 515,
+                backward_less: 4_550,
+                decided_otherwise_backward: 1,
+                by_the_probe: 35_887,
+                not_by_the_probe: 9_594,
+                served: 32_490,
                 over_the_fee: 897,
-                over_the_impact: 12_095,
+                over_the_impact: 12_094,
                 furthest_under: 8_292,
                 furthest_under_of_a_large_probe: 1_148,
-                over_ten_on_the_thin_ways: 364,
+                over_ten_on_the_thin_ways: 360,
                 furthest_under_of_a_large_probe_that_moves_nothing: 6,
-                dust: 7_060,
-                dust_not_by_the_probe: 6_345,
+                dust: 7_048,
+                dust_not_by_the_probe: 6_334,
                 beaten: 603,
                 probes_beaten: 1_540,
                 at_the_answer: 2_486,
@@ -5236,6 +5246,7 @@ mod guard {
                 (("memefun-", "sale"), (0, 6, 3)),
                 (("meteora-damm-v1-", "buy"), (0, 0, 3)),
                 (("meteora-damm-v1-", "sale"), (0, 8, 1)),
+                (("meteora-dlmm-", "buy"), (0, 1, u64::MAX)),
                 (("moonit-", "buy"), (8, 247, 0)),
                 (("moonit-", "sale"), (66, 159, 0)),
                 (("orca-v1-", "buy"), (0, 7, 1)),
@@ -5473,7 +5484,7 @@ mod guard {
                 backward_less,
                 decided_otherwise
             ),
-            (60_958, 53_503, 9_999, 0, 1_046, 6_247, 0),
+            (61_206, 53_976, 9_999, 0, 1_026, 6_206, 0),
             "routes measured; those whose forward reading is its steps' to two bps; the largest \
              impact among them; routes with an answer cut at a u64, read backward; routes the \
              backward way does not measure; routes it reads less; and of those, the ones its \

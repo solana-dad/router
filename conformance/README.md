@@ -263,32 +263,32 @@ Not proved: a swap on a proposal's own markets, which trade that proposal's toke
 
 `tests/meteora_damm_v2.rs`, on sixteen pools.
 
-Also proved: time-, slot- and price-scheduled fees and the dynamic fee; constant-product pools at the edge of tracking nothing; every point where the program's arithmetic stops a swap; the rate limiter; Token-2022 transfer fees; pools of the first layout.
+Also proved: time-, slot- and price-scheduled fees and the dynamic fee; constant-product pools at the edge of tracking nothing; every point where the program's arithmetic stops a swap; the rate limiter; Token-2022 transfer fees; a pool from before the tracked amounts, refused by the module and by the program.
 
 Not proved: a swap giving token b inside the rate limiter's window (not priced); a frozen vault (the quote reads no vault and keeps its number; the program refuses with `AccountFrozen`); the program's partial-fill swap (never built); the state a swap leaves; disabled, not-yet-open and first-layout pools are written states; mints with a transfer hook; unknown pool kinds (not opened).
 
 | Case | Recorded at slot | What it is for |
 |---|---|---|
-| `meteora-damm-v2-both-token` | 469,231,985 | the fee taken from the output of a swap, a flat 0.12% |
-| `meteora-damm-v2-only-b` | 469,232,667 | the fee taken in token b, a flat 1.01% |
-| `meteora-damm-v2-compounding` | 469,232,733 | a pool priced on a constant product that puts a share of its fee back into what it tracks, opened by slot |
-| `meteora-damm-v2-compounding-dynamic` | 469,232,792 | another, with a dynamic fee |
-| `meteora-damm-v2-compounding-price-schedule` | 469,232,851 | another, with an exponential schedule in price |
-| `meteora-damm-v2-high-fee` | 469,231,942 | a flat 50%, and a vault of token b that holds more than three times what the pool tracks |
-| `meteora-damm-v2-dynamic-fee` | 469,232,905 | a flat 50% and a dynamic fee, its accumulator above zero |
-| `meteora-damm-v2-fee-99` | 469,233,012 | a flat 99%, token a under Token-2022 |
-| `meteora-damm-v2-transfer-fee` | 469,232,956 | token a is a mint that withholds a transfer fee |
-| `meteora-damm-v2-schedule-exponential-slot` | 469,233,066 | an exponential schedule counted in slots, on a pool whose fee stops at 50% |
-| `meteora-damm-v2-schedule-exponential-time` | 469,233,129 | an exponential schedule counted in seconds |
-| `meteora-damm-v2-schedule-linear-slot` | 469,233,196 | a linear schedule counted in slots |
-| `meteora-damm-v2-schedule-linear-time` | 469,233,256 | a linear schedule counted in seconds, no dynamic fee |
-| `meteora-damm-v2-price-schedule` | 469,233,311 | a linear schedule in price, the fee in token b |
-| `meteora-damm-v2-price-schedule-both-token` | 469,233,367 | a linear schedule in price, the fee from the output, token a under Token-2022 |
-| `meteora-damm-v2-rate-limiter` | 469,233,431 | the rate limiter, a dynamic fee, and a mint that withholds a transfer fee |
+| `meteora-damm-v2-both-token` | 484,867,859 | the fee taken from the output of a swap, a flat 0.12% |
+| `meteora-damm-v2-only-b` | 484,868,758 | the fee taken in token b, a flat 1.01% |
+| `meteora-damm-v2-compounding` | 484,867,987 | a pool priced on a constant product that puts a share of its fee back into what it tracks, opened by slot |
+| `meteora-damm-v2-compounding-dynamic` | 484,868,122 | another, with a dynamic fee |
+| `meteora-damm-v2-compounding-price-schedule` | 484,868,248 | another, with an exponential schedule in price |
+| `meteora-damm-v2-high-fee` | 484,868,630 | a flat 50%, and a vault of token b that holds more than three times what the pool tracks |
+| `meteora-damm-v2-dynamic-fee` | 484,868,373 | a flat 50% and a dynamic fee, its accumulator above zero |
+| `meteora-damm-v2-fee-99` | 484,868,500 | a flat 99%, token a under Token-2022 |
+| `meteora-damm-v2-transfer-fee` | 484,869,810 | token a is a mint that withholds a transfer fee |
+| `meteora-damm-v2-schedule-exponential-slot` | 484,869,294 | an exponential schedule counted in slots, on a pool whose fee stops at 50% |
+| `meteora-damm-v2-schedule-exponential-time` | 484,869,427 | an exponential schedule counted in seconds |
+| `meteora-damm-v2-schedule-linear-slot` | 484,869,555 | a linear schedule counted in slots |
+| `meteora-damm-v2-schedule-linear-time` | 484,869,683 | a linear schedule counted in seconds, no dynamic fee |
+| `meteora-damm-v2-price-schedule` | 484,868,885 | a linear schedule in price, the fee in token b |
+| `meteora-damm-v2-price-schedule-both-token` | 484,869,031 | a linear schedule in price, the fee from the output, token a under Token-2022 |
+| `meteora-damm-v2-rate-limiter` | 484,869,164 | the rate limiter, a dynamic fee, and a mint that withholds a transfer fee |
 
 | Program | Deployed at slot | SHA-256 of the executable |
 |---|---|---|
-| Meteora DAMM v2 | 457,080,014 | `ca7a32627e284798de74eab2c8c3fe5c904c02b282f93a3314d5ad5bc92e5a67` |
+| Meteora DAMM v2 | 484,841,442 | `d4fc8fcaab6d71d1515be7350324d5b767ccc3a68d16fd272809503b79e3c72f` |
 
 ### Meteora DBC
 
@@ -416,25 +416,27 @@ Not proved: a launch pair; a pair whose two mints both withhold; bin order layer
 
 | Case | Recorded at slot | What it is for |
 |---|---|---|
-| `meteora-dlmm-sol-usdc` | 470,633,903 | the deepest SOL/USDC pair, a step of 4 |
-| `meteora-dlmm-stable` | 470,634,100 | USDC against USDT, a step of 1 |
-| `meteora-dlmm-wide` | 470,634,264 | a step of 400, a first bin of a few atoms |
-| `meteora-dlmm-holes` | 470,634,427 | empty arrays around the price both ways, orders, the fee in Y |
-| `meteora-dlmm-far` | 470,634,587 | the next liquidity 53 arrays up and 29 down |
-| `meteora-dlmm-extension` | 470,634,751 | priced past the pair's bitmap, a mint under Token-2022 |
-| `meteora-dlmm-extension-over` | 470,634,911 | arrays past the bitmap over it |
-| `meteora-dlmm-token-2022` | 470,635,073 | a mint under Token-2022 with extensions it does not use |
-| `meteora-dlmm-transfer-fee` | 470,635,239 | a mint that withholds 3 % |
-| `meteora-dlmm-transfer-fee-orders` | 470,635,417 | a mint that withholds 1 %, orders started on a bin |
-| `meteora-dlmm-volatile` | 470,635,687 | the variable fee's accumulator at its most |
-| `meteora-dlmm-thin` | 470,635,952 | a pair a small swap empties |
-| `meteora-dlmm-fee-in-y` | 470,636,114 | the fee taken in token Y |
-| `meteora-dlmm-limit-orders` | 470,636,274 | open orders in bins under the price |
-| `meteora-dlmm-not-open` | 470,636,940 | a pair made with its creator's key, not open |
+| `meteora-dlmm-sol-usdc` | 484,879,214 | the deepest SOL/USDC pair, a step of 4 |
+| `meteora-dlmm-stable` | 484,879,377 | USDC against USDT, a step of 1 |
+| `meteora-dlmm-wide` | 484,880,336 | a step of 400 |
+| `meteora-dlmm-holes` | 484,878,748 | empty arrays between the liquidity over the price, a pair that fills orders, the fee in Y |
+| `meteora-dlmm-far` | 484,878,426 | the next liquidity 53 arrays up and 29 down |
+| `meteora-dlmm-extension` | 484,878,111 | priced past the pair's bitmap, a mint under Token-2022 |
+| `meteora-dlmm-extension-over` | 484,878,271 | arrays past the bitmap over it |
+| `meteora-dlmm-token-2022` | 484,879,685 | a mint under Token-2022 with extensions it does not use |
+| `meteora-dlmm-transfer-fee` | 484,879,850 | a mint that withholds 3 % |
+| `meteora-dlmm-transfer-fee-orders` | 484,880,008 | a mint that withholds 1 %, open orders both sides of the price |
+| `meteora-dlmm-volatile` | 484,880,170 | a step of 100 and a variable fee, for the sequence of swaps |
+| `meteora-dlmm-thin` | 484,888,539 | a thin pair: a few SOL empty it |
+| `meteora-dlmm-fee-in-y` | 484,878,588 | the fee taken in token Y |
+| `meteora-dlmm-limit-orders` | 484,878,903 | open orders in bins over the price |
+| `meteora-dlmm-not-open` | 484,893,997 | a pair made with its creator's key, not open |
 
 | Program | Deployed at slot | SHA-256 of the executable |
 |---|---|---|
-| Meteora DLMM | 423,977,638 | `7a03a1465ca5f2ed1331188adb8feb024d6663b78f00f1f3f5346909946083b5` |
+| Meteora DLMM | 484,841,302 | `54a3415532ebe838778ff29383f6ea3f2e063cb250d39ed1981e8858210e567a` |
+
+The build before it (slot 423,977,638, `7a03a1465ca5f2ed1331188adb8feb024d6663b78f00f1f3f5346909946083b5`) passes the same proofs on the same cases, run with `DAD_CONFORMANCE_UPGRADE`: it pays the same to the atom.
 
 ### Meteora DAMM v1
 
@@ -521,7 +523,7 @@ compute apart (at most 473 units a swap), which `compute.rs` pins.
 
 `tests/fluxbeam.rs`, on eleven pools: two deep ones, SOL against a coin of Token-2022 whose transfer fee was 2% and is now nothing, and against one that withholds 8%; one that withholds 3.5% up to a cap; SOL against a coin of the token program, and against one of Token-2022 with no extension that taxes; a pool whose owner takes 99% of every swap; a thin one; two coins and no SOL, one withholding 1%; a pool all of the token program, its pool mint too, whose fee account is closed; an atom of SOL against nothing, its fee account closed too; and a pool of a constant price.
 
-Also proved: a closed fee account (the program skips the owner's fee); Token-2022 transfer fees; a frozen vault; constant-price pools (opened, never priced). A leg the program would not take whole (it takes back the least input that keeps its product) names no place for its input, since a route of the `swap` program holds its source to all of it (`ClaimAboveCap`): alone it goes as its own instruction, in a route of several steps it is declined; `route_legs.rs` lands SOL to the coin and a coin bought after another leg through the `swap` program, and the coin to SOL alone.
+Also proved: a closed fee account (the program skips the owner's fee); Token-2022 transfer fees; a frozen vault; constant-price pools (opened, never priced). The program takes back the least input that keeps its product, and the pool says where that may leave atoms with the trader: `route_legs.rs` lands SOL to the coin, a coin bought after another leg, the coin to SOL and the coin to SOL to another through the `swap` program; `route_remainder.rs` lands the same of Aldrin and the token-swap deploys, with the atoms left in the middle of a route.
 
 Not proved: curves other than constant product (not priced); exact output (no instruction); a host account taking part of the owner's fee (never named). No trade decoder.
 

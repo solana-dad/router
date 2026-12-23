@@ -3,10 +3,11 @@
 //! Every trade, first ([`Sight::published`]): an account of the
 //! instruction is a pool the router publishes. One that trades is
 //! **routable**; one that does not says why (an account it reads not held,
-//! a stop, its module's refusal). An account not held that the pool
-//! first missed less than [`FETCH_SLOTS`] ago is **fetching**: the index
-//! asks for what a published pool misses, and a request waits for it. Nothing else is looked at for a trade
-//! out of the sample.
+//! a stop, its module's refusal, an account not on chain its quotes are
+//! refused for). One that a trade first met missing an account less than
+//! [`FETCH_SLOTS`] ago is **fetching**: the index asks for what a
+//! published pool misses, and a request waits for it. Nothing else is
+//! looked at for a trade out of the sample.
 //!
 //! A pool its own account says does not trade ([`Venue::trading`]: a curve
 //! complete, a pool migrated or disabled) is **stopped**, published or
@@ -71,15 +72,15 @@ pub const READ_MOST: usize = 64;
 /// The calls one look makes for what a pool reads, beside the first.
 pub const MORE_READS: usize = 3;
 
-/// **Slots an account a published pool misses is being read in**: a trade
-/// on the pool within them of the slot it was first missed at is
+/// **Slots what a published pool misses is being read in**: a trade on
+/// the pool within them of the first that met it missing an account is
 /// [`Outcome::Fetching`] (the index asks for it, and a request waits for
 /// the read); past them, [`Outcome::NotHeld`]. About a minute.
 pub const FETCH_SLOTS: u64 = 150;
 
 /// What a pool is asked its price for, each way: any amount but zero
 /// ([`Pool::at_spot`] is never refused for one).
-const SPOT: u64 = 1_000_000;
+pub const SPOT: u64 = 1_000_000;
 
 /// **What a look at one trade found.**
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -88,8 +89,9 @@ pub enum Outcome {
     Routable,
     /// An account the pool reads is not held, and was not read.
     NotHeld,
-    /// An account the published pool reads is not held, first missed
-    /// less than [`FETCH_SLOTS`] ago: being read. No alarm counts it.
+    /// An account the published pool reads is not held, and a trade first
+    /// met it so less than [`FETCH_SLOTS`] ago: being read. No alarm
+    /// counts it.
     Fetching,
     /// The router held the pool and let it go: a request reads it again.
     /// No alarm counts it.
@@ -188,11 +190,14 @@ pub trait Sight {
     /// account it reads.
     fn traded(&self, note: PoolNote);
 
-    /// **Whether `key`, an account a published pool misses, is being
-    /// read**: first missed by a trade looked at less than
-    /// [`FETCH_SLOTS`] before `slot`. None is, unless the router says so.
-    fn fetching(&self, key: &Address, slot: u64) -> bool {
-        let _ = (key, slot);
+    /// **Whether what `pool`, a published pool, misses is being read**: a
+    /// trade looked at first met it missing an account less than
+    /// [`FETCH_SLOTS`] before `slot`, and none since met it missing none.
+    /// Counted by the pool, not by the account: one whose accounts come
+    /// back one after another is no less unroutable. Not so, unless the
+    /// router says it.
+    fn fetching(&self, pool: &Address, slot: u64) -> bool {
+        let _ = (pool, slot);
         false
     }
 
@@ -253,7 +258,9 @@ pub fn look(trade: &Trade, registry: &Registry, sight: &dyn Sight, deep: bool) -
             return Some(Looked {
                 outcome: match published {
                     Ok(()) => Outcome::Routable,
-                    Err(Refusal::NotHeld(k)) if sight.fetching(&k, trade.slot) => Outcome::Fetching,
+                    Err(Refusal::NotHeld(_)) if sight.fetching(key, trade.slot) => {
+                        Outcome::Fetching
+                    }
                     Err(refusal) => refused(venue, sight.held(), key, &refusal),
                 },
                 published: true,

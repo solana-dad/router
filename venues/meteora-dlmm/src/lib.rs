@@ -114,7 +114,7 @@ static INFO: Info = Info {
     label: "Meteora DLMM",
     aliases: &["DLMM", "lb_clmm"],
     program: PROGRAM,
-    image: Image::Upgradeable(2_229_821),
+    image: Image::Upgradeable(1_769_061),
     also_loads: &[(MEMO_PROGRAM, Image::Account(74_800))],
     kind: Kind::Walk,
     inverse: Inverse::Closed,
@@ -149,11 +149,20 @@ static INFO: Info = Info {
             len: None,
         },
     ],
-    proved: &[ProgramBuild::new(
-        PROGRAM,
-        "7a03a1465ca5f2ed1331188adb8feb024d6663b78f00f1f3f5346909946083b5",
-        423_977_638,
-    )],
+    // The build before is held too: a router may read a copy of the chain
+    // that has it still.
+    proved: &[
+        ProgramBuild::new(
+            PROGRAM,
+            "54a3415532ebe838778ff29383f6ea3f2e063cb250d39ed1981e8858210e567a",
+            484_841_302,
+        ),
+        ProgramBuild::new(
+            PROGRAM,
+            "7a03a1465ca5f2ed1331188adb8feb024d6663b78f00f1f3f5346909946083b5",
+            423_977_638,
+        ),
+    ],
     // What a list of venues says of it: a quote walks the pool's bins.
     words: dad_venue::Words {
         depth: Some("bin_walk"),

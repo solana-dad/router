@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use dad_token::address::TOKEN_PROGRAM;
 use dad_venue::{
-    check, Account, Accounts, Address, Candidate, Clock, Held, LegReq, Mode, Pool, Query, Refusal,
-    Venue, Walk,
+    check, Account, Accounts, Address, Candidate, Clock, Held, Kept, LegReq, Mode, Pool, Query,
+    Refusal, Venue, Walk,
 };
 use dad_venue_token_swap::{SwapPool, MODULE, PROGRAM};
 
@@ -261,6 +261,7 @@ const FIXTURES: &[Fixture] = &[
 fn exact_in_matches_the_amounts_the_program_debits_and_credits() {
     let rows = include_str!("data/swaps.in");
     assert_eq!(rows.lines().count(), 70);
+    let mut left = 0;
     for fixture in FIXTURES {
         let chain = fixture.chain();
         let pool = SwapPool::at(MODULE, fixture.pool(), &chain).unwrap();
@@ -293,9 +294,15 @@ fn exact_in_matches_the_amounts_the_program_debits_and_credits() {
                 let fees = got.trade_fee + got.owner_fee;
                 assert_eq!(fees, fields[4].parse::<u64>().unwrap(), "{row}");
                 assert_eq!(got.takes, fields[5].parse::<u64>().unwrap(), "{row}");
+                // A swap that leaves some of its input was said to.
+                if got.takes < query.amount {
+                    assert_eq!(pool.keeps_input(&query), Kept::Dust, "{row}");
+                    left += 1;
+                }
             }
         }
     }
+    assert_eq!(left, 31, "swaps that left some of their input");
 }
 
 #[test]

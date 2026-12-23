@@ -623,21 +623,31 @@ fn world_with(
     )
     .expect("starts");
     let _ = router.ctx.tasks.cold.builds.set(Box::new(Builds));
-    push(&router, &chain, &[CLOCK_SYSVAR], 10);
-    push(&router, &chain, &keys_of(&hub), 10);
-    assert!(
-        wait(&router, |r| matches!(r.store().get(&USD), Got::Present(..))),
-        "the hubs' pool and its mints held: {:?} {:?}",
-        router.store().get(&hub.key),
-        router.ledger().report()
-    );
-    World {
+    let w = World {
         router,
         node,
         chain,
         hub,
         pool,
-    }
+    };
+    // The reader behind the requests off until the hubs' pool is held: on
+    // a busy machine it read the mints between the pool's write and
+    // theirs, one call more than a test counts, at the node's slot, past
+    // every slot a test then writes at.
+    behind(&w, false);
+    push(&w.router, &w.chain, &[CLOCK_SYSVAR], 10);
+    push(&w.router, &w.chain, &keys_of(&w.hub), 10);
+    assert!(
+        wait(&w.router, |r| matches!(
+            r.store().get(&USD),
+            Got::Present(..)
+        )),
+        "the hubs' pool and its mints held: {:?} {:?}",
+        w.router.store().get(&w.hub.key),
+        w.router.ledger().report()
+    );
+    behind(&w, true);
+    w
 }
 
 /// **The reader behind the requests off**, for a test whose proof the
@@ -646,12 +656,13 @@ fn world_with(
 /// counts a fetch behind an answer, the calls that name what it reads.
 /// Where it is used, the test says why.
 fn behind_off(w: &World) {
-    w.router
-        .ctx
-        .tasks
-        .cold
-        .behind_off
-        .store(true, Ordering::Relaxed);
+    behind(w, false);
+}
+
+/// The reader behind the requests, `on` or off.
+fn behind(w: &World, on: bool) {
+    let off = &w.router.ctx.tasks.cold.behind_off;
+    off.store(!on, Ordering::Relaxed);
 }
 
 /// An exact-in quote of a hundredth of a SOL for the coin.
@@ -761,6 +772,10 @@ fn a_pool_the_store_forgot_is_read_in_one_call_and_answered_at_the_slot_read() {
     let mut settings = patient();
     settings.state.dir = Some(root.clone());
     let w = world(settings.clone(), Some(STATE), None);
+    // The reader behind the requests off: on a busy machine it reads what
+    // the pool misses, between the pool's own write and its accounts', at
+    // the node's slot, past the fill's, and the store never forgets it.
+    behind_off(&w);
     push(&w.router, &w.chain, &keys_of(&w.pool), 20);
     fill(&w, FILL, 1_000);
     assert!(
@@ -1364,6 +1379,9 @@ fn a_pair_that_prices_in_memory_is_answered_at_once_and_fetched_behind() {
 fn with_no_folder_a_pool_is_found_via_the_notes_then_discovered_once_forgotten() {
     let w = world(patient(), Some(STATE), None);
     assert!(w.router.ctx.tasks.cold.disk().is_none());
+    // Off: it may read what the pool misses at the node's slot, past the
+    // fill's, and the store never forgets it.
+    behind_off(&w);
     push(&w.router, &w.chain, &keys_of(&w.pool), 20);
     fill(&w, FILL, 1_000);
     assert!(wait(&w.router, |r| matches!(
@@ -1531,6 +1549,9 @@ fn a_coin_left_is_listed_again_only_on_a_whole_read() {
         Some(Box::new(Turned(knobs.clone()))),
         1,
     );
+    // Off: it may read what the pool misses at the node's slot, past the
+    // fill's, and the store never forgets it.
+    behind_off(&w);
     let coins: Vec<Address> = (1..=5)
         .map(|n| address(&format!("cold relist coin {n}")))
         .collect();
@@ -1631,6 +1652,9 @@ fn a_route_through_another_pair_is_answered_at_once_and_the_pairs_pool_read_behi
     let mut side = Chain::new();
     let usd_pool = VaultsSpec::new(address("cold coin usd pool"), COIN, USD, [1 << 34, 1 << 34]);
     usd_pool.put(&mut side);
+    // Off: it may read what the pool misses at the node's slot, past the
+    // fill's, and the store never forgets it.
+    behind_off(&w);
     push(&w.router, &w.chain, &keys_of(&w.pool), 20);
     push(&w.router, &side, &keys_of(&usd_pool), 20);
     assert!(wait(&w.router, |r| matches!(
@@ -2567,6 +2591,9 @@ fn an_answer_whose_plan_names_nothing_is_counted_empty_not_behind() {
         Some(Box::new(Turned(knobs.clone()))),
         1,
     );
+    // Off: it may read what the pool misses at the node's slot, past the
+    // fill's, and the store never forgets it.
+    behind_off(&w);
     push(&w.router, &w.chain, &keys_of(&w.pool), 20);
     assert!(wait(&w.router, |r| from_memory(r).is_ok()));
     fill(&w, FILL, 1_000);
@@ -5368,6 +5395,62 @@ fn a_pool_missing_an_array_then_nothing_in_turn_answers_fetching_one_read_a_requ
     w.router.stop();
 }
 
+/// **A pool the store holds, met while the writer is between a write and
+/// its boundary, is waited for, not read again nor answered `fetching`**:
+/// the coin's pool listed asleep, all it reads in the store, and the
+/// writer held past a write no boundary has published. A reader opens no
+/// pool asleep then: a quote finds it missing its own account. It waits,
+/// and once the writer goes on it is priced, with no read.
+///
+/// Red (the search's word taken as it is): a call to the node for the pool
+/// the store holds, and on a busy machine a request whose read had just
+/// landed answered `fetching`.
+#[test]
+fn a_pool_held_is_waited_for_while_the_writer_is_between_a_write_and_its_boundary() {
+    let w = world(patient(), Some(STATE), None);
+    behind_off(&w);
+    no_room(&w);
+    push(&w.router, &w.chain, &keys_of(&w.pool), 20);
+    let asleep =
+        |r: &Router| -> u64 { r.ctx.index.pools_by_venue().iter().map(|v| v.asleep).sum() };
+    assert!(wait(&w.router, |r| pushed_applied(r) && asleep(r) == 1));
+
+    let (held, holding) = std::sync::mpsc::channel();
+    let (go, gone) = std::sync::mpsc::channel::<()>();
+    let vault = w.pool.state.quote_vault;
+    let Held::Present(a) = Accounts::get(&w.chain, &vault) else {
+        panic!("{vault} is not on the chain");
+    };
+    let write = AccountWrite {
+        key: vault,
+        owner: a.owner,
+        lamports: a.lamports,
+        data: a.data,
+        slot: 21,
+        order: WriteOrder::UNKNOWN,
+        cause: None,
+    };
+    let work: dad_ingest::Work = Box::new(move |writer, _| {
+        let put = writer.put(write, None, dad_store::Origin::Read);
+        assert!(put.changed(), "{put:?}");
+        held.send(()).unwrap();
+        gone.recv().unwrap();
+    });
+    w.router.ctx.poster.post(dad_ingest::Ask::Opened(work));
+    holding.recv().unwrap();
+    {
+        let ask = ask();
+        let mut quote = pin!(w.router.quote_cold(&ask));
+        let early = block_within(quote.as_mut(), Duration::from_millis(300));
+        assert!(early.is_none(), "waits for the writer: {early:?}");
+        go.send(()).unwrap();
+        let answer = block_on(quote.as_mut()).expect("priced");
+        assert_eq!(pools(&answer), [w.pool.key]);
+    }
+    assert!(w.node.calls().is_empty(), "read: {:?}", w.node.calls());
+    w.router.stop();
+}
+
 /// A walking pool of a coin against SOL, listed asleep: the tier past
 /// its room, the pool comes on the feed at 20 with its vaults, its coin
 /// and every array but its third, and is listed with no state (opened on
@@ -6864,6 +6947,8 @@ fn ask_hubs(usdt: Address) -> Ask {
 #[test]
 fn a_pool_between_hubs_that_misses_an_account_is_read_for_the_quote() {
     let w = world(Settings::default(), None, None);
+    // The reader behind the requests off: it would read the vault first.
+    behind_off(&w);
     let usdt = Address::from_str_const("Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB");
     let mut side = Chain::new();
     let pair = VaultsSpec::new(
@@ -6874,10 +6959,9 @@ fn a_pool_between_hubs_that_misses_an_account_is_read_for_the_quote() {
     );
     pair.put(&mut side);
     let vault = pair.state.quote_vault;
-    let Held::Present(missing) = Accounts::get(&side, &vault) else {
-        panic!("the vault is made");
-    };
-    w.node.chain.lock().unwrap().put(vault, missing);
+    // The node holds the whole pool: one with the vault alone, asked for
+    // another of its accounts, says that what the feed wrote is not there.
+    pair.put(&mut w.node.chain.lock().unwrap());
     push(
         &w.router,
         &side,

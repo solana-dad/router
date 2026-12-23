@@ -153,6 +153,21 @@ follow [semantic versioning](https://semver.org/).
   fills in part is read as the venue's trade (`Venue::swaps`), never built:
   it pays what the module quotes for the input it took, to the atom but
   where it stops at a tick it names, at most 3 parts in a million less.
+- `venues/meteora-dlmm` is proved on the build its program deployed at slot
+  484,841,302 (`54a34155…`), its cases recorded again on it, and still on
+  the build before it (`7a03a146…`). The new one pays the same to the atom
+  and logs one more event in each swap: a leg declares 1,300 compute units
+  more, whichever build runs it. The program's image is 1,769,061 bytes.
+- `venues/meteora-damm-v2` is proved on the build its program deployed at
+  slot 484,841,442 (`d4fc8fca…`), its cases recorded again on it; the build
+  of 457,080,014 it was proved on is no longer the chain's. The program's
+  image is 1,253,893 bytes. That build no longer writes the amounts a pool
+  tracks on an account from before it had them (the first layout): it stops
+  the swap, and the module gives such a pool no quote. No pool of that
+  layout is left on mainnet. Inside the rate limiter's window it charges
+  the base fee where it charged by the swap's size; a swap that gives
+  token b there still has no quote. A swap burns about 2,000 compute units less
+  than on the build before; the leg's numbers stay as they were.
 - `venues/meteora-damm-v1` says its vaults, their token accounts and their
   share mints are shared (`Pool::shared`), and the index reads them as
   they are now at each quote, as it reads a config, instead of opening
@@ -202,6 +217,18 @@ follow [semantic versioning](https://semver.org/).
 
 ### Quotes and builds
 
+- A leg whose program may leave atoms of its input with the trader
+  (FluxBeam, the token-swap deploys, Aldrin) joins routes and splits. The
+  source may keep the atoms; a wrapped SOL account in the middle closes
+  over them; another mint in the middle is routed only through an account
+  the wallet has, since one made for the route would stay open and cost
+  its rent.
+- A request that may read waits for a pool the store holds and the writer
+  is about to publish. With the state tier full, a pool met between a
+  write and its boundary counted as missing its own account: the request
+  read again what was held, or, its read just landed, was answered
+  `fetching` with its deadline far. It now asks again past the writer's
+  next boundary, within `request.cold_ms`.
 - No pool pays more than the ceilings a market publishes for it, by which a
   search passes over pools. Three kinds did, and could be passed over while
   they paid the most. Between two amounts of a ladder, an order book that
@@ -214,7 +241,6 @@ follow [semantic versioning](https://semver.org/).
   leaves is worth more than the bound adds: such a pool is read and not
   bounded. `conformance/tests/ceilings.rs` asks every module's recorded
   pools between those amounts, at their own slot and later ones.
-
 - A pool that refuses is asked for its spot answer once a request. Where a
   pool of a pair had no published spot, the look through every middle mint
   halved an amount and asked the pool again at each step, up to a hundred
@@ -304,6 +330,14 @@ follow [semantic versioning](https://semver.org/).
   keys its blocks wrote.
 
 ### Self-check
+
+- A trade on a published pool whose vault is held not on chain counts
+  `refused:absent`. The index says such a pool trades (what an absence
+  means is its module's to say) and every quote of it is refused, and the
+  check took the index's word: `routable`.
+- A published pool that misses one account after another is `fetching` for
+  150 slots from the first trade that met it so, then `not_held`. The slots
+  were counted for each account, and started again at each.
 
 - A venue whose swap is a wrapper's, its pools owned by another program, is
   judged. The router asks its feed for the transactions of the program that
@@ -416,6 +450,10 @@ follow [semantic versioning](https://semver.org/).
 
 ### For whoever builds on the crates, or proves them
 
+- `Pool::keeps_input` takes the query and answers `Kept::Nothing`,
+  `Kept::Dust` or `Kept::Lots`, no longer a mint and a `bool`: the answer
+  is of the amount too, and says which remainder a wrapped SOL account can
+  close over. A module that answered `true` answers `Kept::Lots`.
 - `check::spot` asks every pool at one atom, at 2^32 and at `u64::MAX`
   (`check::SPOT_ENDS`), whatever amounts it is given, and fails a module
   whose spot answer refuses for the amount. `check::spot_ends` asks that

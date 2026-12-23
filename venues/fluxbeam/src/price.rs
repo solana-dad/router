@@ -94,6 +94,24 @@ pub fn swap(amount: u64, reserve_in: u64, reserve_out: u64, fees: &Fees) -> Opti
     })
 }
 
+/// **Whether a swap of `amount` may leave atoms of it with the trader**, on
+/// these reserves or on what trades before it make of them.
+///
+/// The program takes the least input that keeps the product, so what it
+/// leaves is under `R_in' / R_out'` atoms, the reserves the swap leaves:
+/// nothing, wherever the pool then holds as many atoms of the output as of
+/// the input. The answer is of twice that ratio, since a swap lands on
+/// reserves the trades before it may have moved: a price moved by more is
+/// past a slippage of half the output.
+pub fn may_leave(amount: u64, reserve_in: u64, reserve_out: u64, fees: &Fees) -> bool {
+    let Some(swapped) = swap(amount, reserve_in, reserve_out, fees) else {
+        return true;
+    };
+    let new_in = u128::from(reserve_in) + u128::from(amount);
+    let new_out = u128::from(reserve_out.saturating_sub(swapped.pays));
+    new_in * 2 > new_out
+}
+
 /// **What the two fees leave of a swap, as one fraction**: `kept` parts
 /// of `whole`, `whole` the product of the two denominators. `None` where
 /// they leave nothing, or a fraction is not one the program accepts.
@@ -260,6 +278,42 @@ mod tests {
         let swapped = swap(10_000_000, 1_000_000_000_000, 1_000_000, &FEES).unwrap();
         assert_eq!(swapped.pays, 9);
         assert_eq!(swapped.takes, 9_025_082);
+    }
+
+    /// **Wherever the program takes less than the amount, the pool says it
+    /// may**, over every small pool; and a pool that says it takes all
+    /// still does with an atom moved in either reserve since.
+    #[test]
+    fn a_swap_that_leaves_a_remainder_was_said_to() {
+        let (mut left, mut said, mut whole) = (0, 0, 0);
+        for reserve_in in 1..=48u64 {
+            for reserve_out in 1..=48u64 {
+                for amount in 1..=48u64 {
+                    let Some(swapped) = swap(amount, reserve_in, reserve_out, &FEES) else {
+                        continue;
+                    };
+                    let may = may_leave(amount, reserve_in, reserve_out, &FEES);
+                    if may {
+                        said += 1;
+                        left += u32::from(swapped.takes < amount);
+                        continue;
+                    }
+                    for (more_in, less_out) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+                        let (moved_in, moved_out) = (reserve_in + more_in, reserve_out - less_out);
+                        if let Some(later) = swap(amount, moved_in, moved_out, &FEES) {
+                            assert_eq!(later.takes, amount, "{amount} into {moved_in}/{moved_out}");
+                        }
+                    }
+                    whole += 1;
+                }
+            }
+        }
+        assert!(left > 500 && whole > 500, "{left} of {said}, {whole}");
+        // The pool of the test above, each way.
+        assert!(may_leave(10_000_000, 1_000_000_000_000, 1_000_000, &FEES));
+        assert!(!may_leave(10_000, 1_000_000, 1_000_000_000_000, &FEES));
+        // One the program would not swap may be another by the time.
+        assert!(may_leave(1, 1_000, 2_000, &FEES));
     }
 
     /// A swap that pays nothing, or whose fees are all of it, is refused.

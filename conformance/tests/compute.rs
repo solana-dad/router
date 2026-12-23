@@ -37,7 +37,7 @@ use dad_token::address::{is_token_program, SYSTEM_PROGRAM, TOKEN_PROGRAM, WRAPPE
 use dad_token::compute::{cleared_units, own_units, OWN_READ_UNITS};
 use dad_tx::budget::{compute_limit, Creation, LegUnits, COMPUTE_UNITS_MOST, LOADED_BYTES_MOST};
 use dad_tx::ix;
-use dad_venue::{Address, LegReq, Mode, Pool, Role, Side, Venue, Walk};
+use dad_venue::{Address, Kept, LegReq, Mode, Pool, Query, Role, Side, Venue, Walk};
 use solana_account::Account as Stored;
 
 /// The modules, each under the name of its folder in `venues/`, which is
@@ -220,8 +220,18 @@ fn requests(
             Some((amount, paid.amount))
         })
         .collect();
-    let pinned = pool.info().pins(&pool.pair(), input) && pool.keeps_input(input);
-    let under = u64::from(!pinned);
+    let (chain, clock) = (bench.chain(), bench.clock());
+    let pinned = |amount| {
+        let query = Query {
+            accounts: &chain,
+            clock: &clock,
+            input: *input,
+            amount,
+            mode: Mode::ExactIn,
+            walk: Walk::WIDEST,
+        };
+        pool.info().pins(&pool.pair(), input) && pool.keeps_input(&query) != Kept::Nothing
+    };
     let mut ends: Vec<(u64, u64)> = priced
         .first()
         .into_iter()
@@ -237,7 +247,10 @@ fn requests(
             };
             let quoted = quote(bench, pool, input, asked, mode, Walk::WIDEST).ok()?;
             let (amount_in, pays, least) = match mode {
-                Mode::ExactIn => (asked, quoted.amount, quoted.amount.saturating_sub(under)),
+                Mode::ExactIn => {
+                    let under = u64::from(!pinned(asked));
+                    (asked, quoted.amount, quoted.amount.saturating_sub(under))
+                }
                 Mode::ExactOut => (quoted.amount, asked, asked),
             };
             let mut req = request(bench, pool, input, amount_in, least, mode);
@@ -445,7 +458,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("metadao", 12),
             ("meteora-damm-v1", 16),
             ("meteora-dbc", 22),
-            ("meteora-dlmm", 6),
+            ("meteora-dlmm", 4),
             ("moonit", 12),
             ("omnipair", 14),
             ("openbook-v2", 11),
@@ -488,11 +501,11 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
         "the ways and modes with no swap"
     );
     // The walks of more turns than `dad-tx` lets through, on the dense
-    // pool: refused before they are sent, in each of the three states.
+    // pools: refused before they are sent, in each of the three states.
     assert_eq!(
         past_a_transaction.into_iter().collect::<Vec<_>>(),
         [
-            ("meteora-dlmm", 3),
+            ("meteora-dlmm", 18),
             ("orca-whirlpool", 3),
             ("pancakeswap", 6),
             ("raydium-clmm", 6),
@@ -530,7 +543,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("meteora-damm-v1", 86_000),
             ("meteora-damm-v2", 16_425),
             ("meteora-dbc", 32_055),
-            ("meteora-dlmm", 35_040),
+            ("meteora-dlmm", 37_300),
             ("moonit", 33_000),
             ("omnipair", 100_000),
             ("openbook-v2", 40_000),
@@ -1054,21 +1067,21 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
                 "meteora-damm-v2",
                 Before::There,
                 (128, 256, 0, 0),
-                room(9_786, 201),
+                room(11_828, 243),
                 0
             ),
             (
                 "meteora-damm-v2",
                 Before::Absent,
                 (128, 128, 128, 0),
-                room(11_506, 193),
+                room(13_566, 228),
                 0
             ),
             (
                 "meteora-damm-v2",
                 Before::Lamports,
                 (128, 128, 0, 128),
-                room(12_140, 192),
+                room(14_182, 224),
                 0
             ),
             (
@@ -1095,22 +1108,22 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             (
                 "meteora-dlmm",
                 Before::There,
-                (107, 214, 0, 0),
-                room(13_164, 186),
+                (106, 212, 0, 0),
+                room(15_008, 198),
                 0
             ),
             (
                 "meteora-dlmm",
                 Before::Absent,
-                (107, 107, 107, 0),
-                room(14_902, 183),
+                (106, 106, 106, 0),
+                room(17_014, 195),
                 0
             ),
             (
                 "meteora-dlmm",
                 Before::Lamports,
-                (107, 107, 0, 107),
-                room(15_518, 182),
+                (106, 106, 0, 106),
+                room(17_630, 194),
                 0
             ),
             (
@@ -2220,8 +2233,8 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 "meteora-damm-v2",
                 128,
                 13_980,
-                (39, 4_700),
-                Some(8)
+                (4, 3_031),
+                Some(137)
             ),
             (
                 "found, and absent",
@@ -2234,10 +2247,10 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             (
                 "found, and absent",
                 "meteora-dlmm",
-                107,
+                106,
                 15_746,
                 none,
-                Some(6)
+                Some(696)
             ),
             ("found, and absent", "moonit", 24, 8_904, none, Some(2_971)),
             (
@@ -2671,8 +2684,8 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 "meteora-damm-v2",
                 128,
                 17_061,
-                (88, 7_781),
-                Some(489)
+                (62, 6_112),
+                Some(26)
             ),
             (
                 "found, and lamports",
@@ -2685,10 +2698,10 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             (
                 "found, and lamports",
                 "meteora-dlmm",
-                107,
+                106,
                 18_827,
-                (23, 3_075),
-                Some(205)
+                (8, 2_385),
+                Some(15)
             ),
             (
                 "found, and lamports",
@@ -3179,7 +3192,7 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 128,
                 2_811,
                 none,
-                Some(5_836)
+                Some(7_873)
             ),
             (
                 "absent, and lamports",
@@ -3192,10 +3205,10 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             (
                 "absent, and lamports",
                 "meteora-dlmm",
-                107,
+                106,
                 2_815,
                 none,
-                Some(9_434)
+                Some(10_784)
             ),
             (
                 "absent, and lamports",
@@ -3786,8 +3799,8 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 "meteora-damm-v2",
                 60,
                 23_054,
-                (56, 14_243),
-                Some(457)
+                (55, 12_574),
+                Some(4)
             ),
             (
                 "found, and absent",
@@ -3802,8 +3815,8 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 "meteora-dlmm",
                 36,
                 23_056,
-                (19, 9_537),
-                Some(1_507)
+                (22, 8_847),
+                Some(2_949)
             ),
             (
                 "found, and absent",
@@ -4069,7 +4082,7 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 "meteora-damm-v2",
                 60,
                 29_216,
-                (60, 20_405),
+                (60, 18_736),
                 None
             ),
             (
@@ -4085,8 +4098,8 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 "meteora-dlmm",
                 36,
                 29_218,
-                (21, 15_699),
-                Some(575)
+                (24, 15_009),
+                Some(5_391)
             ),
             (
                 "found, and lamports",
@@ -4423,7 +4436,7 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 60,
                 5_938,
                 none,
-                Some(4_893)
+                Some(6_925)
             ),
             (
                 "absent, and lamports",
@@ -4439,7 +4452,7 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 36,
                 5_938,
                 none,
-                Some(9_238)
+                Some(10_622)
             ),
             (
                 "absent, and lamports",
@@ -5106,7 +5119,7 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("meteora-damm-v1", 32, 0),
             ("meteora-damm-v2", 2, 0),
             ("meteora-dbc", 17, 0),
-            ("meteora-dlmm", 150, 0),
+            ("meteora-dlmm", 125, 0),
             ("moonit", 12, 12),
             ("omnipair", 13, 0),
             ("openbook-v2", 49, 0),
@@ -5201,9 +5214,9 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("memefun", (14, 14), 336, 2, 901, 0),
             ("metadao", (16, 0), 104, 98, 722, 0),
             ("meteora-damm-v1", (24, 0), 63, 58, 3_496, 0),
-            ("meteora-damm-v2", (128, 32), 336, 2, 1_771, 0),
+            ("meteora-damm-v2", (128, 32), 336, 2, 3_530, 0),
             ("meteora-dbc", (100, 24), 366, 32, 36, 0),
-            ("meteora-dlmm", (107, 40), 441, 165, 1_359, 0),
+            ("meteora-dlmm", (106, 39), 416, 140, 2_107, 0),
             ("moonit", (48, 0), 19, 12, 2_097, 0),
             ("omnipair", (28, 0), 33, 26, 13_102, 0),
             ("openbook-v2", (18, 0), 104, 98, 8_581, 0),
