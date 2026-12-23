@@ -301,6 +301,16 @@ follow [semantic versioning](https://semver.org/).
   told of its transaction only where one is: it read the whole list, up to
   4,096 entries, at every publish. New count `spots` of
   `index_rates_work_total`.
+- A pool's spots and ladders are worked out again where an account it
+  reads live (a mint, a shared config, which republish no pool) moved
+  since. One worked out while the account stood elsewhere was kept to the
+  pool's next publish: a mint's transfer fee that went from none to 10%
+  and back, the spot read in between, left the pool a ceiling a tenth
+  under what it paid, and a search could pass over it. The supply of a
+  mint that is not busy counts as such a move: a few venues price a share
+  by it. A pool put to sleep answers no spot once such an account moved.
+  The busy mints' rates look again at the pools of an account that moved,
+  64 a slot, each in its turn.
 - A venue whose module asks for it (`Venue::census`, `venues/gavel` the
   first) has every pool listed once, a minute past the start: one scan of
   its program by its watch of pools, on the background lane, its turns

@@ -18,6 +18,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::mem::discriminant;
+use std::ops::Bound;
 use std::sync::Arc;
 
 use dad_search::market::{MintId, PoolId};
@@ -26,7 +27,7 @@ use dad_store::{Got, Store};
 use dad_venue::Pool;
 use dad_venue::{Accounts, Address, Held};
 
-use crate::moment::moves;
+use crate::moment::{moves, ACCOUNT, PAYS};
 use crate::state::{Live, Reads};
 
 /// What the live account of a read is.
@@ -80,6 +81,18 @@ pub(crate) struct Shared {
     pub(crate) was: Vec<(u32, Option<Arc<Live>>)>,
 }
 
+/// **A cell read again** ([`Shared::refresh`]).
+pub(crate) struct Refreshed {
+    pub(crate) id: u32,
+    /// The mint it is, where it is one.
+    pub(crate) mint: Option<MintId>,
+    /// Whether its account was held, absent or not held, and is no more.
+    pub(crate) came_or_went: bool,
+    /// Whether what its pools pay may have moved with it
+    /// ([`crate::moment::PAYS`]).
+    pub(crate) pays: bool,
+}
+
 impl Shared {
     /// **The cell of `key`**, made from `got` where it has none.
     pub(crate) fn id(&mut self, reads: &Reads, key: Address, got: &Got) -> u32 {
@@ -118,14 +131,17 @@ impl Shared {
         }
     }
 
-    /// **Reads every touched cell again** from `store`: each whose
-    /// account came or went, with the mint it is where it is one. What
-    /// each held before is kept until the next boundary ([`Shared::before`]).
+    /// **Reads every touched cell again** from `store`: each, with the mint
+    /// it is where it is one, whether its account came or went, and whether
+    /// what its pools pay may have moved, a supply alone counting where its
+    /// mint is not `busy`. What each held before is kept until the next
+    /// boundary ([`Shared::before`]).
     pub(crate) fn refresh(
         &mut self,
         reads: &Reads,
         store: &Store,
-    ) -> Vec<(u32, Option<MintId>, bool)> {
+        busy: impl Fn(MintId) -> bool,
+    ) -> Vec<Refreshed> {
         let mut read = Vec::with_capacity(self.touched.len());
         self.was.clear();
         for id in std::mem::take(&mut self.touched) {
@@ -138,23 +154,49 @@ impl Shared {
             let now = live_of(&store.get(&key));
             // Numbered before it is replaced ([`crate::moment`]).
             let moves = cell.at.with(|was| moves(was, &now, mint.is_some()));
+            let pays = moves == Some(ACCOUNT) || (moves.is_some() && !mint.is_some_and(&busy));
             if let Some(moves) = moves {
                 reads.moves(id, moves);
             }
+            if pays {
+                reads.moves(id, PAYS);
+            }
             let was = cell.at.replace(Some(Arc::new(now.clone())));
+            if pays {
+                reads.moves(id, PAYS);
+            }
             let came_or_went = was
                 .as_ref()
                 .is_none_or(|was| discriminant(&was.held) != discriminant(&now.held));
             self.was.push((id, was));
-            read.push((id, mint, came_or_went));
+            read.push(Refreshed {
+                id,
+                mint,
+                came_or_went,
+                pays,
+            });
         }
         read
     }
 
     /// The pools that hold the cell `id` and are not of its mint.
     pub(crate) fn binders_of(&self, id: u32) -> impl Iterator<Item = PoolId> + '_ {
+        self.binders_from(id, Bound::Unbounded)
+    }
+
+    /// The same, from `from` on.
+    pub(crate) fn binders_from(
+        &self,
+        id: u32,
+        from: Bound<PoolId>,
+    ) -> impl Iterator<Item = PoolId> + '_ {
+        let from = match from {
+            Bound::Unbounded => Bound::Included((id, PoolId(0))),
+            Bound::Included(pool) => Bound::Included((id, pool)),
+            Bound::Excluded(pool) => Bound::Excluded((id, pool)),
+        };
         self.binders
-            .range((id, PoolId(0))..=(id, PoolId(u32::MAX)))
+            .range((from, Bound::Included((id, PoolId(u32::MAX)))))
             .map(|(_, pool)| *pool)
     }
 }

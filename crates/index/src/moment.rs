@@ -58,6 +58,16 @@ pub(crate) const SUPPLY: usize = 1;
 /// No cell.
 const NONE: u32 = u32::MAX;
 
+/// **What a cell's move is numbered as for what its pools pay**
+/// ([`Reads::good`]): its account's, and the supply's of a mint that is not
+/// busy. A few venues price a share by its mint's supply, which a burn alone
+/// moves. Not a busy mint's, which can move many times a slot under every
+/// pool of it: a pool priced by such a supply keeps the ceiling of its last
+/// publish through a burn alone.
+pub(crate) const PAYS: usize = 2;
+/// The kinds of numbers a live cell has.
+pub(crate) const NUMBERS: usize = 3;
+
 /// The number of the next state: zero is no moment.
 static NEXT: AtomicU64 = AtomicU64::new(1);
 
@@ -73,6 +83,11 @@ pub(crate) struct Stands {
 }
 
 impl Stands {
+    /// The live cells the state reads, where it names them all.
+    pub(crate) fn cells(&self) -> Option<impl Iterator<Item = u32> + '_> {
+        (self.number != 0).then(|| self.cells.iter().copied().take_while(|id| *id != NONE))
+    }
+
     /// A state with no moment: it is read.
     pub(crate) fn never() -> Stands {
         Stands {
@@ -151,11 +166,8 @@ impl Stands {
     #[cold]
     fn holds_to(&self, kind: usize, now: u64, reads: &Reads) -> bool {
         let to = self.to[kind].load(Ordering::Relaxed);
-        let holds = self
-            .cells
-            .iter()
-            .take_while(|id| **id != NONE)
-            .all(|id| reads.last_move(kind, *id).is_some_and(|moved| moved <= to));
+        let cells = self.cells.iter().copied().take_while(|id| *id != NONE);
+        let holds = reads.stood(kind, to, cells);
         if holds {
             self.to[kind].store(now, Ordering::Relaxed);
         }
@@ -163,8 +175,8 @@ impl Stands {
     }
 }
 
-/// The numbers, copied.
-fn numbers(of: &[AtomicU64; MOVES]) -> [AtomicU64; MOVES] {
+/// The numbers of a state's kinds of moves, copied.
+fn numbers(of: &[AtomicU64]) -> [AtomicU64; MOVES] {
     std::array::from_fn(|kind| AtomicU64::new(of[kind].load(Ordering::Relaxed)))
 }
 
@@ -176,8 +188,41 @@ impl Reads {
             .map(|c| c.moved[kind].load(Ordering::Acquire))
     }
 
+    /// Whether none of `cells` made a move of `kind` past the number `to`.
+    fn stood(&self, kind: usize, to: u64, mut cells: impl Iterator<Item = u32>) -> bool {
+        cells.all(|id| self.last_move(kind, id).is_some_and(|moved| moved <= to))
+    }
+
+    /// The number of the last move of a live account: what is worked out of
+    /// live accounts from now on is worked out at, read before them
+    /// ([`Reads::good`]).
+    pub(crate) fn number(&self) -> AtomicU64 {
+        AtomicU64::new(self.moved[PAYS].load(Ordering::Acquire))
+    }
+
+    /// **Whether what was worked out at the number `at` of the live `cells`
+    /// is what they say now**: none of them moved since as what a pool pays
+    /// goes ([`PAYS`]); `at` moved on where none did, so that it is a load and a compare
+    /// until the next move of any cell.
+    #[inline]
+    pub(crate) fn good(&self, at: &AtomicU64, cells: impl Iterator<Item = u32>) -> bool {
+        let now = self.moved[PAYS].load(Ordering::Acquire);
+        let to = at.load(Ordering::Relaxed);
+        if to == now {
+            return true;
+        }
+        let good = self.stood(PAYS, to, cells);
+        if good {
+            at.store(now, Ordering::Relaxed);
+        }
+        good
+    }
+
     /// **The live cell `id` is about to make a move of `kind`**: numbered
-    /// in the cell, then in the count, before its account is replaced.
+    /// in the cell, then in the count, before its account is replaced. What
+    /// its pools pay ([`PAYS`]) is numbered again once it is replaced: what
+    /// a reader works out between the two, at the first number and on the
+    /// account before, is not good past the second ([`Reads::good`]).
     pub(crate) fn moves(&self, id: u32, kind: usize) {
         if let Some(cell) = self.live.get(id) {
             let number = self.moved[kind].load(Ordering::Relaxed) + 1;
@@ -261,7 +306,7 @@ mod tests {
     use dad_testkit::accounts::{Chain, Mint};
     use dad_testkit::vaults::VaultsSpec;
     use dad_testkit::{CLOCK, KIT_VAULTS};
-    use dad_token::address::{TOKEN_2022_PROGRAM, TOKEN_PROGRAM};
+    use dad_token::address::{CLOCK_SYSVAR, TOKEN_2022_PROGRAM, TOKEN_PROGRAM};
     use dad_venue::{
         Candidate, Clock, Decline, Info, Leg, LegReq, Mode, Named, Pair, Pool, Query, Quoted,
         Refusal, Registry, Role, Row, Venue, Walk,
@@ -387,6 +432,165 @@ mod tests {
         feed(&mut w, &mut f, &chain, &[mint(1)], 17);
         assert_eq!((second.moment(), second.supply_moment()), (0, 0));
         assert_eq!(pays(&second), 0);
+    }
+
+    /// The `Clock` sysvar as the kit's clock says it.
+    fn clock_account() -> dad_venue::Account {
+        let mut bytes = vec![0u8; 40];
+        bytes[..8].copy_from_slice(&CLOCK.slot.to_le_bytes());
+        bytes[16..24].copy_from_slice(&CLOCK.epoch.to_le_bytes());
+        bytes[32..40].copy_from_slice(&CLOCK.unix_timestamp.to_le_bytes());
+        let sysvars = Address::from_str_const("Sysvar1111111111111111111111111111111111111");
+        dad_testkit::accounts::account(sysvars, bytes, 1)
+    }
+
+    /// **What a pool pays at most follows the accounts it reads live, with
+    /// no state of it published**: the spot and the ladder of a pool whose
+    /// mint's fee moves are those of the fee as it is, read before it moved,
+    /// while it was moved or not; where they are not kept to be worked out
+    /// again (an index that keeps no rates, a pool asleep), they are those or
+    /// not known, and the pool is read. A quote never pays more than them.
+    ///
+    /// Red before: from no fee to a tenth and back, the spot read in the
+    /// middle was kept, 897,306 for a million where it is 996,999; from a tenth to
+    /// none, the one read before.
+    #[test]
+    fn what_a_pool_pays_at_most_follows_its_live_accounts() {
+        use dad_search::market::{Ladder, Market, PoolId, Spot};
+        let moves: [&[u16]; 5] = [
+            &[0, 1_000, 0],
+            &[1_000, 0],
+            &[0, 1_000],
+            &[1_000, 0, 1_000, 0],
+            &[0, 0],
+        ];
+        // Which of the steps a search reads it at, a bit each.
+        for (fees, read) in moves
+            .iter()
+            .flat_map(|m| (0..1u8 << m.len()).map(move |r| (*m, r)))
+        {
+            for (rates, sleeps) in [(true, false), (false, false), (true, true), (false, true)] {
+                let said = format!("{fees:?} read at {read:b}, rates {rates}, asleep {sleeps}");
+                let settings = IndexSettings {
+                    rates,
+                    ..IndexSettings::default()
+                };
+                let (store, index, _) = parts_of(&settings, None, registry());
+                let mut w = store.writer().unwrap();
+                let mut f = index.follower().unwrap();
+                let mut chain = Chain::new();
+                chain.put(mint(1), fee(fees[0]).account());
+                chain.put(CLOCK_SYSVAR, clock_account());
+                let spec = taxed(1);
+                spec.put(&mut chain);
+                let mut first = vec![CLOCK_SYSVAR];
+                first.extend(accounts_of(&spec));
+                feed(&mut w, &mut f, &chain, &first, 10);
+                let published = state(&index, &spec.key);
+                let (pool, input) = (PoolId(0), published.pool.pair().base.mint);
+                let from = index.mint(&input).unwrap();
+                if sleeps {
+                    sleep(&mut f, &index, 0);
+                }
+                for (at, bps) in fees.iter().enumerate() {
+                    if at > 0 {
+                        chain.put(mint(1), fee(*bps).account());
+                        feed(&mut w, &mut f, &chain, &[mint(1)], 10 + at as u64);
+                    }
+                    if read >> at & 1 == 0 && at + 1 < fees.len() {
+                        continue;
+                    }
+                    let clock = Market::clock(&*index).expect("a clock");
+                    let now = Spot::of(&*published.pool, &*published, &clock, input);
+                    let spot = Market::spot(&*index, pool, from);
+                    assert!(now.known());
+                    if rates && !sleeps {
+                        let ladder = Ladder::of(
+                            &*published.pool,
+                            &*published,
+                            &clock,
+                            input,
+                            now,
+                            published.depth[1],
+                        );
+                        assert_eq!(spot, now, "{said}, step {at}");
+                        assert_eq!(
+                            Market::ladder(&*index, pool, from),
+                            ladder,
+                            "{said}, step {at}"
+                        );
+                    } else {
+                        assert!(spot == now || !spot.known(), "{said}, step {at}: {spot:?}");
+                    }
+                    let most = spot.ceiling(10_000);
+                    assert!(
+                        most.is_none_or(|most| most >= pays(&published)),
+                        "{said}, step {at}"
+                    );
+                    if at == 0 {
+                        assert_eq!(spot, now, "{said}: nothing moved");
+                    }
+                }
+                if !sleeps {
+                    assert!(
+                        Arc::ptr_eq(&published, &state(&index, &spec.key)),
+                        "not again"
+                    );
+                }
+            }
+        }
+    }
+
+    /// **A supply that moves alone is a move of what the pools of its mint
+    /// pay**, a share being priced by it: worked out again the next time it
+    /// is read, once; not where the mint is busy, whose supply moves many
+    /// times a slot; and lamports sent to it never are.
+    ///
+    /// Red before: a burn left the pool the ceiling of the shares before it.
+    #[test]
+    fn a_supply_that_moves_alone_moves_what_its_pools_pay() {
+        for busy in [false, true] {
+            let settings = IndexSettings {
+                rates: true,
+                hubs: busy.then_some(mint(1)).into_iter().collect(),
+                ..IndexSettings::default()
+            };
+            let (store, index, _) = parts_of(&settings, None, registry());
+            let mut w = store.writer().unwrap();
+            let mut f = index.follower().unwrap();
+            let mut chain = Chain::new();
+            chain.put(mint(1), fee(100).account());
+            chain.put(CLOCK_SYSVAR, clock_account());
+            let spec = taxed(1);
+            spec.put(&mut chain);
+            let mut first = vec![CLOCK_SYSVAR];
+            first.extend(accounts_of(&spec));
+            feed(&mut w, &mut f, &chain, &first, 10);
+            let published = state(&index, &spec.key);
+            let worked = || {
+                published.spots();
+                index.reads.spots.load(Ordering::Relaxed)
+            };
+            let at_first = worked();
+            // Its supply, and its lamports beside.
+            for (slot, supply, lamports, again) in
+                [(11, 7, 0, 1), (12, 7, 1, 1), (13, 9, 0, 2), (14, 9, 0, 2)]
+            {
+                let mut now = fee(100);
+                now.supply = supply;
+                let mut account = now.account();
+                account.lamports += lamports;
+                chain.put(mint(1), account);
+                feed(&mut w, &mut f, &chain, &[mint(1)], slot);
+                let again = if busy { 0 } else { again };
+                assert_eq!(
+                    [worked(), worked()],
+                    [at_first + again; 2],
+                    "busy {busy}, slot {slot}"
+                );
+            }
+            assert!(Arc::ptr_eq(&published, &state(&index, &spec.key)));
+        }
     }
 
     /// **Two pools' states, and two of one pool, have two numbers**, in two

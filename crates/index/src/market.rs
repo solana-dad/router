@@ -171,7 +171,7 @@ impl Market for Index {
         self.pools
             .get(place(pool))
             .map_or(dad_search::market::Spot::NONE, |cell| {
-                cell.spot_of(input, life(pool))
+                cell.spot_of(input, life(pool), &self.reads)
             })
     }
 

@@ -52,6 +52,7 @@ use crate::graph::MintList;
 use crate::moment::{Stands, Working};
 use crate::narrow::{is_far, Lacks};
 use crate::order;
+use crate::shared::Refreshed;
 use crate::state::{Bind, Bound, PoolState, Read, Reads};
 
 /// The reason of a pool whose account's bytes say it does not trade.
@@ -164,7 +165,15 @@ impl Graph {
                 }
             }
         }
-        for (id, mint, came_or_went) in self.shared.refresh(&index.reads, store) {
+        for Refreshed {
+            id,
+            mint,
+            came_or_went,
+            pays,
+        } in self
+            .shared
+            .refresh(&index.reads, store, |m| self.mints[m.0 as usize].busy)
+        {
             if let Some(mint) = mint {
                 let key = self.mints[mint.0 as usize].key;
                 let live = index.reads.live(id);
@@ -195,6 +204,11 @@ impl Graph {
                 for pool in binders {
                     self.mark(pool);
                 }
+            }
+            if pays && !came_or_went && self.rates {
+                // What its pools pay changed with no state of theirs
+                // published: the busy mints' rates count them again.
+                self.line.moved(id);
             }
         }
         // The pools readers opened on their own threads, opened here
@@ -442,6 +456,7 @@ impl Graph {
                                 lives: last.lives,
                                 depth: last.depth,
                                 spot: [spot; 2],
+                                spot_at: index.reads.number(),
                                 ladder: None,
                                 bound: last.bound.clone(),
                                 reads: last.reads.clone(),
@@ -646,6 +661,7 @@ impl Graph {
                 lives: live_any,
                 depth,
                 spot: [dad_search::market::Spot::NONE; 2],
+                spot_at: index.reads.number(),
                 ladder: None,
                 bound: list.into(),
                 reads: index.reads.clone(),

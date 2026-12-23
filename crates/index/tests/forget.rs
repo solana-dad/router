@@ -31,12 +31,12 @@ use dad_search::market::{
 };
 use dad_search::route::{self, judge, Ask, Buildable, Route, Scratch, Shape, VenueSet};
 use dad_store::{Class, Origin, UnitId};
-use dad_testkit::accounts::{address, token_account, Chain};
+use dad_testkit::accounts::{address, token_account, Chain, Mint};
 use dad_testkit::vaults::VaultsSpec;
 use dad_testkit::walk::{array_of, Bin, WalkSpec};
 use dad_testkit::{KIT_VAULTS, KIT_WALK};
 use dad_token::address::CLOCK_SYSVAR;
-use dad_token::address::TOKEN_PROGRAM;
+use dad_token::address::{TOKEN_2022_PROGRAM, TOKEN_PROGRAM};
 use dad_venue::{
     Account, Accounts, Address, Candidate, Clock, Decline, Held, Info, Leg, LegReq, Mode, Named,
     Pair, Pool, Query, Quoted, Refusal, Registry, Role, Row, Venue, Walk,
@@ -2336,6 +2336,165 @@ fn a_states_ladders_are_worked_out_when_read_not_at_each_publish() {
     assert!(spot.known());
     assert_eq!(spot, now);
     assert_eq!(index.rates_work(), after);
+}
+
+/// **A busy mint's rates follow the accounts its pools read live**: the fee
+/// of a neighbour's mint falls, or rises and falls back, with no state of its
+/// pool published; from the next slot the rates are those of an index that
+/// never saw another fee.
+///
+/// Red before: they stayed those of the fee the pool was last published at,
+/// a bound under what the pool pays, till it was written again.
+#[test]
+fn a_busy_mints_rates_follow_what_its_pools_read_live() {
+    let taxed = mint(6_000);
+    let rates_after = |fees: &[u16]| {
+        let settings = IndexSettings {
+            rates: true,
+            ..IndexSettings::default()
+        };
+        let (store, index, _, _) = parts_of(64 << 20, 1 << 20, 4, &settings);
+        let mut w = store.writer().unwrap();
+        let mut f = index.follower().unwrap();
+        let busy = mint(9_300);
+        let mut chain = Chain::new();
+        chain.put(
+            taxed,
+            Mint::token_2022(6).with_fee(fees[0], u64::MAX).account(),
+        );
+        let mut keys = Vec::new();
+        for n in 0..=dad_search::market::BUSY {
+            let mut spec = VaultsSpec::new(
+                address(&format!("taxed pool {n}")),
+                busy,
+                mint(6_000 + n),
+                [1 << 40, 1 << 40],
+            );
+            if n == 0 {
+                spec = spec.programs(TOKEN_PROGRAM, TOKEN_2022_PROGRAM);
+            }
+            spec.put(&mut chain);
+            keys.extend(keys_of(&spec));
+        }
+        timed(&mut w, &mut f, &mut chain, &keys, 10);
+        timed(&mut w, &mut f, &mut chain, &[], 11);
+        timed(&mut w, &mut f, &mut chain, &[], 12);
+        let mut slot = 20;
+        for bps in &fees[1..] {
+            chain.put(
+                taxed,
+                Mint::token_2022(6).with_fee(*bps, u64::MAX).account(),
+            );
+            timed(&mut w, &mut f, &mut chain, &[taxed], slot);
+            timed(&mut w, &mut f, &mut chain, &[], slot + 1);
+            slot += 2;
+        }
+        let rates = index
+            .rates(index.mint(&busy).unwrap())
+            .expect("a busy mint's rates");
+        let other = index.mint(&taxed).unwrap();
+        *rates
+            .rates
+            .iter()
+            .find(|rate| rate.other == other)
+            .expect("its neighbour")
+    };
+    let (none, tenth) = (rates_after(&[0]), rates_after(&[1_000]));
+    assert_ne!(none.back, tenth.back);
+    assert_eq!(rates_after(&[1_000, 0]), none);
+    assert_eq!(rates_after(&[0, 1_000]), tenth);
+    assert_eq!(rates_after(&[0, 1_000, 0]), none);
+}
+
+/// **An account many pools read live, moving at every slot, costs the rates
+/// a few pools a slot, and each pool has its turn**: the fee of a mint of 400
+/// pools falls from a tenth to none, then moves by a hundredth of a percent
+/// at every slot; no slot reads more than its share of them again, a second
+/// boundary of a slot none, and within the slots it takes to look at them
+/// all twice the deepest, the last in every list, is counted at the fee as
+/// it is.
+///
+/// Red with nothing read again, or begun again at the first pools at every
+/// move: the last kept the rate of the tenth for as long as the fee moved.
+#[test]
+fn every_pool_of_an_account_that_never_rests_has_its_turn() {
+    const POOLS: usize = 400;
+    // What a slot looks at, in the books of the two busy mints.
+    const A_SLOT: u64 = 2 * 64;
+    let (busy, taxed) = (mint(9_300), mint(6_000));
+    let fee = |bps: u16| Mint::token_2022(6).with_fee(bps, u64::MAX).account();
+    let settings = IndexSettings {
+        rates: true,
+        ..IndexSettings::default()
+    };
+    let begun = |bps: u16, chain: &mut Chain| {
+        let (store, index, _, _) = parts_of(64 << 20, 1 << 20, 4, &settings);
+        chain.put(taxed, fee(bps));
+        let mut keys = Vec::new();
+        for n in 0..POOLS {
+            // The last pays twice what any other does.
+            let out = if n + 1 == POOLS { 1 << 41 } else { 1 << 40 };
+            let spec = VaultsSpec::new(address(&format!("turn {n}")), busy, taxed, [1 << 40, out])
+                .programs(TOKEN_PROGRAM, TOKEN_2022_PROGRAM);
+            spec.put(chain);
+            keys.extend(keys_of(&spec));
+        }
+        (store, index, keys)
+    };
+    let rate = |index: &Index| {
+        let rates = index.rates(index.mint(&busy).unwrap()).expect("its rates");
+        let other = index.mint(&taxed).unwrap();
+        *rates.rates.iter().find(|r| r.other == other).unwrap()
+    };
+    let settled = |bps: u16| {
+        let mut chain = Chain::new();
+        let (store, index, keys) = begun(bps, &mut chain);
+        let mut w = store.writer().unwrap();
+        let mut f = index.follower().unwrap();
+        timed(&mut w, &mut f, &mut chain, &keys, 10);
+        for slot in 11..14 {
+            timed(&mut w, &mut f, &mut chain, &[], slot);
+        }
+        rate(&index)
+    };
+    let (tenth, least) = (settled(1_000), settled(1));
+    assert_ne!(tenth.out, least.out);
+
+    let mut chain = Chain::new();
+    let (store, index, keys) = begun(1_000, &mut chain);
+    let mut w = store.writer().unwrap();
+    let mut f = index.follower().unwrap();
+    timed(&mut w, &mut f, &mut chain, &keys, 10);
+    for slot in 11..14 {
+        timed(&mut w, &mut f, &mut chain, &[], slot);
+    }
+    assert_eq!(rate(&index), tenth);
+    let mut reached = None;
+    for slot in 20..40u64 {
+        for bps in [2 + (slot % 2) as u16, 1] {
+            let before = index.rates_work().pools;
+            chain.put(taxed, fee(bps));
+            timed(&mut w, &mut f, &mut chain, &[taxed], slot);
+            let read = index.rates_work().pools - before;
+            let most = if bps == 1 { 0 } else { A_SLOT };
+            assert!(read <= most, "slot {slot}: {read} read again");
+        }
+        // The side out of the last, which is the deepest alone.
+        if reached.is_none() && rate(&index).out[0].rate > tenth.out[0].rate {
+            reached = Some(slot);
+        }
+    }
+    let turn = POOLS.div_ceil(64) as u64;
+    let reached = reached.expect("its turn never came");
+    assert!(reached <= 20 + 2 * turn, "at slot {reached}");
+    // At rest, the rates are those of an index that saw one fee.
+    for slot in 40..40 + 2 * turn + 2 {
+        timed(&mut w, &mut f, &mut chain, &[], slot);
+    }
+    assert_eq!(rate(&index), least);
+    let before = index.rates_work().pools;
+    timed(&mut w, &mut f, &mut chain, &[], 60);
+    assert_eq!(index.rates_work().pools, before, "and none is left to read");
 }
 
 /// **A pool that pays nothing on its own state is read again when its

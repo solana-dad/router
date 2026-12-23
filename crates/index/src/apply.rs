@@ -166,6 +166,9 @@ pub(crate) struct Graph {
     pub(crate) near: BTreeSet<MintId>,
     /// Each busy mint's neighbours as last worked out ([`crate::near`]).
     pub(crate) books: BTreeMap<MintId, crate::near::NearBook>,
+    /// The live accounts that moved, whose pools' rates are to be read
+    /// again.
+    pub(crate) line: crate::near::Line,
     /// The mints whose epochs move at this boundary.
     pub(crate) epochs: BTreeSet<MintId>,
     /// The head, the coverage and the clock as last published.
@@ -291,6 +294,7 @@ impl Graph {
             rates: false,
             near: BTreeSet::new(),
             books: BTreeMap::new(),
+            line: crate::near::Line::default(),
             epochs: BTreeSet::new(),
             seen: (0, Coverage::default(), None),
             dead: false,

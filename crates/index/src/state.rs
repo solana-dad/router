@@ -17,7 +17,7 @@
 //! when the writer built it, and they read none.
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use dad_cells::{Cell, Lent, Slab};
 use dad_metrics::Counter;
@@ -25,7 +25,7 @@ use dad_search::market::{MintId, Status, VenueIx};
 use dad_store::Store;
 use dad_venue::{Account, Accounts, Address, Held, Pool};
 
-use crate::moment::{Stands, MOVES};
+use crate::moment::{Stands, NUMBERS};
 
 /// **An account read live**, as last written, with the slot of that
 /// write; not held: slot 0.
@@ -55,9 +55,8 @@ impl Live {
 #[derive(Default)]
 pub(crate) struct LiveCell {
     pub(crate) at: Cell<Live>,
-    /// The number of its account's last move of each kind
-    /// ([`Reads::moved`]).
-    pub(crate) moved: [AtomicU64; MOVES],
+    /// The number of its last move of each kind ([`Reads::moved`]).
+    pub(crate) moved: [AtomicU64; NUMBERS],
 }
 
 /// **What a state says of one account it read**: held with the slot it
@@ -87,9 +86,10 @@ impl Read {
 pub(crate) struct Reads {
     pub(crate) store: Arc<Store>,
     pub(crate) live: Slab<LiveCell>,
-    /// How many times the account of a live cell moved, and how many times
-    /// a mint's supply alone did ([`crate::moment`]).
-    pub(crate) moved: [AtomicU64; MOVES],
+    /// How many times the account of a live cell moved, how many times a
+    /// mint's supply alone did, and the numbers of what pools pay
+    /// ([`crate::moment`]).
+    pub(crate) moved: [AtomicU64; NUMBERS],
     /// [`dad_store::Coverage::covered_since`], as last published.
     pub(crate) covered_since: AtomicU64,
     /// [`dad_store::Coverage::reread_done_to`], as last published.
@@ -253,6 +253,9 @@ pub(crate) struct PoolState {
     /// they are then worked out the first time they are read
     /// ([`PoolState::spots`]).
     pub(crate) spot: [dad_search::market::Spot; 2],
+    /// The number of the live accounts' moves `spot` was worked out at
+    /// ([`Reads::good`]).
+    pub(crate) spot_at: AtomicU64,
     /// What it pays with the impact of a swap for each of its mints in
     /// ([`Ladder`](dad_search::market::Ladder)), where the index keeps the
     /// busy mints' rates: worked out the first time it is read
@@ -407,6 +410,21 @@ impl PoolState {
         }
     }
 
+    /// Whether what was worked out at the number `at` of its live accounts
+    /// is what they say now ([`Reads::good`]).
+    fn good(&self, at: &AtomicU64) -> bool {
+        match self.stands.cells() {
+            Some(cells) => self.reads.good(at, cells),
+            None => {
+                let lives = self.bound.iter().filter_map(|bound| match bound.bind {
+                    Bind::Live(id) => Some(id),
+                    _ => None,
+                });
+                self.reads.good(at, lives)
+            }
+        }
+    }
+
     /// **What it pays at most for each of its mints in**, at the clock it
     /// was published at, on its own accounts read without counting
     /// ([`Quiet`]): worked out the first time they are read, by the
@@ -414,60 +432,95 @@ impl PoolState {
     /// keeps the busy mints' rates; else as they were worked out when it
     /// was published. A pool written at each of a slot's boundaries had
     /// them worked out at each, for one state of the slot read.
+    ///
+    /// **Good while no account it reads live moves**: a mint whose fee
+    /// falls, a config, publishes no state again, and the pool may then pay
+    /// more than it did. Worked out again where one moved since, else not
+    /// known, and the pool is read. A supply alone counts as a move where
+    /// its mint is not busy ([`crate::moment::PAYS`]).
     pub(crate) fn spots(&self) -> [dad_search::market::Spot; 2] {
-        let Some(at) = self.ladder.as_ref() else {
-            return self.spot;
-        };
-        *at.spots.get_or_init(|| {
+        match self.ladder.as_ref() {
+            Some(at) => self.priced(at, |priced| priced.spots),
+            None if self.good(&self.spot_at) => self.spot,
+            None => [dad_search::market::Spot::NONE; 2],
+        }
+    }
+
+    /// **`read` of what it pays**, worked out where it is not yet, or where
+    /// an account it reads live moved since it was ([`Reads::good`]).
+    fn priced<R>(&self, at: &Ladders, read: impl FnOnce(&Priced) -> R) -> R {
+        let work_out = || {
             self.reads.spots.fetch_add(1, Ordering::Relaxed);
-            at.keys.map(|input| {
-                dad_search::market::Spot::of(&*self.pool, &Quiet(self), &at.clock, input)
-            })
-        })
+            // Its number before its accounts: a move while they are read
+            // is one since.
+            let number = self.reads.number();
+            Priced {
+                at: number,
+                spots: at.keys.map(|input| {
+                    dad_search::market::Spot::of(&*self.pool, &Quiet(self), &at.clock, input)
+                }),
+                ladders: std::sync::OnceLock::new(),
+            }
+        };
+        let first = at.first.get_or_init(work_out);
+        if self.good(&first.at) {
+            return read(first);
+        }
+        let mut again = at.again.lock().unwrap_or_else(PoisonError::into_inner);
+        let good = |priced: &&Arc<Priced>| self.good(&priced.at);
+        let priced = match again.as_ref().filter(good) {
+            Some(priced) => priced.clone(),
+            None => again.insert(Arc::new(work_out())).clone(),
+        };
+        drop(again);
+        read(&priced)
     }
 
     /// **Its ladders**, each side's from its spot and what its vault of
     /// the other mint holds, at the clock it was published at, on its own
     /// accounts read without counting ([`Quiet`]): worked out the first
     /// time they are read, by the writer's rates or a search, and kept
-    /// with the state. None where it has none (the index keeps no
-    /// ladders, no clock was held, or no side is known).
+    /// with the state as its spots are ([`PoolState::spots`]). None where
+    /// it has none (the index keeps no ladders, no clock was held, or no
+    /// side is known).
     ///
     /// Worked out when the state was published, a pool written at each of
     /// a slot's boundaries had its ladders (a few quotes a side) worked out
     /// at each, though the rates read them once a slot and a search only
     /// for the pools its spots do not bound.
-    pub(crate) fn ladders(&self) -> Option<&Arc<[dad_search::market::Ladder; 2]>> {
-        let at = self.ladder.as_ref()?;
-        at.made
-            .get_or_init(|| {
+    pub(crate) fn ladders<R>(
+        &self,
+        read: impl FnOnce(Option<&Arc<[dad_search::market::Ladder; 2]>>) -> R,
+    ) -> R {
+        let Some(at) = self.ladder.as_ref() else {
+            return read(None);
+        };
+        self.priced(at, |priced| {
+            let made = priced.ladders.get_or_init(|| {
                 self.reads.ladders.fetch_add(1, Ordering::Relaxed);
-                let spots = self.spots();
                 let ladder = [0, 1].map(|side| {
                     dad_search::market::Ladder::of(
                         &*self.pool,
                         &Quiet(self),
                         &at.clock,
                         at.keys[side],
-                        spots[side],
+                        priced.spots[side],
                         self.depth[1 - side],
                     )
                 });
                 ladder.iter().any(|l| l.known()).then(|| Arc::new(ladder))
-            })
-            .as_ref()
+            });
+            read(made.as_ref())
+        })
     }
 
     /// What it pays with impact for `mint` in: none for a mint not its own.
     pub(crate) fn ladder_of(&self, mint: MintId) -> dad_search::market::Ladder {
-        let Some(ladder) = self.ladders() else {
-            return dad_search::market::Ladder::NONE;
-        };
-        match self.mints {
-            [base, _] if base == mint => ladder[0],
-            [_, quote] if quote == mint => ladder[1],
+        self.ladders(|ladder| match (ladder, self.mints) {
+            (Some(ladder), [base, _]) if base == mint => ladder[0],
+            (Some(ladder), [_, quote]) if quote == mint => ladder[1],
             _ => dad_search::market::Ladder::NONE,
-        }
+        })
     }
 
     /// **What it pays at most for `input` in**, worked out now at `clock`
@@ -515,11 +568,12 @@ impl PoolState {
                 self.ladder = Some(Arc::new(Ladders {
                     clock: *clock,
                     keys: mint_keys,
-                    spots: std::sync::OnceLock::new(),
-                    made: std::sync::OnceLock::new(),
+                    first: std::sync::OnceLock::new(),
+                    again: Mutex::new(None),
                 }));
             }
             Some(clock) => {
+                self.spot_at = self.reads.number();
                 self.spot = mint_keys.map(|input| {
                     dad_search::market::Spot::of(&*self.pool, &Quiet(self), clock, input)
                 });
@@ -536,8 +590,17 @@ pub(crate) struct Ladders {
     pub(crate) clock: dad_venue::Clock,
     /// Its mints' addresses, as its `mints`.
     pub(crate) keys: [Address; 2],
-    pub(crate) spots: std::sync::OnceLock<[dad_search::market::Spot; 2]>,
-    pub(crate) made: std::sync::OnceLock<Option<Arc<[dad_search::market::Ladder; 2]>>>,
+    first: std::sync::OnceLock<Priced>,
+    /// The last worked out since an account the state reads live moved.
+    again: Mutex<Option<Arc<Priced>>>,
+}
+
+/// **What a state pays**, worked out while its live accounts stood at the
+/// number `at` of their moves ([`Reads::good`]).
+pub(crate) struct Priced {
+    at: AtomicU64,
+    spots: [dad_search::market::Spot; 2],
+    ladders: std::sync::OnceLock<Option<Arc<[dad_search::market::Ladder; 2]>>>,
 }
 
 /// **A state's accounts, read without counting**: its list, else the

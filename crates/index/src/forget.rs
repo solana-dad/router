@@ -48,7 +48,7 @@
 //! pools ([`ASLEEP_BYTES`]), and so are the writer's maps of pairs and of
 //! pools the store forgot ([`crate::PAIR_BYTES`]).
 
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, PoisonError};
 
 use dad_cold::PoolNote;
@@ -63,7 +63,7 @@ use crate::cell::{life, place, LIVES};
 use crate::moment::Stands;
 use crate::narrow::{is_far, Lacks};
 use crate::publish::{status_of, STOPPED};
-use crate::state::{Bind, Bound, PoolState, Read};
+use crate::state::{Bind, Bound, PoolState, Read, Reads};
 
 /// **The most pools readers ask the writer to open again** between two
 /// boundaries; past them, a reader opens the pool on its own thread again
@@ -101,6 +101,9 @@ pub(crate) struct Asleep {
     pub(crate) depth: [u64; 2],
     /// What it pays at most each way, as its last state said.
     pub(crate) spot: [dad_search::market::Spot; 2],
+    /// The number of the live accounts' moves its spots were worked out at
+    /// ([`Reads::good`]).
+    pub(crate) spot_at: AtomicU64,
     /// What a reader is answered of it, as the writer last opened it:
     /// where a write changes it, its mints' epochs move.
     pub(crate) status: Status,
@@ -109,11 +112,20 @@ pub(crate) struct Asleep {
 }
 
 impl Asleep {
+    /// What it pays at most each way, as its last state said: not known
+    /// once an account it read live moved.
+    pub(crate) fn spots(&self, reads: &Reads) -> [dad_search::market::Spot; 2] {
+        match reads.good(&self.spot_at, self.lives.iter().map(|(_, id)| *id)) {
+            true => self.spot,
+            false => [dad_search::market::Spot::NONE; 2],
+        }
+    }
+
     /// What it pays at most for `mint` in: none for a mint not its own.
-    pub(crate) fn spot_of(&self, mint: MintId) -> dad_search::market::Spot {
+    pub(crate) fn spot_of(&self, mint: MintId, reads: &Reads) -> dad_search::market::Spot {
         match self.mints {
-            [base, _] if base == mint => self.spot[0],
-            [_, quote] if quote == mint => self.spot[1],
+            [base, _] if base == mint => self.spots(reads)[0],
+            [_, quote] if quote == mint => self.spots(reads)[1],
             _ => dad_search::market::Spot::NONE,
         }
     }
@@ -226,8 +238,9 @@ impl Index {
             spot: if self.ladders {
                 [dad_search::market::Spot::NONE; 2]
             } else {
-                asleep.spot
+                asleep.spots(&self.reads)
             },
+            spot_at: self.reads.number(),
             ladder: None,
             bound: Arc::from([]),
             reads: self.reads.clone(),
@@ -350,6 +363,7 @@ impl Index {
             lives,
             depth,
             spot: [dad_search::market::Spot::NONE; 2],
+            spot_at: self.reads.number(),
             ladder: None,
             bound: list.into(),
             reads: self.reads.clone(),
@@ -452,6 +466,7 @@ impl Graph {
             mint_keys,
             depth: state.depth,
             spot,
+            spot_at: index.reads.number(),
             status: state.status.clone(),
             lives,
         };
@@ -506,6 +521,7 @@ impl Graph {
             mint_keys: named,
             depth: [0; 2],
             spot: [dad_search::market::Spot::NONE; 2],
+            spot_at: index.reads.number(),
             status: Status::Trades,
             lives,
         };
@@ -709,6 +725,7 @@ impl Index {
             mint_keys: asleep.mint_keys,
             depth: asleep.depth,
             spot,
+            spot_at: self.reads.number(),
             status: asleep.status.clone(),
             lives: asleep.lives.clone(),
         };
