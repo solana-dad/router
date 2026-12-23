@@ -597,6 +597,52 @@ fn a_pool_its_swaps_do_not_write_is_found_from_a_trade_out_of_the_sample() {
     router.stop();
 }
 
+/// **A trade on a pool its swap names read-only is judged** as any other,
+/// on that pool; one named so beside the pool the swap writes is not
+/// traded (red: none but a pool written was looked at).
+#[test]
+fn a_pool_a_swap_names_read_only_is_the_one_traded() {
+    let [a, b] = [
+        pool("written a", address("a")),
+        pool("written b", address("b")),
+    ];
+    let on_chain = chain(&[a, b]);
+    let (router, _node) = router(on_chain.clone(), 1);
+    for p in [&a, &b] {
+        push(&router, &on_chain, &keys_of(p), 11);
+        assert!(wait(&router, |r| matches!(
+            r.store().get(&p.key),
+            Got::Present(..)
+        )));
+    }
+    let ctx = &router.ctx;
+    let looked = |writes: [bool; 2]| {
+        // Named again and again, as a call may.
+        let named = [a.key, b.key, b.key, a.key, b.key];
+        let mut tx = swap(1, 20, &named, &[a.state.base], true);
+        tx.keys.truncate(5);
+        for at in &mut tx.instructions[0].accounts {
+            *at = 3 + u8::from(tx.keys[usize::from(*at)] == b.key);
+        }
+        for (p, writes) in [a.key, b.key].iter().zip(writes) {
+            let at = tx.keys.iter().position(|k| k == p).unwrap();
+            tx.writable[at] = writes;
+        }
+        let program = KIT_VAULTS.info().program;
+        let venues = ctx.registry.venues();
+        let place = |p: &Address| {
+            let of = venues.iter().position(|v| v.info().program == program);
+            of.filter(|_| *p == program)
+        };
+        let pools = super::fills::kept_pools(&tx, &ctx.registry, place, &ctx.index, &ctx.store);
+        pools.into_iter().map(|(_, k)| k).collect::<Vec<_>>()
+    };
+    assert_eq!(looked([true, false]), [a.key]);
+    assert_eq!(looked([false, true]), [b.key]);
+    assert_eq!(looked([false, false]), [a.key, b.key]);
+    router.stop();
+}
+
 /// **A feed of record that streams no transaction says the check is
 /// off**: the router has no feed here.
 #[test]

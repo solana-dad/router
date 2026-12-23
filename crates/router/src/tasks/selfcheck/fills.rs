@@ -550,7 +550,9 @@ pub(crate) fn swaps(tx: &TxSeen, acc: &Accuracy) -> usize {
 
 /// **The pools of `tx` whose states before the index keeps**: each
 /// account a swap of a venue names writable that the store holds as that
-/// venue's pool, with the venue's place.
+/// venue's pool, with the venue's place. A swap that writes no pool, its
+/// program keeping what moves in another account, is on the pool it names
+/// read-only; one it names so beside the pool it writes is not traded.
 pub(crate) fn kept_pools(
     tx: &TxSeen,
     registry: &Registry,
@@ -571,18 +573,37 @@ pub(crate) fn kept_pools(
         if !venue.swaps().iter().any(|s| ix.data.starts_with(s)) {
             continue;
         }
-        for &at in &ix.accounts {
-            let at = usize::from(at);
-            let (Some(key), Some(true)) = (tx.keys.get(at), tx.writable.get(at).copied()) else {
-                continue;
-            };
-            if !index.keeps_before(key) || out.iter().any(|(_, k)| k == key) {
-                continue;
+        let is_pool = |key: &Address| match store.get(key) {
+            Got::Present(account, ..) => {
+                venue.info().role(&account.owner, &account.data) == Some(Role::Pool)
             }
-            if let Got::Present(account, ..) = store.get(key) {
-                if venue.info().role(&account.owner, &account.data) == Some(Role::Pool) {
-                    out.push((place, *key));
-                }
+            _ => false,
+        };
+        // Each account once, however often the swap names it.
+        let mut seen = [false; 256];
+        let named: Vec<(&Address, bool)> = (ix.accounts.iter())
+            .filter(|&&at| !std::mem::replace(&mut seen[usize::from(at)], true))
+            .filter_map(|&at| {
+                let at = usize::from(at);
+                Some((tx.keys.get(at)?, tx.writable.get(at).copied()?))
+            })
+            .collect();
+        let kept = |writes: bool| {
+            (named.iter().filter(move |(_, w)| *w == writes))
+                .map(|(key, _)| *key)
+                .filter(|key| index.keeps_before(key) && is_pool(key))
+        };
+        let mut found: Vec<&Address> = kept(true).collect();
+        if found.is_empty() {
+            found.extend(kept(false));
+            // One the sample leaves out is the one traded all the same.
+            if !found.is_empty() && named.iter().any(|(key, writes)| *writes && is_pool(key)) {
+                found.clear();
+            }
+        }
+        for key in found {
+            if !out.iter().any(|(_, k)| k == key) {
+                out.push((place, *key));
             }
         }
     }

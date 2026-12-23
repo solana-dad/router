@@ -358,6 +358,8 @@ follow [semantic versioning](https://semver.org/).
 
 ### Self-check
 
+- A trade whose swap names the pool read-only, its program keeping what
+  moves in another account, is judged as any other.
 - A trade on a published pool whose vault is held not on chain counts
   `refused:absent`. The index says such a pool trades (what an absence
   means is its module's to say) and every quote of it is refused, and the
