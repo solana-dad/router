@@ -623,21 +623,31 @@ fn world_with(
     )
     .expect("starts");
     let _ = router.ctx.tasks.cold.builds.set(Box::new(Builds));
-    push(&router, &chain, &[CLOCK_SYSVAR], 10);
-    push(&router, &chain, &keys_of(&hub), 10);
-    assert!(
-        wait(&router, |r| matches!(r.store().get(&USD), Got::Present(..))),
-        "the hubs' pool and its mints held: {:?} {:?}",
-        router.store().get(&hub.key),
-        router.ledger().report()
-    );
-    World {
+    let w = World {
         router,
         node,
         chain,
         hub,
         pool,
-    }
+    };
+    // The reader behind the requests off until the hubs' pool is held: on
+    // a busy machine it read the mints between the pool's write and
+    // theirs, one call more than a test counts, at the node's slot, past
+    // every slot a test then writes at.
+    behind(&w, false);
+    push(&w.router, &w.chain, &[CLOCK_SYSVAR], 10);
+    push(&w.router, &w.chain, &keys_of(&w.hub), 10);
+    assert!(
+        wait(&w.router, |r| matches!(
+            r.store().get(&USD),
+            Got::Present(..)
+        )),
+        "the hubs' pool and its mints held: {:?} {:?}",
+        w.router.store().get(&w.hub.key),
+        w.router.ledger().report()
+    );
+    behind(&w, true);
+    w
 }
 
 /// **The reader behind the requests off**, for a test whose proof the
@@ -646,12 +656,13 @@ fn world_with(
 /// counts a fetch behind an answer, the calls that name what it reads.
 /// Where it is used, the test says why.
 fn behind_off(w: &World) {
-    w.router
-        .ctx
-        .tasks
-        .cold
-        .behind_off
-        .store(true, Ordering::Relaxed);
+    behind(w, false);
+}
+
+/// The reader behind the requests, `on` or off.
+fn behind(w: &World, on: bool) {
+    let off = &w.router.ctx.tasks.cold.behind_off;
+    off.store(!on, Ordering::Relaxed);
 }
 
 /// An exact-in quote of a hundredth of a SOL for the coin.
@@ -1368,7 +1379,8 @@ fn a_pair_that_prices_in_memory_is_answered_at_once_and_fetched_behind() {
 fn with_no_folder_a_pool_is_found_via_the_notes_then_discovered_once_forgotten() {
     let w = world(patient(), Some(STATE), None);
     assert!(w.router.ctx.tasks.cold.disk().is_none());
-    // Off, as in [`a_pool_the_store_forgot_is_read_in_one_call_and_answered_at_the_slot_read`].
+    // Off: it may read what the pool misses at the node's slot, past the
+    // fill's, and the store never forgets it.
     behind_off(&w);
     push(&w.router, &w.chain, &keys_of(&w.pool), 20);
     fill(&w, FILL, 1_000);
@@ -1537,7 +1549,8 @@ fn a_coin_left_is_listed_again_only_on_a_whole_read() {
         Some(Box::new(Turned(knobs.clone()))),
         1,
     );
-    // Off, as in [`a_pool_the_store_forgot_is_read_in_one_call_and_answered_at_the_slot_read`].
+    // Off: it may read what the pool misses at the node's slot, past the
+    // fill's, and the store never forgets it.
     behind_off(&w);
     let coins: Vec<Address> = (1..=5)
         .map(|n| address(&format!("cold relist coin {n}")))
@@ -1639,7 +1652,8 @@ fn a_route_through_another_pair_is_answered_at_once_and_the_pairs_pool_read_behi
     let mut side = Chain::new();
     let usd_pool = VaultsSpec::new(address("cold coin usd pool"), COIN, USD, [1 << 34, 1 << 34]);
     usd_pool.put(&mut side);
-    // Off, as in [`a_pool_the_store_forgot_is_read_in_one_call_and_answered_at_the_slot_read`].
+    // Off: it may read what the pool misses at the node's slot, past the
+    // fill's, and the store never forgets it.
     behind_off(&w);
     push(&w.router, &w.chain, &keys_of(&w.pool), 20);
     push(&w.router, &side, &keys_of(&usd_pool), 20);
@@ -2577,7 +2591,8 @@ fn an_answer_whose_plan_names_nothing_is_counted_empty_not_behind() {
         Some(Box::new(Turned(knobs.clone()))),
         1,
     );
-    // Off, as in [`a_pool_the_store_forgot_is_read_in_one_call_and_answered_at_the_slot_read`].
+    // Off: it may read what the pool misses at the node's slot, past the
+    // fill's, and the store never forgets it.
     behind_off(&w);
     push(&w.router, &w.chain, &keys_of(&w.pool), 20);
     assert!(wait(&w.router, |r| from_memory(r).is_ok()));
@@ -6932,6 +6947,8 @@ fn ask_hubs(usdt: Address) -> Ask {
 #[test]
 fn a_pool_between_hubs_that_misses_an_account_is_read_for_the_quote() {
     let w = world(Settings::default(), None, None);
+    // The reader behind the requests off: it would read the vault first.
+    behind_off(&w);
     let usdt = Address::from_str_const("Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB");
     let mut side = Chain::new();
     let pair = VaultsSpec::new(
