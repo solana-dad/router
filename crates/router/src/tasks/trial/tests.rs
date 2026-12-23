@@ -25,14 +25,51 @@ fn trade(pool: u8, wallet: u8, buy: bool) -> Trade {
 }
 
 fn case() -> Case {
-    Case::new(0, vec![(key(200), [1; 32], 100)], None)
+    after(Before::default())
+}
+
+/// A case of a venue priced so on the build before.
+fn after(was: Before) -> Case {
+    let kept = OfBuilds {
+        was,
+        ..OfBuilds::default()
+    };
+    Case::new(0, vec![(key(200), [1; 32], 100)], &kept)
+}
+
+/// A quote of `quoted` for a million paid.
+fn read(quoted: u64) -> Price {
+    Price::Read(Read {
+        quoted,
+        real: 1_000_000,
+        passed: false,
+        slot: 101,
+        signature: Sig::Prefix([7; 8]),
+    })
+}
+
+/// The quote is the fill, but for its rounding.
+fn held() -> Price {
+    read(1_000_004)
+}
+
+/// A venue of `fills` fills a side, off by the `gaps` in turn.
+fn known(fills: usize, gaps: &[i64]) -> Before {
+    let mut was = Before::default();
+    for i in 0..fills {
+        for side in 0..2 {
+            was.seen(Some(side), true);
+            was.fill(side, gaps[i % gaps.len()]);
+        }
+    }
+    was
 }
 
 /// `n` trades judged exact, on the pools from 1 to `pools`, each side.
 fn priced(case: &mut Case, n: u8, pools: u8) {
     for i in 0..n {
         let t = trade(1 + i % pools, 50 + i, i % 2 == 0);
-        case.told(Some(t), t.pool, Price::Held);
+        case.told(Some(t), t.pool, held());
     }
 }
 
@@ -51,15 +88,15 @@ fn a_pool_comes_in_by_its_own_fill_and_our_four_swaps() {
     assert!(c.shown.is_empty(), "no fill on it was judged");
     c.told(Some(trade(1, 9, true)), key(1), Price::Unjudged);
     assert!(c.shown.is_empty(), "nor is one not judged");
-    c.told(Some(trade(1, 9, true)), key(1), Price::Held);
+    c.told(Some(trade(1, 9, true)), key(1), held());
     assert!(c.shown.is_empty(), "nor is a buy a sell");
-    c.told(Some(trade(1, 9, false)), key(1), Price::Held);
+    c.told(Some(trade(1, 9, false)), key(1), held());
     assert!(c.shown.contains(&key(1)));
     assert!(!c.proved(), "one price shows nothing of the build");
 
     for form in 0..3 {
-        c.told(Some(trade(2, 9, true)), key(2), Price::Held);
-        c.told(Some(trade(2, 9, false)), key(2), Price::Held);
+        c.told(Some(trade(2, 9, true)), key(2), held());
+        c.told(Some(trade(2, 9, false)), key(2), held());
         c.tried(&trade(2, 9, true), form, Did::Ran);
         assert!(!c.shown.contains(&key(2)), "{form}");
     }
@@ -80,12 +117,12 @@ fn a_fill_that_hides_the_price_shows_none_and_refuses_a_wrong_one() {
     let mut c = case();
     all_run(&mut c, 1);
     for i in 0..2 * FILLS {
-        c.told(Some(hides(i % 2 == 0)), key(1), Price::Held);
-        c.told(None, key(1), Price::Held);
+        c.told(Some(hides(i % 2 == 0)), key(1), held());
+        c.told(None, key(1), held());
     }
     assert!(!c.priced && c.shown.is_empty() && c.trades.is_empty());
     for buy in [true, false] {
-        c.told(Some(trade(1, 9, buy)), key(1), Price::Held);
+        c.told(Some(trade(1, 9, buy)), key(1), held());
     }
     assert!(c.shown.contains(&key(1)));
     let wrong = Price::Wrong("quoted 5 and filled 4".into());
@@ -105,7 +142,7 @@ fn the_prices_are_shown_by_enough_fills_of_both_sides() {
     let mut c = case();
     for i in 0..40 {
         let t = trade(1 + i % 3, 50 + i, true);
-        c.told(Some(t), t.pool, Price::Held);
+        c.told(Some(t), t.pool, held());
     }
     assert!(!c.priced, "no sell");
 }
@@ -132,7 +169,7 @@ fn a_wrong_price_takes_all_out_and_its_pool_for_good() {
     priced(&mut c, 2, 2);
     assert!(c.proved() && c.refused().is_none());
     for buy in [true, false] {
-        c.told(Some(trade(7, 9, buy)), key(7), Price::Held);
+        c.told(Some(trade(7, 9, buy)), key(7), held());
     }
     assert_eq!(c.shown, BTreeSet::from([key(1)]), "the pool stays out");
 
@@ -148,6 +185,180 @@ fn a_wrong_price_takes_all_out_and_its_pool_for_good() {
     assert!(c.proved(), "two thousand after the second");
 }
 
+/// Trades told to `c` until `n` are, of three pools, the quotes off by
+/// what `gap` says of the trade's number and side. How often it was taken
+/// out.
+fn trades(c: &mut Case, n: usize, gap: impl Fn(usize, bool) -> i64) -> usize {
+    let mut out = 0;
+    for i in 0..n {
+        let t = trade(1 + (i / 2 % 3) as u8, (i % 90) as u8, i % 2 == 0);
+        let quoted = 1_000_000 + gap(i / 2, t.buy);
+        out += usize::from(c.told(Some(t), t.pool, read(quoted.unsigned_abs())));
+        all_run(c, 1);
+    }
+    out
+}
+
+/// **A gap the venue had not is a wrong price**, over what is paid or under
+/// it, on either side, whatever the self-check's bar forgives (red: not
+/// judged, and the venue back on the other fills): any, where it was exact
+/// or nothing is known of it; one of a size it never had, where it had
+/// some. The pool is not lost for it.
+#[test]
+fn a_gap_the_venue_had_not_is_a_wrong_price() {
+    let some = [0, 130, 160, -900];
+    for (was, gap, buy) in [
+        (Before::default(), 100, true),
+        (known(2_000, &[0]), 500, false),
+        (known(2_000, &[0, 30]), -100, true),
+        (known(2_000, &some), 300, true),
+        (known(2_000, &some), 1_200, false),
+        (known(2_000, &some), -1_000, false),
+    ] {
+        let mut c = after(was);
+        trades(&mut c, 200, |_, _| 0);
+        assert!(c.proved());
+        let off = (1_000_000 + gap) as u64;
+        assert!(c.told(Some(trade(1, 9, buy)), key(1), read(off)), "{gap}");
+        let why = c.refused().expect("refused");
+        assert!(!c.proved() && why.contains("off by"), "{why}");
+        trades(&mut c, if was.has_any() { 1_998 } else { 198 }, |_, _| 0);
+        assert!(!c.proved(), "asked for more fills");
+        trades(&mut c, 2, |_, _| 0);
+        assert!(c.proved() && c.shown.contains(&key(1)), "{:?}", c.refused());
+    }
+}
+
+/// **A gap as rare as it was takes no venue out**, once enough fills say
+/// how rare it is; as often as one in a hundred it does.
+#[test]
+fn a_gap_as_rare_as_before_is_passed_over() {
+    let mut c = after(known(8_000, &[0]));
+    assert_eq!(trades(&mut c, 3_000, |_, _| 0), 0);
+    let rare = |i: usize, buy: bool| if buy && i % 2_000 == 1_999 { 150 } else { 0 };
+    assert_eq!(trades(&mut c, 40_000, rare), 0);
+    assert!(c.proved());
+    // Five basis points are passed over at no time.
+    let large = |_: usize, buy: bool| if buy { 500 } else { 0 };
+    assert_eq!(trades(&mut c, 2, large), 1);
+    trades(&mut c, 4_000, |_, _| 0);
+    assert!(c.proved());
+    // Served for long, it goes at the first few off.
+    let all = |_: usize, _: bool| 150;
+    assert!(trades(&mut c, 8, all) > 0 && !c.proved());
+}
+
+/// **Off by less than a basis point on the whole** a venue does not come
+/// back where it was not, on one side alone too, and it is said (red: the
+/// fills to the atom counted, the others not); where it was, it does.
+#[test]
+fn a_little_off_on_the_whole_keeps_a_venue_out() {
+    for of in [1usize, 3] {
+        let off = |i: usize, buy: bool| if buy && i.is_multiple_of(of) { 90 } else { 0 };
+        let mut c = after(known(2_000, &[0]));
+        assert_eq!(trades(&mut c, 400, off), 0);
+        let why = c.refused().expect("refused");
+        assert!(
+            !c.proved() && why.starts_with("its buys are quoted "),
+            "{why}"
+        );
+        assert!(
+            why.contains("over what they pay") && why.contains("were 0"),
+            "{why}"
+        );
+        let mut before = Before::default();
+        for i in 0..2_000 {
+            before.fill(1, off(i, true));
+            before.fill(0, 0);
+        }
+        let mut c = after(before);
+        trades(&mut c, 400, off);
+        assert!(c.proved(), "{:?}", c.refused());
+    }
+}
+
+/// **A venue the module only nearly quotes is held to what it was**: back
+/// where the new build is priced no worse, on ten times the fills; out
+/// where its own gaps are more often, on trial or served.
+#[test]
+fn a_venue_with_a_gap_of_its_own_is_held_to_it() {
+    let gaps = [0, 130, 160, 0, -900, 0, 0, 0];
+    let was = known(4_000, &gaps);
+    assert!(was.has_any() && !known(4_000, &[0, 40]).has_any());
+    let as_it_was = |i: usize, _: bool| gaps[i % 8];
+    let mut c = after(was);
+    trades(&mut c, 198, as_it_was);
+    assert!(
+        !c.proved() && c.refused().is_none(),
+        "two hundred are asked for"
+    );
+    trades(&mut c, 4_000, as_it_was);
+    assert!(c.proved(), "{:?}", c.refused());
+    let worse = |i: usize, _: bool| gaps[i % 8].max(130 * i64::from(i.is_multiple_of(2)));
+    trades(&mut c, 8_000, worse);
+    assert!(!c.proved(), "served, and worse");
+    let why = c.refused().expect("refused");
+    assert!(why.contains("over what they pay"), "{why}");
+}
+
+/// **Trades not read keep a build out from the first of them**: where they
+/// were none, a build of which three in ten are not read never comes in
+/// (red: their share asked for past a hundred trades, and the build in on
+/// twenty fills); one of which they are as many as they were does.
+#[test]
+fn trades_not_read_keep_a_build_out_from_the_first() {
+    for (before, back) in [(0, false), (3, true)] {
+        let mut was = known(700, &[0]);
+        for i in 0..200 * before {
+            was.seen(Some(i % 2), false);
+        }
+        let mut c = after(was);
+        for i in 0..300 {
+            // Three of ten, of either side in turn.
+            for n in 0..10 {
+                let t = trade(1, 9, (i + n) % 2 == 0);
+                let unread = [1, 4, 7].contains(&n);
+                let price = if unread { Price::Unread } else { held() };
+                c.told(Some(t), key(1), price);
+            }
+            all_run(&mut c, 1);
+            assert!(back || !c.proved(), "in after {i} tens");
+        }
+        assert_eq!(c.proved(), back, "{:?}", c.refused());
+        assert_eq!(c.refused().is_none(), back);
+    }
+}
+
+/// **What the module prices none of hides nothing**: where it is more of
+/// the trades than it was, of a side or of them all, the build stays out
+/// and it is said, before enough fills are read. On a venue served it says
+/// nothing of the build.
+#[test]
+fn trades_the_module_prices_none_of_keep_a_build_out() {
+    let blind = |c: &mut Case, n: usize, sells: bool| {
+        for i in 0..n {
+            let t = trade(1, 9, !sells && i % 2 == 0);
+            assert!(!c.told(Some(t), key(1), Price::Unread));
+        }
+    };
+    for (was, sells) in [
+        (known(200, &[0]), false),
+        (known(200, &[0]), true),
+        (Before::default(), false),
+    ] {
+        let mut c = after(was);
+        blind(&mut c, 300, sells);
+        assert!(c.refused().is_some(), "said before any is read");
+        trades(&mut c, 100, |_, _| 0);
+        let why = c.refused().expect("refused");
+        assert!(!c.proved() && why.contains("no price is read of"), "{why}");
+        trades(&mut c, 3_000, |_, _| 0);
+        assert!(c.proved(), "read again, it comes back");
+        blind(&mut c, 9_000, sells);
+        assert!(c.proved(), "anybody's trades take none served out");
+    }
+}
+
 /// **A restart serves what was shown and forgets no wrong price**: the
 /// swaps of a few pools do not refuse builds whose pools are in.
 #[test]
@@ -156,15 +367,17 @@ fn a_restart_keeps_what_was_shown_and_what_was_wrong() {
     let of = |shown: &[u8], wrong: &[u8]| OfBuilds {
         shown: shown.iter().map(|n| key(*n)).collect(),
         wrong: wrong.iter().map(|n| key(*n)).collect(),
+        misses: 0,
+        was: Before::default(),
     };
-    let mut c = Case::new(0, runs.clone(), Some(&of(&[20, 21], &[])));
+    let mut c = Case::new(0, runs.clone(), &of(&[20, 21], &[]));
     assert!(c.proved() && c.slot == 100);
     for pool in 1..5 {
         c.tried(&trade(pool, pool, true), 2, Did::Failed("0x4".into()));
     }
     assert!(c.proved(), "{:?}", c.refused());
 
-    let mut c = Case::new(0, runs, Some(&of(&[], &[7])));
+    let mut c = Case::new(0, runs, &of(&[], &[7]));
     all_run(&mut c, 1);
     priced(&mut c, 100, 3);
     assert!(!c.proved() && c.refused().is_some_and(|why| why.contains("priced wrong")));
@@ -232,7 +445,7 @@ fn a_failing_swap_keeps_its_pool_out_and_refuses_what_never_runs() {
     );
     // The pool is left alone a while, then tried again.
     let t = trade(2, 2, true);
-    c.told(Some(t), t.pool, Price::Held);
+    c.told(Some(t), t.pool, held());
     let now = Instant::now();
     assert!(c.next(now).is_none_or(|t| t.pool != key(2)));
     let later = now + POOL_AGAIN + Duration::from_secs(1);
@@ -265,7 +478,7 @@ fn only_a_swap_the_pool_does_not_offer_is_excused() {
     for (did, enters) in [(Did::Excused, true), (Did::Unfit, false)] {
         let mut c = case();
         for buy in [true, false] {
-            c.told(Some(trade(1, 9, buy)), key(1), Price::Held);
+            c.told(Some(trade(1, 9, buy)), key(1), held());
         }
         for form in [0, 1, 2] {
             c.tried(&trade(1, 9, true), form, Did::Ran);
@@ -349,6 +562,7 @@ fn the_file_holds_what_was_proved() {
     let dir = std::env::temp_dir().join(format!("own-proof-{}", std::process::id()));
     let path = dir.join(FILE);
     let ids = [(7u16, "One"), (9, "Two")];
+    let was = known(150, &[0, 250, -40]);
     let line = |id: u16, build: u8, pool: u8| format!("{id} {} {}\n", hex(&[build; 32]), key(pool));
     let text = [
         "# One\n".to_string(),
@@ -360,20 +574,35 @@ fn the_file_holds_what_was_proved() {
         line(9, 2, 5),
         line(9, 2, 6).replace('\n', " wrong\n"),
         format!("9 {}+{} {}\n", hex(&[2; 32]), hex(&[3; 32]), key(7)),
+        format!("9 {} was {} 3\n", hex(&[2; 32]), was.text()),
+        format!("9 {} was {}\n", hex(&[5; 32]), was.text()),
+        format!("7 listed 2a {}\n", was.text()),
+        // Of a module that named other builds.
+        format!("9 listed 2b {}\n", was.text()),
+        "9 listed 1,2\n".to_string(),
+        format!("9 {} was 1,2\n", hex(&[4; 32])),
     ]
     .concat();
     save(&path, &text).expect("written");
-    let kept = load(&path, &ids);
+    let (kept, listed) = load(&path, &ids, &[0x2a, 0x2c]);
+    assert_eq!(listed, [was, Before::default()]);
     let of = |shown: &[u8], wrong: &[u8]| OfBuilds {
         shown: shown.iter().map(|n| key(*n)).collect(),
         wrong: wrong.iter().map(|n| key(*n)).collect(),
+        misses: 0,
+        was: Before::default(),
+    };
+    let two = OfBuilds {
+        was,
+        misses: 3,
+        ..of(&[5], &[6])
     };
     let expected = Kept::from([
         ((0, vec![[1; 32]]), of(&[1, 2], &[])),
-        ((1, vec![[2; 32]]), of(&[5], &[6])),
+        ((1, vec![[2; 32]]), two),
         ((1, vec![[2; 32], [3; 32]]), of(&[7], &[])),
     ]);
     assert_eq!(kept, expected);
     std::fs::remove_dir_all(&dir).expect("removed");
-    assert!(load(&path, &ids).is_empty());
+    assert!(load(&path, &ids, &[0x2a, 0x2c]).0.is_empty());
 }

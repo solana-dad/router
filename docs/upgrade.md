@@ -150,16 +150,18 @@ pool by pool, as this router sees that it trades on the new build. What it
 looks at is all after the upgrade:
 
 - **The prices.** Twenty trades of other people on the new build, five of
-  each side, each quoted to four atoms, the rounding, whatever the
-  self-check's bar forgives the venue. A trade counts where a basis point
-  less in moves the quote by more than that: in one of a few atoms, or one
-  that takes all a pool has, what the build charges does not show.
-- **Each pool.** A trade of each side on it judged so, and our own swaps on
-  it: from those trades, half of what the trader received traded back and a
+  each side, quoted as well as on the build before (below). A trade counts
+  where a basis point less in moves the quote by more than four atoms, the
+  rounding: in one of a few atoms, or one that takes all a pool has, what
+  the build charges does not show.
+- **Each pool.** A trade of each side on it, quoted to the rounding, or no
+  further off than the venue was, and our own swaps on it: from those trades, half of what the trader received traded back and a
   tenth of what it gave traded again, exact in and, where the pool quotes
   it, exact out. Each is built as any build is, through the `swap` program,
   and run by the node with `simulateTransaction`: **nothing is signed or
-  sent**. It has to run with a tenth of its compute limit to spare.
+  sent**. It has to run with a tenth of its compute limit to spare; and,
+  where the program prices the one who calls it, within two basis points of
+  its quote, for the trades of others do not show what it asks of ours.
 
 **Only the pools that showed it are served.** Any other pool of the venue
 is in no route, and a plan pinned through one is answered 409
@@ -177,25 +179,55 @@ was measured on the build before.
 A venue that loads two programs, both on builds no list names, proves them
 together.
 
-**A wrong price**, a fill of any size past the model's bar, takes the whole
-venue out at once, with the warning `build_refused:<venue>` and why, on
-trial or served. The pool it was on is never served on that build. The
-others are shown again from nothing, on ten times the trades: two hundred,
-fifty of each side; and on two thousand once a second pool priced wrong.
+**As well as on the build before.** While a venue runs a build a list
+names, the router keeps how far its quotes were over what each side of the
+trades was paid, and how far under. On the new build:
+
+- a quote off by a basis point or more, by a gap that fewer than one fill
+  in a thousand had, is a wrong price, whatever the self-check's bar
+  forgives the venue: in a venue the module quotes exact, any; in one it
+  quotes 1 to 2 basis points off, one of 3. With nothing known of the build
+  before, any is. One under five basis points is passed over where some
+  hundred fills say it is about as rare on the new build;
+- what the quotes of a side are off by on average is no more than it was,
+  but for a tenth of a basis point over what is paid, a whole one under it,
+  and what the chance of the fills seen makes of it;
+- the trades no price is read of (the module prices none, or no fill is
+  read) are no more of a hundred than they were, by twenty, nor by half of
+  those that were read; or than fifty, with nothing known. The build does
+  not come in before its trades are enough to say so. A venue served is not
+  taken out for these: anybody can send them.
+
+A venue whose quotes had a gap is asked for ten times the trades. One that
+fails the last two stays out, with `build_refused:<venue>` and the numbers,
+until its trades say otherwise.
+
+**A wrong price**, as above or a fill of any size past the model's bar,
+takes the whole venue out at once, with the warning
+`build_refused:<venue>` and why, on trial or served. Past the bar, the pool
+it was on is never served on that build. The rest is shown again from
+nothing, on ten times the trades: two hundred, fifty of each side; and on
+two thousand once a second price was wrong.
 **Our swaps** refuse the venue where one kind of them runs on no pool
 and fails on three, of two wallets, until one runs.
 
 What was proved is kept in `state.dir`, in the file `proved-builds`: a
 line for each pool, of the venue's identifier, the SHA-256 of the
 executable (two joined by `+` where both are new) and the pool's address,
-and `wrong` after it where the pool priced wrong. A router that starts
-again on it serves the pools shown at once, and those `wrong` never: where
-the module was at fault and not the build, take their lines out, the
-router stopped, or name the build. Without the file, all is proved again.
+and `wrong` after it where the pool priced wrong; one with `was` in the
+pool's place, of how the venue was quoted before and how many gaps it had
+not took it out; and one for each venue with `listed` in the builds' place,
+of how it is quoted on the builds a list names, written every five minutes
+and at the stop, and begun again where its module names other builds. A router that starts again on it serves the pools shown at
+once, and those `wrong` never: where the module was at fault and not the
+build, take their lines and the one with `was` out, the router stopped, or
+name the build. Without the file, all is proved again, and nothing is known
+of the builds before.
 
 What this does not prove: the token programs and the `swap` program; a
-venue whose trades the self-check cannot judge or the module quotes only
-nearly, or that nobody trades; and
+venue whose trades the self-check cannot judge, or that nobody trades; one
+pool, or one size of trade, priced worse within the gaps its venue had, or
+by under five basis points on three trades in a thousand; and
 anything where the node serves no `simulateTransaction` or the feed no
 transactions. All of these stay held out, as with `verify.own_proof` off,
 until a build is accepted by hand.

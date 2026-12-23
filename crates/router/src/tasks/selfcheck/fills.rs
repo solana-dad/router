@@ -40,7 +40,7 @@ use dad_venue::info::VenueId;
 use dad_venue::{Address, Mode, Query, Registry, Role, Walk};
 
 use crate::ctx::Ctx;
-use crate::tasks::trial::{Price, Trade};
+use crate::tasks::trial::{Price, Read, Trade};
 use crate::venues::VIOLATIONS_KEPT;
 
 /// **The part the fills' queue is**: fixed, 4 MiB.
@@ -472,25 +472,19 @@ impl Accuracy {
         self.breaches
             .fetch_add(breaches.len() as u64, Ordering::Relaxed);
         self.keep_violations(looked, &breaches);
-        if ctx.tasks.trial.listens() {
+        if ctx.tasks.trial.on() {
             let price = match (&looked.model, looked.measured.model) {
-                (Some(Ok(_)), Some((quoted, real))) => {
-                    match breaches.iter().any(|b| b.axis == Axis::Model) {
-                        true => Price::Wrong(format!(
-                            "{} quoted {quoted} and filled {real} at slot {} ({})",
-                            looked.pool,
-                            looked.slot,
-                            looked.signature.said()
-                        )),
-                        // The bar forgives a venue more than an upgrade
-                        // may be shown by.
-                        false if quoted.abs_diff(real) > FLOOR_UNITS => Price::Unjudged,
-                        false => Price::Held,
-                    }
-                }
+                (Some(Ok(_)), Some((quoted, real))) => Price::Read(Read {
+                    quoted,
+                    real,
+                    passed: breaches.iter().any(|b| b.axis == Axis::Model),
+                    slot: looked.slot,
+                    signature: looked.signature,
+                }),
                 (Some(Err(Abstain::Panicked)), _) => {
                     Price::Wrong(format!("the module panicked on {}", looked.pool))
                 }
+                (Some(Err(why)), _) if why.hides_the_price() => Price::Unread,
                 _ => Price::Unjudged,
             };
             let (slot, pool, trade) = (looked.slot, looked.pool, looked.trade);
@@ -783,14 +777,15 @@ pub(crate) fn look_tx(
                         .then(|| called_on(ctx, place, tx, &pool))
                         .flatten();
                     let called = called.as_ref().map(CallSeen::called);
-                    if let (true, Some(clock)) = (ctx.tasks.trial.listens(), before.clock()) {
+                    let judged = model(acc, tx.slot, &before, fill, called.as_ref());
+                    if let (true, Some(clock)) = (ctx.tasks.trial.on(), before.clock()) {
                         let shown = guarded(&panicked, || {
                             let pool = before.pool();
                             accuracy::shows_price(pool, &before, &clock, fill, called.as_ref())
                         });
                         shows.set(shown.unwrap_or(false));
                     }
-                    model(acc, tx.slot, &before, fill, called.as_ref())
+                    judged
                 }
                 _ => Err(Abstain::Twice),
             }

@@ -291,6 +291,25 @@ impl Abstain {
         "caller",
     ];
 
+    /// **Whether a build that charges otherwise could hide behind it**: the
+    /// module says no price of the trade, for its call or the state it ran
+    /// on, or no fill was read of it. The others are what else the chain
+    /// did, or what the source did not say.
+    pub const fn hides_the_price(self) -> bool {
+        matches!(
+            self,
+            Abstain::NoFill
+                | Abstain::Refused(_)
+                | Abstain::Mode
+                | Abstain::Outside
+                | Abstain::NotThePool
+                | Abstain::UnquotedCall
+                | Abstain::UnquotedRoute
+                | Abstain::Short
+                | Abstain::Caller
+        )
+    }
+
     /// Its label, as a series counts it.
     pub const fn label(self) -> &'static str {
         match self {

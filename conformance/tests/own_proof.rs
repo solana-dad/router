@@ -13,6 +13,8 @@
 //! - one that refuses some pools brings the venue back without them;
 //! - a build that prices otherwise (the denominator of its fee rates
 //!   halved) stays out, said `build_refused`;
+//! - one that charges a few basis points more than the module quotes, on
+//!   one side of the trades or on some of them, stays out as well;
 //! - a build that wants one account more than our swap names, while the
 //!   trades of others that name it are priced as before, stays out the
 //!   same way.
@@ -260,6 +262,13 @@ const DAMM_V2: Venue = Venue {
     shut: Some("meteora-damm-v2-both-token"),
 };
 
+const DAMM_V1: Venue = Venue {
+    cases: &["meteora-damm-v1-sol-usdc", "meteora-damm-v1-migrated"],
+    name: "MeteoraDammV1",
+    denominator: 100_000,
+    shut: None,
+};
+
 /// Its pools keep what they hold in their vaults alone: coins given to one
 /// move the price.
 const CPMM: Venue = Venue {
@@ -295,6 +304,22 @@ struct Run {
     folder: PathBuf,
     /// What the trades hide of the price.
     hides: Hides,
+    /// What the chain charges past what the router knows, once the program
+    /// is upgraded.
+    dearer: Option<Dearer>,
+}
+
+/// **A fee the module does not know of**, in millionths of the trade: the
+/// rate in the config a Raydium CPMM pool names is raised on the chain for
+/// one trade and put back, and the feed says nothing of it, as of a build
+/// that adds a fee of its own.
+#[derive(Clone, Copy)]
+struct Dearer {
+    millionths: u64,
+    /// The sells alone, the buys alone, or both.
+    sells: Option<bool>,
+    /// One trade in so many of them.
+    of: u64,
 }
 
 fn module(name: &str) -> Module {
@@ -361,6 +386,7 @@ impl Run {
             trades: 0,
             folder,
             hides: Hides::Nothing,
+            dearer: None,
         };
         run.starts();
         run
@@ -582,7 +608,25 @@ impl Run {
                     data,
                 });
             }
-            dad_conformance::decode::run(bench, &leg).expect("the trade is sent")
+            let more = (self.dearer)
+                .filter(|d| d.sells.is_none_or(|s| s == sell) && (n / 2).is_multiple_of(d.of));
+            let config = more.map(|more| {
+                let config: [u8; 32] = bench.account(&key).expect("the pool").data[8..40]
+                    .try_into()
+                    .expect("its config's address");
+                let config = Address::new_from_array(config);
+                let was = bench.account(&config).expect("its config");
+                let mut raised = was.clone();
+                let rate = u64::from_le_bytes(was.data[12..20].try_into().unwrap());
+                raised.data[12..20].copy_from_slice(&(rate + more.millionths).to_le_bytes());
+                bench.svm.set_account(config, raised).expect("written");
+                (config, was)
+            });
+            let ran = dad_conformance::decode::run(bench, &leg).expect("the trade is sent");
+            if let Some((config, was)) = config {
+                bench.svm.set_account(config, was).expect("put back");
+            }
+            ran
         };
         if tx.ok {
             self.seen(tx);
@@ -1095,6 +1139,43 @@ fn a_build_that_prices_otherwise(venue: &Venue) {
     stays_out(run, "dearer", &elf, "quoted");
 }
 
+/// **A build that charges a few basis points more, on one side of the
+/// trades or on some of them**, stays out: the first of them says so.
+fn a_build_that_charges_a_little_more(venue: &Venue) {
+    let side = |points: u64, sells: bool| Dearer {
+        millionths: points * 100,
+        sells: Some(sells),
+        of: 1,
+    };
+    let seldom = Dearer {
+        millionths: 1_000,
+        sells: None,
+        of: 9,
+    };
+    for (tag, dearer) in [
+        ("sells-5", side(5, true)),
+        ("buys-10", side(10, false)),
+        ("sells-50", side(50, true)),
+        ("one-in-nine", seldom),
+    ] {
+        let mut run = Run::start(venue, tag);
+        run.served();
+        run.dearer = Some(dearer);
+        let elf = same(&named(&run));
+        stays_out(run, tag, &elf, "quoted");
+    }
+    // Under a basis point, no one trade says it: all of them do.
+    let mut run = Run::start(venue, "half-a-point");
+    run.served();
+    run.dearer = Some(Dearer {
+        millionths: 50,
+        sells: Some(true),
+        of: 1,
+    });
+    let elf = same(&named(&run));
+    stays_out(run, "half-a-point", &elf, "on average");
+}
+
 /// **A dearer build is not shown by trades that hide what it charges**:
 /// held out on them alone, whatever their number.
 fn a_dearer_build_traded_so_that_it_hides(venue: &Venue, hides: Hides, tag: &str) {
@@ -1152,6 +1233,16 @@ fn dlmm_comes_back_by_itself_from_an_upgrade_that_changes_no_trade() {
 #[test]
 fn damm_v2_comes_back_by_itself_from_an_upgrade_that_changes_no_trade() {
     an_upgrade_that_changes_no_trade(&DAMM_V2);
+}
+
+#[test]
+fn damm_v1_comes_back_by_itself_from_an_upgrade_that_changes_no_trade() {
+    an_upgrade_that_changes_no_trade(&DAMM_V1);
+}
+
+#[test]
+fn cpmm_stays_out_on_a_build_that_charges_a_little_more() {
+    a_build_that_charges_a_little_more(&CPMM);
 }
 
 #[test]
