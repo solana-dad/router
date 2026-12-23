@@ -1067,21 +1067,21 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
                 "meteora-damm-v2",
                 Before::There,
                 (128, 256, 0, 0),
-                room(9_786, 201),
+                room(11_828, 243),
                 0
             ),
             (
                 "meteora-damm-v2",
                 Before::Absent,
                 (128, 128, 128, 0),
-                room(11_506, 193),
+                room(13_566, 228),
                 0
             ),
             (
                 "meteora-damm-v2",
                 Before::Lamports,
                 (128, 128, 0, 128),
-                room(12_140, 192),
+                room(14_182, 224),
                 0
             ),
             (
@@ -2233,8 +2233,8 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 "meteora-damm-v2",
                 128,
                 13_980,
-                (39, 4_700),
-                Some(8)
+                (4, 3_031),
+                Some(137)
             ),
             (
                 "found, and absent",
@@ -2684,8 +2684,8 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 "meteora-damm-v2",
                 128,
                 17_061,
-                (88, 7_781),
-                Some(489)
+                (62, 6_112),
+                Some(26)
             ),
             (
                 "found, and lamports",
@@ -3192,7 +3192,7 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 128,
                 2_811,
                 none,
-                Some(5_836)
+                Some(7_873)
             ),
             (
                 "absent, and lamports",
@@ -3799,8 +3799,8 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 "meteora-damm-v2",
                 60,
                 23_054,
-                (56, 14_243),
-                Some(457)
+                (55, 12_574),
+                Some(4)
             ),
             (
                 "found, and absent",
@@ -4082,7 +4082,7 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 "meteora-damm-v2",
                 60,
                 29_216,
-                (60, 20_405),
+                (60, 18_736),
                 None
             ),
             (
@@ -4436,7 +4436,7 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
                 60,
                 5_938,
                 none,
-                Some(4_893)
+                Some(6_925)
             ),
             (
                 "absent, and lamports",
@@ -5214,7 +5214,7 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("memefun", (14, 14), 336, 2, 901, 0),
             ("metadao", (16, 0), 104, 98, 722, 0),
             ("meteora-damm-v1", (24, 0), 63, 58, 3_496, 0),
-            ("meteora-damm-v2", (128, 32), 336, 2, 1_771, 0),
+            ("meteora-damm-v2", (128, 32), 336, 2, 3_530, 0),
             ("meteora-dbc", (100, 24), 366, 32, 36, 0),
             ("meteora-dlmm", (106, 39), 416, 140, 2_107, 0),
             ("moonit", (48, 0), 19, 12, 2_097, 0),

@@ -322,7 +322,7 @@ fn the_programs_answers_are_the_modules_quotes() {
         }
         *on.entry(*name).or_insert(0) += 1;
     }
-    assert_eq!((numbers, refusals), (804, 86));
+    assert_eq!((numbers, refusals), (786, 84));
     assert_eq!(on.len(), POOLS.len(), "every recorded pool has its swaps");
 }
 
@@ -374,7 +374,7 @@ fn what_the_module_says_of_its_venue() {
         ("MeteoraDammV2", "Meteora DAMM V2")
     );
     assert_eq!(info.program, PROGRAM);
-    assert_eq!(info.image, Image::Upgradeable(2_174_397));
+    assert_eq!(info.image, Image::Upgradeable(1_253_893));
     assert!(info.also_loads.is_empty());
     assert_eq!(info.kind, Kind::Curve);
     assert_eq!(info.inverse, Inverse::Closed);
@@ -407,7 +407,7 @@ fn what_the_module_says_of_its_venue() {
             )
         })
         .collect();
-    assert_eq!(builds, [(PROGRAM, 457_080_014, [0xca, 0x7a, 0x32, 0x62])]);
+    assert_eq!(builds, [(PROGRAM, 484_841_442, [0xd4, 0xfc, 0x8f, 0xca])]);
     let row = MODULE.row();
     assert_eq!((row.max_slack_bps, row.max_impact_bps), (10_000, 500));
     let rules: Vec<([u8; 8], u16, u8, u8, u16)> = row
@@ -597,9 +597,9 @@ fn a_pool_is_opened_only_from_what_reads_as_one() {
             "{byte}"
         );
     }
-    // A layout the program takes no swap on, whatever its number: the
-    // two it knows are the first two.
-    for layout in [3u8, 0x80, 0xFF] {
+    // Any layout but the one with the tracked amounts, the one before it
+    // among them.
+    for layout in [0u8, 2, 3, 0x80, 0xFF] {
         assert_eq!(
             why(chain.clone().patched(&at, 696, &[layout])),
             Refusal::Unsupported("a kind of pool this module does not know"),
@@ -1172,8 +1172,8 @@ fn a_pool_tells_its_reserves_and_its_fee() {
         Err(Refusal::Inactive("the pool is disabled"))
     );
 
-    // Inside the rate limiter's window the fee of a swap that gives token
-    // b depends on its size: none is told. The other way it is the base
+    // Inside the rate limiter's window no fee is told of a swap that gives
+    // token b. The other way it is the base
     // fee, and after the window both are.
     let recorded = case("rate-limiter");
     let state = PoolState::decode(&recorded.chain.held[&recorded.key].data).unwrap();
@@ -1256,10 +1256,9 @@ fn a_pool_tells_its_reserves_and_its_fee() {
         Some(CollectFeeMode::OnlyB)
     );
 
-    // A pool from before the tracked amounts: what its position holds of
-    // each token, rounded up, as the program writes them before a swap.
-    // The conformance bench holds these numbers to what the program
-    // tracks after a swap, to the atom.
+    // A pool from before the tracked amounts is refused: the program no
+    // longer writes them before a swap. What its position holds of each
+    // token, rounded up, is what the program wrote.
     for (name, a, b) in [
         ("only-b", 6_469_590_755_926u64, 8_883_745_938u64),
         ("both-token", 285_930_535_394_052, 1_569_941),
@@ -1270,14 +1269,31 @@ fn a_pool_tells_its_reserves_and_its_fee() {
             .clone()
             .patched(&recorded.key, 696, &[0])
             .patched(&recorded.key, 680, &[0; 16]);
-        let tracked = DammV2Pool::at(recorded.key, &first)
-            .unwrap()
-            .tracked_reserves()
-            .unwrap();
-        assert_eq!((tracked.a, tracked.b), (a, b), "{name}");
+        assert_eq!(
+            DammV2Pool::at(recorded.key, &first).err(),
+            Some(Refusal::Unsupported(
+                "a kind of pool this module does not know"
+            )),
+            "{name}"
+        );
+        let state = PoolState::decode(&first.held[&recorded.key].data).unwrap();
+        let held = (
+            price::delta_a(
+                state.sqrt_price,
+                state.sqrt_max_price,
+                state.liquidity,
+                true,
+            ),
+            price::delta_b(
+                state.sqrt_min_price,
+                state.sqrt_price,
+                state.liquidity,
+                true,
+            ),
+        );
+        assert_eq!(held, (Some(a), Some(b)), "{name}");
         // Neither is a whole number of atoms on the curve: rounded down
         // they are an atom less.
-        let state = PoolState::decode(&first.held[&recorded.key].data).unwrap();
         assert_eq!(
             (
                 price::delta_a(
@@ -2049,14 +2065,6 @@ fn a_leg_is_declared_by_what_the_pool_is() {
             written.len()
         );
     }
-    // A pool of the first layout, which the program rewrites before it
-    // swaps: 4,433 more.
-    let recorded = case("only-b");
-    let first = recorded.chain.clone().patched(&recorded.key, 696, &[0]);
-    assert_eq!(
-        units(&first, recorded.key, &recorded.clock),
-        16_150 + 4_433 + token + token
-    );
     // Both sides under Token-2022, mints of no extension, on a compounding
     // pool with a dynamic fee: a transfer of 2,031 units and a look of 30
     // each.

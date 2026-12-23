@@ -30,12 +30,13 @@ each.
 
 ## What the program paid
 
-`swaps.in` is 890 swaps the venue's own program ran on these accounts in the
-conformance bench, at a slippage of zero: 804 it paid, and 86 the module
+`swaps.in` is 870 swaps the venue's own program ran on these accounts in the
+conformance bench, at a slippage of zero: 786 it paid, and 84 the module
 has no number for. Each row names its pool, the bytes written into the
 pool's account before the swap (none for the pool as recorded), the clock,
 the direction, the mode, the amount, and what the program paid or took with
 the fee the module stated, which the bench held to the pool's own accounts.
+The program was its build of slot 457,080,014.
 
 The bytes written are states the recorded pools do not have:
 
@@ -43,10 +44,7 @@ The bytes written are states the recorded pools do not have:
   so that a schedule that has run out starts over, with the clock moved
   through its periods;
 - the price a schedule in price counts from, the sixteen bytes at 152, set
-  so that the pool stands at a chosen step;
-- the layout, the byte at 696, set to the first one, with the amounts the
-  pool tracks (680, 688) cleared: the program writes them from the pool's
-  position before it swaps.
+  so that the pool stands at a chosen step.
 
 `swap-row.bin` is the 96 bytes of this venue's row in the config of the
 `swap` program's reference deploy (the eighth row of

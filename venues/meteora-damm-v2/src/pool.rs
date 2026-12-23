@@ -16,7 +16,7 @@ use dad_venue::{
     Pool, Query, Quoted, Refusal, Side, TokenAccount, Walk, Worked,
 };
 
-use crate::accounts::{CollectFeeMode, Layout, PoolState, Terms};
+use crate::accounts::{CollectFeeMode, PoolState, Terms};
 use crate::price::{self, Standing, Swap, Tracked};
 use crate::program::PROGRAM;
 use crate::trade::{self, Amounts};
@@ -26,7 +26,7 @@ mod spot;
 
 /// **What a swap is declared at besides its transfers and the program's
 /// looks through its mints**, by what the pool is: whether its fee is
-/// dynamic, whether it compounds, and its layout.
+/// dynamic and whether it compounds.
 ///
 /// What the program burns moves with the numbers its arithmetic handles,
 /// the pool's liquidity, its price and what it tracks, and the size of
@@ -43,11 +43,16 @@ mod spot;
 /// amounts; a constant product tracking 2^20, 2^40 or the most of each
 /// token; each with the clock forty days on, a dynamic fee's reference
 /// at its most, a schedule that steps down by a power with its exponent
-/// at 4,095 periods, and written back to the first layout; and each swap
+/// at 4,095 periods; and each swap
 /// at every power of two from 2^30 to 2^63 the module prices. The proofs
 /// run the grid again at its three largest sizes, and the swap that set
-/// each number at its own size, a hundred units under it. It is the
-/// highest measured, not the highest there is.
+/// each number at its own size. It is the highest measured, not the
+/// highest there is.
+///
+/// They were measured on the build before the one mainnet runs since slot
+/// 484 841 442, a hundred units under each number. Today's burns less on
+/// every swap of the proofs, about two thousand units less on those four,
+/// and the numbers stay as they are: a leg asks for no less than it did.
 ///
 /// - **16,150** for a pool with neither, the most a swap burnt 16,050:
 ///   a schedule in price at a half of its range and the most liquidity,
@@ -61,12 +66,6 @@ mod spot;
 /// - **31,896** on a compounding pool with a dynamic fee, 31,796: one of
 ///   2^20 and 2^40 asked 2^62.
 ///
-/// A pool of the first layout, whose account the program rewrites before
-/// it swaps and which no recorded pool is, burns more: 4,433 units over
-/// the same swap of today's layout at the most, on the recorded pools
-/// written back to it and on the grid's states, which a leg of such a
-/// pool declares besides ([`FIRST_LAYOUT_COMPUTE_UNITS`]).
-///
 /// What a leg declares for its mints is read off them when the pool is
 /// opened, and a mint can change after: its issuer can make its fee name
 /// a rate, and its metadata can grow. Until the pool is opened again a
@@ -79,8 +78,8 @@ mod spot;
 /// the write and that, the margin `dad-tx` adds to a transaction pays it,
 /// as it pays for a copy of the chain that is behind.
 ///
-/// The most is a swap far larger than people trade. On the recorded
-/// pools as they are, up to fifty thousand SOL in, a swap burns besides
+/// The most is a swap far larger than people trade. On the build before,
+/// on the recorded pools as they were, up to fifty thousand SOL in, a swap burnt besides
 /// its transfers and its looks 13,219 to 14,594 on a pool with neither,
 /// 15,782 to 19,928 with a dynamic fee, 21,206 to 26,188 compounding and
 /// 23,973 to 27,888 with both.
@@ -93,13 +92,6 @@ const SWAP_COMPUTE_UNITS: u32 = 16_150;
 const DYNAMIC_FEE_COMPUTE_UNITS: u32 = 21_176;
 const COMPOUNDING_COMPUTE_UNITS: u32 = 31_849;
 const COMPOUNDING_DYNAMIC_FEE_COMPUTE_UNITS: u32 = 31_896;
-
-/// **What a swap of a pool of the first layout is declared at more**:
-/// the program writes what the pool tracks from its position before it
-/// swaps, and the account is of the next layout after it. The most
-/// measured, the same swap on a pool as it is and written back to the
-/// first layout, with a dynamic fee and without.
-const FIRST_LAYOUT_COMPUTE_UNITS: u32 = 4_433;
 
 /// **What the program's own look through a mint under Token-2022
 /// burns**: at every swap it looks for a transfer fee among the
@@ -379,8 +371,8 @@ impl DammV2Pool {
     /// **The whole fee a swap that gives `input` is charged at `clock`**,
     /// over 10⁹ ([`price::FEE_DENOMINATOR`]): the base fee where its
     /// schedule has brought it, and the variable fee of the accumulator
-    /// the pool holds, capped. `Ok(None)` where the fee depends on the
-    /// size of the swap: inside the rate limiter's window.
+    /// the pool holds, capped. `Ok(None)` for a swap that gives token b
+    /// inside the rate limiter's window, which is not priced.
     ///
     /// It is taken from the input or from the output as the pool's mode
     /// says for that direction, and it is the pool's own: what a mint
@@ -411,18 +403,12 @@ impl DammV2Pool {
             (true, false) => COMPOUNDING_COMPUTE_UNITS,
             (true, true) => COMPOUNDING_DYNAMIC_FEE_COMPUTE_UNITS,
         };
-        let layout = if self.terms.layout == Layout::BeforeTrackedAmounts {
-            FIRST_LAYOUT_COMPUTE_UNITS
-        } else {
-            0
-        };
         let (from, to) = if a_to_b {
             (units.a_own.0, units.b_own.1)
         } else {
             (units.b_own.0, units.a_own.1)
         };
-        own.saturating_add(layout)
-            .saturating_add(units.a)
+        own.saturating_add(units.a)
             .saturating_add(units.b)
             .saturating_add(from)
             .saturating_add(to)
@@ -571,11 +557,10 @@ impl Pool for DammV2Pool {
     /// later. The side the fee is taken on is held to the module's own
     /// quotes.
     fn jit(&self, input: &Address, accounts: &dyn Accounts, clock: &Clock) -> Option<JitReads> {
-        use crate::accounts::{BaseFeeMode, CollectFeeMode, Layout};
+        use crate::accounts::{BaseFeeMode, CollectFeeMode};
         let a_to_b = self.a_to_b(input).ok()?;
         let (s, t) = (&self.state, &self.terms);
         if s.dynamic_fee.is_some()
-            || t.layout != Layout::TrackedAmounts
             || t.collect == CollectFeeMode::Compounding
             || !matches!(
                 t.base_fee,

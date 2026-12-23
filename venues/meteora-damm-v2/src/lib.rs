@@ -59,7 +59,8 @@
 //! # Limits
 //!
 //! - Not priced: a swap that gives token b inside the rate limiter's window
-//!   (the program needs the instructions sysvar the leg does not name); a mint
+//!   (the program takes the base fee there since the build of slot
+//!   484,841,442, by the swap's size before it); a mint
 //!   that is paused, has a transfer hook or does not transfer; a pool kind
 //!   this module does not know.
 //! - `inactive`: a disabled or not-yet-open pool.
@@ -104,7 +105,7 @@ static INFO: Info = Info {
     label: "Meteora DAMM V2",
     aliases: &["DAMM v2", "cp-amm", "damm2"],
     program: PROGRAM,
-    image: Image::Upgradeable(2_174_397),
+    image: Image::Upgradeable(1_253_893),
     also_loads: &[],
     kind: Kind::Curve,
     inverse: Inverse::Closed,
@@ -119,10 +120,16 @@ static INFO: Info = Info {
         prefix: &account::POOL,
         len: Some(PoolState::LEN),
     }],
+    // The build mainnet runs since slot 484 841 442; the one before
+    // (ca7a3262, deployed at 457 080 014) runs nowhere any more. The new
+    // build trades as the one before on every recorded case and burns
+    // less. It no longer writes the tracked amounts of a pool from before
+    // them: the module refuses such a pool ([`accounts::TRACKED_AMOUNTS`]),
+    // and mainnet has none.
     proved: &[ProgramBuild::new(
         PROGRAM,
-        "ca7a32627e284798de74eab2c8c3fe5c904c02b282f93a3314d5ad5bc92e5a67",
-        457_080_014,
+        "d4fc8fcaab6d71d1515be7350324d5b767ccc3a68d16fd272809503b79e3c72f",
+        484_841_442,
     )],
     // What a list of venues says of it: two pools of a pair are priced each on
     // its own state.

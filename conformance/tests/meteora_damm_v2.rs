@@ -37,11 +37,9 @@ const EXCEEDED_SLIPPAGE: u32 = 6_002;
 
 /// The program's own errors for a pool that does not trade
 /// (`PoolDisabled`), for a sum or a difference out of range
-/// (`MathOverflow`), and for a swap the rate limiter charges whose
-/// transaction it cannot check (`FailToValidateSingleSwapInstruction`).
+/// (`MathOverflow`).
 const POOL_DISABLED: u32 = 6_003;
 const MATH_OVERFLOW: u32 = 6_000;
-const SINGLE_SWAP_UNCHECKED: u32 = 6_049;
 /// And an account the instruction names read-only that the swap writes
 /// (`AccountNotMutable`, of the framework the program is written in).
 const NOT_MUTABLE: u32 = 3_006;
@@ -500,7 +498,7 @@ fn a_swap_pays_what_the_module_quoted_to_the_atom() {
     );
     assert_eq!(
         (ran_all, refused, no_leg),
-        (171, 21, 0),
+        (166, 26, 0),
         "swaps to the atom, refused by both, with no leg either"
     );
     // The numbers of a leg are the most a swap burnt at the largest
@@ -508,7 +506,7 @@ fn a_swap_pays_what_the_module_quoted_to_the_atom() {
     // trade comes some thousands of units under its number.
     assert_eq!(
         (least, most, closest, least_room),
-        (13_440, 27_218, 900, 2_046),
+        (11_584, 24_827, 784, 4_029),
         "the least and the most a swap burnt, and the closest to its leg's number, in \
          thousandths and in units"
     );
@@ -598,7 +596,7 @@ fn a_pinned_swap_takes_what_the_module_quoted_to_the_atom() {
             }
         }
     }
-    assert_eq!((ran_all, refused), (127, 1), "pinned swaps, with no price");
+    assert_eq!((ran_all, refused), (126, 1), "pinned swaps, with no price");
 }
 
 /// **A leg for another wallet pays that wallet**, each way: the program
@@ -639,7 +637,7 @@ fn a_leg_for_another_wallet_pays_that_wallet() {
             paid_all += 1;
         }
     }
-    assert_eq!(paid_all, 28, "legs for another wallet");
+    assert_eq!(paid_all, 26, "legs for another wallet");
 }
 
 /// **Another wallet pays**: the fee and the token accounts are the
@@ -670,7 +668,7 @@ fn a_swap_another_wallet_pays_for_costs_the_trader_its_amounts_only() {
             ran_all += 1;
         }
     }
-    assert_eq!(ran_all, 28, "swaps another wallet paid for");
+    assert_eq!(ran_all, 27, "swaps another wallet paid for");
 }
 
 /// **The input a leg says it takes is where it says** (`amount_in_at`):
@@ -724,7 +722,7 @@ fn another_amount_written_where_the_leg_says_is_the_amount_traded() {
     }
     assert_eq!(
         (ran_all, no_price),
-        (56, 8),
+        (53, 11),
         "legs run with another input, without a price"
     );
 }
@@ -1420,14 +1418,14 @@ fn a_pool_that_is_disabled_or_not_open_yet_is_refused_by_both() {
 /// it, and pay the quote to the atom; at the point after the window, both
 /// ways do.
 ///
-/// Why: such a swap's fee is a function of its size, which the module
-/// does not compute, and the program takes the swap only with the
-/// instructions sysvar as a fifteenth account, and only where no
-/// instruction before it in the transaction names the pool. The leg the
-/// module builds outside the window, sent inside it, is refused with the
-/// program's own error for it; with the sysvar named it runs; after a swap
-/// of the same pool in the same transaction it is refused again, and
-/// before one it runs.
+/// The module declines them still, though the program charges them no more
+/// than the base fee since the build of slot 484,841,442. The leg the
+/// module builds outside the window, sent inside it, pays the same to the
+/// atom, under the limiter's reference amount and far over it, where the
+/// build before took a fee that grew with the size. It runs with the
+/// instructions sysvar named as a fifteenth account and without, before a
+/// swap of the same pool in the same transaction and after one: that build
+/// asked for the sysvar.
 #[test]
 fn the_rate_limiter_leaves_no_quote_to_the_swaps_it_charges() {
     let name = "meteora-damm-v2-rate-limiter";
@@ -1515,12 +1513,48 @@ fn the_rate_limiter_leaves_no_quote_to_the_swaps_it_charges() {
         bench.create_token_accounts(gives_b).unwrap();
         bench
     };
-    let limited = |why: &str| is_the_venues(why, &program::PROGRAM, SINGLE_SWAP_UNCHECKED);
-    let why = funded().run(gives_b).unwrap_err();
-    assert!(limited(&why), "the leg as built: {why}");
+    funded()
+        .run(gives_b)
+        .unwrap_or_else(|why| panic!("the leg as built: {why}"));
     funded()
         .run(&with_sysvar)
         .unwrap_or_else(|why| panic!("with the sysvar: {why}"));
+    // Under the reference amount and far over it, what it pays inside the
+    // window is what it pays outside.
+    let largest = LADDER
+        .into_iter()
+        .rev()
+        .find(|amount| {
+            quote(
+                &fresh,
+                &*pool,
+                &pair.quote.mint,
+                *amount,
+                Mode::ExactIn,
+                Walk::WIDEST,
+            )
+            .is_ok()
+        })
+        .unwrap();
+    let reference = on_chain.base_fee.third_factor;
+    assert!(1_000_000 < reference && reference * 5 < largest);
+    for amount in [1_000_000, largest] {
+        let req = request(&fresh, &*pool, &pair.quote.mint, amount, 0, Mode::ExactIn);
+        let leg = pool.leg(&req, &fresh.chain(), &fresh.clock()).unwrap();
+        let [outside, within] = [&fresh, &inside].map(|bench| {
+            let mut bench = bench.clone();
+            let trader = bench.trader;
+            bench
+                .fund(&trader, &pair.quote.mint, &pair.quote.token_program, amount)
+                .unwrap();
+            let ran = bench.run(&leg).unwrap_or_else(|why| panic!("{why}"));
+            let held =
+                dad_token::pda::ata(&trader, &pair.base.token_program, &pair.base.mint).unwrap();
+            ran.token_delta(&held)
+        });
+        assert!(outside > 0);
+        assert_eq!(within, outside, "{amount} inside the window");
+    }
     let both = |first: &Leg, second: &Leg| {
         funded().send(&[
             ix::compute_unit_limit(COMPUTE_UNITS_MOST),
@@ -1528,8 +1562,7 @@ fn the_rate_limiter_leaves_no_quote_to_the_swaps_it_charges() {
             second.swap.clone(),
         ])
     };
-    let why = both(gives_a, &with_sysvar).unwrap_err();
-    assert!(limited(&why), "after a swap of the pool: {why}");
+    both(gives_a, &with_sysvar).unwrap_or_else(|why| panic!("after a swap of the pool: {why}"));
     both(&with_sysvar, gives_a).unwrap_or_else(|why| panic!("before a swap of the pool: {why}"));
     assert_eq!(
         typed(&after).fee_numerator(&pair.quote.mint, &after.clock()),
@@ -1780,147 +1813,43 @@ fn a_mint_that_withholds_a_fee_is_priced_on_what_arrives() {
     assert_eq!(ran_all, 8);
 }
 
-/// **A pool from before the tracked amounts is priced as the program
-/// rewrites it.** No such pool is left on chain: one is written, with its
-/// layout marked as the first and its tracked amounts cleared. The program
-/// writes them from the pool's position before it swaps, and the module
-/// prices on the same: the swap pays the quote to the atom, each way and
-/// in each mode, and the account the swap leaves is of the layout of
-/// today.
-#[test]
-fn a_pool_of_the_first_layout_is_priced_as_the_program_rewrites_it() {
-    let mut ran_all = 0;
-    for name in ["meteora-damm-v2-only-b", "meteora-damm-v2-both-token"] {
-        let (_, case, fresh) = recorded(name).remove(0);
-        let key = pool_of(&case);
-        let mut first = fresh.clone();
-        write(&mut first, &key, 696, &[0]);
-        write(&mut first, &key, 680, &[0; 16]);
-        let typed = DammV2Pool::at(key, &first.chain()).unwrap();
-        let tracked = typed.tracked_reserves().unwrap();
-        assert!(tracked.a > 0 && tracked.b > 0, "{name}: {tracked:?}");
-        let pool = open(&first, &case);
-        let pair = pool.pair();
-        for input in [pair.quote.mint, pair.base.mint] {
-            for mode in [Mode::ExactIn, Mode::ExactOut] {
-                let Some((amount, pays)) = priced(&first, &*pool, &input) else {
-                    panic!("{name}: no swap of {input} has a price");
-                };
-                let amount = match mode {
-                    Mode::ExactIn => amount,
-                    Mode::ExactOut => pays,
-                };
-                let what = format!("{name}: {amount} of {input}, {mode:?}, the first layout");
-                let quoted = quote(&first, &*pool, &input, amount, mode, Walk::WIDEST)
-                    .unwrap_or_else(|refusal| panic!("{what}: {refusal}"));
-                let (amount_in, amount_out) = match mode {
-                    Mode::ExactIn => (amount, quoted.amount),
-                    Mode::ExactOut => (quoted.amount, amount),
-                };
-                let mut bench = first.clone();
-                let req = request(&bench, &*pool, &input, amount_in, amount_out, mode);
-                one_atom_short(&bench, &*pool, &req, EXCEEDED_SLIPPAGE)
-                    .unwrap_or_else(|why| panic!("{what}: an atom short: {why}"));
-                let ran = swap(&mut bench, &*pool, &req)
-                    .unwrap()
-                    .ran()
-                    .unwrap_or_else(|why| panic!("{what}: {why}"));
-                holds(&bench, &case, &*pool, &req, &ran, (amount_in, amount_out))
-                    .unwrap_or_else(|why| panic!("{what}: {why}"));
-                assert_eq!(
-                    (
-                        -ran.outcome.token_delta(&ran.leg.source),
-                        ran.outcome.token_delta(&ran.leg.destination)
-                    ),
-                    (i128::from(amount_in), i128::from(amount_out)),
-                    "{what}"
-                );
-                // The program wrote the amounts it tracks, and they are
-                // the module's moved by the swap, to the atom: what came
-                // in less the fee taken from it, what went out and the
-                // fee taken from that.
-                let after = state(&bench, &key);
-                assert_eq!(after.layout_version, 1, "{what}");
-                let (tracked_in, tracked_out, after_in, after_out) = if input == pair.base.mint {
-                    (
-                        tracked.a,
-                        tracked.b,
-                        after.token_a_amount,
-                        after.token_b_amount,
-                    )
-                } else {
-                    (
-                        tracked.b,
-                        tracked.a,
-                        after.token_b_amount,
-                        after.token_a_amount,
-                    )
-                };
-                let (fee_in, fee_out) = if quoted.fee_mint == input {
-                    (quoted.fee_amount, 0)
-                } else {
-                    (0, quoted.fee_amount)
-                };
-                assert_eq!(
-                    (after_in, after_out),
-                    (
-                        tracked_in + amount_in - fee_in,
-                        tracked_out - amount_out - fee_out
-                    ),
-                    "{what}: what the program tracks after the swap"
-                );
-                println!(
-                    "{name}: the first layout tracks {} and {}",
-                    tracked.a, tracked.b
-                );
-                ran_all += 1;
-            }
-        }
-    }
-    assert_eq!(ran_all, 8);
-}
-
 /// The amounts a pool is asked for past the ladder, each way: fifty
 /// thousand SOL, or fifty trillion atoms of a coin.
 const FAR: [u64; 1] = [50_000_000_000_000];
 
 /// **What a swap burns, by the number its leg declares**: on every
-/// recorded pool as it is and written back to the first layout, each way,
-/// at every size of the ladder and far past it.
+/// recorded pool, each way, at every size of the ladder and far past it.
 ///
 /// A leg declares the program's own number by what its pool is, with a
-/// dynamic fee or not, compounding or not, and more on the first layout,
-/// which the program rewrites before it swaps; and each transfer and the
+/// dynamic fee or not, compounding or not; and each transfer and the
 /// program's look through each mint, by the mints. What the program burns
 /// moves with the size too: its arithmetic is longer on larger numbers.
 /// Every swap is held to all a swap is held to and to its leg's number,
-/// which it does not pass; by layout and by what the pool is, the least
+/// which it does not pass; by what the pool is, the least
 /// and the most a swap came under its number are pinned, with the closest
 /// a swap came to its number on the ladder and past it. The comment of
 /// the module's numbers and the page of this folder take theirs from
 /// here.
 #[test]
-fn a_swap_burns_within_its_legs_number_at_every_size_and_layout() {
+fn a_swap_burns_within_its_legs_number_at_every_size() {
     use std::collections::BTreeMap;
-    // By layout and by what the pool is, a dynamic fee and compounding:
+    // By what the pool is, a dynamic fee and compounding:
     // the swaps, the least and the most one came under its number.
-    let mut by_kind: BTreeMap<(&'static str, bool, bool), (u32, u64, u64)> = BTreeMap::new();
+    let mut by_kind: BTreeMap<(bool, bool), (u32, u64, u64)> = BTreeMap::new();
     // The closest a swap came to its number on the ladder and past it,
     // in thousandths: with the case, the mode, the size of the swap with
     // its input pinned, the burn and the number.
     type Closest = (u64, String, Mode, u64, u64, u32);
-    let mut closest: BTreeMap<(&'static str, bool), Closest> = BTreeMap::new();
+    let mut closest: BTreeMap<bool, Closest> = BTreeMap::new();
     for (name, case, fresh) in recorded(CASES) {
         let key = pool_of(&case);
-        let mut first = fresh.clone();
-        write(&mut first, &key, 696, &[0]);
-        write(&mut first, &key, TRACKED_A_AT, &[0; 16]);
         let on_chain = state(&fresh, &key);
         let kind = (
             on_chain.dynamic_fee.is_some(),
             CollectFeeMode::of(on_chain.collect_fee_mode) == Some(CollectFeeMode::Compounding),
         );
-        for (layout, before) in [("as recorded", &fresh), ("the first layout", &first)] {
+        let before = &fresh;
+        {
             let pool = open(before, &case);
             let pair = pool.pair();
             for input in [pair.quote.mint, pair.base.mint] {
@@ -1937,7 +1866,7 @@ fn a_swap_burns_within_its_legs_number_at_every_size_and_layout() {
                         continue;
                     };
                     for mode in [Mode::ExactIn, Mode::ExactOut] {
-                        let what = format!("{name}, {layout}: {amount} of {input}, {mode:?}");
+                        let what = format!("{name}: {amount} of {input}, {mode:?}");
                         let asked = match mode {
                             Mode::ExactIn => amount,
                             Mode::ExactOut => pays.amount,
@@ -1960,22 +1889,14 @@ fn a_swap_burns_within_its_legs_number_at_every_size_and_layout() {
                             .unwrap_or_else(|why| panic!("{what}: {why}"));
                         let (burnt, declared) = (ran.leg_units(), ran.leg.compute_units);
                         let under = u64::from(declared) - burnt;
-                        let entry =
-                            by_kind
-                                .entry((layout, kind.0, kind.1))
-                                .or_insert((0, u64::MAX, 0));
+                        let entry = by_kind.entry(kind).or_insert((0, u64::MAX, 0));
                         entry.0 += 1;
                         entry.1 = entry.1.min(under);
                         entry.2 = entry.2.max(under);
                         let permille = burnt * 1_000 / u64::from(declared);
-                        let entry = closest.entry((layout, far)).or_insert((
-                            0,
-                            String::new(),
-                            mode,
-                            0,
-                            0,
-                            0,
-                        ));
+                        let entry = closest
+                            .entry(far)
+                            .or_insert((0, String::new(), mode, 0, 0, 0));
                         if permille > entry.0 {
                             *entry = (permille, name.clone(), mode, amount, burnt, declared);
                         }
@@ -1992,77 +1913,51 @@ fn a_swap_burns_within_its_legs_number_at_every_size_and_layout() {
     }
     let by_kind: Vec<_> = by_kind
         .into_iter()
-        .map(|((layout, dynamic, compounding), (swaps, least, most))| {
-            (layout, dynamic, compounding, swaps, least, most)
+        .map(|((dynamic, compounding), (swaps, least, most))| {
+            (dynamic, compounding, swaps, least, most)
         })
         .collect();
     assert_eq!(
         by_kind,
         [
-            ("as recorded", false, false, 150, 1_621, 3_345),
-            ("as recorded", false, true, 54, 5_726, 10_708),
-            ("as recorded", true, false, 174, 1_313, 6_862),
-            ("as recorded", true, true, 28, 4_073, 7_988),
-            ("the first layout", false, false, 150, 1_812, 3_497),
-            ("the first layout", true, false, 174, 1_468, 7_004),
+            (false, false, 140, 3_674, 4_854),
+            (false, true, 54, 7_680, 12_110),
+            (true, false, 174, 3_975, 8_469),
+            (true, true, 28, 6_570, 10_229),
         ],
-        "by layout, a dynamic fee and compounding: the swaps, the least and the most one came \
-         under its number"
+        "by a dynamic fee and compounding: the swaps, the least and the most one came under its \
+         number"
     );
     let closest: Vec<_> = closest
         .into_iter()
-        .map(
-            |((layout, far), (permille, name, mode, amount, burnt, declared))| {
-                (layout, far, permille, name, mode, amount, burnt, declared)
-            },
-        )
+        .map(|(far, (permille, name, mode, amount, burnt, declared))| {
+            (far, permille, name, mode, amount, burnt, declared)
+        })
         .collect();
     let name = |case: &str| format!("meteora-damm-v2-{case}");
     assert_eq!(
         closest,
         [
             (
-                "as recorded",
                 false,
-                923,
-                name("schedule-exponential-time"),
+                807,
+                name("price-schedule-both-token"),
                 Mode::ExactOut,
-                50_000_000_000,
-                19_814,
-                21_458
+                1_000_000,
+                15_990,
+                19_795
             ),
             (
-                "as recorded",
                 true,
-                938,
+                814,
                 name("schedule-exponential-slot"),
                 Mode::ExactOut,
                 50_000_000_000_000,
-                20_145,
+                17_483,
                 21_458
-            ),
-            (
-                "the first layout",
-                false,
-                930,
-                name("schedule-exponential-slot"),
-                Mode::ExactOut,
-                500_000_000_000,
-                24_082,
-                25_891
-            ),
-            (
-                "the first layout",
-                true,
-                943,
-                name("schedule-exponential-slot"),
-                Mode::ExactOut,
-                50_000_000_000_000,
-                24_423,
-                25_891
             ),
         ],
-        "by layout, on the ladder and past it: the closest a swap came to its number"
+        "on the ladder and past it: the closest a swap came to its number"
     );
 }
 
@@ -2149,7 +2044,7 @@ fn a_minimum_of_zero_is_the_requests_and_the_program_takes_it() {
     }
     assert_eq!(
         (paid, paid_nothing, refused),
-        (171, 21, 21),
+        (166, 26, 26),
         "swaps asked nothing that paid the quote, that paid nothing, and refused asked an atom"
     );
 }
@@ -2518,7 +2413,19 @@ fn a_transfer_fee_is_the_one_of_the_clocks_epoch() {
         bench.svm.set_account(mint, account).unwrap();
         let written = open(&bench, &case);
         for input in [pair.quote.mint, pair.base.mint] {
-            let (amount, _) = priced(&bench, &*written, &input).unwrap();
+            // The largest the pool prices: a rate shows in what it pays.
+            let priced = |amount: &u64| {
+                quote(
+                    &bench,
+                    &*written,
+                    &input,
+                    *amount,
+                    Mode::ExactIn,
+                    Walk::WIDEST,
+                )
+                .is_ok()
+            };
+            let amount = LADDER.into_iter().rev().find(priced).unwrap();
             for mode in [Mode::ExactIn, Mode::ExactOut] {
                 let amount = match mode {
                     Mode::ExactIn => amount,
@@ -3103,7 +3010,7 @@ fn the_bins_of_a_dynamic_fee_are_counted_on_a_constant_product() {
     println!("the count turns at {turns:?} atoms of token a");
     assert_eq!(
         turns,
-        [426_286_796, 426_286_796],
+        [823_921_078, 823_921_078],
         "the first amounts that are counted"
     );
 }
@@ -3566,7 +3473,7 @@ fn a_count_of_bins_past_the_programs_arithmetic_has_no_quote() {
     println!("{paid} paid the quote, {refused} refused by both; {lines:?}");
     assert_eq!(
         (paid, refused),
-        (308, 412),
+        (307, 413),
         "paid the quote, refused by both"
     );
     let (ranged, constant) = (
@@ -3587,8 +3494,8 @@ fn a_count_of_bins_past_the_programs_arithmetic_has_no_quote() {
     assert_eq!(
         lines,
         [
-            (ranged, added, 34_680_000),
-            (ranged, furthest, 8_190_515_201_860_722_873_183_399_071_017),
+            (ranged, added, 35_200_000),
+            (ranged, furthest, 8_208_322_499_197_986_000_449_525_842_263),
             (
                 ranged,
                 largest,
@@ -3605,7 +3512,7 @@ fn a_count_of_bins_past_the_programs_arithmetic_has_no_quote() {
                 170_141_183_460_469_231_740_910_675_752_738_891_455
             ),
             (ranged, added, 5_080_000),
-            (ranged, furthest, 6_806_413_904_769_906_576_469_507_547_870),
+            (ranged, furthest, 6_806_413_899_067_473_804_335_704_529_001),
             (
                 ranged,
                 largest,
@@ -3621,47 +3528,47 @@ fn a_count_of_bins_past_the_programs_arithmetic_has_no_quote() {
                 first_over_half,
                 170_141_183_460_469_231_740_910_675_752_738_891_455
             ),
-            (constant, added, 1_300_000),
+            (constant, added, 1_960_000),
             (
                 constant,
                 furthest,
-                71_553_750_839_735_505_940_744_236_838_271_486
+                80_154_734_044_364_207_698_903_325_931_152_592
             ),
             (
                 constant,
                 largest,
-                165_590_592_409_865_640_325_189_937_284_782_231_455
+                144_592_098_257_940_121_690_047_327_120_922_771_455
             ),
-            (constant, added, 21_040_000),
+            (constant, added, 40_380_000),
             (
                 constant,
                 furthest,
-                64_319_740_070_200_564_241_446_558_783_807_407
+                66_036_970_728_884_268_113_966_066_455_232_132
             ),
             (
                 constant,
                 largest,
-                143_994_097_663_734_805_925_058_896_510_326_931_455
+                138_753_525_585_232_297_347_500_617_494_698_131_455
             ),
             (
                 constant,
                 between,
-                71_553_750_808_502_087_592_675_818_233_740_583
+                80_154_733_991_215_634_489_166_707_238_465_777
             ),
             (
                 constant,
                 past,
-                71_553_750_941_781_334_693_664_700_110_306_991
+                80_154_734_140_515_461_223_894_653_013_180_728
             ),
             (
                 constant,
                 between,
-                64_319_739_883_605_053_919_555_826_017_220_600
+                66_036_970_531_971_006_422_330_924_123_762_933
             ),
             (
                 constant,
                 past,
-                64_319_740_003_409_905_636_703_496_519_253_034
+                66_036_970_654_974_449_482_726_004_506_324_161
             ),
         ],
         "the lines, to the unit"
@@ -3917,17 +3824,17 @@ fn a_share_above_the_whole_and_a_pool_with_no_liquidity_have_no_quote() {
     println!(
         "{paid} paid the quote, {refused} refused by both; the last amounts quoted: {lasts:?}"
     );
-    assert_eq!((paid, refused), (49, 26), "paid the quote, refused by both");
+    assert_eq!((paid, refused), (47, 26), "paid the quote, refused by both");
     let (ranged, constant) = ("meteora-damm-v2-only-b", "meteora-damm-v2-compounding");
     assert_eq!(
         lasts,
         [
             (ranged, "a protocol share of 101%", 9_801),
-            (ranged, "a protocol share of 101%", 7_092_135),
+            (ranged, "a protocol share of 101%", 58_758_068_659),
             (constant, "a protocol share of 101%", 6_600),
-            (constant, "a protocol share of 101%", 351_391),
+            (constant, "a protocol share of 101%", 409_801),
             (constant, "a share of 10,001 basis points", 833_200),
-            (constant, "a share of 10,001 basis points", 44_353_903),
+            (constant, "a share of 10,001 basis points", 51_726_675),
         ],
         "the last amounts quoted"
     );
@@ -4319,16 +4226,16 @@ fn the_protocols_part_of_a_fee_must_fit_beside_what_it_has_accumulated() {
     assert_eq!(
         parts,
         [
-            (output, false, 1_000_000_000, true, 68_515_762_499),
-            (output, false, 285_139_764_936_311, false, 68_515_762_499),
+            (output, false, 1_000_000_000, true, 171_306_949_080),
+            (output, false, 712_922_419_755_949, false, 171_306_949_080),
             (only_b, false, 1_000_000_000, true, 2_020_000),
-            (only_b, false, 644_842_320_349, false, 2_020_000),
-            (only_b, true, 1_000_000_000, true, 2_791),
-            (only_b, true, 1_367_924, false, 2_791),
+            (only_b, false, 535_681_840_869_038, false, 2_020_000),
+            (only_b, true, 50_000_000_000, true, 17),
+            (only_b, true, 8_256, false, 17),
             (constant, false, 1_000_000_000, true, 3_000_000),
-            (constant, false, 52_362_760_320, false, 3_000_000),
-            (constant, true, 1_000_000_000, true, 56_354),
-            (constant, true, 18_503_048, false, 56_354),
+            (constant, false, 61_066_514_184, false, 3_000_000),
+            (constant, true, 1_000_000_000, true, 48_322),
+            (constant, true, 15_865_806, false, 48_322),
         ],
         "the protocol's part of each swap's fee"
     );
@@ -4497,23 +4404,23 @@ fn the_other_sums_a_swap_adds_to_stop_no_swap() {
     );
 }
 
-/// **A pool of a layout nobody knows has no quote, and the program takes
-/// no swap on it.** One byte of a pool's account says which layout it is
-/// of, and the program knows two: a pool from before the tracked
-/// amounts, and one that has them. Written with any other number (2, 128
-/// and 255), a state the program does not write: the module does not
-/// open the pool, nor open it again (`unsupported`, as every other kind
-/// it does not know), and the program refuses the leg built on the pool
-/// as recorded, each way and in each mode, with its own error for a
-/// number that is not one of a kind's (`TypeCastFailed`).
+/// **A pool of any layout but today's has no quote**: the module does not
+/// open it, nor open it again (`unsupported`, as every other kind it does
+/// not know). One byte of a pool's account says which layout it is of. 0 is
+/// a pool from before the tracked amounts, and mainnet has none left: it is
+/// written here with those amounts cleared, as the program left them then.
+/// The program once wrote them from the pool's position before a swap; it
+/// does not now, and refuses the leg built on the pool as recorded, each
+/// way and in each mode, with its own error for arithmetic that does not
+/// hold (`MathOverflow`). Any other number (2, 128 and 255) is a state the
+/// program does not write; it reads the byte no more and runs the swap, and
+/// the module, which cannot say what such a pool is, declines it.
 #[test]
-fn a_pool_of_a_layout_nobody_knows_is_refused_by_both() {
+fn a_pool_of_any_layout_but_todays_has_no_quote() {
     /// The byte that says which layout the account is of.
     const LAYOUT_AT: usize = 696;
-    /// The program's own error for a number that is none of a kind's.
-    const TYPE_CAST_FAILED: u32 = 6_007;
     let unknown = Refusal::Unsupported("a kind of pool this module does not know");
-    let mut refused = 0;
+    let (mut refused, mut ran) = (0, 0);
     for name in [
         "meteora-damm-v2-both-token",
         "meteora-damm-v2-only-b",
@@ -4529,9 +4436,16 @@ fn a_pool_of_a_layout_nobody_knows_is_refused_by_both() {
         );
         let pool = open(&fresh, &case);
         let pair = pool.pair();
-        for layout in [2u8, 0x80, 0xFF] {
+        for layout in [0u8, 2, 0x80, 0xFF] {
             let mut written = fresh.clone();
             write(&mut written, &key, LAYOUT_AT, &[layout]);
+            if layout == 0 {
+                // No pool from before the tracked amounts compounds.
+                if name.ends_with("compounding") {
+                    continue;
+                }
+                write(&mut written, &key, TRACKED_A_AT, &[0; 16]);
+            }
             assert_eq!(
                 MODULE
                     .open(&Candidate::account(key), &written.chain())
@@ -4545,38 +4459,36 @@ fn a_pool_of_a_layout_nobody_knows_is_refused_by_both() {
                 "{name}: a layout of {layout}, opened again"
             );
             for input in [pair.quote.mint, pair.base.mint] {
-                let pays = quote(
-                    &fresh,
-                    &*pool,
-                    &input,
-                    1_000_000_000,
-                    Mode::ExactIn,
-                    Walk::WIDEST,
-                )
-                .unwrap_or_else(|refusal| panic!("{name}: {input}: {refusal}"));
+                let (amount, pays) = priced(&fresh, &*pool, &input)
+                    .unwrap_or_else(|| panic!("{name}: no swap of {input} has a price"));
                 // The leg of the pool as recorded, with the loosest
                 // limit there is.
                 for (amount_in, amount_out, mode) in [
-                    (1_000_000_000, 0, Mode::ExactIn),
-                    (u64::MAX / 4, pays.amount, Mode::ExactOut),
+                    (amount, 0, Mode::ExactIn),
+                    (u64::MAX / 4, pays, Mode::ExactOut),
                 ] {
                     let what = format!("{name}: a layout of {layout}: {input}, {mode:?}");
                     let req = request(&written, &*pool, &input, amount_in, amount_out, mode);
-                    let why = swap(&mut written.clone(), &*pool, &req)
+                    let outcome = swap(&mut written.clone(), &*pool, &req)
                         .unwrap_or_else(|decline| panic!("{what}: {decline}"))
-                        .outcome
-                        .err()
-                        .unwrap_or_else(|| panic!("{what}: the program ran it"));
-                    assert!(
-                        is_the_venues(&why, &program::PROGRAM, TYPE_CAST_FAILED),
-                        "{what}: {why}"
-                    );
-                    refused += 1;
+                        .outcome;
+                    match outcome {
+                        Err(why) if layout == 0 => {
+                            assert!(
+                                is_the_venues(&why, &program::PROGRAM, MATH_OVERFLOW),
+                                "{what}: {why}"
+                            );
+                            refused += 1;
+                        }
+                        Ok(_) if layout != 0 => ran += 1,
+                        Ok(_) => panic!("{what}: the program ran it"),
+                        Err(why) => panic!("{what}: {why}"),
+                    }
                 }
             }
         }
     }
-    assert_eq!(refused, 48, "swaps the program refuses for the layout");
+    assert_eq!((refused, ran), (12, 48), "swaps refused and run");
 }
 
 /// **A frozen vault is refused by the program, and keeps its quote**: a
@@ -5071,34 +4983,36 @@ fn a_leg_declares_what_its_swap_burns_by_its_mints() {
     for (what, more) in &apart {
         println!("{what}: {more:?}");
     }
-    assert_eq!((pools, states, swaps, to_the_unit), (4, 58, 696, 408));
+    assert_eq!((pools, states, swaps, to_the_unit), (4, 58, 696, 192));
     let apart: Vec<(&str, Vec<i64>)> = apart
         .into_iter()
         .map(|(what, more)| (what, more.into_iter().collect()))
         .collect();
-    // A fee, declared at the most its computing burns: one that takes
-    // nothing at 245 units, 215 where the swap pins its input; one that
-    // names a rate at 972. An entry the mint obliges its accounts to
-    // carry, the fee's, the pause's, the hook's: on a vault of no
-    // extension it makes the transfer 12 units dearer than on an
-    // associated account, on one that carries the fee's already 54
-    // cheaper. Two bytes after the last extension: the program's look
-    // stops on them 11 units sooner than on four. An extension that lets
-    // the mint's accounts take a confidential state or confidential fees:
-    // the leg declares the trader's account of the mint 125 units dearer
-    // for each (the six more, two such; what real mints carry, one), which
-    // as made burns nothing more.
+    // How much more or less than the pool as it is a swap comes under its
+    // leg's number. The numbers were measured on the build before, on which
+    // most of these came to the unit.
     assert_eq!(
         apart,
         [
-            ("a fee capped at nothing", vec![183, 208, 714]),
-            ("a fee from five epochs on", vec![1_103, 1_133]),
-            ("a fee that takes nothing", vec![-12, 18]),
-            ("a hook with no program", vec![-12, 54]),
-            ("a pause, off", vec![-12, 54]),
-            ("six more", vec![250]),
-            ("two bytes after its extensions", vec![11]),
-            ("what real mints carry, six more", vec![113, 179]),
+            ("5,000 bytes after its extensions", vec![11]),
+            ("a fee capped at nothing", vec![328, 351, 782]),
+            ("a fee from five epochs on", vec![1_139, 1_166]),
+            ("a fee that takes nothing", vec![25, 52]),
+            ("a hook with no program", vec![-1, 54]),
+            ("a pause, off", vec![-1, 54]),
+            ("a permanent delegate", vec![11]),
+            (
+                "bytes after its extensions, to a byte short of a multiple of 250",
+                vec![11]
+            ),
+            ("bytes after its extensions, to a multiple of 250", vec![11]),
+            ("eight bytes after its extensions", vec![11]),
+            ("one extension more", vec![11]),
+            ("six more", vec![250, 316]),
+            ("three more", vec![33]),
+            ("three more, before its own", vec![33]),
+            ("two bytes after its extensions", vec![19]),
+            ("what real mints carry, six more", vec![179]),
         ]
     );
 }
@@ -5231,18 +5145,6 @@ fn the_largest_states(name: &str, case: &Case, fresh: &Bench) -> Vec<(String, Be
             .collect();
         states.extend(over);
     }
-    if !compounding {
-        let first: Vec<(String, Bench)> = states
-            .iter()
-            .map(|(label, bench)| {
-                let mut bench = bench.clone();
-                write(&mut bench, &key, 696, &[0]);
-                write(&mut bench, &key, TRACKED_A_AT, &[0; 16]);
-                (format!("{label}, of the first layout"), bench)
-            })
-            .collect();
-        states.extend(first);
-    }
     states
 }
 
@@ -5285,16 +5187,12 @@ fn periods_over(bench: &mut Bench, key: &Address, periods: u16) {
 /// token; the pool as it is with the clock forty days on; each with a
 /// dynamic fee's reference at its most where the pool has one, each with
 /// the periods of a schedule that steps down by a power at 4,095 where
-/// the pool has one, and each written back to the first layout where it
-/// is not compounding. On each
-/// state, a swap each way at the three largest of a thousand SOL, 2^40,
+/// the pool has one. On each state, a swap each way at the three largest of a thousand SOL, 2^40,
 /// 2^48, 2^52, 2^56, 2^59, 2^62 and half the most a balance holds that
 /// the module prices, with the input pinned and with the output pinned:
 /// every swap is held to what a swap is held to, and its leg declares no
-/// less than it burnt. By layout and by what the pool is, the closest a
-/// swap came to its number is pinned: the hundred units the module's
-/// numbers have over the most this search found, where the search that
-/// set them found it at these sizes.
+/// less than it burnt. By what the pool is, the closest a swap came to its
+/// number is pinned.
 #[test]
 fn a_leg_declares_what_its_swap_burns_at_the_largest_numbers() {
     use std::collections::BTreeMap;
@@ -5309,11 +5207,11 @@ fn a_leg_declares_what_its_swap_burns_at_the_largest_numbers() {
         u64::MAX / 2,
     ];
     let mut swaps = 0u32;
-    // By layout, a dynamic fee and compounding: the least a swap came
+    // By a dynamic fee and compounding: the least a swap came
     // under its number.
-    let mut closest: BTreeMap<(&'static str, bool, bool), u64> = BTreeMap::new();
+    let mut closest: BTreeMap<(bool, bool), u64> = BTreeMap::new();
     // Where each closest is.
-    let mut at: BTreeMap<(&'static str, bool, bool), String> = BTreeMap::new();
+    let mut at: BTreeMap<(bool, bool), String> = BTreeMap::new();
     for (name, case, fresh) in recorded(CASES) {
         let key = pool_of(&case);
         let on_chain = state(&fresh, &key);
@@ -5324,11 +5222,6 @@ fn a_leg_declares_what_its_swap_burns_at_the_largest_numbers() {
         for (label, before) in &states {
             let pool = open(before, &case);
             let pair = pool.pair();
-            let layout = if before.account(&key).unwrap().data[696] == 0 {
-                "the first layout"
-            } else {
-                "as recorded"
-            };
             for input in [pair.base.mint, pair.quote.mint] {
                 let priced: Vec<u64> = SIZES
                     .into_iter()
@@ -5346,38 +5239,30 @@ fn a_leg_declares_what_its_swap_burns_at_the_largest_numbers() {
                         };
                         swaps += 1;
                         let under = u64::from(declared) - burnt;
-                        let entry = closest
-                            .entry((layout, dynamic, compounding))
-                            .or_insert(u64::MAX);
+                        let entry = closest.entry((dynamic, compounding)).or_insert(u64::MAX);
                         if under < *entry {
                             *entry = under;
-                            at.insert((layout, dynamic, compounding), what);
+                            at.insert((dynamic, compounding), what);
                         }
                     }
                 }
             }
         }
     }
-    println!("{swaps} swaps; the closest by layout, a dynamic fee and compounding: {closest:?}");
+    println!("{swaps} swaps; the closest by a dynamic fee and compounding: {closest:?}");
     for (kind, what) in &at {
         println!("{kind:?}: {what}");
     }
-    assert_eq!(swaps, 3_612);
-    // A hundred units under its number, and the 65 its leg declares for
-    // the trader's two accounts of mints under SPL Token at their
-    // costliest, which as made burn nothing more, on every kind but a
-    // pool with neither a dynamic fee nor compounding, whose number a
-    // swap of 2^60 set, a size this grid does not run: that swap is held
-    // apart (`the_swap_that_set_each_number_comes_a_hundred_under_it`).
+    assert_eq!(swaps, 2_136);
+    // The module's numbers were set on the build before, a hundred units
+    // over the most a swap of the kind burnt; today's burns less.
     assert_eq!(
         closest.into_iter().collect::<Vec<_>>(),
         [
-            (("as recorded", false, false), 210),
-            (("as recorded", false, true), 165),
-            (("as recorded", true, false), 165),
-            (("as recorded", true, true), 165),
-            (("the first layout", false, false), 213),
-            (("the first layout", true, false), 165),
+            ((false, false), 2_598),
+            ((false, true), 2_072),
+            ((true, false), 2_838),
+            ((true, true), 1_760),
         ]
     );
 }
@@ -5481,58 +5366,52 @@ fn a_mint_moved_to_token_2022_is_declared_by_its_bytes() {
     for (what, more) in &apart {
         println!("{what}: {more:?}");
     }
-    assert_eq!(swaps, 240);
+    assert_eq!(swaps, 230);
     let apart: Vec<(&str, Vec<i64>)> = apart
         .into_iter()
         .map(|(what, more)| (what, more.into_iter().collect()))
         .collect();
-    // A transfer under Token-2022 from or to a vault of no extension
-    // burns 120 units under its mint's number; the look through a mint
-    // with room for extensions and none 3 under its 113; and two bytes
-    // after the last extension end it 11 sooner than four. And the leg
-    // declares the trader's account of the mint at its costliest, which
-    // as made burns nothing more: 269 units more to it under Token-2022,
-    // 327 more from it (334, against 7 under SPL Token).
+    // The transfers burn 120 units a side under their mint's number, and
+    // the leg declares the trader's account of the mint at its costliest,
+    // which as made burns nothing more: 269 units more to it under
+    // Token-2022, 327 more from it (334, against 7 under SPL Token). On a
+    // mint with bytes for extensions a swap comes some 420 units less under
+    // its number than on one with none.
     assert_eq!(
         apart,
         [
-            ("of no extension", vec![389, 447]),
-            ("with one extension", vec![389, 447]),
-            (
-                "with one extension and eight bytes after it",
-                vec![389, 447]
-            ),
-            ("with one extension and two bytes after it", vec![400, 458]),
-            ("with room for extensions and none", vec![392, 450]),
+            ("of no extension", vec![412, 470]),
+            ("with one extension", vec![-7, 51]),
+            ("with one extension and eight bytes after it", vec![4, 62]),
+            ("with one extension and two bytes after it", vec![12, 70]),
+            ("with room for extensions and none", vec![-15, 43]),
         ]
     );
 }
 
-/// **The swap that set each of the module's own numbers comes a hundred
-/// units under it.** Each number is the most a swap of its kind burnt in
-/// the search at the largest numbers, its transfers and its looks taken
-/// off, and a hundred units; here is the state and the swap that set it,
-/// each run again, and held to coming under its leg by those hundred
-/// units and by what its transfers burn under their mints' numbers, to
+/// **The swap that set each of the module's own numbers comes under it.**
+/// Each number is the most a swap of its kind burnt in the search at the
+/// largest numbers, its transfers and its looks taken off, and a hundred
+/// units, on the build before the one mainnet runs since slot
+/// 484,841,442, which burns less; here is the state and the swap that set
+/// it, each run again on today's, and how far under its number it comes is
+/// pinned, with what its transfers burn under their mints' numbers, to
 /// the unit. A pool with neither a dynamic fee nor compounding: the
 /// schedule in price whose mint is under Token-2022, at a half of its
 /// range and the most liquidity, 2^60 of SOL in, the output pinned at
 /// what that pays. With a dynamic fee: the schedule that steps down by a
 /// power in time, its exponent at 4,095 periods, at a half of its range
-/// and a 2^24th of the most liquidity; the same of the first layout,
-/// which sets the first layout's number. Compounding, and with both: the
+/// and a 2^24th of the most liquidity. Compounding, and with both: the
 /// constant products of 2^40 and 2^20, and of 2^20 and 2^40, 2^62 in.
 ///
-/// The hundred is past what the leg declares for the trader's two
+/// How far under is past what the leg declares for the trader's two
 /// accounts at their costliest, which as the token programs make them
 /// burn nothing more. Each swap is then sent again with the accounts at
 /// their costliest ([`Bench::costliest_own`], the one it takes from
 /// allowed exactly what it takes), and how far under its leg it burnt is
-/// pinned: some hundreds of units nearer on the schedule in price, whose
-/// mint under Token-2022 is the recipient's; without the count of the
-/// accounts it is past.
+/// pinned.
 #[test]
-fn the_swap_that_set_each_number_comes_a_hundred_under_it() {
+fn the_swap_that_set_each_number_comes_under_it() {
     let half = "at 0.5 of its range";
     let mut found = Vec::new();
     for (kind, case_name, label, size, mode) in [
@@ -5547,15 +5426,6 @@ fn the_swap_that_set_each_number_comes_a_hundred_under_it() {
             "a dynamic fee",
             "schedule-exponential-time",
             format!("{half}, a 2^24th of the most liquidity, its periods at 4,095"),
-            0,
-            Mode::ExactOut,
-        ),
-        (
-            "a dynamic fee, the first layout",
-            "schedule-exponential-time",
-            format!(
-                "{half}, a 2^24th of the most liquidity, its periods at 4,095, of the first layout"
-            ),
             0,
             Mode::ExactOut,
         ),
@@ -5632,19 +5502,25 @@ fn the_swap_that_set_each_number_comes_a_hundred_under_it() {
     // By kind: how far the swap's own part came under its number, its
     // leg's number, what it burnt, how far its transfers came under
     // their mints', its size and whether token a went in.
-    let most = u64::MAX / 2;
     assert_eq!(
         found,
         [
-            ("neither", (100, 19_795, 19_241, 120, 1 << 60, false), 276),
-            ("a dynamic fee", (100, 21_458, 21_293, 0, most, false), 158),
             (
-                "a dynamic fee, the first layout",
-                (100, 25_891, 25_726, 0, most, false),
-                158
+                "neither",
+                (2_138, 19_795, 17_203, 120, 1 << 60, false),
+                2_314
             ),
-            ("compounding", (100, 32_131, 31_966, 0, 1 << 62, false), 158),
-            ("both", (100, 32_178, 32_013, 0, 1 << 62, false), 158),
+            (
+                "a dynamic fee",
+                (2_773, 21_458, 18_620, 0, 1 << 62, false),
+                2_831
+            ),
+            (
+                "compounding",
+                (2_007, 32_131, 30_059, 0, 1 << 62, false),
+                2_065
+            ),
+            ("both", (1_699, 32_178, 30_414, 0, 1 << 62, false), 1_757),
         ]
     );
 }

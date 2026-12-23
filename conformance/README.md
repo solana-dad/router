@@ -263,32 +263,32 @@ Not proved: a swap on a proposal's own markets, which trade that proposal's toke
 
 `tests/meteora_damm_v2.rs`, on sixteen pools.
 
-Also proved: time-, slot- and price-scheduled fees and the dynamic fee; constant-product pools at the edge of tracking nothing; every point where the program's arithmetic stops a swap; the rate limiter; Token-2022 transfer fees; pools of the first layout.
+Also proved: time-, slot- and price-scheduled fees and the dynamic fee; constant-product pools at the edge of tracking nothing; every point where the program's arithmetic stops a swap; the rate limiter; Token-2022 transfer fees; a pool from before the tracked amounts, refused by the module and by the program.
 
 Not proved: a swap giving token b inside the rate limiter's window (not priced); a frozen vault (the quote reads no vault and keeps its number; the program refuses with `AccountFrozen`); the program's partial-fill swap (never built); the state a swap leaves; disabled, not-yet-open and first-layout pools are written states; mints with a transfer hook; unknown pool kinds (not opened).
 
 | Case | Recorded at slot | What it is for |
 |---|---|---|
-| `meteora-damm-v2-both-token` | 469,231,985 | the fee taken from the output of a swap, a flat 0.12% |
-| `meteora-damm-v2-only-b` | 469,232,667 | the fee taken in token b, a flat 1.01% |
-| `meteora-damm-v2-compounding` | 469,232,733 | a pool priced on a constant product that puts a share of its fee back into what it tracks, opened by slot |
-| `meteora-damm-v2-compounding-dynamic` | 469,232,792 | another, with a dynamic fee |
-| `meteora-damm-v2-compounding-price-schedule` | 469,232,851 | another, with an exponential schedule in price |
-| `meteora-damm-v2-high-fee` | 469,231,942 | a flat 50%, and a vault of token b that holds more than three times what the pool tracks |
-| `meteora-damm-v2-dynamic-fee` | 469,232,905 | a flat 50% and a dynamic fee, its accumulator above zero |
-| `meteora-damm-v2-fee-99` | 469,233,012 | a flat 99%, token a under Token-2022 |
-| `meteora-damm-v2-transfer-fee` | 469,232,956 | token a is a mint that withholds a transfer fee |
-| `meteora-damm-v2-schedule-exponential-slot` | 469,233,066 | an exponential schedule counted in slots, on a pool whose fee stops at 50% |
-| `meteora-damm-v2-schedule-exponential-time` | 469,233,129 | an exponential schedule counted in seconds |
-| `meteora-damm-v2-schedule-linear-slot` | 469,233,196 | a linear schedule counted in slots |
-| `meteora-damm-v2-schedule-linear-time` | 469,233,256 | a linear schedule counted in seconds, no dynamic fee |
-| `meteora-damm-v2-price-schedule` | 469,233,311 | a linear schedule in price, the fee in token b |
-| `meteora-damm-v2-price-schedule-both-token` | 469,233,367 | a linear schedule in price, the fee from the output, token a under Token-2022 |
-| `meteora-damm-v2-rate-limiter` | 469,233,431 | the rate limiter, a dynamic fee, and a mint that withholds a transfer fee |
+| `meteora-damm-v2-both-token` | 484,867,859 | the fee taken from the output of a swap, a flat 0.12% |
+| `meteora-damm-v2-only-b` | 484,868,758 | the fee taken in token b, a flat 1.01% |
+| `meteora-damm-v2-compounding` | 484,867,987 | a pool priced on a constant product that puts a share of its fee back into what it tracks, opened by slot |
+| `meteora-damm-v2-compounding-dynamic` | 484,868,122 | another, with a dynamic fee |
+| `meteora-damm-v2-compounding-price-schedule` | 484,868,248 | another, with an exponential schedule in price |
+| `meteora-damm-v2-high-fee` | 484,868,630 | a flat 50%, and a vault of token b that holds more than three times what the pool tracks |
+| `meteora-damm-v2-dynamic-fee` | 484,868,373 | a flat 50% and a dynamic fee, its accumulator above zero |
+| `meteora-damm-v2-fee-99` | 484,868,500 | a flat 99%, token a under Token-2022 |
+| `meteora-damm-v2-transfer-fee` | 484,869,810 | token a is a mint that withholds a transfer fee |
+| `meteora-damm-v2-schedule-exponential-slot` | 484,869,294 | an exponential schedule counted in slots, on a pool whose fee stops at 50% |
+| `meteora-damm-v2-schedule-exponential-time` | 484,869,427 | an exponential schedule counted in seconds |
+| `meteora-damm-v2-schedule-linear-slot` | 484,869,555 | a linear schedule counted in slots |
+| `meteora-damm-v2-schedule-linear-time` | 484,869,683 | a linear schedule counted in seconds, no dynamic fee |
+| `meteora-damm-v2-price-schedule` | 484,868,885 | a linear schedule in price, the fee in token b |
+| `meteora-damm-v2-price-schedule-both-token` | 484,869,031 | a linear schedule in price, the fee from the output, token a under Token-2022 |
+| `meteora-damm-v2-rate-limiter` | 484,869,164 | the rate limiter, a dynamic fee, and a mint that withholds a transfer fee |
 
 | Program | Deployed at slot | SHA-256 of the executable |
 |---|---|---|
-| Meteora DAMM v2 | 457,080,014 | `ca7a32627e284798de74eab2c8c3fe5c904c02b282f93a3314d5ad5bc92e5a67` |
+| Meteora DAMM v2 | 484,841,442 | `d4fc8fcaab6d71d1515be7350324d5b767ccc3a68d16fd272809503b79e3c72f` |
 
 ### Meteora DBC
 

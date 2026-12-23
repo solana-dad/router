@@ -2125,10 +2125,10 @@ mod meteora_damm_v2 {
                 ways: 32,
                 answered: 3_121,
                 refused: 0,
-                quoted: 2_649,
-                pinned: 1_933,
-                within_10_ppm: 17,
-                within_100_ppm: 28,
+                quoted: 2_621,
+                pinned: 1_928,
+                within_10_ppm: 16,
+                within_100_ppm: 25,
                 told: 28,
             }
         );
@@ -2183,7 +2183,7 @@ mod meteora_damm_v2 {
         }
         assert_eq!(
             (swaps, shallow, products, across_a_fee),
-            (28, 4, 6, 3),
+            (27, 5, 6, 3),
             "swaps run, ways too shallow for one; those on a constant product, and those across \
              a mint that withholds"
         );
@@ -2213,7 +2213,7 @@ mod meteora_damm_v2 {
     ///   less than its cost, and the ladder is held to the contract's
     ///   page between the amounts the pool moves;
     /// - the program pays the quote of fourteen swaps to the atom, the
-    ///   four of a billion atoms 18,091 each, and refuses each asked for
+    ///   four of a billion atoms 13,981 each, and refuses each asked for
     ///   an atom more than its amount is worth.
     ///
     /// A mint that withholds all of a transfer with no maximum lets
@@ -2241,7 +2241,7 @@ mod meteora_damm_v2 {
             (100, 10_000_000),
         ];
         let (mut worth_by_hand, mut cost_by_hand, mut quoted_under, mut pinned_over) = (0, 0, 0, 0);
-        let (mut ran, mut for_18_091) = (0, 0);
+        let (mut ran, mut for_13_981) = (0, 0);
         for (bps, maximum) in states {
             let bench = rewritten(&opened.bench, &taxed, bps, maximum);
             let pool = again(&MODULE, &opened, &bench);
@@ -2330,7 +2330,7 @@ mod meteora_damm_v2 {
                 refuses_more(&bench, &*pool, &input, amount, worth + 1)
                     .unwrap_or_else(|why| panic!("{what}: {amount} of {input}: {why}"));
                 ran += 1;
-                for_18_091 += u32::from(input == taxed && paid.quoted.amount == 18_091);
+                for_13_981 += u32::from(input == taxed && paid.quoted.amount == 13_981);
             }
         }
         assert_eq!(
@@ -2340,11 +2340,11 @@ mod meteora_damm_v2 {
                 quoted_under,
                 pinned_over,
                 ran,
-                for_18_091
+                for_13_981
             ),
-            (1_260, 1_260, 1_031, 735, 14, 4),
+            (1_260, 1_260, 1_027, 723, 14, 4),
             "answers and costs worked by hand; quotes held under the answer and pinned quotes \
-             over the cost; swaps run on the program, and those paid 18,091"
+             over the cost; swaps run on the program, and those paid 13,981"
         );
 
         // All of every transfer: nothing trades across the mint.
@@ -5189,28 +5189,28 @@ mod guard {
         assert_eq!(
             all,
             Measures {
-                trades: 45_824,
-                measured: 45_469,
+                trades: 45_836,
+                measured: 45_481,
                 unmeasured: 355,
                 cut_across_a_mint_that_withholds: 277,
-                cut: 2_443,
+                cut: 2_467,
                 cut_and_served_as_a_number: 128,
                 most_read_as_a_number: 4_890,
                 least_read_now: 6_238,
-                forward_alone: 513,
-                backward_less: 4_543,
-                decided_otherwise_backward: 2,
-                by_the_probe: 35_881,
-                not_by_the_probe: 9_588,
-                served: 32_477,
+                forward_alone: 515,
+                backward_less: 4_550,
+                decided_otherwise_backward: 1,
+                by_the_probe: 35_887,
+                not_by_the_probe: 9_594,
+                served: 32_490,
                 over_the_fee: 897,
-                over_the_impact: 12_095,
+                over_the_impact: 12_094,
                 furthest_under: 8_292,
                 furthest_under_of_a_large_probe: 1_148,
                 over_ten_on_the_thin_ways: 360,
                 furthest_under_of_a_large_probe_that_moves_nothing: 6,
-                dust: 7_060,
-                dust_not_by_the_probe: 6_345,
+                dust: 7_048,
+                dust_not_by_the_probe: 6_334,
                 beaten: 603,
                 probes_beaten: 1_540,
                 at_the_answer: 2_486,
