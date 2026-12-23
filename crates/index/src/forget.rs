@@ -430,7 +430,7 @@ impl Graph {
         // A state built before the clock was held has no spot: worked out
         // now, while the state is here, so that what is kept bounds the
         // pool asleep.
-        let mut spot = state.spot;
+        let mut spot = state.spots();
         match dad_search::market::Market::clock(index) {
             Some(clock) => {
                 for side in 0..2 {
@@ -516,7 +516,7 @@ impl Graph {
             return false;
         }
         asleep.depth = state.depth;
-        asleep.spot = state.spot;
+        asleep.spot = state.spots();
         asleep.status = state.status.clone();
         drop(state);
         // Opened before the clock was held: no spot yet, worked out with
@@ -696,7 +696,7 @@ impl Index {
         let Some(state) = self.open_asleep(&asleep) else {
             return;
         };
-        let spot = state.spot;
+        let spot = state.spots();
         drop(state);
         let again = Asleep {
             key: asleep.key,

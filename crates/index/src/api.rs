@@ -291,6 +291,7 @@ impl Index {
                 raised: AtomicU64::new(0),
                 unbound,
                 ladders: AtomicU64::new(0),
+                spots: AtomicU64::new(0),
             }),
             counted,
             dir,
