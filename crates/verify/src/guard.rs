@@ -160,8 +160,8 @@ impl Running {
 pub enum Verdict {
     /// Every program runs a build it names.
     Verified = 0,
-    /// Every program runs a build it names or an operator accepts, and an
-    /// operator's at least one.
+    /// Every program runs a build it names, an operator accepts or the
+    /// caller proved ([`Guard::proved`]), and one of the last two at least.
     Accepted = 1,
     /// A program runs a build no list accepts, or one not known yet.
     Unverified = 2,
@@ -311,12 +311,14 @@ pub struct Guard {
 /// build to run: not read, not on chain, or no build in its account.
 const MISSING: u8 = 1 << 2;
 
-/// **What the guard holds**, under its lock: each program's entry, and
-/// the builds an operator accepts.
+/// **What the guard holds**, under its lock: each program's entry, the
+/// builds an operator accepts, and those proved while it runs.
 #[derive(Debug)]
 struct Held {
     entries: Vec<Entry>,
     accept: Vec<[u8; 32]>,
+    /// The builds proved while the guard runs, each for one subject.
+    own: Vec<(usize, [u8; 32])>,
 }
 
 /// **What the guard holds of one program.**
@@ -405,6 +407,7 @@ impl Guard {
             held: Mutex::new(Held {
                 entries: vec![unread; programs.len()],
                 accept: accept.to_vec(),
+                own: Vec::new(),
             }),
             verdicts: followed
                 .iter()
@@ -618,6 +621,49 @@ impl Guard {
         true
     }
 
+    /// **Accepts `builds` for subject `subject` alone**, proved together by
+    /// the caller while the guard runs ([`Status::Accepted`]), or takes that
+    /// back where `proved` is not: the subject judged again under the lock
+    /// a write takes. A program several subjects follow stays unverified
+    /// for the others: what proved it was the one's own trades. Whether it
+    /// changed.
+    pub fn proved(&self, subject: usize, builds: &[[u8; 32]], proved: bool) -> bool {
+        let mut held = self.lock();
+        let mut changed = false;
+        for build in builds {
+            let at = held.own.iter().position(|own| *own == (subject, *build));
+            match (at, proved) {
+                (None, true) => held.own.push((subject, *build)),
+                (Some(at), false) => drop(held.own.swap_remove(at)),
+                _ => continue,
+            }
+            changed = true;
+        }
+        if changed {
+            self.judge_subject(&held, subject);
+        }
+        changed
+    }
+
+    /// **The builds subject `subject` runs that no list names**, proved
+    /// ([`Guard::proved`]) or not: each one's program, the build and the
+    /// slot it was written at. None while a program of it has no build
+    /// known: what it runs is not known whole.
+    pub fn unlisted(&self, subject: usize) -> Vec<(Address, [u8; 32], u64)> {
+        let held = self.lock();
+        let mut unlisted = Vec::new();
+        for (p, builds) in self.subjects.get(subject).into_iter().flatten() {
+            let Running::Build { slot, executable } = held.entries[*p as usize].running else {
+                return Vec::new();
+            };
+            let build = executable.sha256;
+            if !builds.contains(&build) && !held.accept.contains(&build) {
+                unlisted.push((self.programs[*p as usize].program, build, slot));
+            }
+        }
+        unlisted
+    }
+
     /// The builds an operator accepts now.
     pub fn accepted(&self) -> Vec<[u8; 32]> {
         self.lock().accept.clone()
@@ -670,7 +716,10 @@ impl Guard {
             };
             match held.entries[*p as usize].running {
                 Running::Build { executable, .. } if builds.contains(&executable.sha256) => {}
-                Running::Build { executable, .. } if held.accept.contains(&executable.sha256) => {
+                Running::Build { executable, .. }
+                    if held.accept.contains(&executable.sha256)
+                        || held.own.contains(&(subject, executable.sha256)) =>
+                {
                     accepted = true;
                 }
                 Running::Build { slot, executable } => {
@@ -1034,6 +1083,47 @@ mod tests {
                 why: Why::Build,
             })
         );
+    }
+
+    /// **A build proved while the guard runs is the one subject's**: the
+    /// other that follows the program stays unverified, and it is gone
+    /// once taken back, once the program is written again, and once a list
+    /// names it.
+    #[test]
+    fn a_build_proved_is_accepted_for_its_subject_alone() {
+        let g = guard(&[]);
+        deploy(&g, data_of(1), 10, 5);
+        assert!(g.unlisted(0).is_empty(), "a program of it is not read");
+        deploy(&g, data_of(2), 99, 5);
+        deploy(&g, key(3), 30, 5);
+        let runs = |b, slot| vec![(key(2), build(b), slot)];
+        assert_eq!(g.unlisted(0), runs(99, 5));
+        assert!(g.proved(0, &[build(99)], true) && !g.proved(0, &[build(99)], true));
+        assert_eq!(
+            [g.verdict(0), g.verdict(1)],
+            [Verdict::Accepted, Verdict::Unverified]
+        );
+        assert_eq!(g.unlisted(0), runs(99, 5));
+
+        deploy(&g, data_of(2), 98, 6);
+        assert_eq!(g.verdict(0), Verdict::Unverified);
+        deploy(&g, data_of(2), 99, 7);
+        assert_eq!(g.verdict(0), Verdict::Accepted);
+
+        assert!(g.accept(&[build(99)]));
+        assert!(g.unlisted(0).is_empty(), "a list names it");
+        assert_eq!(g.verdict(0), Verdict::Accepted);
+        assert!(g.accept(&[]));
+        assert!(g.proved(0, &[build(99)], false) && !g.proved(0, &[build(99)], false));
+        assert_eq!(g.verdict(0), Verdict::Unverified);
+
+        // Two of its programs new: accepted with both proved, not with one.
+        deploy(&g, data_of(1), 97, 8);
+        assert_eq!(g.unlisted(0).len(), 2);
+        g.proved(0, &[build(99)], true);
+        assert_eq!(g.verdict(0), Verdict::Unverified);
+        g.proved(0, &[build(97), build(99)], true);
+        assert_eq!(g.verdict(0), Verdict::Accepted);
     }
 
     /// **The length of each program's account is the last write's**, for a

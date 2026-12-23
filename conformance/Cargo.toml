@@ -19,6 +19,8 @@ publish = false
 [dependencies]
 # Whole numbers past a u128: a rate is multiplied out to hold an answer to.
 dad-num = { path = "../crates/num" }
+# What readiness says of a venue, of the router whole.
+dad-api = { path = "../crates/api" }
 # A route as the transaction the router builds, run here on the venues'
 # programs and the `swap` program.
 dad-assembler = { path = "../crates/assembler" }
@@ -26,9 +28,14 @@ dad-assembler = { path = "../crates/assembler" }
 dad-decode = { path = "../crates/decode" }
 # The simulator also accepts pool frames saved from the feed.
 dad-frame = { path = "../crates/frame" }
+# The router whole, and its modules: a build it proves by itself.
+dad-modules = { path = "../crates/modules" }
+dad-router = { path = "../crates/router" }
 # The guard a trade is held to: its impact is measured here against the
 # modules' spot answers, on every recorded pool.
 dad-search = { path = "../crates/search" }
+# The feed and the node the bench is to that router.
+dad-source = { path = "../crates/source" }
 # The admin tool: a module's row and the instructions that write it, on a
 # deploy of the bench's own.
 dad-swap-admin = { path = "../program/admin" }

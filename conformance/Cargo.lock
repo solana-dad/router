@@ -110,6 +110,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "arc-swap"
+version = "1.9.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "84a22b5d51209f6de83d37a0b33d320acb8da88823e42a94c075140708f032a5"
+dependencies = [
+ "rustversion",
+]
+
+[[package]]
 name = "ark-bn254"
 version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -747,6 +756,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "dad-api"
+version = "0.2.0"
+dependencies = [
+ "dad-assembler",
+ "dad-search",
+ "dad-token",
+ "dad-tx",
+ "dad-venue",
+ "dad-wire",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "dad-assembler"
 version = "0.2.0"
 dependencies = [
@@ -759,14 +782,38 @@ dependencies = [
 ]
 
 [[package]]
+name = "dad-budget"
+version = "0.1.0"
+
+[[package]]
+name = "dad-cells"
+version = "0.1.0"
+dependencies = [
+ "arc-swap",
+]
+
+[[package]]
+name = "dad-cold"
+version = "0.2.0"
+dependencies = [
+ "dad-budget",
+ "dad-source",
+ "dad-venue",
+]
+
+[[package]]
 name = "dad-conformance"
 version = "0.1.0"
 dependencies = [
+ "dad-api",
  "dad-assembler",
  "dad-decode",
  "dad-frame",
+ "dad-modules",
  "dad-num",
+ "dad-router",
  "dad-search",
+ "dad-source",
  "dad-swap-admin",
  "dad-token",
  "dad-tx",
@@ -869,8 +916,134 @@ dependencies = [
 ]
 
 [[package]]
+name = "dad-index"
+version = "0.2.0"
+dependencies = [
+ "dad-budget",
+ "dad-cells",
+ "dad-cold",
+ "dad-ingest",
+ "dad-metrics",
+ "dad-search",
+ "dad-store",
+ "dad-token",
+ "dad-venue",
+]
+
+[[package]]
+name = "dad-ingest"
+version = "0.2.0"
+dependencies = [
+ "dad-source",
+ "dad-store",
+ "dad-token",
+]
+
+[[package]]
+name = "dad-metrics"
+version = "0.1.0"
+
+[[package]]
+name = "dad-modules"
+version = "0.2.0"
+dependencies = [
+ "dad-router",
+ "dad-venue-add-decimals",
+ "dad-venue-aldrin",
+ "dad-venue-archer",
+ "dad-venue-bankineco",
+ "dad-venue-bonkswap",
+ "dad-venue-boop-fun",
+ "dad-venue-byreal",
+ "dad-venue-crema",
+ "dad-venue-deriverse",
+ "dad-venue-dexlab",
+ "dad-venue-dlmm-pro",
+ "dad-venue-fluxbeam",
+ "dad-venue-gavel",
+ "dad-venue-guacswap",
+ "dad-venue-heaven",
+ "dad-venue-helium",
+ "dad-venue-huma",
+ "dad-venue-hylo-exchange",
+ "dad-venue-jup-earn",
+ "dad-venue-juplend",
+ "dad-venue-manifest",
+ "dad-venue-memefun",
+ "dad-venue-metadao",
+ "dad-venue-meteora-damm-v1",
+ "dad-venue-meteora-damm-v2",
+ "dad-venue-meteora-dbc",
+ "dad-venue-meteora-dlmm",
+ "dad-venue-moonit",
+ "dad-venue-omnipair",
+ "dad-venue-openbook-v2",
+ "dad-venue-orca-v1",
+ "dad-venue-orca-v2",
+ "dad-venue-orca-whirlpool",
+ "dad-venue-pancakeswap",
+ "dad-venue-penguin",
+ "dad-venue-perena",
+ "dad-venue-pumpfun",
+ "dad-venue-pumpswap",
+ "dad-venue-raydium-clmm",
+ "dad-venue-raydium-cpmm",
+ "dad-venue-raydium-launchlab",
+ "dad-venue-raydium-v4",
+ "dad-venue-rise",
+ "dad-venue-saber",
+ "dad-venue-sanctum-infinity",
+ "dad-venue-sanctum-multi",
+ "dad-venue-sanctum-single",
+ "dad-venue-sanctum-sols",
+ "dad-venue-saros",
+ "dad-venue-saros-dlmm",
+ "dad-venue-scale-amm",
+ "dad-venue-sendfun-amm",
+ "dad-venue-sendfun-launchpad",
+ "dad-venue-solayer",
+ "dad-venue-stabble-clmm",
+ "dad-venue-stabble-stable",
+ "dad-venue-stabble-weighted",
+ "dad-venue-stableswap",
+ "dad-venue-stake-pool",
+ "dad-venue-stepn",
+ "dad-venue-token-swap",
+ "dad-venue-trends",
+ "dad-venue-vault-liquid",
+ "dad-venue-virtuals",
+ "dad-venue-voltr",
+ "dad-venue-xorca",
+]
+
+[[package]]
 name = "dad-num"
 version = "0.1.1"
+
+[[package]]
+name = "dad-router"
+version = "0.2.0"
+dependencies = [
+ "dad-api",
+ "dad-assembler",
+ "dad-budget",
+ "dad-cells",
+ "dad-cold",
+ "dad-decode",
+ "dad-index",
+ "dad-ingest",
+ "dad-metrics",
+ "dad-search",
+ "dad-selfcheck",
+ "dad-source",
+ "dad-store",
+ "dad-token",
+ "dad-tx",
+ "dad-venue",
+ "dad-verify",
+ "dad-wire",
+ "solana-address 2.6.1",
+]
 
 [[package]]
 name = "dad-search"
@@ -880,6 +1053,36 @@ dependencies = [
  "dad-token",
  "dad-tx",
  "dad-venue",
+]
+
+[[package]]
+name = "dad-selfcheck"
+version = "0.2.0"
+dependencies = [
+ "dad-budget",
+ "dad-decode",
+ "dad-source",
+ "dad-venue",
+]
+
+[[package]]
+name = "dad-source"
+version = "0.2.0"
+dependencies = [
+ "dad-cells",
+ "dad-venue",
+]
+
+[[package]]
+name = "dad-store"
+version = "0.2.0"
+dependencies = [
+ "dad-budget",
+ "dad-cells",
+ "dad-source",
+ "dad-token",
+ "dad-venue",
+ "dad-wire",
 ]
 
 [[package]]
@@ -2624,6 +2827,12 @@ checksum = "cfcb3a22ef46e85b45de6ee7e79d063319ebb6594faafcf1c225ea92ab6e9b92"
 dependencies = [
  "semver",
 ]
+
+[[package]]
+name = "rustversion"
+version = "1.0.23"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
 name = "scopeguard"

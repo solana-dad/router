@@ -302,6 +302,11 @@ impl Creation {
     }
 }
 
+/// **What a leg through a build no list names is declared at least over its
+/// model** ([`LegUnits::unlisted`]): an upgrade's own overhead, as one more
+/// event a swap.
+pub const COMPUTE_UNITS_UNLISTED: u32 = 5_000;
+
 /// What one leg brings to the compute limit
 /// ([`dad_venue::Leg::compute_units`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -339,6 +344,23 @@ impl LegUnits {
             LegUnits::Unknown
         } else {
             LegUnits::Model(leg.compute_units)
+        }
+    }
+
+    /// **The leg of a venue whose program runs a build no list names**:
+    /// what its model says, which knows another build, and a quarter of it
+    /// and [`COMPUTE_UNITS_UNLISTED`] more. A build that takes less than
+    /// it is declared costs its signer nothing but the priority of the
+    /// difference; one that takes more, the whole fee.
+    pub fn unlisted(self) -> LegUnits {
+        let more = |units: u32| {
+            let quarter = units.saturating_add(units / 4);
+            quarter.saturating_add(COMPUTE_UNITS_UNLISTED)
+        };
+        match self {
+            LegUnits::Model(units) => LegUnits::Model(more(units)),
+            LegUnits::Walked(units) => LegUnits::Walked(more(units)),
+            LegUnits::Unknown => LegUnits::Unknown,
         }
     }
 }
@@ -556,6 +578,17 @@ mod tests {
             bump,
             token_program: TOKEN_PROGRAM,
         }
+    }
+
+    /// A leg of a build no list names is declared a quarter and 5,000
+    /// more; one not known stays so.
+    #[test]
+    fn a_leg_of_a_build_not_listed_is_declared_more() {
+        assert_eq!(LegUnits::Model(80_000).unlisted(), LegUnits::Model(105_000));
+        assert_eq!(LegUnits::Walked(400).unlisted(), LegUnits::Walked(5_500));
+        assert_eq!(LegUnits::Unknown.unlisted(), LegUnits::Unknown);
+        let most = LegUnits::Model(u32::MAX).unlisted();
+        assert_eq!(most, LegUnits::Model(u32::MAX));
     }
 
     /// The legs' units, what each creation burns, and a fifth more.

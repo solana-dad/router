@@ -1,11 +1,14 @@
 # Every crate the conformance workspace depends on directly, and why. The
 # gate holds this list as it holds the main workspace's.
-
+dad-api                 # what readiness says of a venue, of the router whole
 dad-assembler           # a route as the router builds it, run on the venues' programs and the swap program
 dad-decode              # the trade decoder, which reads a transaction of the bench back
 dad-frame               # the wire of a saved pool notification, read by simulate
+dad-modules             # the modules of the router whole
 dad-num                 # whole numbers past a u128: a spot rate is multiplied out, with no division, to hold an answer to
+dad-router              # the router whole, on a feed and a node that are the bench
 dad-search              # the guard's measure of a trade's impact, held against the modules' spot answers on every recorded pool
+dad-source              # the feed and the node the bench is to it
 dad-swap-admin          # the admin tool's rows and instructions, rehearsed on a deploy of the bench's own
 dad-token               # the token programs' addresses and rules, as the modules read them
 dad-tx                  # the bench sends the bytes this crate writes, under the limits it declares

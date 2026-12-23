@@ -226,6 +226,15 @@ impl Follow {
         true
     }
 
+    /// **`builds` proved for the subject at `place`, or no longer**
+    /// ([`Guard::proved`]), and what runs after a change of a verdict run.
+    pub fn proved(&self, place: usize, builds: &[[u8; 32]], proved: bool) {
+        if self.0.guard.proved(place, builds, proved) {
+            (self.0.after)(&self.0.guard);
+            self.signal();
+        }
+    }
+
     /// Wakes the task that keeps readiness, once the router runs.
     pub fn signal(&self) {
         if let Some(kept) = lock(&self.0.kept).as_ref() {
@@ -689,6 +698,18 @@ impl Verify {
         })
     }
 
+    /// The guard and what follows it: what the router's own proof of a
+    /// build asks and tells ([`super::trial`]).
+    pub fn follow(&self) -> &Follow {
+        &self.follow
+    }
+
+    /// What a request loads of the guard: the programs' lengths a build
+    /// counts.
+    pub fn images(&self) -> Vec<(Address, u32)> {
+        self.guarded().images.clone()
+    }
+
     /// Whether `key` holds the code of a program the guard follows.
     pub fn follows(&self, key: &Address) -> bool {
         self.follow.follows(key)
@@ -1103,16 +1124,20 @@ impl Router {
     }
 
     /// **Says `unverified` on every step of `routes`** (an answer's)
-    /// whose venue is: a route served under `warn` through a venue whose
-    /// program changed.
+    /// whose venue is: a route served through a venue whose program changed,
+    /// under `warn` or on this router's own proof of its build
+    /// (`verify.own_proof`). A build declares such a step more compute than
+    /// its model says.
     pub fn mark_unverified(&self, routes: &mut [Route]) {
         let unverified = self.held().unverified;
-        if unverified.is_empty() {
+        let own = self.ctx.tasks.trial.own();
+        let own = own.map_or(VenueSet::NONE, |own| own.venues);
+        if unverified.is_empty() && own.is_empty() {
             return;
         }
         for route in routes.iter_mut() {
             for step in route.steps.iter_mut() {
-                step.unverified |= unverified.has(step.venue);
+                step.unverified |= unverified.has(step.venue) || own.has(step.venue);
             }
         }
     }
@@ -1125,7 +1150,8 @@ impl Router {
     pub fn pinned_through(&self, plan: &PinnedRoutes) -> Result<(), (Code, String)> {
         let held_out = self.held().held_out;
         let red = self.ctx.tasks.selfcheck.held_out();
-        if held_out.is_empty() && red.is_empty() {
+        let own = self.ctx.tasks.trial.own();
+        if held_out.is_empty() && red.is_empty() && own.is_none() {
             return Ok(());
         }
         let venues = self.ctx.registry.venues();
@@ -1133,7 +1159,8 @@ impl Router {
             let at = venues.iter().position(|v| v.info().id == step.venue);
             if let Some(at) = at {
                 let ix = VenueIx(u16::try_from(at).unwrap_or(u16::MAX));
-                if held_out.has(ix) {
+                let own = own.as_ref().is_some_and(|own| !own.serves(ix, &step.pool));
+                if held_out.has(ix) || own {
                     return Err((Code::VenueUnverified, venues[at].info().name.to_string()));
                 }
                 if red.has(ix) {
@@ -2066,5 +2093,122 @@ mod tests {
         assert!(whole.contains(&data_of(&SECOND)), "{whole:?}");
         assert!(!whole.contains(&data()), "read whole: {whole:?}");
         router.stop();
+    }
+
+    /// A node whose venue of two programs runs the first new, and the
+    /// second too where `both`.
+    fn upgraded(both: bool) -> Arc<Node> {
+        let node = Arc::new(Node::default());
+        let made = Made::reference();
+        node.put(made.config, made.config_account(&[], false));
+        node.put(made.data, made.kit_data(1));
+        node.put(data_of(&LOADS), code_of(LOADS, Some(4), 1));
+        node.put(data_of(&LOADED), code_of(LOADED, both.then_some(5), 1));
+        node.at(3);
+        node
+    }
+
+    /// **A venue whose two programs are new comes back**, on one proof of
+    /// both, and stays (red: each program on trial by itself, the proof of
+    /// one taken back as the other's begins).
+    #[test]
+    fn a_venue_of_two_new_programs_comes_back_on_one_proof() {
+        for both in [false, true] {
+            let router = router(vec![Module::new(&LOADS_VENUE)], on(true), &upgraded(both));
+            let trial = &router.ctx.tasks.trial;
+            assert!(wait(&router, |_| trial.listens()), "no case");
+            assert!(router.held_out().has(ME));
+            trial.shown(SECOND);
+            assert!(wait(&router, |r| !r.held_out().has(ME)), "both: {both}");
+            for _ in 0..30 {
+                std::thread::sleep(Duration::from_millis(50));
+                assert!(!router.held_out().has(ME), "out again, both: {both}");
+            }
+            router.stop();
+        }
+    }
+
+    /// **A wrong price outlives the router**: refused and stopped at once,
+    /// the next start does not serve the build it had proved before (red:
+    /// the file as it was before the refusal).
+    #[test]
+    fn a_refused_build_is_not_served_by_the_next_start() {
+        use crate::tasks::trial::Price;
+        let dir = folder("refused");
+        let node = upgraded(true);
+        let start = || {
+            let mut settings = on(true);
+            settings.state.dir = Some(dir.clone());
+            router(vec![Module::new(&LOADS_VENUE)], settings, &node)
+        };
+        let shown = |router: &Router| {
+            let trial = &router.ctx.tasks.trial;
+            assert!(wait(router, |_| trial.listens()), "no case");
+        };
+        let first = start();
+        shown(&first);
+        first.ctx.tasks.trial.shown(SECOND);
+        assert!(wait(&first, |r| !r.held_out().has(ME)));
+        first.stop();
+
+        let second = start();
+        assert!(wait(&second, |r| !r.held_out().has(ME)), "kept");
+        let wrong = Price::Wrong("quoted 5 and filled 4".into());
+        (second.ctx.tasks.trial).told(&second.ctx, 0, 100, SECOND, None, wrong);
+        assert!(second.held_out().has(ME));
+        second.stop();
+
+        let third = start();
+        shown(&third);
+        for _ in 0..30 {
+            std::thread::sleep(Duration::from_millis(50));
+            assert!(third.held_out().has(ME), "served though refused");
+        }
+        let said = third.ready().warnings.clone();
+        assert!(
+            said.iter().any(|w| w.code == Warning::BuildRefused),
+            "{said:?}"
+        );
+        third.stop();
+    }
+
+    /// **A wrong price told before the loop sees the new build** takes the
+    /// proof of the one before with it (red: the build before left accepted,
+    /// and with the program beside it back on a listed build the venue
+    /// served on a pair nobody proved).
+    #[test]
+    fn a_build_replaced_is_not_left_proved() {
+        use crate::tasks::trial::Price;
+        let router = router(vec![Module::new(&LOADS_VENUE)], on(true), &upgraded(true));
+        let trial = &router.ctx.tasks.trial;
+        assert!(wait(&router, |_| trial.listens()), "no case");
+        trial.shown(SECOND);
+        assert!(wait(&router, |r| !r.held_out().has(ME)));
+        let follow = router.ctx.tasks.verify.follow();
+        let put = |program: Address, fill, slot| {
+            let code = code_of(program, fill, slot);
+            follow.written(&write(data_of(&program), Some(&code), slot), Origin::Feed);
+            follow.hash_waiting();
+            assert!(wait(&router, |_| follow.guard().unlisted(0).len() == 2
+                || fill.is_none() && !follow.guard().unlisted(0).is_empty()));
+        };
+        put(LOADED, Some(6), 50);
+        let wrong = Price::Wrong("quoted 5 and filled 4".into());
+        trial.told(&router.ctx, 0, 100, SECOND, None, wrong);
+        std::thread::sleep(Duration::from_millis(1_500));
+        put(LOADS, None, 200);
+        put_one(follow, LOADED, 5, 201);
+        for _ in 0..30 {
+            std::thread::sleep(Duration::from_millis(50));
+            assert!(router.held_out().has(ME), "a pair nobody proved");
+        }
+        router.stop();
+    }
+
+    /// `program` written with build `fill`, and hashed.
+    fn put_one(follow: &Follow, program: Address, fill: u8, slot: u64) {
+        let code = code_of(program, Some(fill), slot);
+        follow.written(&write(data_of(&program), Some(&code), slot), Origin::Feed);
+        follow.hash_waiting();
     }
 }

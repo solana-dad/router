@@ -26,7 +26,7 @@ use crate::ready::{self, Readiness, Warm};
 use crate::settings::Settings;
 use crate::tasks::{
     chain::Chain, cold::Cold, crew::Crew, fresh::Fresh, repair::Repair, selfcheck::SelfCheck,
-    snapshot::Snapshot, stream::Streams, verify::Verify, Times,
+    snapshot::Snapshot, stream::Streams, trial::Trial, verify::Verify, Times,
 };
 use crate::threads::{FeedSink, Following, Running, Threads};
 use crate::Router;
@@ -412,6 +412,7 @@ pub(crate) fn begin(
         crew: Crew,
         selfcheck: SelfCheck::new(&settings, &registry, &modules)?,
         verify: Verify::new(&settings, &registry)?,
+        trial: Trial::new(&settings, &registry),
         streams: Streams::new(&settings),
         #[cfg(test)]
         more: inside.tasks,

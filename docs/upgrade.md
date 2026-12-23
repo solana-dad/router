@@ -142,6 +142,68 @@ is how many builds the operator accepts. The deploy of the `swap` program
 is held to its own builds the same way, with its own setting and a red of
 its own: see [the deploy](deploy.md).
 
+## A build the router proves itself
+
+Under `verify.on_unverified = stop`, with `verify.own_proof` on (the
+default), a venue held out for a build no list names comes back by itself,
+pool by pool, as this router sees that it trades on the new build. What it
+looks at is all after the upgrade:
+
+- **The prices.** Twenty trades of other people on the new build, five of
+  each side, each quoted to four atoms, the rounding, whatever the
+  self-check's bar forgives the venue. A trade counts where a basis point
+  less in moves the quote by more than that: in one of a few atoms, or one
+  that takes all a pool has, what the build charges does not show.
+- **Each pool.** A trade of each side on it judged so, and our own swaps on
+  it: from those trades, half of what the trader received traded back and a
+  tenth of what it gave traded again, exact in and, where the pool quotes
+  it, exact out. Each is built as any build is, through the `swap` program,
+  and run by the node with `simulateTransaction`: **nothing is signed or
+  sent**. It has to run with a tenth of its compute limit to spare.
+
+**Only the pools that showed it are served.** Any other pool of the venue
+is in no route, and a plan pinned through one is answered 409
+`venue_unverified`. An upgrade can refuse a kind of pool it took before:
+no trade lands on such a pool, and it stays out, without the router
+knowing why. A pool nobody trades waits for its first trade. The rest of
+the venue waits for no one: pools come in as they are shown, until a list
+names the build and the venue is served whole.
+
+While it lasts, `/ready` warns `own_proof:<venue>` with the pools in, each
+step through the venue says `unverified: true`, and each leg is declared a
+quarter and 5,000 compute units more than its model says, for the model
+was measured on the build before.
+
+A venue that loads two programs, both on builds no list names, proves them
+together.
+
+**A wrong price**, a fill of any size past the model's bar, takes the whole
+venue out at once, with the warning `build_refused:<venue>` and why, on
+trial or served. The pool it was on is never served on that build. The
+others are shown again from nothing, on ten times the trades: two hundred,
+fifty of each side; and on two thousand once a second pool priced wrong.
+**Our swaps** refuse the venue where one kind of them runs on no pool
+and fails on three, of two wallets, until one runs.
+
+What was proved is kept in `state.dir`, in the file `proved-builds`: a
+line for each pool, of the venue's identifier, the SHA-256 of the
+executable (two joined by `+` where both are new) and the pool's address,
+and `wrong` after it where the pool priced wrong. A router that starts
+again on it serves the pools shown at once, and those `wrong` never: where
+the module was at fault and not the build, take their lines out, the
+router stopped, or name the build. Without the file, all is proved again.
+
+What this does not prove: the token programs and the `swap` program; a
+venue whose trades the self-check cannot judge or the module quotes only
+nearly, or that nobody trades; and
+anything where the node serves no `simulateTransaction` or the feed no
+transactions. All of these stay held out, as with `verify.own_proof` off,
+until a build is accepted by hand.
+
+While a venue is on trial the self-check keeps the states of every pool,
+as with `selfcheck.sample = 1`, within `selfcheck.kept_mib`: a pool out of
+the sample would never be shown.
+
 ## Accepting a build without a restart
 
 `verify.accept` lists builds an operator accepts beside the ones the

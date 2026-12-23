@@ -80,7 +80,7 @@ const fn key(section: &'static str, key: &'static str, default: &'static str) ->
 
 /// **Every key there is**, in the order of `docs/settings.md` and of what
 /// the start prints.
-pub const KEYS: [Key; 67] = [
+pub const KEYS: [Key; 68] = [
     key("feed", "kind", "yellowstone"),
     key("feed", "url", DEFAULT_FEED),
     key("feed", "token", "none"),
@@ -161,6 +161,7 @@ pub const KEYS: [Key; 67] = [
     key("verify", "on_unverified", "stop"),
     key("verify", "accept", "none"),
     key("verify", "accept_file", "none"),
+    key("verify", "own_proof", "on"),
     key("log", "level", "info"),
     key("log", "quotes", "none"),
     key("log", "format", "json"),
@@ -495,6 +496,9 @@ pub struct Verify {
     /// A file of more builds accepted, read again while the router runs
     /// whenever what it holds changes.
     pub accept_file: Option<PathBuf>,
+    /// Whether a venue held for a build no list names comes back once the
+    /// router has proved it itself.
+    pub own_proof: bool,
 }
 
 /// `[log]`.
@@ -633,6 +637,7 @@ impl Default for Settings {
                 on_unverified: OnUnverified::Stop,
                 accept: Vec::new(),
                 accept_file: None,
+                own_proof: true,
             },
             log: Log {
                 level: LogLevel::Info,
@@ -1241,6 +1246,7 @@ impl Settings {
             ("selfcheck", "stop_on_red") => self.selfcheck.stop_on_red = switch(value)?,
             ("verify", "on_unverified") => self.verify.on_unverified = on_unverified(value)?,
             ("verify", "accept") => self.verify.accept = hashes(value)?,
+            ("verify", "own_proof") => self.verify.own_proof = switch(value)?,
             ("verify", "accept_file") => {
                 self.verify.accept_file = if unset(value) {
                     None
@@ -1414,6 +1420,7 @@ impl Settings {
             ("selfcheck", "stop_on_red") => switch(self.selfcheck.stop_on_red),
             ("verify", "on_unverified") => unverified(self.verify.on_unverified).to_string(),
             ("verify", "accept") => listed(&self.verify.accept, hex),
+            ("verify", "own_proof") => switch(self.verify.own_proof),
             ("verify", "accept_file") => self
                 .verify
                 .accept_file

@@ -691,11 +691,17 @@ pub enum Warning {
     /// The file of builds an operator accepts (`verify.accept_file`) no
     /// longer reads: the last list it read is kept.
     AcceptUnread,
+    /// A venue served on a build no list names, which the router proved
+    /// itself.
+    OwnProof,
+    /// A venue held out for a build the router's own proof refused: its
+    /// fills are not what the module quotes, or its swap fails.
+    BuildRefused,
 }
 
 impl Warning {
     /// Every warning, in the order of the variants.
-    pub const ALL: [Warning; 31] = [
+    pub const ALL: [Warning; 33] = [
         Warning::MemoryUnlimited,
         Warning::MemoryAccountedOnly,
         Warning::SubscriptionNarrowed,
@@ -727,6 +733,8 @@ impl Warning {
         Warning::SubscriptionUnanswered,
         Warning::TransactionsUnseen,
         Warning::AcceptUnread,
+        Warning::OwnProof,
+        Warning::BuildRefused,
     ];
 
     /// The warning's word. No wildcard.
@@ -763,6 +771,8 @@ impl Warning {
             Warning::SubscriptionUnanswered => "subscription_unanswered",
             Warning::TransactionsUnseen => "transactions_unseen",
             Warning::AcceptUnread => "accept_unread",
+            Warning::OwnProof => "own_proof",
+            Warning::BuildRefused => "build_refused",
         }
     }
 
@@ -775,7 +785,9 @@ impl Warning {
             | Warning::HeldOut
             | Warning::Probation
             | Warning::SelfcheckBlind
-            | Warning::RowMisnumbered => About::Venue,
+            | Warning::RowMisnumbered
+            | Warning::OwnProof
+            | Warning::BuildRefused => About::Venue,
             Warning::BoundNear => About::Part,
             Warning::MemoryUnlimited
             | Warning::MemoryAccountedOnly
@@ -1980,6 +1992,8 @@ mod tests {
                 "subscription_unanswered",
                 "transactions_unseen",
                 "accept_unread",
+                "own_proof",
+                "build_refused",
             ]
         );
         let named: Vec<_> = Warning::ALL
@@ -1998,6 +2012,8 @@ mod tests {
                 "selfcheck_blind:KitWalk",
                 "bound_near:KitWalk",
                 "row_misnumbered:KitWalk",
+                "own_proof:KitWalk",
+                "build_refused:KitWalk",
             ]
         );
     }

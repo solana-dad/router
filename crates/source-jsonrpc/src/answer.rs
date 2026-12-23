@@ -11,7 +11,7 @@ use std::borrow::Cow;
 use std::collections::HashSet;
 use std::fmt::Write;
 
-use dad_source::{Abilities, Blockhash, Read, ScanFilter};
+use dad_source::{Abilities, Blockhash, Read, ScanFilter, Simulated};
 use dad_venue::{Account, Address};
 use serde::de::IgnoredAny;
 use serde::Deserialize;
@@ -102,6 +102,20 @@ pub(crate) fn block_probe(id: u64) -> Vec<u8> {
         "getBlock",
         "[0,{\"commitment\":\"confirmed\",\"transactionDetails\":\"none\",\
          \"rewards\":false,\"maxSupportedTransactionVersion\":1}]",
+    )
+}
+
+/// `simulateTransaction` of `transaction` at `processed`: no signature
+/// checked, its blockhash the node's.
+pub(crate) fn simulation(id: u64, transaction: &[u8]) -> Vec<u8> {
+    request(
+        id,
+        "simulateTransaction",
+        &format!(
+            "[\"{}\",{{\"commitment\":\"processed\",\"encoding\":\"base64\",\
+             \"sigVerify\":false,\"replaceRecentBlockhash\":true}}]",
+            base64::encode(transaction)
+        ),
     )
 }
 
@@ -441,6 +455,33 @@ pub(crate) fn blockhash(l: Latest<'_>) -> Result<Blockhash, String> {
     })
 }
 
+/// `simulateTransaction`'s result: what failed as it is written, and the
+/// logs.
+#[derive(Deserialize)]
+pub(crate) struct Ran<'a> {
+    context: Context,
+    #[serde(borrow)]
+    value: RanValue<'a>,
+}
+
+#[derive(Deserialize)]
+struct RanValue<'a> {
+    #[serde(borrow)]
+    err: Option<&'a RawValue>,
+    logs: Option<Vec<String>>,
+    #[serde(rename = "unitsConsumed")]
+    units: Option<u64>,
+}
+
+pub(crate) fn simulated(ran: Ran<'_>) -> Simulated {
+    Simulated {
+        slot: ran.context.slot,
+        err: ran.value.err.map(|err| err.get().to_string()),
+        logs: ran.value.logs.unwrap_or_default(),
+        units: ran.value.units,
+    }
+}
+
 /// A fee of `getRecentPrioritizationFees`' result.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -525,6 +566,34 @@ mod tests {
             Reply::Result(m) => reads(keys, m),
             _ => Err("not a result".to_string()),
         }
+    }
+
+    /// A simulation's slot, what failed as it is written, its logs and its
+    /// units; and one that ran.
+    #[test]
+    fn a_simulation_is_read_with_what_failed() {
+        let ran = |value: &str| {
+            let json = format!(
+                r#"{{"jsonrpc":"2.0","id":1,"result":{{"context":{{"slot":7}},"value":{value}}}}}"#
+            );
+            match reply::<Ran<'_>>(json.as_bytes(), 1).expect("it reads") {
+                Reply::Result(ran) => simulated(ran),
+                _ => panic!("not a result"),
+            }
+        };
+        let failed = ran(
+            r#"{"err":{"InstructionError":[2,{"Custom":6000}]},"logs":["Program log: \"no\""],
+                "unitsConsumed":4100,"accounts":null,"returnData":null}"#,
+        );
+        assert_eq!(failed.slot, 7);
+        assert_eq!(
+            failed.err.as_deref(),
+            Some(r#"{"InstructionError":[2,{"Custom":6000}]}"#)
+        );
+        assert_eq!(failed.logs, [r#"Program log: "no""#]);
+        assert_eq!(failed.units, Some(4_100));
+        let ran = ran(r#"{"err":null,"logs":null}"#);
+        assert_eq!((ran.err, ran.logs.len(), ran.units), (None, 0, None));
     }
 
     fn one(lamports: u64, data: &str, space: Option<u64>) -> String {

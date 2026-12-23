@@ -326,3 +326,13 @@ reads by its exact line keeps it: `dad_router_quotes_total` with no label,
 | `dad_router_requests_deadline_total{path}` | counter | Quotes (`quote`) and builds (`build`) answered 503 `request_deadline`: not answered within `request.quote_ms` or `request.build_ms`. |
 | `dad_router_quote_latency_us` | histogram | The time of a `/quote` request, every answer, in microseconds (bounds 50 to 1,000,000). |
 | `dad_router_build_latency_us` | histogram | The time of a `/swap-instructions` or `/swap` request, every answer, in microseconds. |
+
+## The router's own proof of a build
+
+Of the venues whose program runs a build no list names
+(`verify.own_proof`, [upgrades](upgrade.md)).
+
+| Metric | Type | What it says |
+|---|---|---|
+| `dad_router_verify_own_proof_pools{venue}` | gauge | The pools that showed they trade on the venue's new build: those served, once its prices are shown too. |
+| `dad_router_verify_builds_refused` | gauge | The venues held out for a build this router's own proof refused. |

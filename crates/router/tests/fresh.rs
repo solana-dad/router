@@ -52,6 +52,9 @@ fn quoted(w: &World) {
         "amount": "1000000000",
     }));
     block_on(w.router.quote_request(&asked)).expect("served");
+    // What the quote reads behind it lands first: a build of the coin
+    // waits for it.
+    assert!(w.settled(&asked), "the coin's reads landed");
 }
 
 /// **A moment the router's own reads leave alone**: just after the node

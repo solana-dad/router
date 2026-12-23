@@ -91,7 +91,12 @@ impl Made<'_> {
 
     /// What the leg brings to the compute limit.
     pub fn units(&self) -> LegUnits {
-        LegUnits::of(self.planned.pool.info(), &self.req, &self.leg)
+        let units = LegUnits::of(self.planned.pool.info(), &self.req, &self.leg);
+        // Its program was upgraded since its model was measured.
+        match self.planned.step.unverified {
+            true => units.unlisted(),
+            false => units,
+        }
     }
 }
 

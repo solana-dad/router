@@ -34,7 +34,10 @@ fn bad(section: &str, key: &str) -> &'static str {
         ("listen", _) => "localhost",
         ("route", "max_steps") => "5",
         ("guard", "fee_bps" | "impact_bps") => "10001",
-        ("route", "split") | ("build", "read_wallet") | ("selfcheck", "stop_on_red") => "maybe",
+        ("route", "split")
+        | ("build", "read_wallet")
+        | ("selfcheck", "stop_on_red")
+        | ("verify", "own_proof") => "maybe",
         _ => "-1",
     }
 }

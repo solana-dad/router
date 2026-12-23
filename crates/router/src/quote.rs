@@ -426,7 +426,7 @@ impl Router {
         // checked for freshness on `until`, not answered from memory alone,
         // and past `until` the quote is refused.
         let mut answer = loop {
-            if steps_held(&answer, self.held_out()) {
+            if self.steps_held(&asked, &answer) {
                 asked = self.held_out_of(&Asked { ask: *ask, facts });
                 answer = from_memory_kept(&self.ctx, &asked);
             }
@@ -438,7 +438,7 @@ impl Router {
             } else {
                 crate::tasks::cold::finish(&self.ctx, &asked, answer, until).await
             };
-            if !steps_held(&ended, self.held_out()) {
+            if !self.steps_held(&asked, &ended) {
                 break ended;
             }
             if Instant::now() >= until {
@@ -804,19 +804,25 @@ impl Router {
             self.mark_unverified(&mut found.routes);
         }
     }
-}
 
-/// Whether a served answer steps through a venue of `held_out`.
-fn steps_held(answer: &Result<Answer, NoAnswer>, held_out: VenueSet) -> bool {
-    let Ok(found) = answer else {
-        return false;
-    };
-    !held_out.is_empty()
-        && found
-            .routes
-            .iter()
-            .flat_map(|route| route.steps.iter())
-            .any(|step| held_out.has(step.venue))
+    /// Whether an answer to `asked` steps through a venue held out, or
+    /// through a pool not served of one on its own proof; or is the refusal
+    /// of a pool whose venue was held out after `asked` was taken, which
+    /// says nothing of the pair's other venues.
+    fn steps_held(&self, asked: &Asked, answer: &Result<Answer, NoAnswer>) -> bool {
+        let found = match answer {
+            Ok(found) => found,
+            Err(NoAnswer::Refused(pool)) => {
+                return asked.ask.venues.has(pool.venue) && self.held_out().has(pool.venue)
+            }
+            Err(_) => return false,
+        };
+        let held_out = self.held_out();
+        let mut steps = found.routes.iter().flat_map(|route| route.steps.iter());
+        (!held_out.is_empty() && steps.any(|step| held_out.has(step.venue)))
+            || (self.ctx.tasks.trial.own())
+                .is_some_and(|own| own.not_served(&found.routes).is_some())
+    }
 }
 
 /// A cycle that does not pay on wallet amounts is `no_cycle`, before
