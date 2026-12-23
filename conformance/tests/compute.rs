@@ -64,6 +64,7 @@ fn modules() -> Vec<(&'static str, &'static dyn Venue)> {
         ("hylo-exchange", &dad_venue_hylo_exchange::MODULE),
         ("jup-earn", &dad_venue_jup_earn::MODULE),
         ("juplend", &dad_venue_juplend::MODULE),
+        ("m-swap", &dad_venue_m_swap::MODULE),
         ("manifest", &dad_venue_manifest::MODULE),
         ("memefun", &dad_venue_memefun::MODULE),
         ("metadao", &dad_venue_metadao::MODULE),
@@ -384,6 +385,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("hylo-exchange", 6),
             ("jup-earn", 7),
             ("juplend", 4),
+            ("m-swap", 1),
             ("manifest", 3),
             ("memefun", 4),
             ("metadao", 5),
@@ -456,7 +458,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("manifest", 6),
             ("memefun", 9),
             ("metadao", 12),
-            ("meteora-damm-v1", 16),
+            ("meteora-damm-v1", 14),
             ("meteora-dbc", 22),
             ("meteora-dlmm", 4),
             ("moonit", 12),
@@ -537,6 +539,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("hylo-exchange", 74_000),
             ("jup-earn", 90_000),
             ("juplend", 260_000),
+            ("m-swap", 175_000),
             ("manifest", 16_000),
             ("memefun", 29_500),
             ("metadao", 42_200),
@@ -980,6 +983,27 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
                 0
             ),
             (
+                "m-swap",
+                Before::There,
+                (80, 160, 0, 0),
+                room(68_657, 303),
+                0
+            ),
+            (
+                "m-swap",
+                Before::Absent,
+                (80, 80, 80, 0),
+                room(73_488, 298),
+                0
+            ),
+            (
+                "m-swap",
+                Before::Lamports,
+                (80, 80, 0, 80),
+                room(74_104, 296),
+                0
+            ),
+            (
                 "manifest",
                 Before::There,
                 (12, 24, 0, 0),
@@ -1045,22 +1069,22 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             (
                 "meteora-damm-v1",
                 Before::There,
-                (24, 48, 0, 0),
-                room(24_964, 194),
+                (28, 56, 0, 0),
+                room(36_266, 282),
                 0
             ),
             (
                 "meteora-damm-v1",
                 Before::Absent,
-                (24, 24, 24, 0),
-                room(26_702, 191),
+                (28, 28, 28, 0),
+                room(38_004, 272),
                 0
             ),
             (
                 "meteora-damm-v1",
                 Before::Lamports,
-                (24, 24, 0, 24),
-                room(27_318, 191),
+                (28, 28, 0, 28),
+                room(38_620, 270),
                 0
             ),
             (
@@ -2205,6 +2229,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             ),
             (
                 "found, and absent",
+                "m-swap",
+                80,
+                14_667,
+                none,
+                Some(53_676)
+            ),
+            (
+                "found, and absent",
                 "manifest",
                 12,
                 13_353,
@@ -2223,10 +2255,10 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             (
                 "found, and absent",
                 "meteora-damm-v1",
-                24,
+                28,
                 8_730,
                 none,
-                Some(14_589)
+                Some(25_981)
             ),
             (
                 "found, and absent",
@@ -2649,6 +2681,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             ),
             (
                 "found, and lamports",
+                "m-swap",
+                80,
+                17_748,
+                none,
+                Some(50_595)
+            ),
+            (
+                "found, and lamports",
                 "manifest",
                 12,
                 16_434,
@@ -2674,10 +2714,10 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             (
                 "found, and lamports",
                 "meteora-damm-v1",
-                24,
+                28,
                 11_811,
                 none,
-                Some(11_508)
+                Some(22_900)
             ),
             (
                 "found, and lamports",
@@ -3156,6 +3196,14 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             ),
             (
                 "absent, and lamports",
+                "m-swap",
+                80,
+                2_811,
+                none,
+                Some(70_389)
+            ),
+            (
+                "absent, and lamports",
                 "manifest",
                 12,
                 2_811,
@@ -3181,10 +3229,10 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             (
                 "absent, and lamports",
                 "meteora-damm-v1",
-                24,
+                28,
                 2_797,
                 none,
-                Some(22_325)
+                Some(33_717)
             ),
             (
                 "absent, and lamports",
@@ -3789,10 +3837,10 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
             (
                 "found, and absent",
                 "meteora-damm-v1",
-                8,
+                10,
                 17_804,
                 none,
-                Some(5_249)
+                Some(16_644)
             ),
             (
                 "found, and absent",
@@ -4072,10 +4120,10 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
             (
                 "found, and lamports",
                 "meteora-damm-v1",
-                8,
+                10,
                 23_966,
-                (1, 913),
-                Some(114)
+                none,
+                Some(10_482)
             ),
             (
                 "found, and lamports",
@@ -4425,10 +4473,10 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
             (
                 "absent, and lamports",
                 "meteora-damm-v1",
-                8,
+                10,
                 5_938,
                 none,
-                Some(20_720)
+                Some(32_115)
             ),
             (
                 "absent, and lamports",
@@ -4845,8 +4893,10 @@ struct Own {
 /// [`OWN_READ_UNITS`] counts; and OpenBook V2, whose program burns up to 49
 /// for each beside the calls. Bonkswap and Guacswap also receive the
 /// trader's accounts as the referrer's. stabble's programs read both
-/// through Anchor's token interface, extensions and all.
-const READ_THEM_MORE: [&str; 15] = [
+/// through Anchor's token interface, extensions and all. M Swap has each
+/// dollar's own program burn and mint it, whose calls are counted here
+/// with the rest.
+const READ_THEM_MORE: [&str; 16] = [
     "add-decimals",
     "aldrin",
     "bonkswap",
@@ -4855,6 +4905,7 @@ const READ_THEM_MORE: [&str; 15] = [
     "guacswap",
     "jup-earn",
     "juplend",
+    "m-swap",
     "metadao",
     "meteora-dlmm",
     "openbook-v2",
@@ -5113,10 +5164,11 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("hylo-exchange", 12, 0),
             ("jup-earn", 299, 0),
             ("juplend", 312, 0),
+            ("m-swap", 212, 0),
             ("manifest", 2, 0),
             ("memefun", 2, 0),
             ("metadao", 49, 0),
-            ("meteora-damm-v1", 32, 0),
+            ("meteora-damm-v1", 31, 0),
             ("meteora-damm-v2", 2, 0),
             ("meteora-dbc", 17, 0),
             ("meteora-dlmm", 125, 0),
@@ -5210,10 +5262,11 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("hylo-exchange", (24, 0), 37, 24, 14_567, 0),
             ("jup-earn", (42, 6), 496, 314, 18_280, 0),
             ("juplend", (24, 6), 388, 325, 48_068, 0),
+            ("m-swap", (80, 80), 242, 242, 30_828, 0),
             ("manifest", (12, 4), 336, 2, 4_657, 0),
             ("memefun", (14, 14), 336, 2, 901, 0),
             ("metadao", (16, 0), 104, 98, 722, 0),
-            ("meteora-damm-v1", (24, 0), 63, 58, 3_496, 0),
+            ("meteora-damm-v1", (28, 0), 61, 56, 14_890, 0),
             ("meteora-damm-v2", (128, 32), 336, 2, 3_530, 0),
             ("meteora-dbc", (100, 24), 366, 32, 36, 0),
             ("meteora-dlmm", (106, 39), 416, 140, 2_107, 0),

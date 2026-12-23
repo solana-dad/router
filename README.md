@@ -33,6 +33,7 @@ reference](docs/reference/http.md) and [the settings](docs/settings.md).
 | `venues/hylo-exchange` | Hylo Exchange: hyUSD and a leveraged token against each token that backs them, at Pyth's price less a fee, and hyUSD against USDC |
 | `venues/jup-earn` | Jupiter Lend Earn: a token lent for its interest-bearing token and back, at the rate of the lending market JupLend's pools share |
 | `venues/juplend` | JupLend: pools whose reserves are positions in a lending market, inside a range around a center price |
+| `venues/m-swap` | M Swap: the dollars backed by M0's M, swapped one for another at what each is worth |
 | `venues/manifest` | Manifest: an order book, quoted by walking the resting orders |
 | `venues/memefun` | MemeFun: one launch curve per coin that never graduates, paid in wrapped SOL |
 | `venues/metadao` | MetaDAO: the pool each futarchy DAO trades its token in, a proposal's arbitrage included |

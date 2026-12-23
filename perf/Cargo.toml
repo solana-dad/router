@@ -92,6 +92,7 @@ dad-venue-huma = { path = "../venues/huma" }
 dad-venue-hylo-exchange = { path = "../venues/hylo-exchange" }
 dad-venue-jup-earn = { path = "../venues/jup-earn" }
 dad-venue-juplend = { path = "../venues/juplend" }
+dad-venue-m-swap = { path = "../venues/m-swap" }
 dad-venue-manifest = { path = "../venues/manifest" }
 dad-venue-memefun = { path = "../venues/memefun" }
 dad-venue-metadao = { path = "../venues/metadao" }

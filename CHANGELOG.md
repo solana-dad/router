@@ -60,6 +60,11 @@ follow [semantic versioning](https://semver.org/).
   alone.
 - `venues/perena` quotes the pools of three coins, each of their pairs a
   pool of its own: USDC, USDT and PYUSD.
+- A protocol module, experimental: `venues/m-swap`, the dollars backed by
+  M0's M (Wrapped M, USDK, USDKY, USDSF and USD.infra), swapped one for
+  another at what each is worth, with no fee. Exact in and exact out, both
+  ways. Its program holds no minimum, so it is built only through the `swap`
+  program, and only once the config names the venue.
 - A protocol module, experimental: `venues/openbook-v2`, an order book. A
   quote walks the resting orders, expired ones and the room of the event
   heap included, in whole lots. Its program holds no minimum, so it is
@@ -168,6 +173,11 @@ follow [semantic versioning](https://semver.org/).
   the base fee where it charged by the swap's size; a swap that gives
   token b there still has no quote. A swap burns about 2,000 compute units less
   than on the build before; the leg's numbers stay as they were.
+- `venues/meteora-damm-v1` is proved on the build its program deployed at
+  slot 485,053,726 (`14f791cb…`), its cases recorded again on it, and still
+  on the build before it (`ea4e6581…`). The new one pays the same to the
+  atom and burns fewer compute units; the leg's numbers stay as they were.
+  The program's image is 1,270,541 bytes.
 - `venues/meteora-damm-v1` says its vaults, their token accounts and their
   share mints are shared (`Pool::shared`), and the index reads them as
   they are now at each quote, as it reads a config, instead of opening

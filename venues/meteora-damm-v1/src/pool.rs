@@ -26,7 +26,8 @@ use crate::INFO;
 /// On a constant product the burn is the two calls to the vault program
 /// and the transfers, and moves by a few thousand units at most: the
 /// number is over the most of it, 83,231 with vaults up to 65,536 times
-/// as full as the recorded ones.
+/// as full as the recorded ones. Measured, as the numbers below, on the
+/// build of slot 468,782,174; the one of 485,053,726 burns less, 71,978.
 const CONSTANT_PRODUCT_COMPUTE_UNITS: u32 = 86_000;
 /// On a stable curve each part is over what it measures at its worst,
 /// whatever the other: each turn of Newton's method, for the invariant

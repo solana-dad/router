@@ -26,6 +26,10 @@
 //!   CPMM's and Raydium V4's pools of SOL and USDC. SOL to USDC split
 //!   over the two pools; USDC to SOL to the curve's coin, its SOL
 //!   unwrapped between the two legs; the coin to SOL to USDC.
+//! - `usdc-usd-infra-dollars`: Orca Whirlpool's pool of USDC and
+//!   USD.infra, and M Swap's five dollars. Each of M Swap's ten pairs
+//!   alone, both ways; USDC to USD.infra to each other dollar, and each
+//!   back to USDC.
 
 use std::sync::Arc;
 
@@ -39,6 +43,8 @@ use dad_token::address::{INSTRUCTIONS_SYSVAR, WRAPPED_SOL_MINT};
 use dad_tx::wire::Version;
 use dad_venue::{Address, Pool, Venue};
 use dad_wire::SwapError;
+
+const USDC: Address = Address::from_str_const("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
 
 /// The trader's account of `mint` under `pool`'s side of it.
 fn account_of(market: &Market, pool: &dyn Pool, mint: &Address) -> Address {
@@ -142,9 +148,17 @@ fn holds(market: &Market, deploy: &dad_assembler::Deploy, routes: &[RouteOf<'_>]
         "InstructionError({at}, Custom({}))",
         SwapError::ClaimBelowFloor.code()
     ));
+    // A leg whose amount is its output's spends more to pay it.
+    let over_its_input = why.starts_with(&format!(
+        "InstructionError({at}, Custom({}))",
+        SwapError::ClaimAboveCap.code()
+    ));
     let the_venues =
         why.starts_with(&format!("InstructionError({at}, ")) && is_an_error_of(&why, &program);
-    assert!(at_the_floor || the_venues, "{what}: one atom over: {why}");
+    assert!(
+        at_the_floor || over_its_input || the_venues,
+        "{what}: one atom over: {why}"
+    );
     // As the service sends it: version 1, its bytes written.
     let blockhash = market.bench.svm.latest_blockhash().to_bytes();
     let sent = market
@@ -310,6 +324,59 @@ fn routes_on_pools_recorded_at_one_slot_pay_their_quotes() {
     );
     landed += 1;
 
+    // USDC, and the dollars M Swap turns into one another.
+    let mut market = Market::recorded("usdc-usd-infra-dollars");
+    let venues: [&dyn Venue; 2] = [&dad_venue_orca_whirlpool::MODULE, &dad_venue_m_swap::MODULE];
+    let deploy = market.deploy(&venues);
+    let whirlpool = market.pool(&dad_venue_orca_whirlpool::MODULE);
+    let whirlpool: &dyn Pool = &*whirlpool;
+    let dollars = market.pools(&dad_venue_m_swap::MODULE);
+    assert_eq!(dollars.len(), 10);
+    let usdc = whirlpool.pair().side(&USDC).unwrap();
+    let infra = whirlpool.pair().other(&USDC).unwrap();
+    let between = |a: &Address, b: &Address| -> &dyn Pool {
+        let of = |pool: &&Arc<dyn Pool>| pool.pair().has(a) && pool.pair().has(b);
+        &**dollars.iter().find(of).unwrap()
+    };
+    let trader = market.bench.trader;
+    let held = 100_000_000;
+    let mut sides = vec![usdc];
+    for pool in &dollars {
+        for side in [pool.pair().base, pool.pair().quote] {
+            if sides.iter().all(|known| known.mint != side.mint) {
+                sides.push(side);
+            }
+        }
+    }
+    assert_eq!(sides.len(), 6);
+    for side in &sides {
+        market
+            .bench
+            .fund(&trader, &side.mint, &side.token_program, 2 * held)
+            .unwrap();
+    }
+    for pool in &dollars {
+        for side in [pool.pair().base, pool.pair().quote] {
+            let one = priced(&market, &[&**pool], side.mint, held);
+            let what = format!("{} to {}", one[0].1.input, one[0].1.output);
+            holds(&market, &deploy, &[(&one, 10_000)], &what);
+            landed += 1;
+        }
+    }
+    let others = sides
+        .iter()
+        .filter(|side| side.mint != usdc.mint && side.mint != infra.mint);
+    for side in others {
+        let swap = between(&infra.mint, &side.mint);
+        let there = priced(&market, &[whirlpool, swap], usdc.mint, held);
+        let what = format!("USDC to USD.infra to {}", side.mint);
+        holds(&market, &deploy, &[(&there, 10_000)], &what);
+        let back = priced(&market, &[swap, whirlpool], side.mint, held);
+        let what = format!("{} to USD.infra to USDC", side.mint);
+        holds(&market, &deploy, &[(&back, 10_000)], &what);
+        landed += 2;
+    }
+
     println!("routes landed on route cases: {landed}");
-    assert_eq!(landed, 7);
+    assert_eq!(landed, 35);
 }

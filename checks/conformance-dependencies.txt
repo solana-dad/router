@@ -33,6 +33,7 @@ dad-venue-huma            # a module under proof
 dad-venue-hylo-exchange   # a module under proof
 dad-venue-jup-earn        # a module under proof
 dad-venue-juplend       # a module under proof
+dad-venue-m-swap          # a module under proof
 dad-venue-manifest      # a module under proof
 dad-venue-memefun      # a module under proof
 dad-venue-metadao      # a module under proof

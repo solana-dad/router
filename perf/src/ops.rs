@@ -146,6 +146,11 @@ pub fn modules() -> Vec<Module> {
             case: "guacswap-sol-usdc",
         },
         Module {
+            name: "m-swap",
+            venue: &dad_venue_m_swap::MODULE,
+            case: "m-swap-dollars",
+        },
+        Module {
             name: "manifest",
             venue: &dad_venue_manifest::MODULE,
             case: "manifest-sol-usdc",
@@ -449,12 +454,13 @@ pub const MODULE_OPS: [&str; 22] = [
 /// the amount its spot answer is (`small_trade_bound.buy`,
 /// `small_trade_bound.sell`). A module that declares none answers it from
 /// the contract's default, which reads nothing.
-pub const DECLARES_A_BOUND: [&str; 19] = [
+pub const DECLARES_A_BOUND: [&str; 20] = [
     "boop-fun",
     "dexlab",
     "fluxbeam",
     "gavel",
     "heaven",
+    "m-swap",
     "memefun",
     "meteora-damm-v1",
     "moonit",

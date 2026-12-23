@@ -29,7 +29,7 @@ use dad_venue_raydium_clmm::accounts::TickArray;
 
 /// The operation, its allocations, their bytes, the accounts it reads,
 /// the addresses it derives.
-static HELD: [(&str, u64, u64, u64, u64); 1709] = [
+static HELD: [(&str, u64, u64, u64, u64); 1737] = [
     ("pda.find", 0, 0, 0, 1),
     ("pda.create", 0, 0, 0, 1),
     ("account.read", 0, 0, 1, 0),
@@ -526,6 +526,34 @@ static HELD: [(&str, u64, u64, u64, u64); 1709] = [
     ("juplend.build.new-wallet", 18, 8856, 52, 2),
     ("juplend.shape.sell", 21, 6430, 52, 0),
     ("juplend.build.sell", 18, 8856, 52, 0),
+    ("m-swap.open", 1, 120, 1, 0),
+    ("m-swap.reopen", 1, 120, 1, 0),
+    ("m-swap.reads", 3, 544, 0, 0),
+    ("m-swap.quote.buy", 0, 0, 8, 0),
+    ("m-swap.quote.buy.opened", 0, 0, 8, 0),
+    ("m-swap.leg.buy.warm", 3, 1097, 0, 0),
+    ("m-swap.leg.buy", 3, 1097, 0, 2),
+    ("m-swap.quote.sell", 0, 0, 8, 0),
+    ("m-swap.quote.sell.opened", 0, 0, 8, 0),
+    ("m-swap.leg.sell.warm", 3, 1097, 0, 0),
+    ("m-swap.leg.sell", 3, 1097, 0, 2),
+    ("m-swap.row", 0, 0, 0, 0),
+    ("m-swap.at_spot.buy", 0, 0, 8, 0),
+    ("m-swap.small_trade_bound.buy", 0, 0, 8, 0),
+    ("m-swap.at_spot.sell", 0, 0, 8, 0),
+    ("m-swap.small_trade_bound.sell", 0, 0, 8, 0),
+    ("m-swap.work_out", 0, 0, 8, 0),
+    ("m-swap.quote.buy.worked", 0, 0, 0, 0),
+    ("m-swap.at_spot.buy.worked", 0, 0, 0, 0),
+    ("m-swap.small_trade_bound.buy.worked", 0, 0, 0, 0),
+    ("m-swap.quote.sell.worked", 0, 0, 0, 0),
+    ("m-swap.at_spot.sell.worked", 0, 0, 0, 0),
+    ("m-swap.small_trade_bound.sell.worked", 0, 0, 0, 0),
+    ("m-swap.shape.buy", 21, 6373, 46, 0),
+    ("m-swap.build.buy", 18, 8799, 46, 0),
+    ("m-swap.build.new-wallet", 18, 8799, 46, 2),
+    ("m-swap.shape.sell", 21, 6381, 46, 0),
+    ("m-swap.build.sell", 18, 8807, 46, 0),
     ("manifest.open", 1, 280, 3, 0),
     ("manifest.reopen", 1, 280, 3, 0),
     ("manifest.reads", 0, 0, 0, 0),
@@ -1925,7 +1953,7 @@ fn a_spot_answer_costs_no_more_than_its_quote() {
             looked_at += 1;
         }
     }
-    assert_eq!(looked_at, 66 * 2 - 3);
+    assert_eq!(looked_at, 67 * 2 - 3);
     // And on the kinds of pool a module's own case is not.
     for kind in ["product", "withheld"] {
         let (spot, read) = op(&mut ops, &format!("meteora-damm-v2.at_spot.{kind}")).counted();
@@ -1975,7 +2003,7 @@ fn a_bound_costs_no_more_than_its_spot_answer() {
             looked_at += 1;
         }
     }
-    assert_eq!(looked_at, 38);
+    assert_eq!(looked_at, 40);
 }
 
 /// **A quote of a pool that is followed derives no address**: every quote
@@ -2092,7 +2120,7 @@ fn a_pool_worked_out_reads_nothing() {
             assert_eq!(held(&counts), (0, 0, 0, 0), "{}", op.name);
         }
     }
-    assert_eq!(looked_at, (66 * 2 - 3) * 2 + 38 + 2);
+    assert_eq!(looked_at, (67 * 2 - 3) * 2 + 40 + 2);
     let mut read = 0;
     for module in ops::modules() {
         for side in ops::ways(module.name) {
@@ -2138,7 +2166,7 @@ fn a_route_on_a_pool_that_is_followed_derives_nothing() {
     }
     // Each module's ways, three of them one way, and two more kinds of
     // curve.
-    assert_eq!((shapes, builds), (131, 131));
+    assert_eq!((shapes, builds), (133, 133));
 }
 
 /// **Opening a pool again never derives more than opening it**: a module

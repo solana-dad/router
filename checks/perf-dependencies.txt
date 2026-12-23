@@ -45,6 +45,7 @@ dad-venue-huma            # a module that is measured
 dad-venue-hylo-exchange   # a module that is measured
 dad-venue-jup-earn        # a module that is measured
 dad-venue-juplend       # a module that is measured
+dad-venue-m-swap          # a module that is measured
 dad-venue-manifest      # a module that is measured
 dad-venue-memefun      # a module that is measured
 dad-venue-metadao      # a module that is measured
