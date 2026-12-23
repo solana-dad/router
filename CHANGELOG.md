@@ -505,6 +505,13 @@ follow [semantic versioning](https://semver.org/).
   bound, five parts were warned, and `index.before`, which sits near its
   bound once the self-check has run a while, came and went every few
   seconds, a verdict told anew in the log each time.
+- A readiness verdict late by a moment stands: `/ready` warns
+  `verdict_late` past a second (`ready::LATE`), and reads red `internal`
+  only past 5 s (`ready::STALE`, 20 turns; it was 4). On a busy machine the
+  task that keeps it waited up to 2.5 s now and then, and every quote asked
+  meanwhile was answered 500 by a router that could quote. A task that
+  panicked reads red at once, where the verdict was to grow stale first if
+  it was the one that keeps it.
 
 ### For whoever builds on the crates, or proves them
 

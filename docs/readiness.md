@@ -24,8 +24,10 @@ One task of the router keeps the verdict, every 250 ms and at once when
 something it reads changes (the feed's first write); a request reads the
 last verdict with no lock. A router returns from its start with its first
 verdict, never a green it did not look at. A verdict older than a second
-(four of its turns) is not believed: it reads red, `internal`, since the
-task that keeps it is not running.
+(four of its turns) stands, with the warning `verdict_late`: on a busy
+machine the task waits a moment, and the router can quote. One older than
+5 s is not believed: it reads red, `internal`, since the task that keeps it
+is not running. A task that panicked reads red at once.
 
 ## Reds
 
@@ -45,7 +47,7 @@ task that keeps it is not running.
 | `reread_stalled` | a repair after a hole in the feed made no progress for 300 s. |
 | `memory_cap_too_small` | to stay under `memory.max_gb` the router forgets accounts written or used in the last 150 slots. |
 | `cannot_admit:<part>` | a part of the ledger of bytes could not admit an entry. No part refuses one by design (each forgets what is least fresh first): a refusal is a fault, and stays red until a restart. A module's own part (its tap) counts. |
-| `internal` | a task of the router, or work it gave a blocking thread, panicked (a fault: red until a restart, and counted in `dad_router_task_panics_total`); or the last verdict is over a second old. |
+| `internal` | a task of the router, or work it gave a blocking thread, panicked (a fault: red until a restart, and counted in `dad_router_task_panics_total`); or the last verdict is over 5 s old. |
 
 Each red is turned on by the part of the router that sees its cause, and
 proved both ways where that part is written. This router has every red; the
@@ -86,6 +88,7 @@ carries a handle issued off chain) raises neither `unroutable` nor
 | `subscription_unanswered` | light profile: keys the feed subscribed that its provider did not say it applied 10 s after, with how many of how many. Until it says so none of them is followed: their pools are quoted from memory only within 8 slots of a read, and each request that may read reads them. |
 | `transactions_unseen` | `feed.transactions = true` is stated, and the feed pushed accounts of the venues' programs for 60 s and no transaction, with how many accounts: the feed streams none, and the full profile's vaults are followed by nothing. The node's reads are not counted, only what the feed pushed, each account once however often the full queue made the feed push it again. Run a feed that streams transactions, or `profile.kind = light`. |
 | `accept_unread` | the file `verify.accept_file` names did not read when it was read again, or a line of it is no SHA-256: the builds it accepted when it last read are kept, and the detail says why. |
+| `verdict_late` | the last verdict is over a second old, and not yet 5 s: the task that keeps it waits for its turn, and the verdict stands. |
 | `forks_unseen` | the feed does not say which slots died: a dead fork's write stays until read again. |
 | `feed_without_transactions` | the feed streams no transaction: vaults are followed by address and the checks that read trades are off. Said under the light profile: the full profile refuses to start on such a feed. |
 | `feed_on_standby` | the feed of record is silent and the standby is followed. |

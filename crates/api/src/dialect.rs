@@ -232,6 +232,9 @@ impl English {
             Warning::AcceptUnread => {
                 "the file of accepted builds does not read: its last list is kept"
             }
+            Warning::VerdictLate => {
+                "the task that keeps readiness is late: its last verdict stands"
+            }
         }
     }
 

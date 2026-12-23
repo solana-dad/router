@@ -7,8 +7,11 @@
 //! in a cell, every [`EVERY`] and at once when something it reads changes;
 //! [`Router::ready`] loads it with no lock. The verdict a start returns
 //! with is already the first: a router never says green before it looked.
-//! A verdict older than [`STALE`] verdicts' time is not believed: the task
-//! that keeps it is not running, and readiness reads red.
+//! A verdict older than [`LATE`] verdicts' time stands, with a warning: a
+//! busy machine keeps its task waiting a moment. One older than [`STALE`]
+//! verdicts' time is not believed: the task is not running, and readiness
+//! reads red. A task that panicked reads red at once, whatever the
+//! verdict's age.
 //!
 //! The reds this file reads, in this order:
 //!
@@ -25,7 +28,8 @@
 //! of the kernel was fed, and the limit is held on what is counted alone),
 //! `bound_near:<part>` (at least 90 % of a finite bound that is a limit:
 //! the state tier's, or a fixed part's that holds work, not one full by
-//! design), and `unclaimed:<venue>` (writes dropped under its program).
+//! design), `unclaimed:<venue>` (writes dropped under its program), and
+//! `verdict_late` (the verdict is past [`LATE`]).
 //!
 //! **The kernel's figure** of what the process holds is read every
 //! [`RESIDENT_EVERY`] from its words (`/proc/self/status`, on blocking work)
@@ -54,8 +58,12 @@ use crate::Router;
 /// How often the verdict is kept when nothing wakes it sooner.
 pub const EVERY: Duration = Duration::from_millis(250);
 
-/// A verdict older than this many times [`EVERY`] reads red.
-pub const STALE: u32 = 4;
+/// A verdict older than this many times [`EVERY`] stands, with a warning.
+pub const LATE: u32 = 4;
+
+/// A verdict older than this many times [`EVERY`] reads red: 5 s, twice
+/// the longest a task that did run was seen to wait on a loaded machine.
+pub const STALE: u32 = 20;
 
 /// The most accounts the feed pushed that readiness remembers while none
 /// was applied: past them, each pushed forgets the oldest.
@@ -144,13 +152,54 @@ impl Readiness {
         u64::try_from(self.born.elapsed().as_millis()).unwrap_or(u64::MAX)
     }
 
-    /// How old the last verdict is, where that is past [`STALE`] times
-    /// the interval.
-    fn stale(&self) -> Option<u64> {
-        let age = self.now().saturating_sub(self.kept.load(Ordering::Acquire));
-        let most = u64::try_from(self.every.saturating_mul(STALE).as_millis()).unwrap_or(u64::MAX);
-        (age > most).then_some(age)
+    /// How long ago the last verdict was kept.
+    fn age(&self) -> Duration {
+        let kept = self.kept.load(Ordering::Acquire);
+        Duration::from_millis(self.now().saturating_sub(kept))
     }
+}
+
+/// **The verdict as a reader takes it**, `age` after it was kept, by a task
+/// that keeps one `every` so long: as it is while it is fresh, with a
+/// warning past [`LATE`], red past [`STALE`]; and red at once where a task
+/// panicked, for that may be the one that would say so.
+fn standing(
+    view: Option<Arc<ReadyView>>,
+    age: Duration,
+    every: Duration,
+    panics: u64,
+) -> Arc<ReadyView> {
+    let told = |view: &ReadyView| view.reds.iter().any(|red| red.code == Code::Internal);
+    let late = age > every.saturating_mul(LATE);
+    let stale = view.is_none() || age > every.saturating_mul(STALE);
+    let mut read = match view {
+        Some(view) if !late && (panics == 0 || told(&view)) => return view,
+        Some(view) => (*view).clone(),
+        None => ReadyView::default(),
+    };
+    if panics > 0 && !told(&read) {
+        read.reds.push(panicked(panics));
+    }
+    let kept = format!("readiness was last kept {} ms ago", age.as_millis());
+    if stale {
+        read.reds.push(said(
+            Code::Internal,
+            None,
+            format!("{kept}: the task that keeps it is not running"),
+        ));
+    } else if late {
+        read.warnings.push(said(Warning::VerdictLate, None, kept));
+    }
+    Arc::new(read)
+}
+
+/// The red of tasks that panicked.
+fn panicked(tasks: u64) -> Said<Code> {
+    said(
+        Code::Internal,
+        None,
+        format!("{tasks} tasks of the router panicked"),
+    )
 }
 
 /// **Whether what the store held at the start is still unverified**: a
@@ -197,11 +246,7 @@ pub(crate) fn verdict(ctx: &Ctx) -> ReadyView {
     }
     let panics = ctx.panics.load(Ordering::Relaxed);
     if panics > 0 {
-        view.reds.push(said(
-            Code::Internal,
-            None,
-            format!("{panics} tasks of the router panicked"),
-        ));
+        view.reds.push(panicked(panics));
     }
     let m = report.memory;
     view.memory = Some(Memory {
@@ -346,26 +391,13 @@ pub(crate) fn start(ctx: &Arc<Ctx>) {
 }
 
 impl Router {
-    /// **Whether the router is ready**, as the last verdict says; red
-    /// `internal` where that verdict is stale, its task not running.
+    /// **Whether the router is ready**, as the last verdict says; with a
+    /// warning where that verdict is late, and red `internal` where it is
+    /// stale, its task not running, or a task panicked.
     pub fn ready(&self) -> Arc<ReadyView> {
         let ready = &self.ctx.ready;
-        let view = ready.view.load();
-        match (view, ready.stale()) {
-            (Some(view), None) => view,
-            (view, age) => {
-                let mut red = view.map(|v| (*v).clone()).unwrap_or_default();
-                red.reds.push(said(
-                    Code::Internal,
-                    None,
-                    format!(
-                        "readiness was last kept {} ms ago: the task that keeps it is not running",
-                        age.unwrap_or(0)
-                    ),
-                ));
-                Arc::new(red)
-            }
-        }
+        let panics = self.ctx.panics.load(Ordering::Relaxed);
+        standing(ready.view.load(), ready.age(), ready.every, panics)
     }
 
     /// **What the router counts**, for a scrape: every part of the ledger
@@ -466,11 +498,16 @@ impl Router {
 
 #[cfg(test)]
 mod tests {
-    use dad_api::{Code, Warning};
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    use dad_api::{Code, ReadyView, Warning};
     use dad_budget::{Memory, PartReport, Report, Tier};
     use dad_store::Coverage;
 
-    use super::{held_at_start_unread, near_bounds, too_small, FULL_BY_DESIGN};
+    use super::{
+        held_at_start_unread, near_bounds, standing, too_small, EVERY, FULL_BY_DESIGN, LATE, STALE,
+    };
 
     /// **`bound_near` only where the bound is a limit**: a fixed part that
     /// holds work at 90 % of its bound is warned of, and so is the state
@@ -556,5 +593,38 @@ mod tests {
         assert!(too_small(Some(0)).is_some());
         assert!(too_small(Some(150)).is_none());
         assert!(too_small(None).is_none());
+    }
+
+    /// **A verdict late by a moment stands**, green or red as it was, with
+    /// a warning; past [`STALE`] turns it reads red, as one never kept
+    /// does; and a task that panicked reads red at once, on a fresh
+    /// verdict that does not say it yet too.
+    #[test]
+    fn a_late_verdict_stands_and_a_stale_one_or_a_panic_reads_red() {
+        let green = || Some(Arc::new(ReadyView::default()));
+        let read = |view, age, panics| {
+            let view = standing(view, age, EVERY, panics);
+            let reds: Vec<_> = view.reds.iter().map(|red| red.code).collect();
+            let warnings: Vec<_> = view.warnings.iter().map(|w| w.code).collect();
+            (reds, warnings)
+        };
+        let ms = Duration::from_millis(1);
+        let (late, stale) = (EVERY * LATE, EVERY * STALE);
+        assert_eq!(read(green(), late, 0), (vec![], vec![]));
+        let warned = (vec![], vec![Warning::VerdictLate]);
+        assert_eq!(read(green(), late + ms, 0), warned);
+        assert_eq!(read(green(), stale, 0), warned);
+        let internal = (vec![Code::Internal], vec![]);
+        assert_eq!(read(green(), stale + ms, 0), internal);
+        assert_eq!(read(None, Duration::ZERO, 0), internal);
+        assert_eq!(read(green(), Duration::ZERO, 1), internal);
+
+        let mut cold = ReadyView::default();
+        cold.reds
+            .push(super::said(Code::StoreCold, None, String::new()));
+        assert_eq!(
+            read(Some(Arc::new(cold)), late + ms, 0),
+            (vec![Code::StoreCold], vec![Warning::VerdictLate])
+        );
     }
 }

@@ -697,11 +697,14 @@ pub enum Warning {
     /// A venue held out for a build the router's own proof refused: its
     /// fills are not what the module quotes, or its swap fails.
     BuildRefused,
+    /// The task that keeps readiness is late by a moment: its last verdict
+    /// stands.
+    VerdictLate,
 }
 
 impl Warning {
     /// Every warning, in the order of the variants.
-    pub const ALL: [Warning; 33] = [
+    pub const ALL: [Warning; 34] = [
         Warning::MemoryUnlimited,
         Warning::MemoryAccountedOnly,
         Warning::SubscriptionNarrowed,
@@ -735,6 +738,7 @@ impl Warning {
         Warning::AcceptUnread,
         Warning::OwnProof,
         Warning::BuildRefused,
+        Warning::VerdictLate,
     ];
 
     /// The warning's word. No wildcard.
@@ -773,6 +777,7 @@ impl Warning {
             Warning::AcceptUnread => "accept_unread",
             Warning::OwnProof => "own_proof",
             Warning::BuildRefused => "build_refused",
+            Warning::VerdictLate => "verdict_late",
         }
     }
 
@@ -811,7 +816,8 @@ impl Warning {
             | Warning::ChosenUnfollowed
             | Warning::SubscriptionUnanswered
             | Warning::TransactionsUnseen
-            | Warning::AcceptUnread => About::Nothing,
+            | Warning::AcceptUnread
+            | Warning::VerdictLate => About::Nothing,
         }
     }
 }
@@ -1994,6 +2000,7 @@ mod tests {
                 "accept_unread",
                 "own_proof",
                 "build_refused",
+                "verdict_late",
             ]
         );
         let named: Vec<_> = Warning::ALL
