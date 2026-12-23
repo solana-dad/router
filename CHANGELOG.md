@@ -256,6 +256,15 @@ follow [semantic versioning](https://semver.org/).
 
 ### Feed, forks, repairs and restarts
 
+- The writer works out less at each boundary, with the same answers. A
+  pool's spots (what it pays at most each way), where the index keeps the
+  busy mints' rates (`route.between_busy`), are worked out the first time
+  the rates or a search read them, as its ladders are, and not at each
+  publish: a pool written at several boundaries of a slot has them worked
+  out once. And a publish kept for the self-check looks for the writers
+  told of its transaction only where one is: it read the whole list, up to
+  4,096 entries, at every publish. New count `spots` of
+  `index_rates_work_total`.
 - A venue whose module asks for it (`Venue::census`, `venues/gavel` the
   first) has every pool listed once, a minute past the start: one scan of
   its program by its watch of pools, on the background lane, its turns

@@ -731,6 +731,7 @@ impl Task for Cold {
             ("rates", work.rates),
             ("middles", work.middles),
             ("ladders", work.ladders),
+            ("spots", work.spots),
         ] {
             out.counter(
                 "index_rates_work_total",

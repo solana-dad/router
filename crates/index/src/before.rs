@@ -131,7 +131,8 @@ pub const BEFORE: PartSpec = PartSpec {
 /// writers told (48 bytes, 192 KiB), that of the writes of shared
 /// accounts (24 bytes, 96 KiB), and the map of the signatures that wait, whose buckets a churn
 /// of signatures grows to four times its entries at most (16,384
-/// buckets of 17 bytes, 272 KiB), and the marks of the refused writes and
+/// buckets of 17 bytes, 272 KiB), the count of the writers told (16,384
+/// buckets of 33 bytes, 528 KiB), and the marks of the refused writes and
 /// of the writers let go, 4,096 addresses each (16,384 buckets of 41
 /// bytes at most, 656 KiB each). Counted at what the tables' room
 /// takes, as their capacities say.
@@ -252,6 +253,26 @@ struct Kept {
 /// transaction's signature, where it named one, and the account's cell.
 type SharedWrite = (Option<[u8; 8]>, u32);
 
+/// A writer told, as [`Shelf::told`] counts it: its slot, the first bytes
+/// of its signature, the first bytes of its pool.
+type WriterTold = (u64, [u8; 8], [u8; 4]);
+
+/// The entry of a writer told in [`Shelf::told`].
+fn told(slot: u64, cause: [u8; 8], pool: &Address) -> WriterTold {
+    let [a, b, c, d, ..] = pool.to_bytes();
+    (slot, cause, [a, b, c, d])
+}
+
+/// One writer told less under `entry`.
+fn untold(counts: &mut HashMap<WriterTold, u32>, entry: WriterTold) {
+    if let Some(n) = counts.get_mut(&entry) {
+        *n -= 1;
+        if *n == 0 {
+            counts.remove(&entry);
+        }
+    }
+}
+
 /// What is kept, by pool, and the order it came in.
 #[derive(Default)]
 struct Shelf {
@@ -275,6 +296,12 @@ struct Shelf {
     /// the first bytes of the signature, the pool; and of those let go,
     /// the highest slot of each pool.
     writers: VecDeque<(u64, ([u8; 8], Address))>,
+    /// How many of `writers` each slot, signature and start of a pool's
+    /// address has: what a publish looks up, where the list is read only
+    /// for one it holds. Most writers told are never published (an account
+    /// taken writable and left as it was), so the list stands full, and
+    /// reading it whole at each publish held the writer.
+    told: HashMap<WriterTold, u32>,
     writers_lost: Lost,
     /// The clock written for each recent slot, as the boundaries found
     /// it, the oldest first; and the highest slot of those let go.
@@ -517,9 +544,22 @@ impl Befores {
         // A writer told of this publish's transaction is matched by it: let
         // go now, not at its age, so the writers of a provider that tells
         // transactions before their writes do not fill the table.
-        if let Some(cause) = kept.at.1.filter(|_| !held.writers.is_empty()) {
-            held.writers
-                .retain(|(at, (c, p))| (*at, *c, *p) != (slot, cause, pool));
+        if let Some(cause) = kept.at.1 {
+            let entry = told(slot, cause, &pool);
+            if held.told.contains_key(&entry) {
+                let Shelf {
+                    writers,
+                    told: counts,
+                    ..
+                } = &mut *held;
+                writers.retain(|(at, (c, p))| {
+                    let published = (*at, *c, *p) == (slot, cause, pool);
+                    if published {
+                        untold(counts, entry);
+                    }
+                    !published
+                });
+            }
         }
         held.order.push_back((pool, slot));
         held.by_pool.entry(pool).or_default().push_back(kept);
@@ -635,10 +675,13 @@ impl Befores {
         }
         let Shelf {
             writers,
+            told: counts,
             writers_lost,
             ..
         } = &mut *held;
-        remember(writers, slot, (cause, pool), |at, (_, pool)| {
+        *counts.entry(told(slot, cause, &pool)).or_default() += 1;
+        remember(writers, slot, (cause, pool), |at, (cause, pool)| {
+            untold(counts, told(at, cause, &pool));
             writers_lost.add(pool, at)
         });
         self.count_waits(&mut held);
@@ -691,6 +734,7 @@ fn waits_bytes(held: &Shelf) -> u64 {
     };
     let marks = size_of::<(Address, u64)>();
     let maps = map(held.waiting.capacity(), size_of::<([u8; 8], u64)>())
+        + map(held.told.capacity(), size_of::<(WriterTold, u32)>())
         + map(held.older_lost.of.capacity(), marks)
         + map(held.writers_lost.of.capacity(), marks);
     let lists = held.waiting_order.capacity() * size_of::<(u64, [u8; 8], Address)>()
@@ -3580,6 +3624,65 @@ mod tests {
         };
         eprintln!("{} bytes counted, {floor} held, {bound} bound", part.bytes);
         assert!(part.bytes >= floor as u64 && part.bytes <= bound);
+    }
+
+    /// **A publish lets go the writers told of its slot, its transaction and
+    /// its pool, and no other**, as a list read whole at each publish would:
+    /// told once, twice, by pools whose addresses start alike, let go at
+    /// their age and past [`WAITING`]. What the publishes look up counts
+    /// the list's entries, and the tables stay within their part's bound.
+    ///
+    /// Red (an entry let go at its age left counted, or a publish that
+    /// lets go the pools that start alike): the counts, or the list.
+    #[test]
+    fn a_publish_lets_go_the_writers_told_of_it_alone() {
+        let (_, index) = parts_kept(1);
+        let befores = &index.befores;
+        let pool = |n: u64| {
+            let mut key = [5; 32];
+            key[31] = (n % 3) as u8;
+            key[0] = (n % 2) as u8;
+            Address::new_from_array(key)
+        };
+        let mut list: VecDeque<(u64, ([u8; 8], Address))> = VecDeque::new();
+        let mut let_go = 0;
+        // Few signatures, so that they meet; then as many as the table
+        // holds and more; then a slot past the age of all.
+        let steps = (0..3_000u64).map(|n| (30 + n / 40, n * 7 % 11, n));
+        let full = (0..2 * WAITING as u64).map(|n| (120, n, n));
+        let late = (0..20u64).map(|n| (120 + BEFORE_SLOTS + 1, n, n));
+        for (slot, cause, n) in steps.chain(full).chain(late) {
+            let (cause, key) = (cause.to_le_bytes(), pool(n * 13 % 17));
+            befores.wrote(slot, cause, key);
+            remember(&mut list, slot, (cause, key), |_, _| {});
+            if n % 3 == 0 {
+                // Its own publish, or one of a pool that starts alike.
+                let key = pool(n * 13 % 17 + n % 2 * 2);
+                let mut k = kept(slot, 1);
+                k.at = (slot, Some(cause));
+                befores.push(key, k, slot);
+                let was = list.len();
+                list.retain(|e| *e != (slot, (cause, key)));
+                let_go += was - list.len();
+                // The next of this transaction is told anew.
+                lock(&befores.held).by_pool.clear();
+            }
+            let held = lock(&befores.held);
+            assert!(held.writers == list, "step {n} at {slot}");
+            if n % 97 == 0 {
+                let mut counts: HashMap<WriterTold, u32> = HashMap::new();
+                for (at, (cause, pool)) in &list {
+                    *counts.entry(told(*at, *cause, pool)).or_default() += 1;
+                }
+                assert_eq!(held.told, counts, "step {n} at {slot}");
+                let Bytes::Bytes(bound) = BEFORE_WAITS.bound else {
+                    panic!("a bound in bytes");
+                };
+                assert!(waits_bytes(&held) <= bound);
+            }
+        }
+        assert!(let_go > 1_000, "{let_go} let go by a publish");
+        assert!(list.len() < 40, "the old ones let go at their age");
     }
 
     /// **A transaction told as taking the pool's account writable, whose
