@@ -307,6 +307,14 @@ follow [semantic versioning](https://semver.org/).
 
 ### Self-check
 
+- A trade on a published pool whose vault is held not on chain counts
+  `refused:absent`. The index says such a pool trades (what an absence
+  means is its module's to say) and every quote of it is refused, and the
+  check took the index's word: `routable`.
+- A published pool that misses one account after another is `fetching` for
+  150 slots from the first trade that met it so, then `not_held`. The slots
+  were counted for each account, and started again at each.
+
 - A venue whose swap is a wrapper's, its pools owned by another program, is
   judged. The router asks its feed for the transactions of the program that
   owns the pools too: those that wrote a pool in a fill's slot were not

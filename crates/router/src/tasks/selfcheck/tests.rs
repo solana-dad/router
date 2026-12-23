@@ -18,7 +18,7 @@ use std::sync::{Arc, Mutex};
 use dad_api::{ReadyView, Warning};
 use dad_cold::PoolNote;
 use dad_metrics::Report;
-use dad_search::market::{Looked, Market};
+use dad_search::market::{Looked, Market, Status};
 use dad_search::route::Ask;
 use dad_selfcheck::routable::FETCH_SLOTS;
 use dad_source::{Abilities, Blockhash, Lane, Read, ReadError, Reader, Reading, ScanFilter};
@@ -789,6 +789,9 @@ fn a_published_pool_missing_an_account_is_fetching_then_not_held() {
     on_chain.put(missing.key, missing.account());
     on_chain.put(coin, Mint::spl(6).account());
     let (router, _node) = router(on_chain.clone(), 16);
+    // Off until the first trade is counted: on a busy machine it reads the
+    // vaults before the trade is looked at, which then met none missing.
+    reads_behind(&router, false);
     push(&router, &on_chain, &[missing.key, coin], 12);
     assert!(wait(&router, |r| r
         .index()
@@ -798,7 +801,7 @@ fn a_published_pool_missing_an_account_is_fetching_then_not_held() {
         &router,
         swap(1, 20, &[missing.key], &[coin, WRAPPED_SOL_MINT], false),
     );
-    slots(&router, 13, 30);
+    slots(&router, 12, 30);
     let outcome = |r: &Router, o: &str| series(r, "selfcheck_published_total", ("outcome", o));
     assert!(
         wait(&router, |r| outcome(r, "fetching") == 1),
@@ -806,6 +809,7 @@ fn a_published_pool_missing_an_account_is_fetching_then_not_held() {
         outcome(&router, "routable"),
         outcome(&router, "not_held")
     );
+    reads_behind(&router, true);
     let past = 20 + FETCH_SLOTS;
     slots(&router, 31, past + 10);
     send(
@@ -822,6 +826,119 @@ fn a_published_pool_missing_an_account_is_fetching_then_not_held() {
         outcome(&router, "fetching")
     );
     assert_eq!(outcome(&router, "routable"), 0);
+    router.stop();
+}
+
+/// The reader behind the requests, `on` or off.
+fn reads_behind(router: &Router, on: bool) {
+    let off = &router.ctx.tasks.cold.behind_off;
+    off.store(!on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// What the index says of the pool at `key`.
+fn status(router: &Router, key: &Address) -> Option<Status> {
+    let census = router.ctx.index.census();
+    census.pool(key).map(|p| p.status.clone())
+}
+
+/// `key` read from a node that does not hold it, at `slot`.
+fn not_on_chain(key: Address, slot: u64) -> Read {
+    Read {
+        key,
+        slot,
+        account: None,
+    }
+}
+
+/// **A pool whose vaults are not on chain is refused `absent`, not
+/// routable**: the index says it trades (what an absence means is its
+/// module's to say), and every quote of it is refused.
+///
+/// Red (its status taken for its answer): `routable` 1.
+#[test]
+fn a_published_pool_whose_vaults_are_not_on_chain_is_not_routable() {
+    let coin = address("coin of a pool with no vaults");
+    let bare = pool("pool with no vaults", coin);
+    let mut on_chain = chain(&[]);
+    on_chain.put(bare.key, bare.account());
+    on_chain.put(coin, Mint::spl(6).account());
+    let (router, _node) = router(on_chain.clone(), 16);
+    reads_behind(&router, false);
+    push(&router, &on_chain, &[bare.key, coin], 12);
+    // A read of an account no pool names is not put.
+    assert!(wait(&router, |r| matches!(
+        status(r, &bare.key),
+        Some(Status::Missing(_))
+    )));
+    let vaults = keys_of(&bare)
+        .into_iter()
+        .filter(|k| matches!(on_chain.get(k), Held::Absent | Held::NotHeld));
+    router.post_reads(vaults.map(|k| not_on_chain(k, 13)).collect());
+    assert!(
+        wait(&router, |r| status(r, &bare.key) == Some(Status::Trades)),
+        "{:?}",
+        status(&router, &bare.key)
+    );
+    // From the slot of the pool's write: one the feed skips is a hole, and
+    // a pool behind the reread gate counts routable.
+    slots(&router, 12, 20);
+    send(
+        &router,
+        swap(1, 20, &[bare.key], &[coin, WRAPPED_SOL_MINT], false),
+    );
+    slots(&router, 21, 30);
+    let outcome = |r: &Router, o: &str| series(r, "selfcheck_published_total", ("outcome", o));
+    assert!(
+        wait(&router, |r| outcome(r, "refused:absent") == 1),
+        "routable {}, {:?}",
+        outcome(&router, "routable"),
+        status(&router, &bare.key)
+    );
+    assert_eq!(outcome(&router, "routable"), 0);
+    router.stop();
+}
+
+/// **A pool that misses one account after another is `fetching` once**:
+/// its first vault comes back, the other is not held still at
+/// [`FETCH_SLOTS`] past the first trade that met it missing one.
+///
+/// Red (the slots counted by the account): `fetching` 2.
+#[test]
+fn a_published_pool_missing_one_account_after_another_is_not_held() {
+    let coin = address("coin of a pool missing two vaults");
+    let missing = pool("pool missing two vaults", coin);
+    let mut on_chain = chain(&[]);
+    missing.put(&mut on_chain);
+    on_chain.put(coin, Mint::spl(6).account());
+    let (router, _node) = router(on_chain.clone(), 16);
+    reads_behind(&router, false);
+    push(&router, &on_chain, &[missing.key, coin], 12);
+    let lacks = |r: &Router| match status(r, &missing.key) {
+        Some(Status::Missing(key)) => Some(key),
+        _ => None,
+    };
+    assert!(wait(&router, |r| lacks(r).is_some()));
+    let first = lacks(&router).expect("a vault not held");
+    let trade = |n, slot| swap(n, slot, &[missing.key], &[coin, WRAPPED_SOL_MINT], false);
+    send(&router, trade(1, 20));
+    slots(&router, 12, 30);
+    let outcome = |r: &Router, o: &str| series(r, "selfcheck_published_total", ("outcome", o));
+    assert!(wait(&router, |r| outcome(r, "fetching") == 1));
+    push(&router, &on_chain, &[first], 31);
+    assert!(
+        wait(&router, |r| lacks(r).is_some_and(|k| k != first)),
+        "{:?}",
+        status(&router, &missing.key)
+    );
+    let past = 20 + FETCH_SLOTS;
+    slots(&router, 31, past + 10);
+    send(&router, trade(2, past));
+    slots(&router, past + 11, past + 30);
+    assert!(
+        wait(&router, |r| outcome(r, "not_held") == 1),
+        "fetching {}",
+        outcome(&router, "fetching")
+    );
     router.stop();
 }
 

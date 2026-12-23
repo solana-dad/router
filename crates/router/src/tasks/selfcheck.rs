@@ -82,18 +82,19 @@ use dad_cold::DirectoryError;
 use dad_decode::{Decode, Decoders, Scratch};
 use dad_ingest::{AccountWrite, Ask as Post, TxSeen, Writer};
 use dad_metrics::{Histogram, Report};
-use dad_search::market::{Edges, Market, Pinned, Status};
+use dad_search::market::{Edges, Held, Market, Pinned, Status};
 use dad_search::route::{Route, VenueSet};
 use dad_selfcheck::accuracy::Provided;
 use dad_selfcheck::bars::BARS_SINCE;
 use dad_selfcheck::ledger::{self, Authored, BuildId, Ledger, LegRecord};
+use dad_selfcheck::routable::SPOT;
 use dad_selfcheck::sample::{self, Intake, Queue};
 use dad_selfcheck::verdict::{Verdict, Verdicts};
 use dad_selfcheck::{look, Sight, Venues};
 use dad_source::{Abilities, Lane, PoolNote, Read};
 use dad_store::{Got, Put};
 use dad_venue::info::VenueId;
-use dad_venue::{Accounts, Address, Clock, Mode, Refusal, Registry, Role};
+use dad_venue::{Accounts, Address, Clock, Mode, Query, Refusal, Registry, Role, Walk};
 
 use crate::ctx::{Ctx, Task};
 use crate::module::Module;
@@ -166,8 +167,8 @@ pub(crate) struct SelfCheck {
     /// boundary, once the index published what it wrote: a job looked at
     /// before would find no state kept of it. The writer's alone.
     pending: Mutex<Vec<Job>>,
-    /// The accounts published pools miss that trades looked at met, each
-    /// with the slots of the first and the last such trade: being read
+    /// The published pools that trades looked at met missing an account,
+    /// each with the slots of the first and the last such trade: being read
     /// while within [`dad_selfcheck::routable::FETCH_SLOTS`] of the first.
     /// One met again past four times that after the last is missed anew.
     /// At most [`MISSED_MOST`], the least lately met let go past it.
@@ -1035,6 +1036,32 @@ struct Seen<'a> {
     ctx: &'a Ctx,
 }
 
+impl Seen<'_> {
+    /// **The account not on chain that a pool said to trade is refused
+    /// for, both ways.** The index hands a module the absences the store
+    /// holds as they are (an oracle never made is read as none), so a pool
+    /// whose vault is held not on chain trades by its status and has every
+    /// quote refused `absent`: what the quote says is what the check says.
+    /// The rate at the spot, as a pool not published is asked it.
+    fn gone(&self, held: &Held<'_>) -> Option<Address> {
+        let clock = self.ctx.store.clock()?;
+        let pair = held.pool.pair();
+        let refused = |input: Address| match held.pool.at_spot(&Query {
+            accounts: held.accounts,
+            clock: &clock,
+            input,
+            amount: SPOT,
+            mode: Mode::ExactIn,
+            walk: Walk::default(),
+        }) {
+            Err(Refusal::Absent(gone)) => Some(gone),
+            _ => None,
+        };
+        let gone = refused(pair.base.mint)?;
+        refused(pair.quote.mint).map(|_| gone)
+    }
+}
+
 impl Sight for Seen<'_> {
     /// From the pool's own account where the store holds it as the
     /// venue's pool: the pools of its pair where its bytes name it, else
@@ -1058,7 +1085,13 @@ impl Sight for Seen<'_> {
             edges.iter().find_map(|e| {
                 let pin = index.pool(e.pool)?;
                 let held = pin.held();
-                (held.key == *key).then(|| held.status.clone())
+                (held.key == *key).then(|| match held.status {
+                    Status::Trades | Status::Narrowed => match self.gone(&held) {
+                        Some(gone) => Status::Absent(gone),
+                        None => held.status.clone(),
+                    },
+                    status => status.clone(),
+                })
             })
         };
         let status = match v.names(Role::Pool, &account.data) {
@@ -1073,6 +1106,9 @@ impl Sight for Seen<'_> {
                 found(&edges)
             }),
         }?;
+        if !matches!(status, Status::Missing(_)) {
+            lock(&ctx.tasks.selfcheck.missed).remove(key);
+        }
         Some(match status {
             Status::Trades | Status::Narrowed | Status::Gated => Ok(()),
             Status::Missing(k) => Err(Refusal::NotHeld(k)),
@@ -1121,8 +1157,10 @@ impl Sight for Seen<'_> {
         }
     }
 
-    /// Met first less than `FETCH_SLOTS` before `slot`; an account met
-    /// again past them is not held still, and counts.
+    /// Met first less than `FETCH_SLOTS` before `slot`; a pool met again
+    /// past them misses an account still, the same or the next of those it
+    /// reads, and counts. One met missing none is forgotten
+    /// ([`Sight::published`]).
     fn fetching(&self, key: &Address, slot: u64) -> bool {
         use dad_selfcheck::routable::FETCH_SLOTS;
         let mut missed = lock(&self.ctx.tasks.selfcheck.missed);
