@@ -22,7 +22,6 @@
 //! - the trader and the payer may be two wallets, and both sign.
 
 use dad_token::address::WRAPPED_SOL_MINT;
-use dad_tx::budget::LegUnits;
 use dad_venue::{max_in, LegReq, Mode};
 
 use std::borrow::Cow;
@@ -112,13 +111,11 @@ pub(crate) fn assemble(
         );
     }
     let closes = after::closes(&made, &[], &prelude, req.wrap_sol, &req.payer);
+    let units = vec![made_leg.units()];
     let mut instructions = std::mem::take(&mut prelude.instructions);
     let mut swaps = Fixed::new();
     let _ = swaps.push(instructions.len());
-    let [Made {
-        leg, req: leg_req, ..
-    }] = made;
-    let units = vec![LegUnits::of(info, &leg_req, &leg)];
+    let [Made { leg, .. }] = made;
     let native = leg.source == req.trader || leg.destination == req.trader;
     let payer_rent = leg.payer_rent;
     instructions.push(match leg {

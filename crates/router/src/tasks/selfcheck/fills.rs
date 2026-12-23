@@ -40,6 +40,7 @@ use dad_venue::info::VenueId;
 use dad_venue::{Address, Mode, Query, Registry, Role, Walk};
 
 use crate::ctx::Ctx;
+use crate::tasks::trial::{Price, Trade};
 use crate::venues::VIOLATIONS_KEPT;
 
 /// **The part the fills' queue is**: fixed, 4 MiB.
@@ -390,6 +391,9 @@ pub(crate) struct Looked {
     pub model: Option<Result<Judged, Abstain>>,
     pub source: Option<&'static str>,
     pub measured: Measured,
+    /// The trade itself, where one fill was read of a transaction: what
+    /// the proof of a build trades back ([`crate::tasks::trial`]).
+    pub trade: Option<Trade>,
 }
 
 impl Accuracy {
@@ -468,6 +472,30 @@ impl Accuracy {
         self.breaches
             .fetch_add(breaches.len() as u64, Ordering::Relaxed);
         self.keep_violations(looked, &breaches);
+        if ctx.tasks.trial.listens() {
+            let price = match (&looked.model, looked.measured.model) {
+                (Some(Ok(_)), Some((quoted, real))) => {
+                    match breaches.iter().any(|b| b.axis == Axis::Model) {
+                        true => Price::Wrong(format!(
+                            "{} quoted {quoted} and filled {real} at slot {} ({})",
+                            looked.pool,
+                            looked.slot,
+                            looked.signature.said()
+                        )),
+                        // The bar forgives a venue more than an upgrade
+                        // may be shown by.
+                        false if quoted.abs_diff(real) > FLOOR_UNITS => Price::Unjudged,
+                        false => Price::Held,
+                    }
+                }
+                (Some(Err(Abstain::Panicked)), _) => {
+                    Price::Wrong(format!("the module panicked on {}", looked.pool))
+                }
+                _ => Price::Unjudged,
+            };
+            let (slot, pool, trade) = (looked.slot, looked.pool, looked.trade);
+            (ctx.tasks.trial).told(ctx, place, slot, pool, trade, price);
+        }
         let bars = lock(&self.verdicts).bars(place);
         let outcome = match &looked.model {
             None => None,
@@ -744,6 +772,7 @@ pub(crate) fn look_tx(
         if matches!(before, Some(Err(Abstain::Before(why))) if why == NoBefore::NotKept.label()) {
             open_derived(ctx, &panicked, place, &pool, tx);
         }
+        let shows = Cell::new(false);
         let model = before.map(|before| {
             let before = before?;
             match fills.as_slice() {
@@ -753,13 +782,15 @@ pub(crate) fn look_tx(
                         .unwrap_or(false)
                         .then(|| called_on(ctx, place, tx, &pool))
                         .flatten();
-                    model(
-                        acc,
-                        tx.slot,
-                        &before,
-                        fill,
-                        called.as_ref().map(CallSeen::called).as_ref(),
-                    )
+                    let called = called.as_ref().map(CallSeen::called);
+                    if let (true, Some(clock)) = (ctx.tasks.trial.listens(), before.clock()) {
+                        let shown = guarded(&panicked, || {
+                            let pool = before.pool();
+                            accuracy::shows_price(pool, &before, &clock, fill, called.as_ref())
+                        });
+                        shows.set(shown.unwrap_or(false));
+                    }
+                    model(acc, tx.slot, &before, fill, called.as_ref())
                 }
                 _ => Err(Abstain::Twice),
             }
@@ -778,6 +809,7 @@ pub(crate) fn look_tx(
                 model: Some(Err(Abstain::Panicked)),
                 source: None,
                 measured: Measured::default(),
+                trade: None,
             });
             continue;
         }
@@ -794,6 +826,19 @@ pub(crate) fn look_tx(
             model,
             source: fills.first().map(|f| f.source.label()),
             measured,
+            trade: match (fills.as_slice(), pair, tx.keys.first()) {
+                ([fill], Some([base, _]), Some(wallet)) => Some(Trade {
+                    wallet: *wallet,
+                    pool,
+                    input: fill.input,
+                    amount_in: fill.amount_in,
+                    output: fill.output,
+                    amount_out: fill.amount_out,
+                    buy: fill.output == base,
+                    shows: shows.get(),
+                }),
+                _ => None,
+            },
         });
     }
     out
@@ -849,7 +894,7 @@ fn fills_of(
     if acc.decoded.get(place).copied().unwrap_or(false) {
         let mut scratch = lock(&acc.scratch);
         return Ok(guarded(panicked, || {
-            accuracy::decoded(&acc.decoders, &mut scratch, tx, pool, &calls)
+            accuracy::decoded(&acc.decoders, &mut scratch, tx, pool, vaults, &calls)
         })
         .unwrap_or_default());
     }
@@ -985,6 +1030,7 @@ pub(crate) fn look_provided(ctx: &Ctx, place: usize, p: &Provided) -> Option<Loo
         },
         model: Some(model),
         source: Some(p.fill.source.label()),
+        trade: None,
     })
 }
 

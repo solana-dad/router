@@ -225,6 +225,10 @@ impl English {
             Warning::TransactionsUnseen => {
                 "feed.transactions is stated and the feed streams no transaction"
             }
+            Warning::OwnProof => {
+                "a venue is served on a build no list names, which the router proved itself"
+            }
+            Warning::BuildRefused => "a venue's new build does not trade as its module says",
             Warning::AcceptUnread => {
                 "the file of accepted builds does not read: its last list is kept"
             }

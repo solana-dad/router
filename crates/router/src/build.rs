@@ -346,9 +346,13 @@ impl Router {
         // it: a venue held out now is not built through, whatever was
         // checked of it before this; and each program counted at the
         // length of its account in the same load.
+        // Of a venue on this router's own proof of its build, a pool that
+        // did not show it is not built through either.
         let guarded = self.guarded();
+        let own = self.ctx.tasks.trial.own();
         for step in chosen.steps.iter().flat_map(|r| r.steps.iter()) {
-            if guarded.held.held_out.has(step.venue) {
+            let served = (own.as_ref()).is_none_or(|own| own.serves(step.venue, &step.pool));
+            if guarded.held.held_out.has(step.venue) || !served {
                 let name = self
                     .ctx
                     .registry
@@ -601,7 +605,8 @@ impl Router {
                 .map_err(|why| dad_api::quote::refused(&why.into(), venues))?;
         }
         let limits = signed_limits(ask.limits, signed, measured);
-        let (steps, judged) = found_and_judged(&*self.ctx.index, routes, venues, limits)?;
+        let (mut steps, judged) = found_and_judged(&*self.ctx.index, routes, venues, limits)?;
+        self.mark_unverified(&mut steps);
         Ok(Chosen {
             routes: routes.clone(),
             steps,
@@ -707,7 +712,7 @@ fn is_a_wallet(account: &dad_venue::Account) -> bool {
 
 /// **The routes built**, on the pools `pins` hold, a leg's accounts
 /// answered from `read` where it holds them, for `req`.
-fn assemble(
+pub(crate) fn assemble(
     routes: &[Route],
     pins: &[Option<dad_index::IndexPin>],
     read: &wallet::Read,

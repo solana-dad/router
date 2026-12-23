@@ -15,6 +15,7 @@ pub(crate) mod repair;
 pub(crate) mod selfcheck;
 pub(crate) mod snapshot;
 pub(crate) mod stream;
+pub(crate) mod trial;
 pub(crate) mod verify;
 
 /// **The times the tasks keep**: the constants on each task's page. A

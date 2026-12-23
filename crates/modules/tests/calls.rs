@@ -105,7 +105,7 @@ fn fills_of(buf: &TxBuf, seen: &TxSeen) -> Vec<(&'static str, Fill)> {
             .find(|m| m.venue().info().program == program)
             .expect("a public module's leg");
         let calls = module.swap_calls_of();
-        for fill in accuracy::decoded(&decoders, &mut scratch, seen, &pool, &calls) {
+        for fill in accuracy::decoded(&decoders, &mut scratch, seen, &pool, &[], &calls) {
             if !out.iter().any(|(_, f)| *f == fill) {
                 out.push((module.venue().info().name, fill));
             }

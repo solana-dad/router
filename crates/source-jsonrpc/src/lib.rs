@@ -86,7 +86,8 @@ use std::time::Duration;
 use dad_source::pacer::{self, Pacer};
 use dad_source::ScanFilter;
 use dad_source::{
-    Abilities, Blockhash, Head, Lane, Outcome, PoolNote, Read, ReadError, Reader, Reading, Tally,
+    Abilities, Blockhash, Head, Lane, Outcome, PoolNote, Read, ReadError, Reader, Reading,
+    Simulated, Tally,
 };
 use dad_venue::{info::VenueId, Address};
 use serde::Deserialize;
@@ -1109,6 +1110,19 @@ impl Reader for JsonRpc {
                 Lane::Background,
                 self.call_in,
                 |a, id| Ok(answer::fees(self.result(a, id)?)),
+            )
+            .await
+            .map_err(Missed::told)
+        })
+    }
+
+    fn simulate<'a>(&'a self, transaction: &'a [u8]) -> Reading<'a, Simulated> {
+        Box::pin(async move {
+            self.call(
+                |id| answer::simulation(id, transaction),
+                Lane::Background,
+                self.call_in,
+                |a, id| Ok(answer::simulated(self.result(a, id)?)),
             )
             .await
             .map_err(Missed::told)

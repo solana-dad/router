@@ -40,7 +40,7 @@ use dad_decode::{Call, Decoders, Header, Needs, Scratch, TokenBalance, Tx};
 use dad_source::TxSeen;
 use dad_venue::{Accounts, Address, Called, Clock, Mode, Pool, Query, Refusal, Walk};
 
-use crate::bars::signed_bps;
+use crate::bars::{signed_bps, FLOOR_UNITS};
 
 /// **Where a fill came from.**
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -252,7 +252,7 @@ pub enum Abstain {
     /// swap's own names one of the pool's token accounts (a transfer
     /// straight into a vault): what the pool's accounts moved, read from
     /// the balances, is not the swap's alone. And a decoded swap that such
-    /// a call ran before ([`called_before`]): the state the transaction
+    /// a call ran before ([`named_before`]): the state the transaction
     /// found is not the one the swap found.
     OtherCall,
     /// The fill moved less on the side its swap pins than the swap named
@@ -376,6 +376,42 @@ pub fn judge(
     fill: &Fill,
 ) -> Result<Judged, Abstain> {
     judge_called(pool, accounts, clock, fill, None)
+}
+
+/// **Whether `fill` shows what the program charges**: a basis point less in
+/// moves the module's quote by more than the rounding the bars forgive
+/// ([`FLOOR_UNITS`]). In a trade of a few atoms the rounding hides a fee,
+/// and in one that takes all a pool has every fee pays the same. Where the
+/// fill is judged on what went in (any but an exact-in one may be), a basis
+/// point of that is more than the rounding too.
+pub fn shows_price(
+    pool: &dyn Pool,
+    accounts: &dyn Accounts,
+    clock: &Clock,
+    fill: &Fill,
+    called: Option<&Called<'_>>,
+) -> bool {
+    let paid = |amount| {
+        let query = Query {
+            accounts,
+            clock,
+            input: fill.input,
+            amount,
+            mode: Mode::ExactIn,
+            walk: Walk::WIDEST,
+        };
+        match called {
+            Some(called) if pool.prices_caller() => pool.quote_called(&query, called),
+            _ => pool.quote(&query),
+        }
+        .map(|q| q.amount)
+    };
+    let point = fill.amount_in / 10_000;
+    if fill.side != Some(Mode::ExactIn) && point <= FLOOR_UNITS {
+        return false;
+    }
+    let less = fill.amount_in - point;
+    matches!((paid(fill.amount_in), paid(less)), (Ok(a), Ok(b)) if a.abs_diff(b) > FLOOR_UNITS)
 }
 
 /// [`judge`], the call that ran the fill's swap `called` ([`call_seen`]):
@@ -596,13 +632,15 @@ pub fn calls(tx: &TxSeen) -> Vec<Call<'_>> {
 }
 
 /// **The fills the decoders of a build read of `tx` on `pool`**: each leg
-/// a decoder wrote whose pool it is, at the trader's boundary. None for a
+/// a decoder wrote whose pool it is, at the trader's boundary (`vaults` the
+/// pool's, [`named_before`]). None for a
 /// transaction that failed, or whose parts do not agree.
 pub fn decoded(
     decoders: &Decoders,
     scratch: &mut Scratch,
     tx: &TxSeen,
     pool: &Address,
+    vaults: &[Address],
     calls_of: &SwapCalls,
 ) -> Vec<Fill> {
     if !tx.ok {
@@ -652,9 +690,10 @@ pub fn decoded(
         .map(|leg| {
             let (side, unquoted) = stated(tx, leg.at.outer, leg.at.inner, &leg.program, calls_of);
             // Liquidity taken out of the pool before its swap, in the same
-            // transaction: the swap paid on what was left.
+            // transaction, or coins given to a vault: the swap paid on what
+            // it found then.
             let unquoted = unquoted.or_else(|| {
-                called_before(tx, leg.at.outer, leg.at.inner, &leg.program, pool)
+                named_before(tx, leg.at.outer, leg.at.inner, pool, vaults)
                     .then_some(Abstain::OtherCall)
             });
             let mut fill = Fill {
@@ -810,31 +849,35 @@ fn ran_under(tx: &TxSeen, at: usize) -> Vec<usize> {
     under
 }
 
-/// **Whether the venue's `program` was called on `pool` earlier in `tx`
-/// than the call at `outer`, `inner`**, by a call that is neither that
-/// one nor one it ran under: liquidity taken or added, fees claimed, a
-/// swap. The state the transaction found is then not the one its swap
-/// found, and its fill is no measure of the module on it
-/// ([`Abstain::OtherCall`]). A call after the swap changes nothing it
-/// found.
-pub fn called_before(
+/// **Whether `pool` or a token account of its (`vaults`, and those its
+/// address owns) was named earlier in `tx` than the call at `outer`,
+/// `inner`**, by a call that is neither that one nor one it ran under:
+/// liquidity taken or added, fees claimed, a swap, a transfer straight
+/// into a vault, by whatever program. The state the transaction found is
+/// then not the one its swap found, and its fill is no measure of the
+/// module on it ([`Abstain::OtherCall`]). A call after the swap changes
+/// nothing it found.
+pub fn named_before(
     tx: &TxSeen,
     outer: u16,
     inner: Option<u16>,
-    program: &Address,
     pool: &Address,
+    vaults: &[Address],
 ) -> bool {
     let Some(at) = position(tx, outer, inner) else {
         return false;
     };
     let under = ran_under(tx, at);
+    let of_the_pool = |key: &Address| {
+        key == pool
+            || vaults.contains(key)
+            || (tx.balances.iter()).any(|b| b.account == *key && b.wallet == *pool)
+    };
     tx.instructions[..at].iter().enumerate().any(|(i, ix)| {
         !under.contains(&i)
-            && tx.keys.get(usize::from(ix.program)) == Some(program)
-            && ix
-                .accounts
-                .iter()
-                .any(|a| tx.keys.get(usize::from(*a)) == Some(pool))
+            && (ix.accounts.iter())
+                .filter_map(|a| tx.keys.get(usize::from(*a)))
+                .any(of_the_pool)
     })
 }
 
@@ -1248,6 +1291,37 @@ mod tests {
         ) -> Result<dad_venue::Leg, dad_venue::Decline> {
             self.0.leg(req, accounts, clock)
         }
+    }
+
+    /// **A fill shows a price where what a basis point is of it passes the
+    /// rounding**: not a small one, nor one of many times what the pool has;
+    /// nor, judged on what went in, one of few atoms in, whatever it pays
+    /// (red: what it pays looked at alone).
+    #[test]
+    fn a_fill_shows_a_price_where_a_basis_point_of_it_does() {
+        let (pool, chain) = pool(25);
+        let shows = |amount, side| {
+            let mut f = fill(BASE, amount, QUOTE, 1);
+            f.side = side;
+            shows_price(&*pool, &chain, &CLOCK, &f, None)
+        };
+        let exact_in = Some(Mode::ExactIn);
+        assert!(shows(1_000_000, exact_in));
+        assert!(!shows(9_999, exact_in));
+        for side in [Some(Mode::ExactOut), None] {
+            assert!(shows(1_000_000, side) && !shows(49_999, side));
+        }
+        // A pool of a million atoms: a trade of it shows, one of a million
+        // times it does not.
+        let spec = VaultsSpec::new(address("small"), BASE, QUOTE, [1 << 20, 1 << 21]).fee(25);
+        let mut chain = Chain::new();
+        spec.put(&mut chain);
+        let small = KIT_VAULTS.open(&spec.candidate(), &chain).expect("opens");
+        let shows = |amount| {
+            let f = fill(BASE, amount, QUOTE, 1);
+            shows_price(&*small, &chain, &CLOCK, &f, None)
+        };
+        assert!(shows(1 << 20) && !shows(1 << 40));
     }
 
     /// **A pool whose program prices its caller is judged as the fill's
@@ -2160,11 +2234,26 @@ mod tests {
             balances: vec![],
         };
         let mut scratch = Scratch::default();
-        let fills = decoded(&decoders, &mut scratch, &t, &pool, &SwapCalls::default());
+        let fills = decoded(
+            &decoders,
+            &mut scratch,
+            &t,
+            &pool,
+            &[],
+            &SwapCalls::default(),
+        );
         assert_eq!(fills.len(), 2, "traded twice");
         assert_eq!((fills[0].amount_in, fills[0].amount_out), (1_000, 1_990));
         assert_eq!(
-            decoded(&decoders, &mut scratch, &t, &other, &SwapCalls::default()).len(),
+            decoded(
+                &decoders,
+                &mut scratch,
+                &t,
+                &other,
+                &[],
+                &SwapCalls::default()
+            )
+            .len(),
             1
         );
         let failed = TxSeen { ok: false, ..t };
@@ -2173,6 +2262,7 @@ mod tests {
             &mut scratch,
             &failed,
             &pool,
+            &[],
             &SwapCalls::default()
         )
         .is_empty());
@@ -2180,12 +2270,15 @@ mod tests {
 
     /// **A swap that liquidity was taken from before, in its own
     /// transaction, is not judged**: the transaction's state before is not
-    /// the one the swap found. A call on the pool after the swap, or on
-    /// another pool before it, changes nothing it found.
+    /// the one the swap found. The same of coins given to a vault of it, by
+    /// any program (red: the program's own calls alone looked at). A call
+    /// on the pool after the swap, or on another pool before it, changes
+    /// nothing it found.
     #[test]
     fn a_swap_after_a_call_on_its_pool_is_not_judged() {
         let decoders = Decoders::new([&LEGS as &'static dyn dad_decode::Decode]).unwrap();
         let (pool, other) = (address("pool"), address("other"));
+        let (vault, token) = (address("vault"), address("token"));
         let mut swap = 1_000u64.to_le_bytes().to_vec();
         swap.extend(1_990u64.to_le_bytes());
         let ix = |n: u16, at: u8, data: &[u8]| IxSeen {
@@ -2201,21 +2294,42 @@ mod tests {
             slot: 10,
             index: 0,
             ok: true,
-            keys: vec![address("payer"), IDENTITY.programs[0], pool, other],
-            writable: vec![true, false, true, true],
+            keys: vec![
+                address("payer"),
+                IDENTITY.programs[0],
+                pool,
+                other,
+                vault,
+                token,
+            ],
+            writable: vec![true, false, true, true, true, false],
             signers: None,
             instructions,
             balances: vec![],
         };
         let mut scratch = Scratch::default();
         let mut fills = |tx: &TxSeen| {
-            decoded(&decoders, &mut scratch, tx, &pool, &SwapCalls::default())
-                .iter()
-                .map(|f| f.unquoted)
-                .collect::<Vec<_>>()
+            decoded(
+                &decoders,
+                &mut scratch,
+                tx,
+                &pool,
+                &[vault],
+                &SwapCalls::default(),
+            )
+            .iter()
+            .map(|f| f.unquoted)
+            .collect::<Vec<_>>()
         };
         let removed = t(vec![ix(0, 2, &[7]), ix(1, 2, &swap)]);
         assert_eq!(fills(&removed), [Some(Abstain::OtherCall)]);
+        let gift = |n| IxSeen {
+            program: 5,
+            ..ix(n, 4, &[3])
+        };
+        let given = t(vec![gift(0), ix(1, 2, &swap)]);
+        assert_eq!(fills(&given), [Some(Abstain::OtherCall)]);
+        assert_eq!(fills(&t(vec![ix(0, 2, &swap), gift(1)])), [None]);
         let after = t(vec![ix(0, 2, &swap), ix(1, 2, &[7])]);
         assert_eq!(fills(&after), [None]);
         let elsewhere = t(vec![ix(0, 3, &[7]), ix(1, 2, &swap)]);

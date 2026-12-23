@@ -329,6 +329,22 @@ follow [semantic versioning](https://semver.org/).
   pools behind the gate for minutes; a short hole is now repaired by the
   keys its blocks wrote.
 
+### After an upgrade of a venue's program
+
+- A venue held out for a build no list names comes back by itself, pool by
+  pool, once the router has seen that it trades on it
+  (`verify.own_proof`, on by default): others' fills on the new build
+  priced exact, and the router's own swaps run by the node with
+  `simulateTransaction`, never sent. A pool the new build refuses stays
+  out, and so does the venue where a price or our swap is wrong. `/ready`
+  warns `own_proof:<venue>` or `build_refused:<venue>`, and each step says
+  `unverified`. See [a build the router proves
+  itself](docs/upgrade.md#a-build-the-router-proves-itself).
+- A leg through a build no list names is declared a quarter and 5,000
+  compute units more than its model says, under `verify.on_unverified =
+  warn` too: an upgrade can cost more than the build the model was
+  measured on.
+
 ### Self-check
 
 - A trade on a published pool whose vault is held not on chain counts
@@ -339,6 +355,10 @@ follow [semantic versioning](https://semver.org/).
   150 slots from the first trade that met it so, then `not_held`. The slots
   were counted for each account, and started again at each.
 
+- A decoded swap that anything named a vault of its pool before, in its
+  transaction, is not judged (`other_call`), as one its own program called
+  on the pool before was not: coins sent straight to a vault move the price
+  the swap finds, and the fill read as a quote that missed.
 - A venue whose swap is a wrapper's, its pools owned by another program, is
   judged. The router asks its feed for the transactions of the program that
   owns the pools too: those that wrote a pool in a fill's slot were not

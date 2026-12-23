@@ -181,6 +181,7 @@ use crate::quote::{Asked, Facts};
 use crate::settings::{ProfileKind, Settings};
 use crate::start::StartError;
 use crate::tasks::cold::{land, LANDING_MOST};
+use crate::tasks::trial::Served;
 use crate::threads::{Signal, Threads};
 
 /// **The most coins a light profile names.**
@@ -904,12 +905,26 @@ impl Profile {
         reason = "the search's own answer, carried in place with no allocation"
     )]
     pub fn quote(&self, ctx: &Ctx, asked: &Asked, s: &mut Scratch) -> Result<Answer, NoAnswer> {
+        // A venue back on the router's own proof of its build is served
+        // with the pools that showed it alone.
+        let own = ctx.tasks.trial.own();
+        let own = own.as_deref();
         let Some(light) = &self.light else {
-            return crate::quote::on(ctx, &*ctx.index, asked, s);
+            let market = &*ctx.index;
+            return match own {
+                None => crate::quote::on(ctx, market, asked, s),
+                Some(own) => crate::quote::on(ctx, &Served { market, own }, asked, s),
+            };
         };
         light.brought(ctx, &[asked.ask.input, asked.ask.output]);
         let view = light.view(ctx);
-        let answer = crate::quote::on(ctx, &view, asked, s);
+        let answer = match own {
+            None => crate::quote::on(ctx, &view, asked, s),
+            Some(own) => {
+                let market = &view;
+                crate::quote::on(ctx, &Served { market, own }, asked, s)
+            }
+        };
         let left = view.left.count();
         if left > 0 {
             light.left_out.fetch_add(left as u64, Ordering::Relaxed);
@@ -1770,7 +1785,11 @@ impl Light {
         // number noted names its pool until the accounts are listed.
         let _reading = Reading::new(index);
         let view = self.view(ctx);
-        let raw = crate::quote::on_kept(ctx, &view, asked);
+        let own = ctx.tasks.trial.own();
+        let raw = match own.as_deref() {
+            None => crate::quote::on_kept(ctx, &view, asked),
+            Some(own) => crate::quote::on_kept(ctx, &Served { market: &view, own }, asked),
+        };
         let mut ids: Vec<PoolId> = view.left.listed().collect();
         let mut edges = Edges::new();
         let ends = [index.mint(&asked.ask.input), index.mint(&asked.ask.output)];

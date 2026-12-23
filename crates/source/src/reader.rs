@@ -136,6 +136,20 @@ pub struct Blockhash {
     pub slot: u64,
 }
 
+/// **What a node said of a transaction it ran and did not send**
+/// ([`Reader::simulate`]).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Simulated {
+    /// The slot of the state it ran on.
+    pub slot: u64,
+    /// Why it failed, as the node wrote it; `None`: it ran to its end.
+    pub err: Option<String>,
+    /// What its programs logged, a line each.
+    pub logs: Vec<String>,
+    /// The compute units it took; `None` where the node does not say.
+    pub units: Option<u64>,
+}
+
 /// Questions a provider answers.
 pub trait Reader: Send + Sync {
     fn abilities(&self) -> Abilities;
@@ -175,6 +189,13 @@ pub trait Reader: Send + Sync {
     /// micro-lamports, in no order the caller relies on. Not offered by
     /// default.
     fn block_prices<'a>(&'a self, _blocks: u32) -> Reading<'a, Vec<u64>> {
+        Box::pin(async { Err(ReadError::NotOffered) })
+    }
+
+    /// **`transaction` run by the node on its state now, and not sent**: no
+    /// signature is checked, and its blockhash is the node's. On the
+    /// background lane. Not offered by default.
+    fn simulate<'a>(&'a self, _transaction: &'a [u8]) -> Reading<'a, Simulated> {
         Box::pin(async { Err(ReadError::NotOffered) })
     }
 

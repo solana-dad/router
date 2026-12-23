@@ -23,7 +23,7 @@ use crate::settings::Settings;
 use crate::start::StartError;
 use crate::tasks::{
     chain::Chain, cold::Cold, crew::Crew, fresh::Fresh, repair::Repair, selfcheck::SelfCheck,
-    snapshot::Snapshot, stream::Streams, verify::Verify, Times,
+    snapshot::Snapshot, stream::Streams, trial::Trial, verify::Verify, Times,
 };
 use crate::threads::Threads;
 
@@ -125,6 +125,7 @@ pub(crate) struct Tasks {
     pub crew: Crew,
     pub selfcheck: SelfCheck,
     pub verify: Verify,
+    pub trial: Trial,
     pub streams: Streams,
     /// Tasks a test of this crate adds.
     #[cfg(test)]
@@ -135,7 +136,7 @@ impl Tasks {
     /// Every task, in the order each is started, told, asked for
     /// readiness and stopped.
     pub fn each(&self) -> impl Iterator<Item = &dyn Task> {
-        let mine: [&dyn Task; 11] = [
+        let mine: [&dyn Task; 12] = [
             &self.profile,
             &self.deploy,
             &self.chain,
@@ -146,6 +147,7 @@ impl Tasks {
             &self.crew,
             &self.selfcheck,
             &self.verify,
+            &self.trial,
             &self.streams,
         ];
         #[cfg(test)]
