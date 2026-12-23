@@ -28,6 +28,8 @@ const PAUSED: &str = "the pair is paused";
 const NOT_HARVESTED: &str = "the pair's yield is not taken yet this epoch";
 const OWES: &str = "the pair owes the pool of staked hyUSD";
 const NO_PRICE: &str = "Pyth's price is too old or too wide for the program";
+/// The program still takes the price, and will not a second from now.
+pub const PRICE_ENDS: &str = "Pyth's price is a second from too old for the program";
 const OFF_PAR: &str = "USDC is too far from a dollar for the program";
 const NOT_THAT_WAY: &str = "what backs hyUSD is worth too much, or too little, for a swap this way";
 const NOT_COUNTED: &str = "the program has not read what staked SOL is worth this epoch";
@@ -294,10 +296,7 @@ impl HyloPool {
         }
         match (swap, &self.own) {
             (Swap::MintUsdc | Swap::RedeemUsdc, Own::Usdc(usdc)) => {
-                let price = read
-                    .price
-                    .filter(|price| taken(price, q.clock, usdc.stands, usdc.widest))
-                    .ok_or(Refusal::Inactive(NO_PRICE))?;
+                let price = lasting(read.price, q.clock, usdc.stands, usdc.widest)?;
                 if price.price.abs_diff(price::ONE) > usdc.off {
                     return Err(Refusal::Inactive(OFF_PAR));
                 }
@@ -348,9 +347,7 @@ impl HyloPool {
             Way::MintStable | Way::RedeemStable => terms.stands.div_ceil(4),
             Way::MintLever | Way::RedeemLever => terms.stands,
         };
-        let price = price
-            .filter(|price| taken(price, clock, stands, terms.widest))
-            .ok_or(Refusal::Inactive(NO_PRICE))?;
+        let price = lasting(price, clock, stands, terms.widest)?;
         const PAST: Refusal = Refusal::Degenerate("the pair's numbers do not add up");
         let scale = 10u64.pow(u32::from(9u8.saturating_sub(of.decimals)));
         // A pair of its own counts all that is held by it.
@@ -393,8 +390,27 @@ impl HyloPool {
     }
 }
 
-fn taken(price: &Price, clock: &Clock, stands: u64, widest: u64) -> bool {
-    price.taken(clock.unix_timestamp, clock.slot, stands, widest)
+/// **The seconds a price must still stand** for a quote on it: about what a
+/// swap takes to land. Pyth's prices here are posted every five seconds and
+/// hyUSD takes one for three, so more would refuse swaps that land.
+const LANDS: i64 = 1;
+
+/// The price, where the program takes it now and still will when the swap
+/// lands ([`LANDS`]).
+fn lasting(
+    price: Option<Price>,
+    clock: &Clock,
+    stands: u64,
+    widest: u64,
+) -> Result<Price, Refusal> {
+    let at = |price: &Price, now| price.taken(now, clock.slot, stands, widest);
+    let price = price
+        .filter(|price| at(price, clock.unix_timestamp))
+        .ok_or(Refusal::Inactive(NO_PRICE))?;
+    match at(&price, clock.unix_timestamp.saturating_add(LANDS)) {
+        true => Ok(price),
+        false => Err(Refusal::Inactive(PRICE_ENDS)),
+    }
 }
 
 impl Pool for HyloPool {

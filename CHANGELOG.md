@@ -57,7 +57,9 @@ follow [semantic versioning](https://semver.org/).
 - A protocol module, experimental: `venues/hylo-exchange`, where hyUSD and
   a leveraged token are minted and redeemed at Pyth's price of what backs
   them: jitoSOL, cbBTC, ZEC, HYPE and ONyc, and USDC for hyUSD. Exact in
-  alone.
+  alone. A price is quoted on while the program will still take it a second
+  later, for the swap to land: hyUSD takes one for three seconds, and Pyth's
+  are posted every five.
 - `venues/perena` quotes the pools of three coins, each of their pairs a
   pool of its own: USDC, USDT and PYUSD.
 - A protocol module, experimental: `venues/m-swap`, the dollars backed by

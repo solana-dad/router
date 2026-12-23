@@ -4109,15 +4109,15 @@ mod hylo_exchange {
 
     const LADDERS: Ladders = Ladders {
         ways: 22,
-        answered: 1274,
-        refused: 864,
-        quoted: 708,
+        answered: 1176,
+        refused: 960,
+        quoted: 665,
         pinned: 0,
-        within_10_ppm: 13,
-        within_100_ppm: 13,
-        told: 12,
+        within_10_ppm: 12,
+        within_100_ppm: 12,
+        told: 11,
     };
-    const SMALL: (u32, u32) = (12, 10);
+    const SMALL: (u32, u32) = (11, 11);
 }
 
 mod m_swap {
@@ -5220,27 +5220,27 @@ mod guard {
         assert_eq!(
             all,
             Measures {
-                trades: 47_287,
-                measured: 46_932,
+                trades: 47_245,
+                measured: 46_890,
                 unmeasured: 355,
                 cut_across_a_mint_that_withholds: 277,
                 cut: 2_467,
                 cut_and_served_as_a_number: 128,
                 most_read_as_a_number: 4_890,
                 least_read_now: 6_238,
-                forward_alone: 518,
+                forward_alone: 517,
                 backward_less: 4_593,
                 decided_otherwise_backward: 1,
-                by_the_probe: 37_053,
+                by_the_probe: 37_011,
                 not_by_the_probe: 9_879,
-                served: 33_879,
+                served: 33_837,
                 over_the_fee: 897,
                 over_the_impact: 12_156,
                 furthest_under: 8_292,
                 furthest_under_of_a_large_probe: 1_148,
                 over_ten_on_the_thin_ways: 360,
                 furthest_under_of_a_large_probe_that_moves_nothing: 6,
-                dust: 7_362,
+                dust: 7_360,
                 dust_not_by_the_probe: 6_588,
                 beaten: 623,
                 probes_beaten: 1_549,

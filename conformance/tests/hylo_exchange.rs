@@ -20,7 +20,7 @@ use dad_token::pda;
 use dad_venue::{check, Address, Decline, Mode, Pool, Refusal, Role, Venue, Walk};
 use dad_venue_hylo_exchange::accounts::{Hylo, Pair, Price};
 use dad_venue_hylo_exchange::program::{usdc, HYLO, PRICES, PROGRAM, USDC_PAIR};
-use dad_venue_hylo_exchange::MODULE;
+use dad_venue_hylo_exchange::{MODULE, PRICE_ENDS};
 
 // COUNTS
 
@@ -32,6 +32,8 @@ const WRITTEN: (usize, usize) = (12, 10);
 const PRICED: (usize, usize) = (507, 509);
 const LIMITED: usize = 24;
 const IMAGES: usize = 24;
+/// The byte of a price that says when it was made, and how long ago.
+const LAST_SECOND: [(usize, u64); 3] = [(93, 3), (93, 10), (93, 60)];
 
 const CASES: &str = "hylo-exchange-";
 
@@ -71,6 +73,18 @@ fn pools(bench: &Bench, case: &Case) -> Vec<Arc<dyn Pool>> {
         })
         .collect();
     assert!(!all.is_empty(), "a case with no pair");
+    all
+}
+
+/// **The recorded cases, a second before**: one was recorded in the last
+/// second the program takes its price for hyUSD, where the module gives none.
+fn before() -> Vec<(String, Case, Bench)> {
+    let mut all = recorded(CASES);
+    for (_, _, bench) in &mut all {
+        let mut clock: solana_clock::Clock = bench.svm.get_sysvar();
+        clock.unix_timestamp -= 1;
+        bench.svm.set_sysvar(&clock);
+    }
     all
 }
 
@@ -135,7 +149,7 @@ fn a_swap_pays_what_the_module_quoted_to_the_atom() {
     // The swaps that burnt more than a fifth under what their leg
     // declares, and those that burnt more than it: none.
     let mut short = Vec::new();
-    for (name, case, fresh) in recorded(CASES) {
+    for (name, case, fresh) in before() {
         for (pool, input) in ways(&fresh, &case) {
             for amount in LADDER {
                 let what = format!("{name}: {amount} of {input}");
@@ -265,7 +279,7 @@ fn a_leg_for_another_wallet_is_refused_by_both() {
 #[test]
 fn a_swap_another_wallet_pays_for_costs_the_trader_its_amounts_only() {
     let mut ran_all = 0;
-    for (name, case, fresh) in recorded(CASES) {
+    for (name, case, fresh) in before() {
         for (pool, input) in ways(&fresh, &case) {
             let Some((amount, pays)) = priced(&fresh, &*pool, &input) else {
                 continue;
@@ -299,7 +313,7 @@ fn a_swap_another_wallet_pays_for_costs_the_trader_its_amounts_only() {
 #[test]
 fn another_amount_written_where_the_leg_says_is_the_amount_traded() {
     let (mut ran_all, mut no_price) = (0, 0);
-    for (name, case, fresh) in recorded(CASES) {
+    for (name, case, fresh) in before() {
         for (pool, input) in ways(&fresh, &case) {
             let (built_for, written) = (10_000_000u64, 3_333_333u64);
             let what = format!("{name}: {written} of {input} written over {built_for}");
@@ -368,10 +382,23 @@ fn at_price(fresh: &Bench, case: &Case, part: u64) -> Bench {
     bench
 }
 
+/// What the module and the program agree on.
+#[derive(Debug, PartialEq, Eq)]
+enum Agreed {
+    /// A price, to the atom.
+    Priced,
+    /// No swap.
+    Refused,
+    /// The program runs the swap, on a price it refuses a second later: the
+    /// module leaves the swap that second to land.
+    LastSecond,
+}
+
 /// **The module and the program agree** on `amount` of `input` as the bench
 /// is: what the module quotes is paid to the atom, and one atom more is
-/// refused; what it refuses, the program refuses. Whether it is a price.
-fn agree(bench: &Bench, pool: &dyn Pool, input: &Address, amount: u64, what: &str) -> bool {
+/// refused; what it refuses, the program refuses, but in the last second of a
+/// price, which the program takes.
+fn agree(bench: &Bench, pool: &dyn Pool, input: &Address, amount: u64, what: &str) -> Agreed {
     let answer = quote(bench, pool, input, amount, Mode::ExactIn, Walk::WIDEST);
     let mut bench = bench.clone();
     let pays = match &answer {
@@ -391,9 +418,10 @@ fn agree(bench: &Bench, pool: &dyn Pool, input: &Address, amount: u64, what: &st
             assert_eq!(received, i128::from(quoted.amount), "{what}");
             let (units, declared) = (ran.leg_units(), u64::from(ran.leg.compute_units));
             assert!(declared * 5 >= units * 6, "{what}: burnt {units}");
-            true
+            Agreed::Priced
         }
-        (Err(_), Err(_)) => false,
+        (Err(Refusal::Inactive(PRICE_ENDS)), Ok(_)) => Agreed::LastSecond,
+        (Err(_), Err(_)) => Agreed::Refused,
         (Ok(quoted), Err(why)) => panic!("{what}: quoted {}: {why}", quoted.amount),
         (Err(refusal), Ok(_)) => panic!("{what}: the module says {refusal}, the program ran it"),
     }
@@ -423,8 +451,9 @@ fn every_price_is_quoted_as_the_program_runs_it() {
                 for amount in SOME {
                     let what = format!("{name}, {part} of the price: {amount} of {input}");
                     match agree(&bench, &*pool, &input, amount, &what) {
-                        true => ran += 1,
-                        false => refused += 1,
+                        Agreed::Priced => ran += 1,
+                        Agreed::Refused => refused += 1,
+                        Agreed::LastSecond => panic!("{what}: a price made now"),
                     }
                 }
             }
@@ -497,7 +526,7 @@ fn an_epoch_trades_up_to_its_limit() {
                         panic!("{what}: not one pool")
                     };
                     assert_eq!(
-                        agree(&bench, &**pool, &input, amount, &what),
+                        agree(&bench, &**pool, &input, amount, &what) == Agreed::Priced,
                         runs,
                         "{what}"
                     );
@@ -515,6 +544,8 @@ fn an_epoch_trades_up_to_its_limit() {
 /// owed to its stakers, and a price that gets old by the second.
 #[test]
 fn what_stops_a_pair_stops_both() {
+    // How long ago the prices were made that only the program takes.
+    let mut last = Vec::new();
     for (name, case, fresh) in recorded(CASES) {
         // Which byte of which account is turned.
         let mut turned = vec![(HYLO, 478)];
@@ -538,7 +569,9 @@ fn what_stops_a_pair_stops_both() {
             let mut runs = 0;
             for (pool, input) in ways(&bench, &case) {
                 let what = format!("{name}: {input}, byte {at} of {key}");
-                runs += usize::from(agree(&bench, &*pool, &input, 1_000_003, &what));
+                let agreed = agree(&bench, &*pool, &input, 1_000_003, &what);
+                assert_ne!(agreed, Agreed::LastSecond, "{what}");
+                runs += usize::from(agreed == Agreed::Priced);
             }
             println!("{name}: byte {at} of {key}: {runs} ways run");
         }
@@ -562,12 +595,20 @@ fn what_stops_a_pair_stops_both() {
                 let mut runs = 0;
                 for (pool, input) in ways(&bench, &case) {
                     let what = format!("{name}: {input}, byte {at} says {ago} ago");
-                    runs += usize::from(agree(&bench, &*pool, &input, 1_000_003, &what));
+                    match agree(&bench, &*pool, &input, 1_000_003, &what) {
+                        Agreed::Priced => runs += 1,
+                        Agreed::Refused => (),
+                        Agreed::LastSecond => last.push((at, ago)),
+                    }
                 }
                 println!("{name}: byte {at} says {ago} ago: {runs} ways run");
             }
         }
     }
+    println!("COUNT the last second of a price: {last:?}");
+    last.sort_unstable();
+    last.dedup();
+    assert_eq!(last, LAST_SECOND, "the seconds only the program takes");
 }
 
 /// **The module registers beside the others**, and each of the program's
