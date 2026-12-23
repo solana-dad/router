@@ -322,7 +322,7 @@ fn the_programs_answers_are_the_modules_quotes() {
         }
         *on.entry(*name).or_insert(0) += 1;
     }
-    assert_eq!((numbers, refusals), (786, 84));
+    assert_eq!((numbers, refusals), (791, 79));
     assert_eq!(on.len(), POOLS.len(), "every recorded pool has its swaps");
 }
 
@@ -1069,11 +1069,8 @@ fn a_pool_tells_its_reserves_and_its_fee() {
         (11_611_219_336, true)
     );
     for input in [recorded.a, recorded.b] {
-        assert_eq!(
-            pool.fee_numerator(&input, &recorded.clock),
-            Ok(Some(500_000_000))
-        );
-        assert_eq!(pool.fee_bps(&input, &recorded.clock), Ok(Some(5_000)));
+        assert_eq!(pool.fee_numerator(&input, &recorded.clock), Ok(500_000_000));
+        assert_eq!(pool.fee_bps(&input, &recorded.clock), Ok(5_000));
     }
     assert_eq!(
         pool.fee_numerator(&key(9), &recorded.clock),
@@ -1134,7 +1131,7 @@ fn a_pool_tells_its_reserves_and_its_fee() {
             },
         })
     );
-    assert_eq!(pool.fee_bps(&recorded.a, &recorded.clock), Ok(Some(150)));
+    assert_eq!(pool.fee_bps(&recorded.a, &recorded.clock), Ok(150));
     // A fee under a basis point is one: 0.01% and a ten-thousandth of it.
     let tiny = recorded
         .chain
@@ -1143,9 +1140,9 @@ fn a_pool_tells_its_reserves_and_its_fee() {
     let pool = DammV2Pool::at(recorded.key, &tiny).unwrap();
     assert_eq!(
         pool.fee_numerator(&recorded.a, &recorded.clock),
-        Ok(Some(100_001))
+        Ok(100_001)
     );
-    assert_eq!(pool.fee_bps(&recorded.a, &recorded.clock), Ok(Some(2)));
+    assert_eq!(pool.fee_bps(&recorded.a, &recorded.clock), Ok(2));
 
     // A dynamic fee is in it, and the cap: 50% and the variable part, on
     // a pool capped at 99%.
@@ -1153,15 +1150,15 @@ fn a_pool_tells_its_reserves_and_its_fee() {
     let pool = DammV2Pool::at(recorded.key, &recorded.chain).unwrap();
     assert_eq!(
         pool.fee_numerator(&recorded.b, &recorded.clock),
-        Ok(Some(500_246_710))
+        Ok(500_246_710)
     );
-    assert_eq!(pool.fee_bps(&recorded.b, &recorded.clock), Ok(Some(5_003)));
+    assert_eq!(pool.fee_bps(&recorded.b, &recorded.clock), Ok(5_003));
     let capped = recorded.chain.clone().patched(&recorded.key, 486, &[0]);
     assert_eq!(
         DammV2Pool::at(recorded.key, &capped)
             .unwrap()
             .fee_numerator(&recorded.b, &recorded.clock),
-        Ok(Some(500_000_000))
+        Ok(500_000_000)
     );
     // A pool that does not trade has no fee to tell.
     let disabled = recorded.chain.clone().patched(&recorded.key, 481, &[1]);
@@ -1172,9 +1169,8 @@ fn a_pool_tells_its_reserves_and_its_fee() {
         Err(Refusal::Inactive("the pool is disabled"))
     );
 
-    // Inside the rate limiter's window no fee is told of a swap that gives
-    // token b. The other way it is the base
-    // fee, and after the window both are.
+    // Inside the rate limiter's window the fee is the base fee each way, as
+    // after it.
     let recorded = case("rate-limiter");
     let state = PoolState::decode(&recorded.chain.held[&recorded.key].data).unwrap();
     let (duration, _) = state.base_fee.second_factor_halves();
@@ -1186,69 +1182,16 @@ fn a_pool_tells_its_reserves_and_its_fee() {
     let pool = DammV2Pool::at(recorded.key, &inside).unwrap();
     let flat = DammV2Pool::at(recorded.key, &recorded.chain)
         .unwrap()
-        .fee_numerator(&recorded.b, &recorded.clock)
-        .unwrap();
-    assert!(flat.is_some());
-    let at = |seconds: u32| Clock {
-        unix_timestamp: recorded.clock.unix_timestamp + i64::from(seconds),
-        ..recorded.clock
-    };
-    for clock in [at(0), at(duration)] {
-        assert_eq!(pool.fee_numerator(&recorded.b, &clock), Ok(None));
-        assert_eq!(pool.fee_bps(&recorded.b, &clock), Ok(None));
-        assert_eq!(pool.fee_numerator(&recorded.a, &clock), Ok(flat));
-        assert_eq!(
-            ask(&pool, &inside, &clock, recorded.b, 1_000_000, Mode::ExactIn),
-            Err(Refusal::Unsupported(
-                "a swap inside the rate limiter's window"
-            ))
-        );
-        assert!(ask(
-            &pool,
-            &inside,
-            &clock,
-            recorded.a,
-            1_000_000_000,
-            Mode::ExactIn
-        )
-        .is_ok());
-    }
-    assert_eq!(pool.fee_numerator(&recorded.b, &at(duration + 1)), Ok(flat));
-    // A limiter with nothing set limits nothing.
-    let unset =
-        inside
-            .clone()
-            .patched(&recorded.key, 22, &[0; 2])
-            .patched(&recorded.key, 24, &[0; 16]);
-    assert_eq!(
-        DammV2Pool::at(recorded.key, &unset)
-            .unwrap()
-            .fee_numerator(&recorded.b, &at(0)),
-        Ok(flat)
-    );
-    // With any one of its four numbers set, it limits: the increment, the
-    // duration, the highest fee and the reference amount.
-    let numbers: [(usize, usize); 4] = [(22, 2), (24, 4), (28, 4), (32, 8)];
-    for set in numbers {
-        let mut one = inside.clone();
-        assert!(
-            inside.held[&recorded.key].data[set.0..set.0 + set.1]
-                .iter()
-                .any(|byte| *byte != 0),
-            "{set:?}"
-        );
-        for (byte, len) in numbers {
-            if (byte, len) != set {
-                one = one.patched(&recorded.key, byte, &vec![0; len]);
-            }
+        .fee_numerator(&recorded.b, &recorded.clock);
+    assert!(flat.is_ok());
+    for seconds in [0, duration, duration + 1] {
+        let clock = Clock {
+            unix_timestamp: recorded.clock.unix_timestamp + i64::from(seconds),
+            ..recorded.clock
+        };
+        for input in [recorded.a, recorded.b] {
+            assert_eq!(pool.fee_numerator(&input, &clock), flat);
         }
-        assert_eq!(
-            DammV2Pool::at(recorded.key, &one)
-                .unwrap()
-                .fee_numerator(&recorded.b, &at(0)),
-            Ok(None),
-            "{set:?}"
-        );
     }
     // The kinds a pool's bytes name.
     assert_eq!(
@@ -1392,22 +1335,19 @@ fn a_schedule_in_price_steps_at_the_atom_of_a_price() {
         let at_it = state.sqrt_price * 10_000 / scale;
         let short_of_it = at_it + 1;
         assert!(!(state.sqrt_price * 10_000).is_multiple_of(scale), "{name}");
-        assert_eq!(fee(&started(short_of_it), &clock), Ok(Some(at_period(0))));
-        assert_eq!(fee(&started(at_it), &clock), Ok(Some(at_period(1))));
+        assert_eq!(fee(&started(short_of_it), &clock), Ok(at_period(0)));
+        assert_eq!(fee(&started(at_it), &clock), Ok(at_period(1)));
         // Two steps, and every step there is.
         let two = state.sqrt_price * 10_000 / (10_000 + 2 * u128::from(step_bps));
-        assert_eq!(fee(&started(two), &clock), Ok(Some(at_period(2))));
-        assert_eq!(fee(&started(two + 1), &clock), Ok(Some(at_period(1))));
-        assert_eq!(
-            fee(&started(1), &clock),
-            Ok(Some(at_period(u64::from(periods))))
-        );
+        assert_eq!(fee(&started(two), &clock), Ok(at_period(2)));
+        assert_eq!(fee(&started(two + 1), &clock), Ok(at_period(1)));
+        assert_eq!(fee(&started(1), &clock), Ok(at_period(u64::from(periods))));
         // The price the pool was made at, and one under it, are no step:
         // with no step set either, where a price above has no number.
         let no_step = |made_at: u128| started(made_at).patched(&key, 24, &[0; 4]);
         for made_at in [state.sqrt_price, state.sqrt_price + 1] {
-            assert_eq!(fee(&started(made_at), &clock), Ok(Some(at_period(0))));
-            assert_eq!(fee(&no_step(made_at), &clock), Ok(Some(at_period(0))));
+            assert_eq!(fee(&started(made_at), &clock), Ok(at_period(0)));
+            assert_eq!(fee(&no_step(made_at), &clock), Ok(at_period(0)));
         }
         assert_eq!(
             fee(&no_step(state.sqrt_price - 1), &clock),
@@ -1417,10 +1357,10 @@ fn a_schedule_in_price_steps_at_the_atom_of_a_price() {
         // from the point after.
         let lasts = u64::from(lasts);
         assert!(lasts > 0, "{name}");
-        assert_eq!(fee(&started(at_it), &after(lasts)), Ok(Some(at_period(1))));
+        assert_eq!(fee(&started(at_it), &after(lasts)), Ok(at_period(1)));
         assert_eq!(
             fee(&started(at_it), &after(lasts + 1)),
-            Ok(Some(at_period(u64::from(periods))))
+            Ok(at_period(u64::from(periods)))
         );
         // A schedule whose end is past the last point there is has no
         // number: on a pool that counts in slots, at the last slots of
@@ -2119,7 +2059,7 @@ fn a_pool_opened_again_declares_its_mints_as_they_are() {
 }
 
 /// The declines of a leg, each for its own reason: mints that are not the
-/// pool's, a pool that does not trade, a swap the rate limiter charges.
+/// pool's, a pool that does not trade.
 #[test]
 fn a_leg_is_declined_for_what_is_wrong_first() {
     let recorded = case("rate-limiter");
@@ -2161,15 +2101,12 @@ fn a_leg_is_declined_for_what_is_wrong_first() {
         );
         assert_eq!(decline(&chain, req), None);
     }
-    // Inside the limiter's window: no leg for the swap it charges, in
-    // either mode, and a leg for the other.
+    // Inside the limiter's window: a leg each way and in each mode.
     let inside = chain.clone().patched(&at, 472, &now.to_le_bytes());
     for mode in [Mode::ExactIn, Mode::ExactOut] {
-        assert_eq!(
-            decline(&inside, &LegReq { mode, ..buy }),
-            Some(Decline::Layout("a swap inside the rate limiter's window"))
-        );
-        assert_eq!(decline(&inside, &LegReq { mode, ..sale }), None);
+        for req in [&buy, &sale] {
+            assert_eq!(decline(&inside, &LegReq { mode, ..*req }), None);
+        }
     }
 }
 
@@ -2712,7 +2649,7 @@ fn the_spot_answer_is_the_price_and_the_fee_of_every_recorded_pool() {
             total.quoted += held.quoted;
             total.pinned += held.pinned;
             total.pointed += held.pointed;
-            let fee = typed.fee_numerator(&input, &clock).unwrap().unwrap();
+            let fee = typed.fee_numerator(&input, &clock).unwrap();
             let (transfer_in, transfer_out) = (
                 withheld(chain, &input, clock.epoch),
                 withheld(chain, &output, clock.epoch),
@@ -3252,45 +3189,27 @@ fn the_spot_answer_is_refused_as_a_quote_is() {
             Err(Refusal::Degenerate("a clock before 1970"))
         );
     }
-    // Inside the rate limiter's window a swap that gives token b has no
-    // quote and no rate: its fee is a function of its size that the
-    // module does not compute. One that gives token a has both.
+    // Inside the rate limiter's window the rate is the one outside it, each
+    // way and in each mode.
     let limited = case("rate-limiter");
     let now = limited.clock.unix_timestamp as u64;
     let inside = limited
         .chain
         .clone()
         .patched(&limited.key, 472, &now.to_le_bytes());
-    let pool = open(&inside, limited.key);
-    let window = Refusal::Unsupported("a swap inside the rate limiter's window");
-    assert_eq!(
-        ask(
-            &*pool,
-            &inside,
-            &limited.clock,
-            limited.b,
-            1_000,
-            Mode::ExactIn
-        ),
-        Err(window.clone())
-    );
-    for mode in [Mode::ExactIn, Mode::ExactOut] {
-        assert_eq!(
-            at_spot(&*pool, &inside, &limited.clock, limited.b, 1_000, mode),
-            Err(window.clone())
-        );
-        assert!(at_spot(&*pool, &inside, &limited.clock, limited.a, 1_000, mode).is_ok());
-    }
-    let held = check::spot(
-        &*pool,
-        &limited.b,
-        &SPOT_LADDER,
-        Walk::WIDEST,
-        &inside,
-        &limited.clock,
-    )
-    .unwrap();
-    assert_eq!((held.answered, held.refused), (0, 11));
+    let [within, outside] = [&inside, &limited.chain].map(|chain| {
+        let pool = open(chain, limited.key);
+        let mut all = Vec::new();
+        for (input, output) in [(limited.a, limited.b), (limited.b, limited.a)] {
+            for mode in [Mode::ExactIn, Mode::ExactOut] {
+                all.push(at_spot(&*pool, chain, &limited.clock, input, 1_000, mode).unwrap());
+            }
+            let held = spot_held(&*pool, (&input, &output), chain, &limited.clock).unwrap();
+            assert_eq!((held.answered, held.refused), (11, 0));
+        }
+        all
+    });
+    assert_eq!(within, outside);
     // The mints: not held, another program's, paused, calling a program.
     let plain = mint_with(&[(18, vec![0; 64])]);
     let quiet = mint_with(&[pausable(false)]);

@@ -246,8 +246,9 @@ pub enum BaseFeeMode {
     TimeLinear,
     /// Down a step every period of time, by a fixed share of itself.
     TimeExponential,
-    /// Up with the size of a swap that gives token b, for a while after
-    /// the pool opens.
+    /// Written to go up with the size of a swap that gives token b, for a
+    /// while after the pool opens. The program charges none of it since the
+    /// build of slot 484,841,442: the base fee, whatever the size.
     RateLimiter,
     /// Down a step every time the price has risen by a fixed share since
     /// the pool was made, by a fixed amount, until the schedule expires.

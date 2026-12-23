@@ -2027,7 +2027,7 @@ mod meteora_damm_v2 {
             Rate {
                 a_to_b: *input == pair.base.mint,
                 curve: typed.tracked_reserves().unwrap().curve,
-                fee: typed.fee_numerator(input, &bench.clock()).unwrap().unwrap(),
+                fee: typed.fee_numerator(input, &bench.clock()).unwrap(),
                 withheld_in: withheld(bench, input),
                 withheld_out: withheld(bench, &output),
             }

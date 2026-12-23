@@ -169,15 +169,18 @@ follow [semantic versioning](https://semver.org/).
   image is 1,253,893 bytes. That build no longer writes the amounts a pool
   tracks on an account from before it had them (the first layout): it stops
   the swap, and the module gives such a pool no quote. No pool of that
-  layout is left on mainnet. Inside the rate limiter's window it charges
-  the base fee where it charged by the swap's size; a swap that gives
-  token b there still has no quote. A swap burns about 2,000 compute units less
+  layout is left on mainnet. A swap burns about 2,000 compute units less
   than on the build before; the leg's numbers stay as they were.
 - `venues/meteora-damm-v1` is proved on the build its program deployed at
   slot 485,053,726 (`14f791cb…`), its cases recorded again on it, and still
   on the build before it (`ea4e6581…`). The new one pays the same to the
   atom and burns fewer compute units; the leg's numbers stay as they were.
   The program's image is 1,270,541 bytes.
+- `venues/meteora-damm-v2` prices a swap that gives token b inside a pool's
+  rate limiter's window, which had no quote: the build of slot 484,841,442
+  charges it the base fee, whatever its size. `DammV2Pool::fee_numerator`
+  and `fee_bps` answer a number, no longer an option: no fee of a pool
+  depends on the size of a swap.
 - `venues/meteora-damm-v1` says its vaults, their token accounts and their
   share mints are shared (`Pool::shared`), and the index reads them as
   they are now at each quote, as it reads a config, instead of opening

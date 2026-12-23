@@ -58,11 +58,11 @@
 //!
 //! # Limits
 //!
-//! - Not priced: a swap that gives token b inside the rate limiter's window
-//!   (the program takes the base fee there since the build of slot
-//!   484,841,442, by the swap's size before it); a mint
-//!   that is paused, has a transfer hook or does not transfer; a pool kind
-//!   this module does not know.
+//! - Not priced: a mint that is paused, has a transfer hook or does not
+//!   transfer; a pool kind this module does not know.
+//! - A pool's rate limiter is priced as the program runs it since the build
+//!   of slot 484,841,442, at the base fee: the build before charged a swap
+//!   that gives token b by its size, and is not one this module is proved on.
 //! - `inactive`: a disabled or not-yet-open pool.
 //! - A quote reads no vault, so a vault frozen by its mint's issuer keeps its
 //!   quote and the program refuses the swap.
