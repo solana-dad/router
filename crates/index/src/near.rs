@@ -373,6 +373,15 @@ impl NearBook {
         }
     }
 
+    /// **What `pool` pays is not known** till it is opened again
+    /// ([`crate::forget::Stale`]): its rates, where it is counted for them,
+    /// are looked at again.
+    pub(crate) fn unknown(&mut self, pool: PoolId) {
+        if self.rate_pools.contains_key(&pool) {
+            self.rate_pending.insert(pool);
+        }
+    }
+
     /// **The rates of `old`, kept in this book made whole again**: what it
     /// counted, and the pools to look at again, those that changed since
     /// and every pool of the mint it does not count yet (`pending`, the
@@ -617,6 +626,20 @@ impl Graph {
             let pending = std::mem::take(&mut book.rate_pending);
             RatesCounters::add(&index.rates_work.pools, pending.len() as u64);
             for pool in pending {
+                // Asleep and to be opened again: counted as paying anything
+                // where it is, unless its mints changed since. Thousands can wait for one account.
+                let waits = index.pools.get(pool.0).is_some_and(|cell| {
+                    cell.asleep
+                        .with(|a| a.is_some_and(crate::forget::Asleep::waits))
+                });
+                let still = self.near_of(index, id, pool).map(|(other, _)| other);
+                let counted = book.rate_pools.get_mut(&pool);
+                if let (true, Some(counted)) = (waits, counted.filter(|c| Some(c.0) == still)) {
+                    (counted.1, counted.2, counted.5) = (Spot::NONE, Spot::NONE, None);
+                    moved.insert(counted.0);
+                    book.rate_recheck.remove(&pool);
+                    continue;
+                }
                 if let Some((other, ..)) = book.rate_pools.remove(&pool) {
                     if let Some(pools) = book.rate_others.get_mut(&other) {
                         pools.retain(|p| *p != pool);
@@ -628,6 +651,16 @@ impl Graph {
                 }
                 if let Some((other, deep_mint)) = self.near_of(index, id, pool) {
                     let clock = dad_search::market::Market::clock(index);
+                    // Asleep, and an account it reads live moved: worked
+                    // out again here, once, or it was counted as paying
+                    // anything and looked at at every slot.
+                    let moved_asleep = index.pools.get(pool.0).is_some_and(|cell| {
+                        cell.asleep
+                            .with(|a| a.is_some_and(|a| a.moved(&index.reads)))
+                    });
+                    if moved_asleep {
+                        index.spot_asleep(pool);
+                    }
                     let (out, back, deep_other, refused, ladders) = index.pools.get(pool.0).map_or(
                         (Spot::NONE, Spot::NONE, 0, false, None),
                         |cell| {
@@ -682,10 +715,15 @@ impl Graph {
                                     }
                                     // Nothing to work it out on yet (no clock
                                     // held, or no state): counted as paying
-                                    // anything, and looked at again.
+                                    // anything, and looked at again; but one
+                                    // that waits to be opened again, which
+                                    // brings it back
+                                    // ([`crate::forget::Stale`]).
                                     _ => {
                                         refused = true;
-                                        again = true;
+                                        again = !cell
+                                            .asleep
+                                            .with(|a| a.is_some_and(crate::forget::Asleep::waits));
                                     }
                                 }
                             }

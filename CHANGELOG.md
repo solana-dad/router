@@ -314,6 +314,18 @@ follow [semantic versioning](https://semver.org/).
   by it. A pool put to sleep answers no spot once such an account moved.
   The busy mints' rates look again at the pools of an account that moved,
   64 a slot, each in its turn.
+- A pool listed asleep and never opened, for want of room, is marked by
+  the accounts it was priced from (its vaults, what its open read, and the
+  accounts it reads live), as a pool published is: only a write of its own
+  account marked it, and a vault that doubled alone left it a ceiling of
+  half what it paid, which a search passes over. A pool asleep that such a
+  write reaches has no ceiling from the next boundary, so that a search
+  reads it, and is opened again in its turn, 64 a slot in all: thousands
+  can be priced from one account written at every swap. It wants those
+  accounts of the store itself: they went with the last pool that did, and
+  their writes were told to none. A busy mint's rates count one that waits
+  its turn as paying anything, from the next slot, and work one out again
+  once where an account it reads live moved, no longer at every slot.
 - A venue whose module asks for it (`Venue::census`, `venues/gavel` the
   first) has every pool listed once, a minute past the start: one scan of
   its program by its watch of pools, on the background lane, its turns
