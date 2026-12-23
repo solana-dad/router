@@ -109,6 +109,9 @@ pub(crate) struct Reads {
     pub(crate) unbound: Box<[Counter]>,
     /// How many states' ladders were worked out ([`PoolState::ladders`]).
     pub(crate) ladders: AtomicU64,
+    /// How many states' spots were worked out as they were read
+    /// ([`PoolState::spots`]).
+    pub(crate) spots: AtomicU64,
 }
 
 /// **The gate as a reader read it before it loads a state** that is up.
@@ -245,7 +248,10 @@ pub(crate) struct PoolState {
     /// when it was published: its depth on each side.
     pub(crate) depth: [u64; 2],
     /// What it pays at most for each of its mints in, worked out when it
-    /// was published ([`Spot`](dad_search::market::Spot)).
+    /// was published ([`Spot`](dad_search::market::Spot)); not where the
+    /// index keeps the busy mints' rates, which reads them once a slot:
+    /// they are then worked out the first time they are read
+    /// ([`PoolState::spots`]).
     pub(crate) spot: [dad_search::market::Spot; 2],
     /// What it pays with the impact of a swap for each of its mints in
     /// ([`Ladder`](dad_search::market::Ladder)), where the index keeps the
@@ -395,10 +401,29 @@ impl PoolState {
     /// What it pays at most for `mint` in: none for a mint not its own.
     pub(crate) fn spot_of(&self, mint: MintId) -> dad_search::market::Spot {
         match self.mints {
-            [base, _] if base == mint => self.spot[0],
-            [_, quote] if quote == mint => self.spot[1],
+            [base, _] if base == mint => self.spots()[0],
+            [_, quote] if quote == mint => self.spots()[1],
             _ => dad_search::market::Spot::NONE,
         }
+    }
+
+    /// **What it pays at most for each of its mints in**, at the clock it
+    /// was published at, on its own accounts read without counting
+    /// ([`Quiet`]): worked out the first time they are read, by the
+    /// writer's rates or a search, and kept with the state, where the index
+    /// keeps the busy mints' rates; else as they were worked out when it
+    /// was published. A pool written at each of a slot's boundaries had
+    /// them worked out at each, for one state of the slot read.
+    pub(crate) fn spots(&self) -> [dad_search::market::Spot; 2] {
+        let Some(at) = self.ladder.as_ref() else {
+            return self.spot;
+        };
+        *at.spots.get_or_init(|| {
+            self.reads.spots.fetch_add(1, Ordering::Relaxed);
+            at.keys.map(|input| {
+                dad_search::market::Spot::of(&*self.pool, &Quiet(self), &at.clock, input)
+            })
+        })
     }
 
     /// **Its ladders**, each side's from its spot and what its vault of
@@ -417,13 +442,14 @@ impl PoolState {
         at.made
             .get_or_init(|| {
                 self.reads.ladders.fetch_add(1, Ordering::Relaxed);
+                let spots = self.spots();
                 let ladder = [0, 1].map(|side| {
                     dad_search::market::Ladder::of(
                         &*self.pool,
                         &Quiet(self),
                         &at.clock,
                         at.keys[side],
-                        self.spot[side],
+                        spots[side],
                         self.depth[1 - side],
                     )
                 });
@@ -468,11 +494,12 @@ impl PoolState {
         !matches!(self.status, Status::Missing(_))
     }
 
-    /// **Works out what it pays at most each way** at `clock`, on its own
-    /// accounts, read without counting ([`Quiet`]), and (`ladders`) its
-    /// ladders; none while it misses an account
-    /// ([`PoolState::priced_whole`]), where `whole` asks for it (the index
-    /// keeps the busy mints' rates).
+    /// **Has what it pays at most each way worked out** at `clock`, on its
+    /// own accounts, read without counting ([`Quiet`]): now, or (`ladders`)
+    /// with its ladders, the first time they are read
+    /// ([`PoolState::spots`], [`PoolState::ladders`]); none while it misses
+    /// an account ([`PoolState::priced_whole`]), where `whole` asks for it
+    /// (the index keeps the busy mints' rates).
     pub(crate) fn work_out_spot(
         &mut self,
         mint_keys: [Address; 2],
@@ -481,31 +508,35 @@ impl PoolState {
         whole: bool,
     ) {
         let clock = clock.filter(|_| !whole || self.priced_whole());
-        self.spot = match clock {
-            Some(clock) => mint_keys
-                .map(|input| dad_search::market::Spot::of(&*self.pool, &Quiet(self), clock, input)),
-            None => [dad_search::market::Spot::NONE; 2],
-        };
-        // What the ladders are worked out at, where asked: they are worked
-        // out the first time they are read ([`PoolState::ladders`]).
-        self.ladder = match clock {
-            Some(clock) if ladders => Some(Arc::new(Ladders {
-                clock: *clock,
-                keys: mint_keys,
-                made: std::sync::OnceLock::new(),
-            })),
-            _ => None,
-        };
+        self.ladder = None;
+        self.spot = [dad_search::market::Spot::NONE; 2];
+        match clock {
+            Some(clock) if ladders => {
+                self.ladder = Some(Arc::new(Ladders {
+                    clock: *clock,
+                    keys: mint_keys,
+                    spots: std::sync::OnceLock::new(),
+                    made: std::sync::OnceLock::new(),
+                }));
+            }
+            Some(clock) => {
+                self.spot = mint_keys.map(|input| {
+                    dad_search::market::Spot::of(&*self.pool, &Quiet(self), clock, input)
+                });
+            }
+            None => {}
+        }
     }
 }
 
-/// **What a state's ladders are worked out at**, and them once worked out
-/// ([`PoolState::ladders`]).
+/// **What a state's spots and ladders are worked out at**, and them once
+/// worked out ([`PoolState::spots`], [`PoolState::ladders`]).
 pub(crate) struct Ladders {
     /// The clock the state was published at.
     pub(crate) clock: dad_venue::Clock,
     /// Its mints' addresses, as its `mints`.
     pub(crate) keys: [Address; 2],
+    pub(crate) spots: std::sync::OnceLock<[dad_search::market::Spot; 2]>,
     pub(crate) made: std::sync::OnceLock<Option<Arc<[dad_search::market::Ladder; 2]>>>,
 }
 

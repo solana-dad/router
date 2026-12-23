@@ -2266,15 +2266,15 @@ fn a_busy_mints_rates_are_worked_out_once_a_slot_however_many_boundaries_it_has(
     assert_eq!((pools, rates), (2, 2), "{after:?} from {before:?}");
 }
 
-/// **A state's ladders are worked out when they are read, not when it is
-/// published**: a pool of a busy mint written at each of eight
-/// boundaries of one slot has the ladders of two of its states worked
-/// out, those the rates read (the slot's first, and the last at the next
-/// slot's first boundary), and a search reads the same ladder as the rates
-/// were made of.
+/// **A state's spots and ladders are worked out when they are read, not
+/// when it is published**: a pool of a busy mint written at each of eight
+/// boundaries of one slot has the spots and the ladders of two of its
+/// states worked out, those the rates read (the slot's first, and the last
+/// at the next slot's first boundary), and a search reads the same ones as
+/// the rates were made of, the spot the pool answers at its state.
 ///
-/// Red before: the ladders of each of the eight states were worked out
-/// as it was published.
+/// Red before: the ladders of each of the eight states, then their spots,
+/// were worked out as it was published.
 #[test]
 fn a_states_ladders_are_worked_out_when_read_not_at_each_publish() {
     let settings = IndexSettings {
@@ -2323,11 +2323,19 @@ fn a_states_ladders_are_worked_out_when_read_not_at_each_publish() {
         2,
         "{after:?} from {before:?}"
     );
+    assert_eq!(after.spots - before.spots, 2, "{after:?} from {before:?}");
     // A search reads the ladder the rates were made of: worked out once.
     let id = number(&index, &specs[0].key).expect("the pool written");
     let ladder = Market::ladder(&*index, id, ib);
     assert!(ladder.known(), "{ladder:?}");
-    assert_eq!(index.rates_work().ladders, after.ladders);
+    // And the spot: the one of its vaults as last written.
+    let pin = index.pool(id).expect("the pool held");
+    let clock = Market::clock(&*index).expect("a clock");
+    let spot = Market::spot(&*index, id, ib);
+    let now = dad_search::market::Spot::of(pin.held().pool, pin.held().accounts, &clock, busy);
+    assert!(spot.known());
+    assert_eq!(spot, now);
+    assert_eq!(index.rates_work(), after);
 }
 
 /// **A pool that pays nothing on its own state is read again when its

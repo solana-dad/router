@@ -51,6 +51,9 @@ pub struct RatesWork {
     /// States whose ladders were worked out, by the rates or a search
     /// (`PoolState::ladders`): a state's once, the first time it is read.
     pub ladders: u64,
+    /// States whose spots were worked out as they were read, by the rates or
+    /// a search (`PoolState::spots`): a state's once, the first time.
+    pub spots: u64,
 }
 
 /// The counts of [`RatesWork`], the writer's alone to raise.
@@ -85,6 +88,7 @@ impl Index {
             rates: load(&self.rates_work.rates),
             middles: load(&self.rates_work.middles),
             ladders: load(&self.reads.ladders),
+            spots: load(&self.reads.spots),
         }
     }
 
