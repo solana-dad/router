@@ -19,16 +19,20 @@
 //!   the order within the slot the only proof, and none is taken: another
 //!   transaction's boundary that published the pool in the slot, the state
 //!   before published in the slot itself, or an account the state reads
-//!   live (a config, a mint) written in the slot, before the fill's
-//!   boundary or after it, or in a later slot, which hides whether the
-//!   fill's had one, or not held at the look (forgotten and read again,
-//!   it keeps no slot): such an account is read as the index holds it at
-//!   the look, not only as it was kept at the boundary
-//!   ([`NoBefore::OtherWriter`], [`NoBefore::LiveWritten`]);
-//! - **but an account the pool reads as shared** ([`Pool::shared`]: a
-//!   vault every pool of a mint reads, which another pool's trade writes
-//!   at every slot) is kept as it was before the fill's boundary read it
-//!   again, the copy the transaction found, and its writes that moved it
+//!   live (a config) whose bytes moved in the slot, before the
+//!   fill's boundary or after it, or in a later slot, which hides whether
+//!   the fill's had one, or not held at the look (forgotten and read
+//!   again, it keeps no slot): such an account is read as the index holds
+//!   it at the look, not only as it was kept at the boundary
+//!   ([`NoBefore::OtherWriter`], [`NoBefore::LiveWritten`]). A write that
+//!   leaves the account as it was (one a program's call takes writable
+//!   and does not change) moves nothing, and the copy stands;
+//! - **but a mint of the pool's pair** (which a pool that mints or burns
+//!   a side moves at each of its own trades) **and an account the pool
+//!   reads as shared** ([`Pool::shared`]: a vault every pool of a mint
+//!   reads, which another pool's trade writes at every slot) is kept as it
+//!   was before the fill's boundary read it again, the copy the
+//!   transaction found, and its writes that moved it
 //!   are remembered by slot and transaction: a write of a later slot
 //!   leaves that copy the one the fill found, and only another
 //!   transaction's write in the fill's slot, before or after its
@@ -61,8 +65,8 @@
 //! - **on every path**, none is given ([`NoBefore::OtherWriter`]) where a
 //!   write of an account the state holds (by value or live), from the
 //!   slot the state before was published at to the fill's, was refused as
-//!   older than one held, but a vault the balances shown prove; where a transaction told as taking the pool's own account
-//!   writable, and not failed, from the slot the state before was
+//!   older than one held, but a vault the balances shown prove; where a transaction told as handing the pool's own account,
+//!   writable, to the program that owns it, and not failed, from the slot the state before was
 //!   published at (the slot the slot's chain of publishes started on) to
 //!   the fill's, has no publish of it kept in its slot: a write
 //!   of it that never came moved what no publish shows; and where a hole
@@ -127,7 +131,8 @@ pub const BEFORE: PartSpec = PartSpec {
 /// writes, the writers told and the writes of shared accounts are**:
 /// fixed, 3 MiB, above what the tables take at their most, 4,096 entries
 /// each: the list of the publishes that wait (48 bytes an entry, 192
-/// KiB), that of the refused writes (40 bytes, 160 KiB), that of the
+/// KiB), that of the places of the transactions seen (24 bytes, 96 KiB),
+/// that of the refused writes (40 bytes, 160 KiB), that of the
 /// writers told (48 bytes, 192 KiB), that of the writes of shared
 /// accounts (24 bytes, 96 KiB), and the map of the signatures that wait, whose buckets a churn
 /// of signatures grows to four times its entries at most (16,384
@@ -184,7 +189,7 @@ pub enum NoBefore {
     /// an earlier slot was kept after the fill's first, a write of an
     /// earlier transaction come after the fill's was told.
     OtherWriter,
-    /// An account the state reads live was written in the slot.
+    /// An account the state reads live moved in the slot.
     LiveWritten,
     /// The state before was published at no transaction's boundary: a
     /// start, a read, a snapshot; or it holds an account written past the
@@ -225,6 +230,9 @@ struct Kept {
     /// Its transaction's place in the slot, where the transaction was
     /// seen: at its boundary, or once it came after.
     index: Option<u32>,
+    /// Whether that place is the one the transaction was seen at before
+    /// this boundary: the next it is told at, if any, takes its stead.
+    recalled: bool,
     /// The state before it, and when that one was published.
     prev: Option<Arc<PoolState>>,
     prev_at: Option<Moment>,
@@ -232,7 +240,12 @@ struct Kept {
     /// boundary, and the slots of their writes; one its pool reads as
     /// shared ([`Pool::shared`]) as it was before the boundary read it
     /// again, as the transaction found it.
-    lives: Vec<(Address, Held, u64)>,
+    lives: Vec<(Address, Live)>,
+    /// Those of them kept as the transaction found them, whose writes are
+    /// remembered by slot and transaction ([`Shared::logged`]): the mints,
+    /// which a pool that mints or burns moves at each of its own trades,
+    /// and what its pool reads as shared.
+    found: Vec<Address>,
     clock: Option<Clock>,
     /// The end of the latest hole in the feed the store knew of at this
     /// boundary ([`dad_store::Coverage::covered_since`]).
@@ -285,6 +298,11 @@ struct Shelf {
     /// waited at.
     waiting: HashMap<[u8; 8], u64>,
     waiting_order: VecDeque<(u64, [u8; 8], Address)>,
+    /// The places in their slots of the transactions seen, the oldest
+    /// first: a transaction told before its writes, or between two
+    /// boundaries of them, publishes nothing at its own, and the publishes
+    /// after it are given its place from here.
+    places: VecDeque<(u64, ([u8; 8], u32))>,
     /// The accounts whose write was refused as older than one held, by
     /// slot, the oldest first; and of those let go, the highest slot of
     /// each account.
@@ -298,8 +316,8 @@ struct Shelf {
     writers: VecDeque<(u64, ([u8; 8], Address))>,
     /// How many of `writers` each slot, signature and start of a pool's
     /// address has: what a publish looks up, where the list is read only
-    /// for one it holds. Most writers told are never published (an account
-    /// taken writable and left as it was), so the list stands full, and
+    /// for one it holds. Many writers told are never published (an account
+    /// taken writable and left as it was), so the list can stand full, and
     /// reading it whole at each publish held the writer.
     told: HashMap<WriterTold, u32>,
     writers_lost: Lost,
@@ -499,9 +517,18 @@ impl Befores {
         });
     }
 
-    fn push(&self, pool: Address, kept: Kept, head: u64) {
+    fn push(&self, pool: Address, mut kept: Kept, head: u64) {
         let bytes = kept.bytes;
         let mut held = lock(&self.held);
+        let waits = kept.index.is_none();
+        // Its transaction seen at an earlier boundary.
+        if let (None, (slot, Some(cause))) = (kept.index, kept.at) {
+            kept.index = (held.places.iter().rev())
+                .take_while(|(at, _)| at.saturating_add(WAIT_SLOTS) >= slot)
+                .find(|(at, (of, _))| (*at, *of) == (slot, cause))
+                .map(|(_, (_, place))| *place);
+            kept.recalled = kept.index.is_some();
+        }
         let (mut gone, mut gone_bytes) = (0u32, 0u64);
         let mut dead: Vec<Kept> = Vec::new();
         // Past the bound or the slots kept, the oldest go first.
@@ -537,7 +564,7 @@ impl Befores {
                 held.waiting.remove(&cause);
             }
         }
-        if let (None, Some(cause)) = (kept.index, kept.at.1) {
+        if let (true, Some(cause)) = (waits, kept.at.1) {
             held.waiting.insert(cause, slot);
             held.waiting_order.push_back((slot, cause, pool));
         }
@@ -590,13 +617,16 @@ impl Befores {
 
     /// **The transaction `cause` at `slot` is at `place` in it**: the
     /// publishes kept at an earlier boundary of it in that slot, which
-    /// wait, are given that place; once.
+    /// wait, are given that place, and those of a later one find it
+    /// remembered.
     fn indexed(&self, slot: u64, cause: [u8; 8], place: u32) {
         if self.every.load(Ordering::Relaxed) == 0 {
             return;
         }
         let mut held = lock(&self.held);
+        remember(&mut held.places, slot, (cause, place), |_, _| {});
         if held.waiting.remove(&cause).is_none() {
+            self.count_waits(&mut held);
             return;
         }
         let Shelf {
@@ -607,8 +637,9 @@ impl Befores {
         for (_, _, pool) in waiting_order.iter().filter(|(_, c, _)| *c == cause) {
             if let Some(list) = by_pool.get_mut(pool) {
                 for k in list.iter_mut().rev() {
-                    if k.at == (slot, Some(cause)) && k.index.is_none() {
+                    if k.at == (slot, Some(cause)) && (k.index.is_none() || k.recalled) {
                         k.index = Some(place);
+                        k.recalled = false;
                     }
                 }
             }
@@ -657,8 +688,8 @@ impl Befores {
         held.shared_lost = held.shared_lost.max(slot);
     }
 
-    /// **The transaction `cause` in `slot` was told as taking the account
-    /// of `pool`, a kept pool, writable**: remembered where no publish of
+    /// **The transaction `cause` in `slot` was told as one that may write
+    /// the account of `pool`, a kept pool**: remembered where no publish of
     /// the pool at a boundary of it is kept yet, for the slot's order to be
     /// proven only once one is.
     fn wrote(&self, slot: u64, cause: [u8; 8], pool: Address) {
@@ -691,9 +722,11 @@ impl Befores {
     /// entries, and the bytes they take ([`waits_bytes`]), as they moved
     /// since it was last told.
     fn count_waits(&self, held: &mut Shelf) {
-        let entries =
-            (held.waiting_order.len() + held.older.len() + held.writers.len() + held.shared.len())
-                as u64;
+        let entries = (held.waiting_order.len()
+            + held.places.len()
+            + held.older.len()
+            + held.writers.len()
+            + held.shared.len()) as u64;
         let now = (entries, waits_bytes(held));
         let was = std::mem::replace(&mut held.waits, now);
         let (Some((ledger, _)), Some(part)) = (&self.counted, self.waits_part) else {
@@ -738,6 +771,7 @@ fn waits_bytes(held: &Shelf) -> u64 {
         + map(held.older_lost.of.capacity(), marks)
         + map(held.writers_lost.of.capacity(), marks);
     let lists = held.waiting_order.capacity() * size_of::<(u64, [u8; 8], Address)>()
+        + held.places.capacity() * size_of::<(u64, ([u8; 8], u32))>()
         + held.clocks.capacity() * size_of::<(u64, Clock)>()
         + held.older.capacity() * size_of::<(u64, Address)>()
         + held.writers.capacity() * size_of::<(u64, ([u8; 8], Address))>()
@@ -802,7 +836,7 @@ impl Keeping {
     }
 
     /// **The transaction `cause` in `slot`, which did not fail, was told
-    /// as taking the account of the kept pool `pool` writable**: the slot's
+    /// as one that may write the account of the kept pool `pool`**: the slot's
     /// order is proven only where a publish of it is kept. Held until the
     /// boundary is over: a look in between, on another thread, would find a
     /// writer whose publish the boundary is about to keep, and refuse a
@@ -861,6 +895,7 @@ impl Keeping {
         let mut bytes = KEPT_BYTES;
         let mut lives = Vec::new();
         let mut unverified = Vec::new();
+        let mut found = Vec::new();
         let moved = prev.as_deref().map(|prev| moved(prev, new));
         bytes += 32 * moved.as_ref().map_or(0, |m| m.len() as u64);
         if let Some(prev) = &prev {
@@ -873,18 +908,21 @@ impl Keeping {
                         bytes += 32 + if shared { 0 } else { account.data.len() as u64 };
                     }
                     Bind::Live(cell) => {
-                        // One its pool reads as shared as the transaction
-                        // found it: the boundary read it again before.
-                        let before = prev.pool.shared(&bound.key).then(|| shared.before(*cell));
-                        let Live { held, slot } =
-                            before.flatten().unwrap_or_else(|| index.reads.live(*cell));
-                        if let Held::Present(account) = &held {
-                            bytes += 64 + account.data.len() as u64;
+                        // One read as the transaction found it: the
+                        // boundary read it again before.
+                        let logged = shared.logged(*cell);
+                        if logged {
+                            found.push(bound.key);
                         }
-                        if store.unverified(slot) {
+                        let before = logged.then(|| shared.before(*cell));
+                        let live = before.flatten().unwrap_or_else(|| index.reads.live(*cell));
+                        if let Held::Present(account) = &live.held {
+                            bytes += 72 + account.data.len() as u64;
+                        }
+                        if store.unverified(live.slot) {
                             unverified.push(bound.key);
                         }
-                        lives.push((bound.key, held, slot));
+                        lives.push((bound.key, live));
                         continue;
                     }
                     Bind::Absent | Bind::NotHeld => bytes += 32,
@@ -894,14 +932,16 @@ impl Keeping {
                 }
             }
         }
-        bytes += 32 * unverified.len() as u64;
+        bytes += 32 * (unverified.len() + found.len()) as u64;
         let kept = Kept {
             pair,
             at,
             index: self.index,
+            recalled: false,
             prev,
             prev_at,
             lives,
+            found,
             clock: store.clock(),
             covered: store.coverage().covered_since,
             unverified,
@@ -914,7 +954,10 @@ impl Keeping {
 
 /// **The pair of the account a transaction traded**, where `list` holds
 /// the publishes of several: the one whose two mints moved, as `shown`
-/// says it, in accounts its states hold; the first where none did.
+/// says it, in accounts its states hold; else, as where a side is minted
+/// or burnt, or sold on in the same transaction, the one pair of whose
+/// two mints the transaction shows an account; the first where none or
+/// more than one is.
 fn pair_shown(list: &VecDeque<Kept>, slot: u64, shown: &[BalanceWrite]) -> u16 {
     if list.iter().all(|k| k.pair == 0) {
         return 0;
@@ -933,7 +976,22 @@ fn pair_shown(list: &VecDeque<Kept>, slot: u64, shown: &[BalanceWrite]) -> u16 {
             })
         })
     };
-    list.iter().find(of).map_or(0, |k| k.pair)
+    if let Some(k) = list.iter().find(of) {
+        return k.pair;
+    }
+    let mut named = (list.iter())
+        .filter(|k| k.at.0 == slot)
+        .filter_map(|k| Some((k.pair, k.prev.as_ref()?.pool.pair())))
+        .filter(|(_, pair)| {
+            [pair.base.mint, pair.quote.mint]
+                .iter()
+                .all(|mint| shown.iter().any(|b| b.mint == *mint && b.slot == slot))
+        })
+        .map(|(pair, _)| pair);
+    match named.next() {
+        Some(pair) if named.all(|other| other == pair) => pair,
+        _ => 0,
+    }
 }
 
 /// **The accounts `new` moved from `prev`**: those of either list whose
@@ -1026,7 +1084,7 @@ pub struct Before {
     /// The slot of the boundary the state was published at, or the
     /// earlier one the slot's chain of publishes started on.
     published: u64,
-    lives: Vec<(Address, Held, u64)>,
+    lives: Vec<(Address, Live)>,
     clock: Option<Clock>,
     outside: AtomicBool,
 }
@@ -1071,6 +1129,16 @@ impl Before {
     pub fn read_outside(&self) -> bool {
         self.outside.load(Ordering::Relaxed)
     }
+
+    /// The program that owns the account at `key`, where the state's list
+    /// has it and it is there. A key outside the list is no read of it.
+    pub fn owner_of(&self, key: &Address) -> Option<Address> {
+        self.state.bound(key)?;
+        match self.get(key) {
+            Held::Present(account) => Some(account.owner),
+            _ => None,
+        }
+    }
 }
 
 impl Accounts for Before {
@@ -1078,8 +1146,8 @@ impl Accounts for Before {
         if let Some((_, account)) = self.shown.iter().find(|(k, _)| k == key) {
             return Held::Present(account.clone());
         }
-        if let Some((_, held, _)) = self.lives.iter().find(|(k, ..)| k == key) {
-            return held.clone();
+        if let Some((_, live)) = self.lives.iter().find(|(k, _)| k == key) {
+            return live.held.clone();
         }
         match self.state.bound(key) {
             Some(bound) => match &bound.bind {
@@ -1206,10 +1274,12 @@ impl Index {
                 .map(|vault| {
                     let account = match &prev.bound(vault)?.bind {
                         Bind::Own(account) => account.clone(),
-                        Bind::Live(_) => match kept.lives.iter().find(|(k, ..)| k == vault)? {
-                            (_, Held::Present(account), _) => account.clone(),
-                            _ => return None,
-                        },
+                        Bind::Live(_) => {
+                            match &kept.lives.iter().find(|(k, _)| k == vault)?.1.held {
+                                Held::Present(account) => account.clone(),
+                                _ => return None,
+                            }
+                        }
                         Bind::Absent | Bind::NotHeld => return None,
                     };
                     let balance = shown
@@ -1311,7 +1381,7 @@ impl Index {
                 .bound
                 .iter()
                 .any(|b| matches!(b.bind, Bind::Own(_) | Bind::Absent) && of_left(&b.slot));
-            if held || kept.lives.iter().any(|(_, _, s)| of_left(s)) {
+            if held || kept.lives.iter().any(|(_, live)| of_left(&live.slot)) {
                 return Err(NoBefore::OtherWriter);
             }
         }
@@ -1367,9 +1437,9 @@ impl Index {
         // write refused at a slot before the copy's own is one the copy
         // came after.
         let from = |key: &Address| {
-            let copy = || kept.lives.iter().find(|(k, ..)| k == key);
-            match state.pool.shared(key) {
-                true => copy().map_or(published, |(_, _, at)| *at),
+            let copy = || kept.lives.iter().find(|(k, _)| k == key);
+            match kept.found.contains(key) {
+                true => copy().map_or(published, |(_, live)| live.slot),
                 false => published,
             }
         };
@@ -1384,8 +1454,8 @@ impl Index {
         {
             return Err(NoBefore::OtherWriter);
         }
-        // Every transaction told as taking the pool's own account writable
-        // from the slot the state before was published at to the fill's
+        // Every transaction told as handing the pool's own account, writable,
+        // to its program from the slot the state before was published at to the fill's
         // published it in its slot: a write of it that never came moved
         // what no publish shows, the state before's as the slot's. Its
         // other accounts are not looked at: most trades take accounts
@@ -1408,28 +1478,32 @@ impl Index {
         if kept.unverified.iter().any(|k| !vault(k)) {
             return Err(NoBefore::OtherWriter);
         }
-        if kept.lives.iter().any(|(k, _, s)| *s >= slot && !vault(k)) {
+        // A live account whose bytes moved in the slot: a write that left
+        // them as they were says the same of the moment before it.
+        if (kept.lives.iter()).any(|(k, live)| live.since >= slot && !vault(k)) {
             return Err(NoBefore::LiveWritten);
         }
-        // A live account written in the slot after the trade's boundary:
+        // A live account moved in the slot after the trade's boundary:
         // the copy kept is the one before it only by the feed's order
-        // within the slot, so the cell is read as it is now. A write of a
+        // within the slot, so the cell is read as it is now. A move of a
         // later slot hides whether the fill's had one, and gives none too;
         // so does a cell not held now: forgotten and read again, it keeps
-        // no slot of what was written. One the pool reads as shared, whose
-        // copy kept is the one before the trade's boundary: its writes
-        // that moved it are remembered, and only another transaction's in
-        // the slot gives none, or one that may never have come.
+        // no slot of what was written. One read as the trade found it
+        // ([`Kept::found`]), whose copy kept is the one before the trade's
+        // boundary: its writes that moved it are remembered, and only
+        // another transaction's in the slot gives none, or one that may
+        // never have come.
         let written_since = state.bound.iter().any(|b| match b.bind {
             Bind::Live(cell) if !vault(&b.key) => {
                 let now = self.reads.live(cell);
                 if matches!(now.held, Held::NotHeld) {
                     return true;
                 }
-                if !state.pool.shared(&b.key) {
-                    return now.slot >= slot;
+                if !kept.found.contains(&b.key) {
+                    return now.since >= slot;
                 }
-                held.shared_lost >= slot
+                now.came >= slot
+                    || held.shared_lost >= slot
                     || held.shared.iter().any(|(at, (cause, c))| {
                         *at == slot && *c == cell && *cause != Some(signature)
                     })
@@ -2635,6 +2709,113 @@ mod tests {
         }
     }
 
+    /// **A transaction seen at a boundary of its own, before its writes,
+    /// gives its publish its place**: two trades of slot 30, each told and
+    /// its boundary over before its writes come: the second is judged on
+    /// the state the first left. Its writes in two boundaries, the
+    /// transaction between them, the same.
+    ///
+    /// Red (a place kept only for the boundary it is seen at):
+    /// `other_writer`, both.
+    #[test]
+    fn a_place_told_before_the_writes_is_theirs() {
+        for between in [false, true] {
+            let (store, index, spec) = moving_pool(95);
+            let mut f = index.follower().unwrap();
+            let mut w = store.writer().unwrap();
+            warmed(&mut w, &mut f, &spec);
+            for (n, cause, place) in [(1, 3, 5), (2, 4, 6)] {
+                if between {
+                    let half = [reserves(n)[0], reserves(n - 1)[1]];
+                    trade_vaults(&mut w, &mut f, &spec, half, 30, Some(cause));
+                }
+                seen_tx(&mut w, &mut f, 30, cause, place);
+                f.boundary(&mut w);
+                let fee = 30 + n as u16;
+                moving(
+                    &mut w,
+                    &mut f,
+                    &spec,
+                    reserves(n),
+                    fee,
+                    30,
+                    cause,
+                    Told::Never,
+                );
+            }
+            let held = lock(&index.befores.held);
+            let places: Vec<Option<u32>> = held.by_pool[&spec.key]
+                .iter()
+                .filter(|k| k.at.0 == 30)
+                .map(|k| k.index)
+                .collect();
+            assert!(places.iter().all(Option::is_some), "{places:?} ({between})");
+            drop(held);
+            let before = index.before(&spec.key, 30, [4; 8]);
+            assert!(before.is_ok(), "{:?} ({between})", before.err());
+        }
+    }
+
+    /// **A transaction that hands the pool's account to no call of the
+    /// program that owns it wrote nothing of it**: told in slot 30 as
+    /// taking it writable, with calls of another program alone (as an
+    /// arbitrage that looked and did not trade), or of the pool's on other
+    /// accounts, the slot's next trade is judged; with a call of the pool's
+    /// program on it, whose write never came, `other_writer`.
+    ///
+    /// Red (every transaction that takes it writable a writer of it):
+    /// `other_writer`, all three.
+    #[test]
+    fn a_transaction_that_never_calls_the_pools_program_on_it_is_no_writer() {
+        use dad_ingest::IxSeen;
+        for (program, accounts, judged) in [
+            (2, vec![0], true),
+            (1, vec![2], true),
+            (1, vec![2, 0], false),
+        ] {
+            let (store, index, spec) = moving_pool(96);
+            let mut f = index.follower().unwrap();
+            let mut w = store.writer().unwrap();
+            warmed(&mut w, &mut f, &spec);
+            let dad_store::Got::Present(own, ..) = store.get(&spec.key) else {
+                panic!("the pool is held");
+            };
+            let tx = dad_ingest::TxSeen {
+                signature: [9; 64],
+                slot: 30,
+                index: 5,
+                ok: true,
+                keys: vec![spec.key, own.owner, pool_key(9)],
+                writable: vec![true, false, false],
+                signers: None,
+                instructions: vec![IxSeen {
+                    program,
+                    accounts: accounts.clone(),
+                    data: Vec::new(),
+                    outer: 0,
+                    inner: None,
+                    stack_height: None,
+                }],
+                balances: Vec::new(),
+            };
+            Follower::transaction(&mut f, &mut w, &tx);
+            f.boundary(&mut w);
+            moving(
+                &mut w,
+                &mut f,
+                &spec,
+                reserves(1),
+                31,
+                30,
+                3,
+                Told::Before(6),
+            );
+            let got = index.before(&spec.key, 30, [3; 8]).err();
+            let want = (!judged).then_some(NoBefore::OtherWriter);
+            assert_eq!(got, want, "{program} on {accounts:?}");
+        }
+    }
+
     /// **The tables that wait are counted at their entries**, in
     /// `index.before.waits`: a publish whose transaction was not told at
     /// its boundary waits, told after it or not, and stays counted until
@@ -2654,7 +2835,11 @@ mod tests {
             let part = ledger.report().part(BEFORE_WAITS.name).copied().unwrap();
             let held = lock(&index.befores.held);
             let entries = (held.waiting_order.len() + held.older.len()) as u64;
-            assert_eq!((part.entries, part.bytes), (entries, waits_bytes(&held)));
+            let others = (held.places.len() + held.shared.len()) as u64;
+            assert_eq!(
+                (part.entries, part.bytes),
+                (entries + others, waits_bytes(&held))
+            );
             entries
         };
         assert_eq!(counted(&index), 0);
@@ -2981,18 +3166,36 @@ mod tests {
         slot: u64,
         cause: u8,
     ) {
-        let mut chain = Chain::new();
-        spec.put(&mut chain);
-        let mut mint_account = account_of(&chain, &spec.state.base);
-        let mut data = mint_account.data.to_vec();
-        data[36..44].copy_from_slice(&123_456_789u64.to_le_bytes());
-        mint_account.data = Arc::from(data);
-        let mut write = write(spec.state.base, &mint_account, slot);
-        write.cause = Some([cause; 8]);
+        supply(w, f, spec, 123_456_789, slot, cause);
+    }
+
+    /// [`write_mint`], to a supply of `atoms`.
+    fn supply(
+        w: &mut dad_ingest::Writer<'_>,
+        f: &mut IndexFollower,
+        spec: &VaultsSpec,
+        atoms: u64,
+        slot: u64,
+        cause: u8,
+    ) {
+        let write = supplied(spec, atoms, slot, cause);
         let role = f.role(&write);
         let put = w.put(write.clone(), role, Origin::Feed);
         f.written(w, &put, &write);
         f.boundary(w);
+    }
+
+    /// The write of `spec`'s base mint at a supply of `atoms`.
+    fn supplied(spec: &VaultsSpec, atoms: u64, slot: u64, cause: u8) -> dad_ingest::AccountWrite {
+        let mut chain = Chain::new();
+        spec.put(&mut chain);
+        let mut mint_account = account_of(&chain, &spec.state.base);
+        let mut data = mint_account.data.to_vec();
+        data[36..44].copy_from_slice(&atoms.to_le_bytes());
+        mint_account.data = Arc::from(data);
+        let mut write = write(spec.state.base, &mint_account, slot);
+        write.cause = Some([cause; 8]);
+        write
     }
 
     /// **A mint read live, written in the slot after the trade's
@@ -3076,8 +3279,8 @@ mod tests {
 
     /// **The same on [`Index::before`] alone**, one trade in the slot and
     /// the mint written after it: a hole older than the balances' proof.
-    /// A write of a later slot hides whether the fill's slot had one, so
-    /// it too gives none.
+    /// One of a later slot leaves the fill's as it was: a mint's writes are
+    /// remembered by slot and transaction.
     ///
     /// Red (the lives read as kept at the trade's boundary alone): given.
     #[test]
@@ -3100,11 +3303,57 @@ mod tests {
         trade_vaults(&mut w, &mut f, &spec, [1_003_000, 1_994_000], 40, Some(6));
         assert!(index.before(&spec.key, 40, [6; 8]).is_ok());
         write_mint(&mut w, &mut f, &spec, 41, 7);
-        assert_eq!(
-            index.before(&spec.key, 40, [6; 8]).err(),
-            Some(NoBefore::LiveWritten),
-            "a later slot's write hides the fill's slot's"
+        assert!(
+            index.before(&spec.key, 40, [6; 8]).is_ok(),
+            "written as it was"
         );
+        supply(&mut w, &mut f, &spec, 123_456_790, 41, 7);
+        assert!(
+            index.before(&spec.key, 40, [6; 8]).is_ok(),
+            "moved in a later slot"
+        );
+    }
+
+    /// **A pool whose own trades move a mint of its pair is judged on the
+    /// supply each trade found** (it mints or burns a side): the trade of
+    /// slot 30 writes the vaults and the mint, and the state before holds
+    /// the supply slot 20 left. Another transaction's move of the mint in
+    /// the slot, before the trade or after it, gives none.
+    ///
+    /// Red (the mint kept as the trade left it): `live_written`, always.
+    #[test]
+    fn a_trade_that_mints_is_judged_on_the_supply_it_found() {
+        for other in [None, Some(true), Some(false)] {
+            let (store, index, spec) = moving_pool(97);
+            // A plain mint's supply is nothing a quote reads.
+            let spec = spec.programs(TOKEN_2022_PROGRAM, TOKEN_PROGRAM);
+            let mut f = index.follower().unwrap();
+            let mut w = store.writer().unwrap();
+            warmed(&mut w, &mut f, &spec);
+            supply(&mut w, &mut f, &spec, 1_000, 21, 8);
+            if other == Some(true) {
+                supply(&mut w, &mut f, &spec, 1_500, 30, 9);
+            }
+            // The trade's writes, all of one boundary.
+            let mint = supplied(&spec, 2_000, 30, 3);
+            let role = f.role(&mint);
+            let put = w.put(mint.clone(), role, Origin::Feed);
+            f.written(&mut w, &put, &mint);
+            moving(&mut w, &mut f, &spec, reserves(1), 31, 30, 3, Told::Never);
+            if other == Some(false) {
+                supply(&mut w, &mut f, &spec, 2_500, 30, 9);
+            }
+            supply(&mut w, &mut f, &spec, 3_000, 31, 9);
+            let before = index.before(&spec.key, 30, [3; 8]);
+            if other.is_some() {
+                assert_eq!(before.err(), Some(NoBefore::LiveWritten), "{other:?}");
+                continue;
+            }
+            let Held::Present(mint) = before.unwrap().get(&spec.state.base) else {
+                panic!("the mint is held");
+            };
+            assert_eq!(mint.data[36..44], 1_000u64.to_le_bytes());
+        }
     }
 
     fn kept(slot: u64, bytes: u64) -> Kept {
@@ -3112,9 +3361,11 @@ mod tests {
             pair: 0,
             at: (slot, Some([1; 8])),
             index: None,
+            recalled: false,
             prev: None,
             prev_at: None,
             lives: Vec::new(),
+            found: Vec::new(),
             clock: None,
             covered: 0,
             unverified: Vec::new(),
@@ -3230,18 +3481,9 @@ mod tests {
             Some(2),
             &vaults,
         );
-        // The mint written in the slot of the next trade, by the trade.
-        let mut keys = vaults.to_vec();
-        keys.push(spec.state.base);
-        trade_of(
-            &mut w,
-            &mut f,
-            &spec,
-            [1_002_000, 1_996_000],
-            30,
-            Some(3),
-            &keys,
-        );
+        // The mint moved in the slot of the next trade, by the trade.
+        write_mint(&mut w, &mut f, &spec, 30, 3);
+        trade_vaults(&mut w, &mut f, &spec, [1_002_000, 1_996_000], 30, Some(3));
         assert_eq!(
             index.before(&spec.key, 30, [3; 8]).err(),
             Some(NoBefore::LiveWritten)
@@ -3257,6 +3499,41 @@ mod tests {
         );
         let before = index.before(&spec.key, 40, [4; 8]).expect("proven");
         assert_eq!(before.published(), 30);
+    }
+
+    /// **An account the state reads live, written as it was**, by the trade
+    /// or by another transaction of its slot or of a later one, leaves the
+    /// state before proven: a program's call that takes its config writable
+    /// and does not change it writes it at every trade. One whose bytes
+    /// moved proves nothing, whoever wrote it as it was since.
+    ///
+    /// Red (every write of a live account taken as a move): `live_written`.
+    #[test]
+    fn a_live_account_written_as_it_was_moves_nothing() {
+        let (store, index) = parts_kept(1);
+        let mut f = index.follower().unwrap();
+        let mut w = store.writer().unwrap();
+        let spec = VaultsSpec::new(pool_key(6), mint(1), mint(2), [1_000_000, 2_000_000])
+            .programs(TOKEN_2022_PROGRAM, TOKEN_PROGRAM);
+        let vaults = [spec.state.base_vault, spec.state.quote_vault];
+        let with_mint = [vaults[0], vaults[1], spec.state.base];
+        let mint_alone = [spec.state.base];
+        trade(&mut w, &mut f, &spec, [1_000_000, 2_000_000], 10, Some(1));
+        trade_vaults(&mut w, &mut f, &spec, [1_001_000, 1_998_000], 20, Some(2));
+        let r = [1_002_000, 1_996_000];
+        trade_of(&mut w, &mut f, &spec, r, 30, Some(3), &with_mint);
+        assert!(index.before(&spec.key, 30, [3; 8]).is_ok(), "by the trade");
+        trade_of(&mut w, &mut f, &spec, r, 30, Some(4), &mint_alone);
+        trade_of(&mut w, &mut f, &spec, r, 31, Some(5), &mint_alone);
+        assert!(index.before(&spec.key, 30, [3; 8]).is_ok(), "since");
+        // Moved in the slot of the next trade, then written as it was.
+        write_mint(&mut w, &mut f, &spec, 40, 6);
+        write_mint(&mut w, &mut f, &spec, 40, 7);
+        trade_vaults(&mut w, &mut f, &spec, [1_003_000, 1_994_000], 40, Some(8));
+        assert_eq!(
+            index.before(&spec.key, 40, [8; 8]).err(),
+            Some(NoBefore::LiveWritten)
+        );
     }
 
     /// A pool not of those kept is never kept; one in `every` is, by its
@@ -3600,8 +3877,10 @@ mod tests {
             let mut k = kept(30, 1);
             k.at = (30, Some(cause));
             befores.push(Address::new_from_array([n as u8; 32]), k, 30);
-            if n % 3 == 0 {
-                befores.indexed(30, cause, n as u32);
+            // A third of those published told, and as many of others.
+            match n % 3 {
+                0 => befores.indexed(30, cause, n as u32),
+                _ => befores.indexed(30, (!n).to_le_bytes(), n as u32),
             }
             befores.older(30, Address::new_from_array([7; 32]));
             befores.shared_wrote(30, Some(cause), 7);
@@ -3609,8 +3888,9 @@ mod tests {
         let held = lock(&befores.held);
         let (ledger, _) = befores.counted.as_ref().unwrap();
         let part = ledger.report().part(BEFORE_WAITS.name).copied().unwrap();
-        let entries = held.waiting_order.len() + held.older.len() + held.shared.len();
-        assert_eq!(entries, 3 * WAITING, "full");
+        let entries =
+            held.waiting_order.len() + held.older.len() + held.shared.len() + held.places.len();
+        assert_eq!(entries, 4 * WAITING, "full");
         assert_eq!(
             (part.entries, part.bytes),
             (entries as u64, waits_bytes(&held))

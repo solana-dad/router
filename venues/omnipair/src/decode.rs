@@ -47,7 +47,7 @@ impl Decode for SwapDecoder {
             let (from, to) = (index(from)?, index(to)?);
             let mut matching = cx.transfers(at).filter(|moved| {
                 moved.program == TOKEN_PROGRAM
-                    && moved.kind == Move::Transfer
+                    && matches!(moved.kind, Move::Transfer | Move::TransferChecked)
                     && moved.source == Some(from)
                     && moved.destination == Some(to)
             });

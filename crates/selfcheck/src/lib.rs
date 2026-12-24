@@ -28,8 +28,8 @@
 //! # Limits
 //!
 //! - It sees only sampled trades. Fills come from the module's decoder, a
-//!   provider's decoded trades, or the balances of a one-instruction swap
-//!   between two tokens.
+//!   provider's decoded trades, the balances of a one-instruction swap
+//!   between two tokens, or what the swap's own call moved.
 
 #![forbid(unsafe_code)]
 #![doc(test(attr(forbid(unsafe_code))))]

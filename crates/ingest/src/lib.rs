@@ -75,7 +75,7 @@ pub use standby::{standby, Pair, Switch, SILENT};
 // What the loop's face speaks, for a follower and a feed to name with this
 // crate alone.
 pub use dad_source::{
-    AccountWrite, BalanceWrite, Event, Gap, GapCause, Pushed, Read, SessionOpened, Sink, SlotSeen,
-    SlotStatus, Stop, TxSeen, Why, WriteOrder,
+    AccountWrite, BalanceWrite, Event, Gap, GapCause, IxSeen, Pushed, Read, SessionOpened, Sink,
+    SlotSeen, SlotStatus, Stop, TxSeen, Why, WriteOrder,
 };
 pub use dad_store::{Evicted, Freed, Put, Role, Store, Writer};

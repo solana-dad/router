@@ -140,6 +140,22 @@ fn pools() -> &'static str {
     dad_venue_pumpswap::MODULE.info().name
 }
 
+/// **A lending pair's swap is read by its decoder at what it moved**: the
+/// program pays both sides by `TransferChecked`, of either token program.
+#[test]
+fn a_lending_pairs_checked_transfers_are_its_fill() {
+    let (fills, _) = fills(
+        "omnipair",
+        "0a8c3c58d5cb52a87a063730d5b277660caf5f5e129b5e3277489842567788aa",
+    );
+    let pair = Address::from_str_const("Cp2nGCWWfqkUmPR3pPKoR376Fti8wuYRFrSWJZq1a9SA");
+    let amounts: Vec<_> = (fills.iter())
+        .filter(|(_, fill)| fill.pool == pair)
+        .map(|(_, fill)| (fill.amount_in, fill.amount_out, fill.unquoted))
+        .collect();
+    assert_eq!(amounts, [(783_316, 1_945_462, None)]);
+}
+
 /// **A trade the Mayhem program makes for its agent is not judged**
 /// (`unquoted_route`): it is charged on a rule of its own. A buy of an
 /// amount of tokens, called by the wallet itself, pins the output.

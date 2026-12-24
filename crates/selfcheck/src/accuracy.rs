@@ -3,7 +3,7 @@
 //! A **fill** ([`Fill`]) is one swap on one pool as the chain ran it, at
 //! the trader's boundary: what left the trader and what reached them, the
 //! amounts [`dad_venue::Query`] and [`dad_venue::Quoted`] speak. It comes
-//! from one of three sources ([`Source`]), in this order:
+//! from one of four sources ([`Source`]), in this order:
 //!
 //! - the **module's decoder** ([`decoded`]): the legs a `dad_decode`
 //!   decoder reads of the transaction, its events and its calls, on the
@@ -12,7 +12,10 @@
 //!   trades hands them over;
 //! - the **balances of a one-instruction swap between two tokens**
 //!   ([`from_balances`]): in a transaction whose only swap is the trade, what
-//!   the fee payer's token accounts of the pool's two mints gave and got.
+//!   the fee payer's token accounts of the pool's two mints gave and got;
+//! - the **transfers the swap's own call made** ([`from_transfers`]), where
+//!   the balances say none: a leg of a route, a swap that pays a fee to a
+//!   third account, one that mints or burns a side.
 //!
 //! Where none gives one the fill is not judged, and that is counted
 //! ([`Abstain`]): so is a pool traded twice in one transaction, whose two
@@ -36,7 +39,10 @@
 //! the program gave. On the input's side the module's input is the
 //! measure: a module that asks less than the program took reads over.
 
-use dad_decode::{Call, Decoders, Header, Needs, Scratch, TokenBalance, Tx};
+use dad_decode::{
+    Call, CallAt, Decoded, Decoders, Header, Heights, Move, Needs, Scratch, TokenBalance, Transfer,
+    Tx,
+};
 use dad_source::TxSeen;
 use dad_venue::{Accounts, Address, Called, Clock, Mode, Pool, Query, Refusal, Walk};
 
@@ -48,16 +54,23 @@ pub enum Source {
     Decoder,
     Provider,
     Balances,
+    Transfers,
 }
 
 impl Source {
-    pub const ALL: [Source; 3] = [Source::Decoder, Source::Provider, Source::Balances];
+    pub const ALL: [Source; 4] = [
+        Source::Decoder,
+        Source::Provider,
+        Source::Balances,
+        Source::Transfers,
+    ];
 
     pub const fn label(self) -> &'static str {
         match self {
             Source::Decoder => "decoder",
             Source::Provider => "provider",
             Source::Balances => "balances",
+            Source::Transfers => "transfers",
         }
     }
 }
@@ -93,7 +106,9 @@ pub struct Fill {
 /// own on top of the venue's fees (`surcharged`), which the module's quote
 /// does not price where it is more than nothing; the programs that,
 /// calling the venue's, trade on a rule the module does not quote; and
-/// the account that names whose rates a trade is charged at (`partner`).
+/// the account that names whose rates a trade is charged at (`partner`);
+/// those that name who a share of the fee goes to (`shared`); and those
+/// charged none where they pay out of the account of the fees (`waived`).
 /// A swap in none of the lists is judged on either side.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct SwapCalls {
@@ -113,6 +128,35 @@ pub struct SwapCalls {
     /// call that names one is not the module's to quote
     /// ([`Abstain::UnquotedCall`]).
     pub partner: Option<Partner>,
+    /// Where a call names the account a share of the venue's fee goes to,
+    /// and the module quotes the trade that names its own: a call whose
+    /// share went to another account paid its trader less, and is not the
+    /// module's to quote ([`Abstain::UnquotedCall`]).
+    pub shared: &'static [Shared],
+    /// Where the program charges no fee to a call paid out of the account
+    /// its fees go to, and the module quotes the fee: such a call is not
+    /// the module's to quote ([`Abstain::UnquotedCall`]).
+    pub waived: &'static [Waived],
+}
+
+/// **A swap whose fee is waived where its payer is who gets it**: the call
+/// whose data starts with `call`, the places among its accounts of the one
+/// that pays (`from`) and of the one the fee goes to (`fee`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Waived {
+    pub call: &'static [u8],
+    pub from: usize,
+    pub fee: usize,
+}
+
+/// **A swap that names who a share of its fee goes to** (a referrer): the
+/// call whose data starts with `call`, the place of that account among its
+/// accounts (`to`), and the place of the one the swap pays (`paid`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Shared {
+    pub call: &'static [u8],
+    pub to: usize,
+    pub paid: usize,
 }
 
 /// **The account a program's swaps name their partner in**: its place
@@ -227,6 +271,32 @@ impl SwapCalls {
                     .and_then(|key| tx.keys.get(usize::from(*key)))
                     .is_some_and(|key| *key != partner.none)
         })
+    }
+
+    /// Whether `swap`, a call of `tx`, pays out of the account its fee goes
+    /// to ([`SwapCalls::waived`]).
+    pub fn waives(&self, tx: &TxSeen, swap: &dad_source::IxSeen) -> bool {
+        let key = |at: usize| tx.keys.get(usize::from(*swap.accounts.get(at)?));
+        (self.waived.iter())
+            .filter(|w| swap.data.starts_with(w.call))
+            .any(|w| key(w.from).is_some_and(|from| key(w.fee) == Some(from)))
+    }
+
+    /// Whether `swap`, a call of `tx`, may have sent a share of its fee to
+    /// another account than the one it pays ([`SwapCalls::shared`]): it
+    /// names another, whose balance the transaction moved or does not say.
+    pub fn shared_away(&self, tx: &TxSeen, swap: &dad_source::IxSeen) -> bool {
+        let key = |at: usize| tx.keys.get(usize::from(*swap.accounts.get(at)?));
+        self.shared
+            .iter()
+            .filter(|s| swap.data.starts_with(s.call))
+            .any(|s| {
+                key(s.to).is_some_and(|to| {
+                    key(s.paid) != Some(to)
+                        && !(tx.balances.iter())
+                            .any(|b| b.account == *to && b.before == Some(b.amount))
+                })
+            })
     }
 }
 
@@ -711,21 +781,7 @@ pub fn decoded(
                     .is_some_and(|d| d.needs().contains(Needs::TOKENS))
         })
         .then(|| balances(tx));
-    let view = Tx {
-        signature: &tx.signature,
-        slot: tx.slot,
-        index: tx.index,
-        block_time: None,
-        ok: tx.ok,
-        fee: 0,
-        compute_units: None,
-        keys: &tx.keys,
-        header: Header::default(),
-        calls: &calls,
-        logs: None,
-        lamports: None,
-        tokens: tokens.as_deref(),
-    };
+    let view = view(tx, &calls, tokens.as_deref());
     let decoded = decoders.decode(&view, scratch);
     if decoded.malformed().is_some() {
         return Vec::new();
@@ -768,6 +824,25 @@ pub fn decoded(
             fill
         })
         .collect()
+}
+
+/// `tx` as `dad_decode` reads it, of its `calls` and its token balances.
+fn view<'t>(tx: &'t TxSeen, calls: &'t [Call<'t>], tokens: Option<&'t [TokenBalance]>) -> Tx<'t> {
+    Tx {
+        signature: &tx.signature,
+        slot: tx.slot,
+        index: tx.index,
+        block_time: None,
+        ok: tx.ok,
+        fee: 0,
+        compute_units: None,
+        keys: &tx.keys,
+        header: Header::default(),
+        calls,
+        logs: None,
+        lamports: None,
+        tokens,
+    }
 }
 
 /// **The token balances `tx` left, as `dad_decode` reads them**: each
@@ -813,9 +888,10 @@ pub fn stated(
     (
         calls_of.side(&swap.data),
         calls_of.unquoted(&swap.data, route).or_else(|| {
-            calls_of
-                .partnered(tx, swap)
-                .then_some(Abstain::UnquotedCall)
+            let not_ours = calls_of.partnered(tx, swap)
+                || calls_of.shared_away(tx, swap)
+                || calls_of.waives(tx, swap);
+            not_ours.then_some(Abstain::UnquotedCall)
         }),
     )
 }
@@ -932,6 +1008,36 @@ pub fn named_before(
     })
 }
 
+/// **Whether an account the pool reads may have moved in `tx` before the
+/// swap on `pool`**: one of the pool's reads, whose owner `owner_of` says,
+/// was handed writable to a call of that owner made before the first call
+/// of the venue's `program` that names the pool, and not one it ran under
+/// (a price its trader posts, then trades on). The state the transaction
+/// found holds the account as it was before, and its fill is no measure of
+/// the module on it ([`Abstain::OtherCall`]). The pool and its token
+/// accounts are [`named_before`]'s.
+pub fn moved_before(
+    tx: &TxSeen,
+    program: &Address,
+    pool: &Address,
+    owner_of: &dyn Fn(&Address) -> Option<Address>,
+) -> bool {
+    let key = |at: &u8| tx.keys.get(usize::from(*at));
+    let Some(at) = tx.instructions.iter().position(|ix| {
+        key(&ix.program) == Some(program) && ix.accounts.iter().any(|a| key(a) == Some(pool))
+    }) else {
+        return false;
+    };
+    let under = ran_under(tx, at);
+    tx.instructions[..at].iter().enumerate().any(|(i, ix)| {
+        !under.contains(&i)
+            && (ix.accounts.iter())
+                .filter(|a| tx.writable.get(usize::from(**a)).copied().unwrap_or(true))
+                .filter_map(key)
+                .any(|a| owner_of(a).as_ref() == key(&ix.program))
+    })
+}
+
 /// **The fill of a one-instruction swap between two tokens on `pool`**,
 /// of mints `pair`, from the token balances of `tx`: where its one swap
 /// (`swaps`, every venue's, in the whole transaction) is the trade, and
@@ -976,6 +1082,262 @@ pub fn from_balances(
         return Err(Abstain::OtherCall);
     }
     from_net(tx, pool, pair, vaults).ok_or(Abstain::NoFill)
+}
+
+/// The Stake program, and its `Withdraw`: lamports out of a stake account,
+/// eight bytes little-endian past its tag. A pool of stake pays SOL so.
+const STAKE_PROGRAM: Address =
+    Address::from_str_const("Stake11111111111111111111111111111111111111");
+const STAKE_WITHDRAW: [u8; 4] = [4, 0, 0, 0];
+
+/// **The fills of `pool` read from what each swap's own call moved**: for
+/// each call of `program` that names the pool and that `calls_of` lists,
+/// the transfers, mints and burns of the pool's two mints made under it, at
+/// whatever depth, and the lamports where a side of the `pair` is native
+/// SOL (each mint with whether it is). So a leg of a route is read, a swap
+/// that pays a fee to a third account, and one whose side is minted or
+/// burnt, whatever else the transaction did.
+///
+/// **The trader** is told from the pool by who can move elsewhere: the
+/// owner signed the transaction, or its accounts move outside the
+/// program's calls too (a router's, at the hop before or after), and it is
+/// neither the pool nor the owner of a vault. The fill is what the one
+/// such owner gave of a mint, fees to third accounts in it, and got of the
+/// other; or, where the output is delivered to another wallet, what the one
+/// such owner gave and what the one other got. Where that leaves two
+/// readings, where the trader got back some of what it gave or was paid in
+/// more than one move, or got less of the output than another did (a
+/// share of the fee sent to its own account, which
+/// the balances do not tell from the price), where it gave in more than one
+/// and the call does not name the sum, where a transfer's mint is not
+/// known, or where the feed gives no depths to say which call made what,
+/// none is read.
+///
+/// A swap a call named the pool or a vault before is not the module's to
+/// measure ([`named_before`]), as for a decoder's leg.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "one pool of one transaction, and what its module says of it"
+)]
+pub fn from_transfers(
+    decoders: &Decoders,
+    scratch: &mut Scratch,
+    tx: &TxSeen,
+    pool: &Address,
+    program: &Address,
+    pair: [(Address, bool); 2],
+    vaults: &[Address],
+    calls_of: &SwapCalls,
+) -> Vec<Fill> {
+    if !tx.ok {
+        return Vec::new();
+    }
+    let calls = calls(tx);
+    let tokens = balances(tx);
+    let decoded = decoders.decode(&view(tx, &calls, Some(&tokens)), scratch);
+    if decoded.malformed().is_some() {
+        return Vec::new();
+    }
+    let of_program = |at: CallAt| {
+        position(tx, at.outer, at.inner)
+            .and_then(|i| tx.keys.get(usize::from(tx.instructions[i].program)))
+            == Some(program)
+    };
+    let mut fills = Vec::new();
+    for ix in &tx.instructions {
+        let at = CallAt {
+            outer: ix.outer,
+            inner: ix.inner,
+        };
+        let names_pool =
+            || (ix.accounts.iter()).any(|a| tx.keys.get(usize::from(*a)) == Some(pool));
+        if !of_program(at) || !calls_of.names(&ix.data) || !names_pool() {
+            continue;
+        }
+        if matches!(decoded.heights(ix.outer), None | Some(Heights::Guessed)) {
+            continue;
+        }
+        let Some((input, output)) = moved_by(tx, decoded, at, &of_program, pool, pair, vaults)
+        else {
+            continue;
+        };
+        let (side, unquoted) = stated(tx, ix.outer, ix.inner, program, calls_of);
+        let unquoted = unquoted.or_else(|| {
+            named_before(tx, ix.outer, ix.inner, pool, vaults).then_some(Abstain::OtherCall)
+        });
+        let mut fill = Fill {
+            source: Source::Transfers,
+            pool: *pool,
+            input: input.0,
+            amount_in: input.1,
+            output: output.0,
+            amount_out: output.1,
+            side,
+            unquoted,
+        };
+        if fill.unquoted.is_none() && short(tx, ix.outer, ix.inner, program, calls_of, &fill) {
+            fill.unquoted = Some(Abstain::Short);
+        }
+        fills.push(fill);
+    }
+    fills
+}
+
+/// What the trader gave and got under the call at `swap`
+/// ([`from_transfers`]): each a mint and its atoms.
+fn moved_by(
+    tx: &TxSeen,
+    decoded: &Decoded,
+    swap: CallAt,
+    of_program: &dyn Fn(CallAt) -> bool,
+    pool: &Address,
+    pair: [(Address, bool); 2],
+    vaults: &[Address],
+) -> Option<((Address, u64), (Address, u64))> {
+    // The call at `at` and those it ran under, nearest first.
+    let up = |at: CallAt| std::iter::successors(Some(at), |at| decoded.caller(*at));
+    let key = |at: Option<u8>| tx.keys.get(usize::from(at?)).copied();
+    let owns_a_vault = |owner: &Address| {
+        vaults.contains(owner)
+            || (tx.balances.iter()).any(|b| b.wallet == *owner && vaults.contains(&b.account))
+    };
+    let trades = |owner: &Address| {
+        let signed = usize::from(tx.signers.unwrap_or(1));
+        owner != pool
+            && !owns_a_vault(owner)
+            && (tx.keys.iter().take(signed).any(|k| k == owner)
+                || decoded.transfers().iter().any(|t| {
+                    (t.source_owner == Some(*owner) || t.destination_owner == Some(*owner))
+                        && !up(t.at).any(of_program)
+                }))
+    };
+    // What each owner gave and got of the pair's two mints.
+    let mut owners: Vec<(Address, [Moved; 2])> = Vec::new();
+    let mut moved = |owner: Address, side: usize, gave: u64, got: u64| {
+        let at = match owners.iter().position(|(o, _)| *o == owner) {
+            Some(at) => at,
+            None => {
+                owners.push((owner, Default::default()));
+                owners.len() - 1
+            }
+        };
+        let of = &mut owners[at].1[side];
+        of.gave += u128::from(gave);
+        of.got += u128::from(got);
+        of.gives += usize::from(gave > 0);
+        of.gets += usize::from(got > 0);
+    };
+    let native = pair.iter().position(|(_, native)| *native);
+    for t in decoded.transfers() {
+        if !up(t.at).any(|at| at == swap) {
+            continue;
+        }
+        let side = match t.kind {
+            Move::Lamports => native,
+            _ => pair.iter().position(|(mint, _)| Some(*mint) == t.mint),
+        };
+        let Some(side) = side else {
+            // A token move of no known mint may be a side.
+            if t.kind != Move::Lamports && t.mint.is_none() {
+                return None;
+            }
+            continue;
+        };
+        if let Some(from) = t.source {
+            moved(t.source_owner.or(key(Some(from)))?, side, t.atoms, 0);
+        }
+        if let Some(to) = t.destination {
+            // A Token-2022 mint's fee stays in the account, outside its
+            // balance: what came in, where nothing else did.
+            let withheld = match decoded.withheld().iter().find(|w| w.account == to) {
+                Some(w) => {
+                    let into = |t: &&Transfer| t.destination == Some(to);
+                    if decoded.transfers().iter().filter(into).count() != 1 {
+                        return None;
+                    }
+                    w.atoms
+                }
+                None => 0,
+            };
+            let got = t.atoms.checked_sub(withheld)?;
+            moved(t.destination_owner.or(key(Some(to)))?, side, 0, got);
+        }
+    }
+    if let Some(side) = native {
+        for ix in &tx.instructions {
+            let at = CallAt {
+                outer: ix.outer,
+                inner: ix.inner,
+            };
+            if key(Some(ix.program)) != Some(STAKE_PROGRAM)
+                || !ix.data.starts_with(&STAKE_WITHDRAW)
+                || !up(at).any(|at| at == swap)
+            {
+                continue;
+            }
+            let atoms = u64::from_le_bytes(ix.data.get(4..12)?.try_into().ok()?);
+            let to = |i: usize| key(ix.accounts.get(i).copied());
+            moved(to(0)?, side, atoms, 0);
+            moved(to(1)?, side, 0, atoms);
+        }
+    }
+    let everyone = owners.clone();
+    owners.retain(|(owner, _)| trades(owner));
+    // What `from` gave of a mint and `to` got of the other. Not where either
+    // got some of what it gave, or was paid the other in more than one move:
+    // a share of the fee sent back to the trader, or two swaps in one call,
+    // which no move tells from the price. What was given in more than one
+    // move is the input where the call names their sum: else one of them may
+    // be a front end's cut on top of the venue's price.
+    let named = |atoms: u64| {
+        position(tx, swap.outer, swap.inner).is_some_and(|at| {
+            (tx.instructions[at].data.windows(8)).any(|w| w == atoms.to_le_bytes())
+        })
+    };
+    let read = |from: &[Moved; 2], (paid_to, to): &(Address, [Moved; 2])| {
+        let of = (0..2).find(|&side| from[side].gave > 0 && to[1 - side].got > 0)?;
+        let (paid, back) = (&from[of], &to[1 - of]);
+        let mixed = paid.got > 0 || to[of].got > 0 || back.gave > 0 || back.gets != 1;
+        (!mixed).then_some(())?;
+        // More of the output went to another: this one's part is a share of
+        // the fee, and the swap was that other's.
+        let more =
+            |(o, moved): &(Address, [Moved; 2])| o != paid_to && moved[1 - of].got > back.got;
+        (!everyone.iter().any(more)).then_some(())?;
+        let gave = u64::try_from(paid.gave).ok()?;
+        (paid.gives == 1 || named(gave)).then_some(())?;
+        Some((
+            (pair[of].0, gave),
+            (pair[1 - of].0, u64::try_from(back.got).ok()?),
+        ))
+    };
+    let crosses = |of: &[Moved; 2]| (0..2).any(|side| of[side].gave > 0 && of[1 - side].got > 0);
+    let mut crossed = owners.iter().filter(|(_, of)| crosses(of));
+    match (crossed.next(), crossed.next()) {
+        // One who crosses beside another who paid may be the pool's own
+        // authority, which moves elsewhere too: the swap read backwards.
+        (Some(one @ (who, of)), None) => {
+            let paid =
+                |(o, of): &(Address, [Moved; 2])| o != who && of.iter().any(|side| side.gave > 0);
+            (!owners.iter().any(paid)).then(|| read(of, one))?
+        }
+        (Some(_), Some(_)) => None,
+        // Delivered to another wallet than the one that paid.
+        (None, _) => match owners.as_slice() {
+            [a, b] => read(&a.1, b).xor(read(&b.1, a)),
+            _ => None,
+        },
+    }
+}
+
+/// What one owner's accounts gave and got of one mint under a call, and in
+/// how many moves each.
+#[derive(Debug, Clone, Copy, Default)]
+struct Moved {
+    gave: u128,
+    got: u128,
+    gives: usize,
+    gets: usize,
 }
 
 /// **Whether a call beside the swap names a token account of the pool**:
@@ -2006,6 +2368,157 @@ mod tests {
         assert_eq!(said(vec![2, 1], vec![0, 0, 1]), (None, None));
     }
 
+    /// **An account the pool reads that the transaction moved before its
+    /// swap** makes the fill no measure of the state before: a price its
+    /// trader posted. One its owner was not handed, or not writable, or
+    /// after the swap, is as the state before says.
+    #[test]
+    fn a_price_posted_before_the_swap_is_told() {
+        let (venue, oracle) = (address("venue"), address("oracle program"));
+        let call = |program: u8, accounts: Vec<u8>, outer: u16, inner: Option<u16>| IxSeen {
+            program,
+            accounts,
+            data: vec![1],
+            outer,
+            inner,
+            stack_height: Some(1 + u32::from(inner.is_some())),
+        };
+        let said = |writable: bool, instructions: Vec<IxSeen>| {
+            let tx = TxSeen {
+                signature: [3; 64],
+                slot: 10,
+                index: 0,
+                ok: true,
+                keys: vec![
+                    address("pool"),
+                    address("price"),
+                    venue,
+                    oracle,
+                    address("route"),
+                ],
+                writable: vec![true, writable, false, false, false],
+                signers: None,
+                instructions,
+                balances: vec![],
+            };
+            moved_before(&tx, &venue, &address("pool"), &|key| {
+                (*key == address("price")).then_some(oracle)
+            })
+        };
+        let swap = || call(2, vec![0, 1], 1, None);
+        assert!(said(true, vec![call(3, vec![1], 0, None), swap()]));
+        assert!(
+            !said(false, vec![call(3, vec![1], 0, None), swap()]),
+            "read"
+        );
+        assert!(
+            !said(true, vec![call(4, vec![1], 0, None), swap()]),
+            "not its owner"
+        );
+        assert!(
+            !said(true, vec![swap(), call(3, vec![1], 2, None)]),
+            "after"
+        );
+        let routed = vec![
+            call(4, vec![0, 1], 0, None),
+            call(3, vec![1], 0, Some(0)),
+            call(2, vec![0, 1], 0, Some(1)),
+        ];
+        assert!(said(true, routed), "by the route it ran under");
+    }
+
+    /// **A call paid out of the account its fee goes to** is charged none
+    /// by the program, and is not the module's to quote.
+    #[test]
+    fn a_call_paid_from_the_account_of_the_fees_is_not_quoted() {
+        let calls = SwapCalls {
+            exact_in: &[&[1, 1]],
+            waived: &[Waived {
+                call: &[1, 1],
+                from: 0,
+                fee: 1,
+            }],
+            ..SwapCalls::default()
+        };
+        let venue = IDENTITY.programs[0];
+        let said = |accounts: Vec<u8>| {
+            let tx = TxSeen {
+                signature: [3; 64],
+                slot: 10,
+                index: 0,
+                ok: true,
+                keys: vec![address("tokens"), address("fees"), venue],
+                writable: vec![true, true, false],
+                signers: None,
+                instructions: vec![IxSeen {
+                    program: 2,
+                    accounts,
+                    data: vec![1, 1],
+                    outer: 0,
+                    inner: None,
+                    stack_height: Some(1),
+                }],
+                balances: vec![],
+            };
+            stated(&tx, 0, None, &venue, &calls).1
+        };
+        assert_eq!(said(vec![1, 1]), Some(Abstain::UnquotedCall));
+        assert_eq!(said(vec![0, 1]), None);
+    }
+
+    /// **A call that sends a share of its fee to another account** than the
+    /// one it pays is not the module's to quote: the trader got less than
+    /// the module says of a trade that names its own. One whose other
+    /// account the transaction left as it was is.
+    #[test]
+    fn a_call_that_shares_its_fee_away_is_not_quoted() {
+        let calls = SwapCalls {
+            exact_in: &[&[1, 1]],
+            shared: &[Shared {
+                call: &[1, 1],
+                to: 1,
+                paid: 0,
+            }],
+            ..SwapCalls::default()
+        };
+        let venue = IDENTITY.programs[0];
+        let said = |accounts: Vec<u8>, before: Option<u64>| {
+            let tx = TxSeen {
+                signature: [3; 64],
+                slot: 10,
+                index: 0,
+                ok: true,
+                keys: vec![address("paid"), address("referrer"), venue],
+                writable: vec![true, true, false],
+                signers: None,
+                instructions: vec![IxSeen {
+                    program: 2,
+                    accounts,
+                    data: vec![1, 1],
+                    outer: 0,
+                    inner: None,
+                    stack_height: Some(1),
+                }],
+                balances: vec![BalanceWrite {
+                    account: address("referrer"),
+                    mint: address("mint"),
+                    wallet: address("wallet"),
+                    token_program: address("token"),
+                    amount: 7,
+                    before,
+                    slot: 10,
+                    tx_index: 0,
+                }],
+            };
+            stated(&tx, 0, None, &venue, &calls).1
+        };
+        let away = Some(Abstain::UnquotedCall);
+        assert_eq!(said(vec![0, 1], Some(5)), away);
+        assert_eq!(said(vec![0, 1], None), away, "not said");
+        assert_eq!(said(vec![0, 1], Some(7)), None, "nothing shared");
+        assert_eq!(said(vec![0, 0], Some(5)), None, "the trader's own");
+    }
+
     /// **What a module says of its swaps**: the side each pins, and the
     /// calls and routes its quote does not price; the route is the
     /// top-level instruction's program where it is not the swap's own,
@@ -2023,6 +2536,8 @@ mod tests {
             surcharged: &[],
             unquoted_routes: &[ROUTE],
             partner: None,
+            shared: &[],
+            waived: &[],
         };
         let ix = |program: u8, data: Vec<u8>, inner: Option<u16>| IxSeen {
             program,

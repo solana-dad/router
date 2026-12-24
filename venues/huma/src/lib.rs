@@ -75,7 +75,7 @@ use dad_venue::{
 pub use pool::HumaMode;
 
 use accounts::ModeConfig;
-use program::{account, instruction, Mode, MODES, PROGRAM, USDC};
+use program::{account, instruction, Mode, CONFIG_PROGRAM, MODES, PROGRAM, USDC};
 
 /// The module.
 pub struct Huma;
@@ -83,9 +83,9 @@ pub struct Huma;
 /// The module's one value: what a registry is handed.
 pub static MODULE: Huma = Huma;
 
-const fn other(prefix: &'static [u8]) -> Watch {
+const fn other(owner: Address, prefix: &'static [u8]) -> Watch {
     Watch {
-        owner: PROGRAM,
+        owner,
         role: Role::Other,
         prefix,
         len: None,
@@ -131,8 +131,9 @@ static INFO: Info = Info {
             prefix: &account::MODE_CONFIG,
             len: Some(ModeConfig::LEN),
         },
-        other(&account::POOL_CONFIG),
-        other(&account::POOL_STATE),
+        other(PROGRAM, &account::POOL_CONFIG),
+        other(PROGRAM, &account::POOL_STATE),
+        other(CONFIG_PROGRAM, &account::HUMA_CONFIG),
     ],
     proved: &[
         ProgramBuild::new(

@@ -32,6 +32,7 @@ venues/boop-fun/tests/data/tx/58b07676dd92669b048146c7700cfd18e4b75e451cb391c9be
 venues/dlmm-pro/                # its own name holds another module's
 venues/guacswap/Cargo.toml        # the module states the implementation it is built on
 venues/guacswap/src/lib.rs        # the shared implementation the module is built on
+venues/hylo-exchange/tests/data/tx/1cd3a370c9626e44052d35f93d9718dc25e042d168a4fbc9aeecaed0a69f415e.dadtx  # a recorded transaction: it names the programs it calls (a route through three venues)
 venues/sendfun-launchpad/       # its own name holds another module's alias
 venues/heaven/tests/data/tx/71e0eb772cc2ffc88d3ac84708a395ba0997e82b5525f5379a6db52681d45296.dadtx  # a recorded transaction: it names the programs it calls (the Jupiter buy also calls an order book)
 venues/jup-earn/                # its own name holds another module's
@@ -60,6 +61,7 @@ venues/sanctum-infinity/src/program.rs  # its calculators read the pools of the 
 venues/saros/Cargo.toml           # the module states the implementation it is built on
 venues/saros/src/lib.rs           # the shared implementation and an example deploy
 venues/saros-dlmm/              # its own name holds another module's
+venues/stabble-weighted/tests/data/tx/f6c17308f3cd3598d3f6c0530758198603bfe6da256707cced66a4a2d8ac1c5c.dadtx  # a recorded transaction: it names the programs it calls (a route through two venues)
 venues/stepn/Cargo.toml           # the module states the implementation it is built on
 venues/trends/src/lib.rs         # the page: the pool of a curve that completed
 venues/virtuals/src/lib.rs       # the page: the pool of a curve that graduated

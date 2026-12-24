@@ -12,7 +12,8 @@
 //!
 //! On the check's thread, once the head is past it, each pool of the job
 //! is looked at: its fill read (the module's decoder, else the payer's
-//! balances of a one-instruction swap), the state the transaction found
+//! balances of a one-instruction swap, else what the swap's own call
+//! moved), the state the transaction found
 //! asked of the index, and the module's quote on it judged against the
 //! fill to the atom; a joined build's leg adds the input it named (the
 //! wire) and what it quoted then against the same amount quoted now (the
@@ -36,6 +37,7 @@ use dad_selfcheck::ledger::{Authored, LegRecord};
 use dad_selfcheck::verdict::{Measured, Verdicts, Wire};
 use dad_source::TxSeen;
 use dad_store::{Got, Store};
+use dad_token::address::{TOKEN_2022_PROGRAM, TOKEN_PROGRAM};
 use dad_venue::info::VenueId;
 use dad_venue::{Address, Mode, Query, Registry, Role, Walk};
 
@@ -757,9 +759,9 @@ pub(crate) fn look_tx(
         let pair = match &before {
             Some(Ok(b)) => guarded(&panicked, || {
                 let pair = b.pool().pair();
-                [pair.base.mint, pair.quote.mint]
+                [pair.base, pair.quote].map(|side| (side.mint, side.native))
             }),
-            _ => leg.map(|l| [l.input, l.output]),
+            _ => leg.map(|l| [(l.input, false), (l.output, false)]),
         };
         let vaults = vaults_of(
             ctx,
@@ -774,6 +776,19 @@ pub(crate) fn look_tx(
                 Ok(fills) => (fills, Abstain::NoFill),
                 Err(why) => (Vec::new(), why),
             };
+        // An account the pool reads, moved by the transaction before its
+        // swap. A mint, whose supply most pools do not price on, is not
+        // looked at, and the token accounts were.
+        if let (Some(Ok(b)), Some(program)) = (&before, acc.programs.get(place)) {
+            let owner_of = |key: &Address| {
+                (b.owner_of(key)).filter(|o| ![TOKEN_PROGRAM, TOKEN_2022_PROGRAM].contains(o))
+            };
+            if accuracy::moved_before(tx, program, &pool, &owner_of) {
+                for f in fills.iter_mut().filter(|f| f.unquoted.is_none()) {
+                    f.unquoted = Some(Abstain::OtherCall);
+                }
+            }
+        }
         // A build of ours: where its instruction states no side, each leg
         // of an exact-in route took what it was given, exact-in. A leg of
         // an exact-out route may be built either way (most are exact-in,
@@ -843,7 +858,7 @@ pub(crate) fn look_tx(
             source: fills.first().map(|f| f.source.label()),
             measured,
             trade: match (fills.as_slice(), pair, tx.keys.first()) {
-                ([fill], Some([base, _]), Some(wallet)) => Some(Trade {
+                ([fill], Some([(base, _), _]), Some(wallet)) => Some(Trade {
                     wallet: *wallet,
                     pool,
                     input: fill.input,
@@ -890,8 +905,9 @@ fn drift_of(ctx: &Ctx, panicked: &Cell<bool>, leg: &LegRecord) -> Option<(u64, u
 }
 
 /// The fills of `pool` in `tx`: the module's decoder's, else the payer's
-/// balances of the pool's `pair` where the transaction's one swap is the
-/// trade; where none is read, why.
+/// balances of the pool's `pair` (each mint, and whether it is native SOL)
+/// where the transaction's one swap is the trade, else the transfers its
+/// swap's call made; where none is read, why.
 #[expect(
     clippy::too_many_arguments,
     reason = "one pool of one transaction, and what was read of it"
@@ -903,7 +919,7 @@ fn fills_of(
     tx: &TxSeen,
     pool: &Address,
     swaps: usize,
-    pair: Option<[Address; 2]>,
+    pair: Option<[(Address, bool); 2]>,
     vaults: &[Address],
 ) -> Result<Vec<Fill>, Abstain> {
     let calls = acc.calls.get(place).copied().unwrap_or_default();
@@ -920,7 +936,31 @@ fn fills_of(
     let Some(pair) = pair else {
         return Err(Abstain::NoFill);
     };
-    let mut fill = accuracy::from_balances(tx, pool, program, pair, vaults, swaps)?;
+    let mints = pair.map(|(mint, _)| mint);
+    let mut fill = match accuracy::from_balances(tx, pool, program, mints, vaults, swaps) {
+        Ok(fill) => fill,
+        // Not the payer's one swap: what the swap's own call moved.
+        Err(why) => {
+            let mut scratch = lock(&acc.scratch);
+            let fills = guarded(panicked, || {
+                accuracy::from_transfers(
+                    &acc.decoders,
+                    &mut scratch,
+                    tx,
+                    pool,
+                    program,
+                    pair,
+                    vaults,
+                    &calls,
+                )
+            })
+            .unwrap_or_default();
+            return match fills.is_empty() {
+                true => Err(why),
+                false => Ok(fills),
+            };
+        }
+    };
     // The one swap's call, the venue's own naming the pool: the side it
     // pins, and whether it is quoted.
     if let Some(ix) = tx.instructions.iter().find(|ix| {

@@ -21,11 +21,12 @@ use std::mem::discriminant;
 use std::ops::Bound;
 use std::sync::Arc;
 
+use dad_ingest::AccountWrite;
 use dad_search::market::{MintId, PoolId};
 use dad_store::{Got, Store};
 #[cfg(doc)]
 use dad_venue::Pool;
-use dad_venue::{Accounts, Address, Held};
+use dad_venue::{Account, Accounts, Address, Held};
 
 use crate::moment::{moves, ACCOUNT, PAYS};
 use crate::state::{Live, Reads};
@@ -36,10 +37,14 @@ pub(crate) fn live_of(got: &Got) -> Live {
         Got::Present(account, slot, _) => Live {
             held: Held::Present(account.clone()),
             slot: *slot,
+            since: *slot,
+            came: *slot,
         },
         Got::Absent(slot) => Live {
             held: Held::Absent,
             slot: *slot,
+            since: *slot,
+            came: *slot,
         },
         Got::NotHeld => Live::NOT_HELD,
     }
@@ -109,11 +114,39 @@ impl Shared {
         id
     }
 
-    /// **The cell of `key`, where a pool reads it as shared**
-    /// ([`Shared::declared`]).
-    pub(crate) fn declared(&self, key: &Address) -> Option<u32> {
-        let id = *self.ids.get(key)?;
-        self.declared.contains(&id).then_some(id)
+    /// **Whether the writes of the cell `id` are remembered** for the
+    /// self-check ([`crate::before`]): a mint's, and one a pool reads as
+    /// shared ([`Shared::declared`]).
+    pub(crate) fn logged(&self, id: u32) -> bool {
+        self.keys.get(id as usize).is_some_and(|k| k.1.is_some()) || self.declared.contains(&id)
+    }
+
+    /// **The cell the write `write` moves**, where its writes are
+    /// remembered ([`Shared::logged`]). One written already since the last
+    /// boundary is moved whatever the write says: the cell is not what that
+    /// write left.
+    pub(crate) fn moved(&self, reads: &Reads, write: &AccountWrite) -> Option<u32> {
+        let id = *self.ids.get(&write.key)?;
+        if !self.logged(id) {
+            return None;
+        }
+        let mint = self.keys.get(id as usize)?.1.is_some();
+        let account = Account {
+            data: write.data.clone(),
+            owner: write.owner,
+            lamports: write.lamports,
+        };
+        let now = Live {
+            held: Held::Present(account),
+            slot: write.slot,
+            since: write.slot,
+            came: write.slot,
+        };
+        let moved = || {
+            let cell = reads.live.get(id)?;
+            cell.at.with(|was| moves(was, &now, mint))
+        };
+        (self.touched.contains(&id) || moved().is_some()).then_some(id)
     }
 
     /// **What the cell `id` held before this boundary read it again**,
@@ -151,9 +184,20 @@ impl Shared {
             let Some(cell) = reads.live.get(id) else {
                 continue;
             };
-            let now = live_of(&store.get(&key));
+            let mut now = live_of(&store.get(&key));
             // Numbered before it is replaced ([`crate::moment`]).
-            let moves = cell.at.with(|was| moves(was, &now, mint.is_some()));
+            let moves = cell.at.with(|was| {
+                let moves = moves(was, &now, mint.is_some());
+                if let (None, Some(was)) = (moves, was) {
+                    now.since = was.since;
+                }
+                if let Some(was) =
+                    was.filter(|was| discriminant(&was.held) == discriminant(&now.held))
+                {
+                    now.came = was.came;
+                }
+                moves
+            });
             let pays = moves == Some(ACCOUNT) || (moves.is_some() && !mint.is_some_and(&busy));
             if let Some(moves) = moves {
                 reads.moves(id, moves);

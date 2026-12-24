@@ -297,6 +297,17 @@ follow [semantic versioning](https://semver.org/).
 
 ### Feed, forks, repairs and restarts
 
+- The accounts of programs that a quote reads are followed by the feed. The
+  feed follows the accounts the modules declare (`Info::watch`), and some
+  read others beside: read once when the pool was opened, they stayed as
+  they were that day. `venues/archer` now declares its makers' books and
+  their registry (its quotes went stale, then were refused `no_depth`),
+  `venues/openbook-v2` the two sides of a book and its events,
+  `venues/voltr`, `venues/huma`, `venues/helium`, `venues/heaven` and the two of send.fun
+  the settings, limits and prices they read. `conformance/tests/declared.rs`
+  holds every module to it, on every recorded case; the lists of validators
+  of the stake pools alone are left out, for what an epoch's start writes of
+  them (`venues/stake-pool`).
 - The writer works out less at each boundary, with the same answers. A
   pool's spots (what it pays at most each way), where the index keeps the
   busy mints' rates (`route.between_busy`), are worked out the first time
@@ -385,6 +396,33 @@ follow [semantic versioning](https://semver.org/).
 
 ### Self-check
 
+- A swap of a venue whose module has no decoder is judged wherever it runs:
+  its fill is read from what the swap's own call moved, the transfers,
+  mints, burns and lamports made under it, at whatever depth
+  (`dad_router_selfcheck_fill_sources_total`, source `transfers`). It was
+  read from the payer's balances alone, of a transaction of one swap between
+  two tokens: a leg of a route, a fee paid to a third account and a side
+  minted or burnt gave no fill. Where what moved leaves two readings, none
+  is read.
+- A trade told before its writes is judged in its place in the slot: the
+  place was kept only for the writes of the same boundary, and the trade was
+  counted as another writer's (`other_writer`).
+- A transaction that takes a pool's account writable and never hands it to
+  the program that owns it, as an arbitrage that looks at ten pools and
+  trades on one, is no writer of the pool: the runtime lets no other program
+  change it. It hid every trade of the pool near it (`other_writer`).
+- An account a pool reads live, rewritten with the bytes it had, moved
+  nothing: a trade beside such a write is judged (`live_written` before).
+- A pool that mints or burns a side is judged on the supply each trade
+  found. Its own trades moved the mint, and none was judged (`live_written`).
+- A trade that moves an account the pool reads before its swap, as one that
+  posts a price and trades on it, is not judged on the price before it
+  (`other_call`); nor is a deposit into a stake pool whose share of the fee
+  went to another account than the trader's, which pays the trader less
+  than the module quotes its own, or a withdrawal out of the account of
+  the pool's fees, which is charged none (`unquoted_call`).
+- The decoder of `venues/omnipair` reads the program's checked transfers. It
+  looked for plain ones, which the program does not make, and read no swap.
 - A swap on Stableswap that carries a proof signed by the exchange's router
   is not judged (`unquoted_call`): it runs at the fee the proof names, and
   the module quotes the swap that carries none, at the pair's fee.

@@ -851,7 +851,7 @@ impl SelfCheck {
                 for (source, n) in &t.sources {
                     out.counter(
                         "selfcheck_fill_sources_total",
-                        "Fills judged on the model, by where the fill was read: the module's decoder, a provider, or the balances of a one-instruction swap.",
+                        "Fills judged on the model, by where the fill was read: the module's decoder, a provider, the balances of a one-instruction swap, or what the swap's own call moved.",
                         &[("venue", name), ("source", source)],
                         *n,
                     );

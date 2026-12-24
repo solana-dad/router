@@ -28,17 +28,25 @@ use dad_venue::{Account, Accounts, Address, Held, Pool};
 use crate::moment::{Stands, NUMBERS};
 
 /// **An account read live**, as last written, with the slot of that
-/// write; not held: slot 0.
+/// write, and the slot it has been what it is since: a write of the same
+/// owner and bytes, as a program makes of an account its call takes
+/// writable and leaves as it was, moves the first alone; and the slot it
+/// was at when it came to be held: what was written of it up to there may
+/// never have been fed. Not held: slot 0.
 #[derive(Debug, Clone)]
 pub(crate) struct Live {
     pub(crate) held: Held,
     pub(crate) slot: u64,
+    pub(crate) since: u64,
+    pub(crate) came: u64,
 }
 
 impl Live {
     pub(crate) const NOT_HELD: Live = Live {
         held: Held::NotHeld,
         slot: 0,
+        since: 0,
+        came: 0,
     };
 
     /// Whether it is held, absent, or not held, with its slot.

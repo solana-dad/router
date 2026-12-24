@@ -24,7 +24,7 @@
 #![forbid(unsafe_code)]
 #![doc(test(attr(forbid(unsafe_code))))]
 
-use dad_router::{Module, Named, Partner, SideByte, SwapCalls};
+use dad_router::{Module, Named, Partner, Shared, SideByte, SwapCalls, Waived};
 
 /// **Every public module**, in the order of their folders under `venues/`,
 /// each with its decoder where its folder has one: what the self-check
@@ -262,6 +262,8 @@ const NONE: SwapCalls = SwapCalls {
     surcharged: &[],
     unquoted_routes: &[],
     partner: None,
+    shared: &[],
+    waived: &[],
 };
 
 /// **A launch curve's `buy_token` and `sell_token`**: each pins its
@@ -408,13 +410,39 @@ const SOL_CLAIMS: SwapCalls = SwapCalls {
 
 /// **The pools of the stake pool program**: SOL in for the pool's token,
 /// and the token in for SOL, each with a least output or none, told by
-/// their first byte; all pin their input.
+/// their first byte; all pin their input. A deposit names its referrer,
+/// who gets a share of the fee: the module's own trades name the account
+/// they pay. A withdrawal out of the account of the fees pays none.
 const STAKE_POOLS: SwapCalls = SwapCalls {
     exact_in: &[
         &dad_venue_stake_pool::program::instruction::DEPOSIT,
         &dad_venue_stake_pool::program::instruction::WITHDRAW,
         &dad_venue_stake_pool::program::instruction::DEPOSIT_UNBOUND,
         &dad_venue_stake_pool::program::instruction::WITHDRAW_UNBOUND,
+    ],
+    shared: &[
+        Shared {
+            call: &dad_venue_stake_pool::program::instruction::DEPOSIT,
+            to: 6,
+            paid: 4,
+        },
+        Shared {
+            call: &dad_venue_stake_pool::program::instruction::DEPOSIT_UNBOUND,
+            to: 6,
+            paid: 4,
+        },
+    ],
+    waived: &[
+        Waived {
+            call: &dad_venue_stake_pool::program::instruction::WITHDRAW,
+            from: 3,
+            fee: 6,
+        },
+        Waived {
+            call: &dad_venue_stake_pool::program::instruction::WITHDRAW_UNBOUND,
+            from: 3,
+            fee: 6,
+        },
     ],
     ..NONE
 };
@@ -786,6 +814,8 @@ const CURVES: SwapCalls = {
         surcharged: &[],
         unquoted_routes: &[dad_venue_pumpfun::program::MAYHEM_PROGRAM],
         partner: None,
+        shared: &[],
+        waived: &[],
     }
 };
 
@@ -811,6 +841,8 @@ const CURVE_POOLS: SwapCalls = {
         surcharged: &[],
         unquoted_routes: &[dad_venue_pumpfun::program::MAYHEM_PROGRAM],
         partner: None,
+        shared: &[],
+        waived: &[],
     }
 };
 

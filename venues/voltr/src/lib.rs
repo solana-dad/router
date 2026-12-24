@@ -89,12 +89,20 @@ static INFO: Info = Info {
     },
     // Measured by running the program (conformance point 4).
     signer_bound_output: SignerBound::BOTH,
-    watch: &[Watch {
-        owner: PROGRAM,
-        role: Role::Pool,
-        prefix: &account::VAULT,
-        len: None,
-    }],
+    watch: &[
+        Watch {
+            owner: PROGRAM,
+            role: Role::Pool,
+            prefix: &account::VAULT,
+            len: None,
+        },
+        Watch {
+            owner: PROGRAM,
+            role: Role::Other,
+            prefix: &account::PROTOCOL,
+            len: None,
+        },
+    ],
     proved: &[ProgramBuild::new(
         PROGRAM,
         "084add59613719efc87260ed24d83fa4f61638bcac242aa413d8d16e84cd4df9",
