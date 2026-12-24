@@ -40,7 +40,7 @@ use dad_venue::info::VenueId;
 use dad_venue::{Address, Mode, Query, Registry, Role, Walk};
 
 use crate::ctx::Ctx;
-use crate::tasks::trial::{Price, Trade};
+use crate::tasks::trial::{Price, Read, Trade};
 use crate::venues::VIOLATIONS_KEPT;
 
 /// **The part the fills' queue is**: fixed, 4 MiB.
@@ -472,25 +472,19 @@ impl Accuracy {
         self.breaches
             .fetch_add(breaches.len() as u64, Ordering::Relaxed);
         self.keep_violations(looked, &breaches);
-        if ctx.tasks.trial.listens() {
+        if ctx.tasks.trial.on() {
             let price = match (&looked.model, looked.measured.model) {
-                (Some(Ok(_)), Some((quoted, real))) => {
-                    match breaches.iter().any(|b| b.axis == Axis::Model) {
-                        true => Price::Wrong(format!(
-                            "{} quoted {quoted} and filled {real} at slot {} ({})",
-                            looked.pool,
-                            looked.slot,
-                            looked.signature.said()
-                        )),
-                        // The bar forgives a venue more than an upgrade
-                        // may be shown by.
-                        false if quoted.abs_diff(real) > FLOOR_UNITS => Price::Unjudged,
-                        false => Price::Held,
-                    }
-                }
+                (Some(Ok(_)), Some((quoted, real))) => Price::Read(Read {
+                    quoted,
+                    real,
+                    passed: breaches.iter().any(|b| b.axis == Axis::Model),
+                    slot: looked.slot,
+                    signature: looked.signature,
+                }),
                 (Some(Err(Abstain::Panicked)), _) => {
                     Price::Wrong(format!("the module panicked on {}", looked.pool))
                 }
+                (Some(Err(why)), _) if why.hides_the_price() => Price::Unread,
                 _ => Price::Unjudged,
             };
             let (slot, pool, trade) = (looked.slot, looked.pool, looked.trade);
@@ -556,7 +550,9 @@ pub(crate) fn swaps(tx: &TxSeen, acc: &Accuracy) -> usize {
 
 /// **The pools of `tx` whose states before the index keeps**: each
 /// account a swap of a venue names writable that the store holds as that
-/// venue's pool, with the venue's place.
+/// venue's pool, with the venue's place. A swap that writes no pool, its
+/// program keeping what moves in another account, is on the pool it names
+/// read-only; one it names so beside the pool it writes is not traded.
 pub(crate) fn kept_pools(
     tx: &TxSeen,
     registry: &Registry,
@@ -577,18 +573,37 @@ pub(crate) fn kept_pools(
         if !venue.swaps().iter().any(|s| ix.data.starts_with(s)) {
             continue;
         }
-        for &at in &ix.accounts {
-            let at = usize::from(at);
-            let (Some(key), Some(true)) = (tx.keys.get(at), tx.writable.get(at).copied()) else {
-                continue;
-            };
-            if !index.keeps_before(key) || out.iter().any(|(_, k)| k == key) {
-                continue;
+        let is_pool = |key: &Address| match store.get(key) {
+            Got::Present(account, ..) => {
+                venue.info().role(&account.owner, &account.data) == Some(Role::Pool)
             }
-            if let Got::Present(account, ..) = store.get(key) {
-                if venue.info().role(&account.owner, &account.data) == Some(Role::Pool) {
-                    out.push((place, *key));
-                }
+            _ => false,
+        };
+        // Each account once, however often the swap names it.
+        let mut seen = [false; 256];
+        let named: Vec<(&Address, bool)> = (ix.accounts.iter())
+            .filter(|&&at| !std::mem::replace(&mut seen[usize::from(at)], true))
+            .filter_map(|&at| {
+                let at = usize::from(at);
+                Some((tx.keys.get(at)?, tx.writable.get(at).copied()?))
+            })
+            .collect();
+        let kept = |writes: bool| {
+            (named.iter().filter(move |(_, w)| *w == writes))
+                .map(|(key, _)| *key)
+                .filter(|key| index.keeps_before(key) && is_pool(key))
+        };
+        let mut found: Vec<&Address> = kept(true).collect();
+        if found.is_empty() {
+            found.extend(kept(false));
+            // One the sample leaves out is the one traded all the same.
+            if !found.is_empty() && named.iter().any(|(key, writes)| *writes && is_pool(key)) {
+                found.clear();
+            }
+        }
+        for key in found {
+            if !out.iter().any(|(_, k)| k == key) {
+                out.push((place, *key));
             }
         }
     }
@@ -783,14 +798,15 @@ pub(crate) fn look_tx(
                         .then(|| called_on(ctx, place, tx, &pool))
                         .flatten();
                     let called = called.as_ref().map(CallSeen::called);
-                    if let (true, Some(clock)) = (ctx.tasks.trial.listens(), before.clock()) {
+                    let judged = model(acc, tx.slot, &before, fill, called.as_ref());
+                    if let (true, Some(clock)) = (ctx.tasks.trial.on(), before.clock()) {
                         let shown = guarded(&panicked, || {
                             let pool = before.pool();
                             accuracy::shows_price(pool, &before, &clock, fill, called.as_ref())
                         });
                         shows.set(shown.unwrap_or(false));
                     }
-                    model(acc, tx.slot, &before, fill, called.as_ref())
+                    judged
                 }
                 _ => Err(Abstain::Twice),
             }

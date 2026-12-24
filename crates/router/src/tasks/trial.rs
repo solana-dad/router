@@ -9,21 +9,23 @@
 //! names, what is looked for, all of it after the upgrade:
 //!
 //! - **the prices**: other people's trades on the new build, judged by
-//!   the self-check ([`super::selfcheck::fills`]) and quoted to the few
-//!   atoms of the rounding, whatever its bar forgives the venue:
-//!   [`FILLS`] of them, [`FILLS_A_SIDE`] of each side, each one that
-//!   shows a price ([`dad_selfcheck::accuracy::shows_price`]). Any that
-//!   passes the model's bar, or a state the module panics on, refuses the
-//!   build;
-//! - **each pool**: a trade of each side on it judged exact, and our own
-//!   swaps on it.
+//!   the self-check ([`super::selfcheck::fills`]) and quoted as well as on
+//!   the build before ([`before`]): [`FILLS`] of them, [`FILLS_A_SIDE`] of
+//!   each side, each one that shows a price
+//!   ([`dad_selfcheck::accuracy::shows_price`]). One off by a gap the venue had
+//!   not, any that passes the model's bar, or a state the module panics on,
+//!   refuses the build;
+//! - **each pool**: a trade of each side on it priced as before, and our
+//!   own swaps on it.
 //!   What the trader received is traded back, and a tenth of what it gave
 //!   traded again, each exact-in and exact-out, by a transaction built as
 //!   any build is, through the `swap` program, and run by the node on the
 //!   chain's state now ([`dad_source::Reader::simulate`]): no signature,
-//!   nothing sent. All four run, with a tenth of the compute limit to
-//!   spare ([`SPARE_PERCENT`]), or the pool is not served. An exact-out
-//!   one is excused where the pool says it quotes none that way.
+//!   nothing sent. Where the program prices its caller it is built with
+//!   next to no slippage, as the fills show what others pay. All four
+//!   run, with a tenth of the compute limit to spare ([`SPARE_PERCENT`]),
+//!   or the pool is not served. An exact-out one is excused where the pool
+//!   says it quotes none that way.
 //!
 //! **The venue comes back with the pools that showed it, and with no
 //! other** ([`Own`]): a search reads any other pool of it as one that does
@@ -40,15 +42,15 @@
 //! says ([`dad_assembler`]), which knows the build before.
 //!
 //! **A wrong price takes the whole venue out at once**, on trial or
-//! served, and its pool for good. Everything is shown again from nothing,
-//! by the other pools, on [`AGAIN`] times the fills, and on as many times
-//! those once a second pool priced wrong. Our swaps refuse the venue where
+//! served; one past the model's bar, or a panic, its pool for good.
+//! Everything is shown again from nothing, on [`AGAIN`] times the fills,
+//! and on as many times those once a second price was wrong. Our swaps refuse the venue where
 //! one kind runs on no pool and fails on [`POOLS`]. Refused, it stays out
 //! and readiness warns `build_refused:<venue>`.
 //!
-//! What was shown, and the pools that priced wrong, are kept in
-//! `state.dir` ([`FILE`]): the next start serves the one at once and does
-//! not forget the other.
+//! What was shown, what priced wrong and how each venue was priced before
+//! are kept in `state.dir` ([`FILE`]): the next start serves the first at
+//! once and forgets none of it.
 //!
 //! What cannot be shown (no fill the check can judge, a node that does not
 //! simulate) proves nothing: the venue stays out, as without this task.
@@ -56,8 +58,8 @@
 //!
 //! Nothing of it runs on the writer's thread: the fills are told on the
 //! check's thread, and the swaps are built on the background workers. With
-//! no venue held, a fill and a search cost one atomic load each. While one
-//! is, the check judges the trades of every pool and not of one in
+//! no venue held, a fill is counted for its venue's build and a search
+//! costs one atomic load. While one is, the check judges the trades of every pool and not of one in
 //! `selfcheck.sample`: a pool out of the sample would never be shown.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -73,6 +75,7 @@ use dad_cells::Cell;
 use dad_metrics::Report;
 use dad_search::market::{Edges, Market, Pinned, VenueIx};
 use dad_search::route::{Fixed, Route, Routes, Step};
+use dad_selfcheck::bars::FLOOR_UNITS;
 use dad_source::{Lane, ReadError, Simulated};
 use dad_token::address::{SYSTEM_PROGRAM, TOKEN_2022_PROGRAM, TOKEN_PROGRAM, WRAPPED_SOL_MINT};
 use dad_tx::wire::Version;
@@ -82,11 +85,15 @@ use dad_verify::Verdict;
 use crate::ctx::{Ctx, Task};
 use crate::settings::{accepted_builds, OnUnverified, Settings};
 use crate::start::StartError;
+use crate::tasks::selfcheck::fills::Sig;
 use crate::tasks::verify::hex;
 use crate::threads::Threads;
 use crate::wallet;
 
+mod before;
 mod served;
+
+use before::{gap, Before};
 
 pub(crate) use served::{Own, Served};
 
@@ -95,8 +102,9 @@ pub(crate) use served::{Own, Served};
 pub const FILLS: u64 = 20;
 pub const FILLS_A_SIDE: u64 = 5;
 
-/// How many times [`FILLS`] are asked for after a price was wrong, and
-/// how many times that again once a second pool's was.
+/// How many times [`FILLS`] are asked for after a price was wrong, or
+/// where the venue's quotes had a gap before; and how many times that again
+/// for a second of these.
 pub const AGAIN: u64 = 10;
 
 /// **The pools a swap of ours that runs on none has to fail on** for the
@@ -133,6 +141,12 @@ pub const SPARE_PERCENT: u64 = 10;
 /// and the node's slot, and the price is what the fills show.
 const SLIPPAGE_BPS: u32 = 100;
 
+/// The same where the program prices its caller
+/// ([`dad_venue::Pool::prices_caller`]): no fill of others shows what it
+/// asks of ours, and our swap runs only at the price quoted. It is quoted
+/// afresh each time, and the pool waits for one that runs.
+const CALLER_BPS: u32 = 2;
+
 /// The trades kept for each venue, the newest, one for each pool and side.
 const TRADES: usize = 256;
 
@@ -142,12 +156,25 @@ const LAMPORTS_ASIDE: u64 = 10_000_000;
 
 /// **The file of what was proved** in `state.dir`: a line for each pool
 /// shown, of its venue's identifier, the SHA-256 of the executable (of
-/// each, joined by `+`, where several are new) and the pool's address; and
-/// one that ends in [`WRONG`] for each that priced wrong.
+/// each, joined by `+`, where several are new) and the pool's address; one
+/// that ends in [`WRONG`] for each that priced wrong; one with [`WAS`] in
+/// the pool's place, of how the venue was priced before them; and for each
+/// venue one with [`LISTED`] in the builds' place, what the builds its
+/// module names come to ([`names`]), and how it is priced on the listed.
 pub const FILE: &str = "proved-builds";
 
 /// The last word of the line of a pool that priced wrong.
 const WRONG: &str = "wrong";
+
+/// The word before how a venue was priced on the build before, and how
+/// many gaps it had not took it out.
+const WAS: &str = "was";
+
+/// The word before how a venue is priced on the builds a list names.
+const LISTED: &str = "listed";
+
+/// How often that is written.
+const LISTED_EVERY: Duration = Duration::from_secs(300);
 
 /// The builds of a venue that no list names: each program, its build and
 /// the slot it was written at.
@@ -184,12 +211,46 @@ pub(crate) struct Trade {
 /// **What the check says of a fill**, for the proof.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Price {
-    /// The quote is the fill, but for the rounding's atoms.
-    Held,
-    /// It passes the model's bar, or the module panicked: what it said.
+    /// The quote against the fill.
+    Read(Read),
+    /// The module panicked: what it said.
     Wrong(String),
-    /// Not judged.
+    /// Not judged, for the call or the state: the module prices none.
+    Unread,
+    /// Not judged, for what else the chain or the feed did.
     Unjudged,
+}
+
+/// **A quote against its fill**, in the sense of the bars.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Read {
+    pub quoted: u64,
+    pub real: u64,
+    /// Whether it passes the model's bar.
+    pub passed: bool,
+    pub slot: u64,
+    pub signature: Sig,
+}
+
+impl Read {
+    /// What the quote is off by, in millionths: nothing, within the
+    /// rounding.
+    fn gap(&self) -> i64 {
+        match self.quoted.abs_diff(self.real) <= FLOOR_UNITS {
+            true => 0,
+            false => gap(self.quoted, self.real),
+        }
+    }
+
+    fn said(&self, pool: &Address) -> String {
+        format!(
+            "{pool} quoted {} and filled {} at slot {} ({})",
+            self.quoted,
+            self.real,
+            self.slot,
+            self.signature.said()
+        )
+    }
 }
 
 /// **One kind of swap of ours**: its side and its mode, by its place.
@@ -211,7 +272,7 @@ enum Shown {
 /// **What a pool has shown on the new build.**
 #[derive(Debug, Clone)]
 struct OfPool {
-    /// Whether a sell and a buy on it were judged exact.
+    /// Whether a sell and a buy on it were priced as before.
     exact: [bool; 2],
     forms: [Shown; 4],
     /// Of each kind of swap of ours the last that failed, by whose wallet
@@ -253,6 +314,11 @@ struct Case {
     slot: u64,
     /// The pools a refusal takes: [`POOLS`], or all the venue has.
     asked: usize,
+    /// How the venue was priced on the build before, and is on these.
+    was: Before,
+    now: Before,
+    /// The same of the last fills alone.
+    lately: Before,
     fills: [u64; 2],
     /// Whether the prices were shown: before this start, where the file
     /// says so.
@@ -265,21 +331,30 @@ struct Case {
     ran: [bool; 4],
     /// The trades not tried, the oldest first.
     trades: Vec<Trade>,
-    /// The pools that priced wrong, never served on these builds, and what
-    /// the last said.
+    /// The pools that priced wrong, never served on these builds; how many
+    /// times a gap the venue had not took it out; and what the last said.
     wrong: BTreeSet<Address>,
+    misses: u32,
     last_wrong: String,
 }
 
 impl Case {
     /// The case of `runs`, with what was `kept` of them.
-    fn new(place: usize, runs: Runs, kept: Option<&OfBuilds>) -> Case {
-        let OfBuilds { shown, wrong } = kept.cloned().unwrap_or_default();
+    fn new(place: usize, runs: Runs, kept: &OfBuilds) -> Case {
+        let OfBuilds {
+            shown,
+            wrong,
+            misses,
+            was,
+        } = kept.clone();
         Case {
             place,
             slot: runs.iter().map(|(.., slot)| *slot).max().unwrap_or(0),
             runs,
             asked: POOLS,
+            was,
+            now: Before::default(),
+            lately: Before::default(),
             fills: [0; 2],
             priced: !shown.is_empty(),
             pools: BTreeMap::new(),
@@ -287,17 +362,58 @@ impl Case {
             ran: [!shown.is_empty(); 4],
             shown,
             trades: Vec::new(),
-            last_wrong: (wrong.last()).map_or(String::new(), |pool| {
-                format!("{pool} priced wrong before this start")
-            }),
+            last_wrong: match (wrong.last(), misses) {
+                (Some(pool), _) => format!("{pool} priced wrong before this start"),
+                (None, 0) => String::new(),
+                (None, _) => {
+                    "a quote was off before this start by a gap the venue had not".to_string()
+                }
+            },
             wrong,
+            misses,
         }
     }
 
     /// The fills asked for, of both sides and of each.
     fn asks(&self) -> (u64, u64) {
-        let times = AGAIN.pow(self.wrong.len().min(2) as u32);
+        let again = self.wrong.len() + self.misses as usize + usize::from(self.was.has_any());
+        let times = AGAIN.pow(again.min(2) as u32);
         (FILLS * times, FILLS_A_SIDE * times)
+    }
+
+    /// Whether as many fills as are asked for were read.
+    fn enough(&self) -> bool {
+        let (all, each) = self.asks();
+        self.fills.iter().sum::<u64>() >= all && self.fills.iter().all(|n| *n >= each)
+    }
+
+    /// **Why the prices read do not show the build**: worse on the whole
+    /// than on the one before, or too many not read.
+    fn unlike(&self) -> Option<String> {
+        // One served is not taken out for what is not read of it: anybody
+        // can send such trades.
+        let unread = || Some(self.was.unread_by(&self.now).filter(|_| !self.priced)?.0);
+        self.worse().or_else(unread)
+    }
+
+    /// Why the quotes are further off on the whole, over all the fills read
+    /// or the last of them; `None` where they are not.
+    fn worse(&self) -> Option<String> {
+        (self.was.worse(&self.now)).or_else(|| self.was.worse(&self.lately))
+    }
+
+    /// A wrong price: everything is to be shown again.
+    fn went_wrong(&mut self, why: String) -> bool {
+        self.last_wrong = why;
+        self.now = Before::default();
+        self.lately = Before::default();
+        self.fills = [0; 2];
+        self.priced = false;
+        self.pools.clear();
+        self.shown.clear();
+        self.ran = [false; 4];
+        self.trades.clear();
+        true
     }
 
     /// A trade on the builds, and what its fill said. Whether it was a
@@ -306,29 +422,48 @@ impl Case {
         if self.wrong.contains(&pool) {
             return false;
         }
-        // One of several in a transaction shows no price either.
-        let trade = trade.filter(|t| t.shows);
-        if let Price::Wrong(why) = price {
-            self.wrong.insert(pool);
-            self.last_wrong = why;
-            self.fills = [0; 2];
-            self.priced = false;
-            self.pools.clear();
-            self.shown.clear();
-            self.ran = [false; 4];
-            self.trades.clear();
-            return true;
+        let side = trade.map(|t| usize::from(t.buy));
+        let read = match price {
+            Price::Wrong(why) => {
+                self.wrong.insert(pool);
+                return self.went_wrong(why);
+            }
+            Price::Read(read) if read.passed => {
+                self.wrong.insert(pool);
+                return self.went_wrong(read.said(&pool));
+            }
+            Price::Read(read) => Some(read),
+            Price::Unread | Price::Unjudged => None,
+        };
+        if read.is_some() || price == Price::Unread {
+            self.now.seen(side, read.is_some());
         }
-        let Some(trade) = trade else {
+        // One of several in a transaction shows no price either.
+        let (Some(trade), Some(side)) = (trade.filter(|t| t.shows), side) else {
             return false;
         };
-        let side = usize::from(trade.buy);
-        if price == Price::Held {
+        if let Some(read) = read {
+            let gap = read.gap();
+            self.now.fill(side, gap);
+            self.lately.fill_lately(side, gap);
+            if self.was.wrong(&self.lately, side, gap) {
+                self.misses += 1;
+                let before = match self.was.is_unknown() {
+                    true => "and nothing is known of the build before",
+                    false => "as next to none was on the build before",
+                };
+                return self.went_wrong(format!(
+                    "{}, off by {} millionths, {before}",
+                    read.said(&pool),
+                    gap.unsigned_abs()
+                ));
+            }
             self.fills[side] += 1;
-            let (all, each) = self.asks();
-            self.priced |=
-                self.fills.iter().sum::<u64>() >= all && self.fills.iter().all(|n| *n >= each);
-            if !self.shown.contains(&pool) {
+            self.priced = match self.enough() {
+                true => self.unlike().is_none(),
+                false => self.priced,
+            };
+            if !self.shown.contains(&pool) && self.was.has(side, gap) {
                 self.pools.entry(pool).or_insert_with(OfPool::new).exact[side] = true;
                 self.settle(&pool);
             }
@@ -401,8 +536,18 @@ impl Case {
     /// swap of ours that ran on no pool and fails on as many as are asked
     /// for, of two wallets.
     fn refused(&self) -> Option<String> {
-        if !self.wrong.is_empty() && !self.priced {
-            return Some(self.last_wrong.clone());
+        if !self.priced {
+            let worse = self.enough().then(|| self.worse()).flatten();
+            let unread = || {
+                let (why, sure) = self.was.unread_by(&self.now)?;
+                sure.then_some(why)
+            };
+            if let Some(why) = worse.or_else(unread) {
+                return Some(why);
+            }
+            if !self.last_wrong.is_empty() {
+                return Some(self.last_wrong.clone());
+            }
         }
         (0..FORMS.len()).filter(|f| !self.ran[*f]).find_map(|form| {
             let mut wallets = BTreeSet::new();
@@ -478,12 +623,15 @@ struct Swap {
     mode: Mode,
 }
 
-/// **What was shown of a venue's builds**: the pools in, and those that
-/// priced wrong.
+/// **What was shown of a venue's builds**: the pools in, those that priced
+/// wrong, how many gaps the venue had not took it out, and how it was
+/// priced on the build before.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 struct OfBuilds {
     shown: BTreeSet<Address>,
     wrong: BTreeSet<Address>,
+    misses: u32,
+    was: Before,
 }
 
 /// All of it, by the venue's place and its builds, as the file holds it.
@@ -499,6 +647,8 @@ pub(crate) struct Trial {
     /// fill loads.
     open: AtomicBool,
     cases: Mutex<Vec<Case>>,
+    /// How each venue is priced on the builds a list names, by its place.
+    listed: Mutex<Vec<Before>>,
     /// **What is served of the venues whose build no list names**: none
     /// while there is none.
     own: Cell<Own>,
@@ -509,6 +659,9 @@ pub(crate) struct Trial {
     saving: Mutex<()>,
     /// Each venue's identifier, as the file names it, and its name.
     ids: Vec<(u16, &'static str)>,
+    /// What the builds each venue's module names come to: a module
+    /// corrected for a new build prices otherwise than its history says.
+    named: Vec<u64>,
 }
 
 impl Trial {
@@ -516,11 +669,14 @@ impl Trial {
         let ids: Vec<(u16, &'static str)> = (registry.venues().iter())
             .map(|v| (v.info().id.0, v.info().name))
             .collect();
+        let named: Vec<u64> = (registry.venues().iter())
+            .map(|v| names(v.info()))
+            .collect();
         let path = settings.state.dir.as_ref().map(|dir| dir.join(FILE));
         let on = settings.verify.own_proof && settings.verify.on_unverified == OnUnverified::Stop;
-        let proved = match (&path, on) {
-            (Some(path), true) => load(path, &ids),
-            _ => Kept::new(),
+        let (proved, listed) = match (&path, on) {
+            (Some(path), true) => load(path, &ids, &named),
+            _ => (Kept::new(), vec![Before::default(); ids.len()]),
         };
         Trial {
             // Under `warn` the venue is served whole, as the operator asks.
@@ -529,11 +685,13 @@ impl Trial {
             every: settings.selfcheck.sample,
             open: AtomicBool::new(false),
             cases: Mutex::new(Vec::new()),
+            listed: Mutex::new(listed),
             own: Cell::new(None),
             proved: Mutex::new(proved),
             unsaved: AtomicBool::new(false),
             saving: Mutex::new(()),
             ids,
+            named,
         }
     }
 
@@ -547,7 +705,12 @@ impl Trial {
         }
     }
 
-    /// Whether a fill is to be told.
+    /// Whether the fills are told at all.
+    pub fn on(&self) -> bool {
+        self.on
+    }
+
+    /// Whether a venue is on trial, or served on its own proof.
     pub fn listens(&self) -> bool {
         self.open.load(Ordering::Relaxed)
     }
@@ -561,8 +724,9 @@ impl Trial {
 
     /// **A trade of the venue at `place`**, which ran at `slot`, told on
     /// the check's thread: kept for its venue's build where one is on
-    /// trial or served on its own proof and the trade ran on it. A price
-    /// that is wrong takes the venue out here and now.
+    /// trial or served on its own proof and the trade ran on it, and
+    /// counted for the builds a list names where the venue runs those. A
+    /// price that is wrong takes the venue out here and now.
     pub fn told(
         &self,
         ctx: &Ctx,
@@ -573,6 +737,13 @@ impl Trial {
         price: Price,
     ) {
         let Some(runs) = on_trial(ctx, place) else {
+            // Held out for no build known yet, it says nothing of any.
+            let guard = ctx.tasks.verify.follow().guard();
+            if matches!(guard.verdict(place), Verdict::Verified | Verdict::Accepted) {
+                if let Some(listed) = lock(&self.listed).get_mut(place) {
+                    listed_fill(listed, trade, &price);
+                }
+            }
             return;
         };
         if runs.iter().any(|(.., since)| slot <= *since) {
@@ -582,7 +753,11 @@ impl Trial {
         let at = match (cases.iter()).position(|c| c.place == place && c.runs == runs) {
             Some(at) => at,
             // The loop opens it; a price is not left to wait for it.
-            None if matches!(price, Price::Wrong(_)) => {
+            None if matches!(
+                price,
+                Price::Wrong(_) | Price::Read(Read { passed: true, .. })
+            ) =>
+            {
                 // The builds before are not accepted beside these.
                 for before in cases.iter().filter(|c| c.place == place) {
                     let follow = ctx.tasks.verify.follow();
@@ -597,16 +772,25 @@ impl Trial {
         let case = &mut cases[at];
         if case.told(trade, pool, price) {
             let of = (place, builds(&case.runs));
-            lock(&self.proved).entry(of).or_default().wrong = case.wrong.clone();
+            let mut proved = lock(&self.proved);
+            let kept = proved.entry(of).or_default();
+            (kept.wrong, kept.misses) = (case.wrong.clone(), case.misses);
+            drop(proved);
             self.take_back(ctx, case);
             self.unsaved.store(true, Ordering::Relaxed);
         }
     }
 
-    /// The case of `runs`, from the file where that knows them.
+    /// The case of `runs`, from the file where that knows them, with how
+    /// the venue was priced before them.
     fn open(&self, place: usize, runs: Runs) -> Case {
-        let kept = lock(&self.proved).get(&(place, builds(&runs))).cloned();
-        Case::new(place, runs, kept.as_ref())
+        let mut proved = lock(&self.proved);
+        let kept = proved.entry((place, builds(&runs))).or_default();
+        if kept.was.is_unknown() {
+            kept.was = (lock(&self.listed).get(place).copied()).unwrap_or_default();
+            self.unsaved.store(true, Ordering::Relaxed);
+        }
+        Case::new(place, runs, kept)
     }
 
     /// The proof of `case` taken back, under the lock of the cases: its
@@ -765,6 +949,13 @@ impl Trial {
     /// The file's text.
     fn text(&self) -> String {
         let mut text = String::new();
+        let of = self.ids.iter().zip(&self.named);
+        for (((id, name), named), listed) in of.zip(lock(&self.listed).iter()) {
+            if !listed.is_unknown() {
+                let listed = listed.text();
+                text.push_str(&format!("# {name}\n{id} {LISTED} {named:x} {listed}\n"));
+            }
+        }
         for ((place, builds), of) in lock(&self.proved).iter() {
             let Some((id, name)) = self.ids.get(*place) else {
                 continue;
@@ -772,6 +963,8 @@ impl Trial {
             text.push_str(&format!("# {name}\n"));
             let builds: Vec<String> = builds.iter().map(hex).collect();
             let builds = builds.join("+");
+            let was = of.was.text();
+            text.push_str(&format!("{id} {builds} {WAS} {was} {}\n", of.misses));
             for pool in &of.shown {
                 text.push_str(&format!("{id} {builds} {pool}\n"));
             }
@@ -780,6 +973,23 @@ impl Trial {
             }
         }
         text
+    }
+}
+
+/// A trade on a build a list names, counted in how its venue is priced.
+/// One past the bar turned the venue red: it is no price of a venue served.
+fn listed_fill(listed: &mut Before, trade: Option<Trade>, price: &Price) {
+    let side = trade.map(|t| usize::from(t.buy));
+    match (price, side) {
+        (Price::Read(read), _) if read.passed => {}
+        (Price::Read(read), side) => {
+            listed.seen(side, true);
+            if let (Some(side), Some(true)) = (side, trade.map(|t| t.shows)) {
+                listed.fill(side, read.gap());
+            }
+        }
+        (Price::Unread, side) => listed.seen(side, false),
+        _ => {}
     }
 }
 
@@ -794,39 +1004,65 @@ fn on_trial(ctx: &Ctx, place: usize) -> Option<Runs> {
     Some(guard.unlisted(place)).filter(|runs| !runs.is_empty())
 }
 
+/// What the builds `info` names come to, whatever their order.
+fn names(info: &dad_venue::Info) -> u64 {
+    let first = |build: &[u8; 32]| build[..8].iter().fold(0, |n, b| (n << 8) | u64::from(*b));
+    (info.proved.iter()).fold(0, |n, build| n ^ first(&build.sha256))
+}
+
+/// What a line of the file says.
+enum Line {
+    Was(Box<Before>, u32),
+    Shown(Address),
+    Wrong(Address),
+}
+
 /// What `path` holds. A line that does not read, or of a venue this router
 /// has not, is left out: its pool is shown again.
-fn load(path: &Path, ids: &[(u16, &'static str)]) -> Kept {
+fn load(path: &Path, ids: &[(u16, &'static str)], named: &[u64]) -> (Kept, Vec<Before>) {
     let text = std::fs::read_to_string(path).unwrap_or_default();
     let mut kept = Kept::new();
+    let mut listed = vec![Before::default(); ids.len()];
     for line in text.lines() {
+        let place = |id: &str| {
+            let id: u16 = id.parse().ok()?;
+            ids.iter().position(|(of, _)| *of == id)
+        };
+        if let [id, LISTED, of, was] = line.split(' ').collect::<Vec<_>>()[..] {
+            if let (Some(place), Some(was)) = (place(id), Before::parse(was)) {
+                if u64::from_str_radix(of, 16) == Ok(named[place]) {
+                    listed[place] = was;
+                }
+            }
+            continue;
+        }
         let read = || {
             let mut words = line.split(' ');
-            let id: u16 = words.next()?.parse().ok()?;
-            let place = ids.iter().position(|(of, _)| *of == id)?;
+            let place = place(words.next()?)?;
             let builds: Option<Builds> = (words.next()?.split('+'))
                 .map(|build| Some(*accepted_builds(build).ok()?.first()?))
                 .collect();
-            let pool: Address = words.next()?.parse().ok()?;
-            let wrong = match words.next() {
-                None => false,
-                Some(WRONG) => true,
-                Some(_) => return None,
+            let of = (place, builds?);
+            let line = match (words.next()?, words.next()) {
+                (WAS, Some(was)) => {
+                    Line::Was(Box::new(Before::parse(was)?), words.next()?.parse().ok()?)
+                }
+                (pool, None) => Line::Shown(pool.parse().ok()?),
+                (pool, Some(WRONG)) => Line::Wrong(pool.parse().ok()?),
+                _ => return None,
             };
-            words
-                .next()
-                .is_none()
-                .then_some(((place, builds?), pool, wrong))
+            words.next().is_none().then_some((of, line))
         };
-        if let Some((of, pool, wrong)) = read() {
+        if let Some((of, line)) = read() {
             let of = kept.entry(of).or_default();
-            match wrong {
-                true => of.wrong.insert(pool),
-                false => of.shown.insert(pool),
-            };
+            match line {
+                Line::Was(was, misses) => (of.was, of.misses) = (*was, misses),
+                Line::Shown(pool) => _ = of.shown.insert(pool),
+                Line::Wrong(pool) => _ = of.wrong.insert(pool),
+            }
         }
     }
-    kept
+    (kept, listed)
 }
 
 /// `text` in the file at `path`, whole or not at all.
@@ -904,8 +1140,12 @@ fn made(ctx: &Ctx, swap: &Swap, read: Option<&wallet::Read>) -> Made {
         keys.extend(held.pool.trader_reads(&swap.wallet));
         return Made::Reads(keys);
     };
+    let slippage_bps = match held.pool.prices_caller() {
+        true => CALLER_BPS,
+        false => SLIPPAGE_BPS,
+    };
     // What an exact-out swap may take at most.
-    let most = amount_in.saturating_add(amount_in / 10_000 * u64::from(SLIPPAGE_BPS) + 1);
+    let most = amount_in.saturating_add(amount_in / 10_000 * u64::from(slippage_bps) + 1);
     if !holds(read, swap, [&from, &to], most) {
         return unfit;
     }
@@ -941,7 +1181,7 @@ fn made(ctx: &Ctx, swap: &Swap, read: Option<&wallet::Read>) -> Made {
         recipient: swap.wallet,
         payer: swap.wallet,
         mode: swap.mode,
-        slippage_bps: SLIPPAGE_BPS,
+        slippage_bps,
         min_profit: None,
         fee: None,
         tip: None,
@@ -1105,9 +1345,14 @@ fn failed(ran: &Simulated) -> Option<Failed> {
 async fn keep(ctx: Arc<Ctx>) {
     let timer = ctx.threads.timer();
     let trial = &ctx.tasks.trial;
+    let mut written = Instant::now();
     loop {
         trial.follow(&ctx);
         trial.accept(&ctx);
+        if written.elapsed() >= LISTED_EVERY {
+            written = Instant::now();
+            trial.unsaved.store(true, Ordering::Relaxed);
+        }
         if trial.unsaved.load(Ordering::Relaxed) {
             let of = ctx.clone();
             let _ = (ctx.threads.blocking(move || of.tasks.trial.write())).await;
@@ -1184,6 +1429,8 @@ impl Task for Trial {
     }
 
     fn stopping(&self, _ctx: &Ctx) {
+        // How the venues are priced, for the next start.
+        self.unsaved.store(self.on, Ordering::Relaxed);
         self.write();
     }
 

@@ -344,7 +344,8 @@ follow [semantic versioning](https://semver.org/).
 - A venue held out for a build no list names comes back by itself, pool by
   pool, once the router has seen that it trades on it
   (`verify.own_proof`, on by default): others' fills on the new build
-  priced exact, and the router's own swaps run by the node with
+  quoted as well as on the build before (off by no gap the venue had not,
+  on either side, and no further off on the whole), and the router's own swaps run by the node with
   `simulateTransaction`, never sent. A pool the new build refuses stays
   out, and so does the venue where a price or our swap is wrong. `/ready`
   warns `own_proof:<venue>` or `build_refused:<venue>`, and each step says
@@ -357,6 +358,8 @@ follow [semantic versioning](https://semver.org/).
 
 ### Self-check
 
+- A trade whose swap names the pool read-only, its program keeping what
+  moves in another account, is judged as any other.
 - A trade on a published pool whose vault is held not on chain counts
   `refused:absent`. The index says such a pool trades (what an absence
   means is its module's to say) and every quote of it is refused, and the
