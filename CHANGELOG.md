@@ -385,6 +385,9 @@ follow [semantic versioning](https://semver.org/).
 
 ### Self-check
 
+- A swap on Stableswap that carries a proof signed by the exchange's router
+  is not judged (`unquoted_call`): it runs at the fee the proof names, and
+  the module quotes the swap that carries none, at the pair's fee.
 - A buy on PumpSwap whose coins the program burns (`boost_buy_and_burn`) is
   not judged (`unquoted_call`): it pays no fee, and the module quotes the buy
   that pays them. Judged, it took the venue out of routes.

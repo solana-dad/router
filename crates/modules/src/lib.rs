@@ -361,9 +361,15 @@ const STABBLE_SWAPS: SwapCalls = SwapCalls {
 };
 
 /// **A pair of stablecoins at a fixed rate**: `swap`, told by its Anchor
-/// discriminator, pins its input.
+/// discriminator, pins its input. One that carries a proof signed by the
+/// exchange's router runs at the fee the proof names: the module quotes the
+/// one that carries none, at the pair's.
 const STABLESWAP: SwapCalls = SwapCalls {
     exact_in: &[&dad_venue_stableswap::program::instruction::SWAP],
+    partner: Some(Partner {
+        at: dad_venue_stableswap::trade::PROOF_AT,
+        none: dad_venue_stableswap::trade::NO_PROOF,
+    }),
     ..NONE
 };
 

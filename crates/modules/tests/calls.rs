@@ -13,7 +13,7 @@ use dad_decode::{Decoders, Scratch, TxBuf};
 use dad_selfcheck::accuracy::Source;
 use dad_selfcheck::{accuracy, Abstain, Fill};
 use dad_source::{BalanceWrite, IxSeen, TxSeen};
-use dad_venue::{Address, Mode, Venue};
+use dad_venue::{Address, Mode, Side, Venue};
 use dad_venue_pumpfun::program::MAYHEM_PROGRAM;
 
 /// **The transaction recorded as `name` in the tests of the module of
@@ -880,6 +880,78 @@ fn a_sendfun_amm_buy_and_routed_sale_are_read_by_its_decoder() {
                 1,
             ),
         ],
+    );
+}
+
+/// **A Stableswap swap that carries a proof signed by the exchange's router
+/// is not judged** (`unquoted_call`): it runs at the fee the proof names.
+/// The swap the module builds, which carries none, is.
+#[test]
+fn a_stableswap_swap_at_a_signed_fee_is_not_judged() {
+    use dad_venue_stableswap::program::{Token, PROGRAM};
+    use dad_venue_stableswap::trade::{swap, Accounts, PROOF_AT};
+    let key = |n: u8| Address::new_from_array([n; 32]);
+    let side = |n| Side {
+        mint: key(n),
+        token_program: key(9),
+        native: false,
+    };
+    let token = |n| Token {
+        state: key(n),
+        vault: key(n + 1),
+    };
+    let ix = swap(
+        &Accounts {
+            pair: key(1),
+            trader: key(2),
+            source: key(3),
+            destination: key(4),
+            gives: side(5),
+            receives: side(6),
+            token_in: token(10),
+            token_out: token(20),
+        },
+        11_000_000,
+        10_989_000,
+    );
+    let sysvar = Address::from_str_const("Sysvar1nstructions1111111111111111111111111");
+    let modules = dad_modules::public();
+    let calls = modules
+        .iter()
+        .find(|m| m.venue().info().program == PROGRAM)
+        .expect("a public module")
+        .swap_calls_of();
+    let said = |proof: Option<Address>| {
+        let mut keys: Vec<Address> = ix.accounts.iter().map(|a| a.pubkey).collect();
+        if let Some(proof) = proof {
+            keys[PROOF_AT] = proof;
+        }
+        let accounts = (0..16).collect();
+        keys.push(PROGRAM);
+        let tx = TxSeen {
+            signature: [3; 64],
+            slot: 10,
+            index: 0,
+            ok: true,
+            writable: vec![false; keys.len()],
+            keys,
+            signers: None,
+            instructions: vec![IxSeen {
+                program: 16,
+                accounts,
+                data: ix.data.clone(),
+                outer: 0,
+                inner: None,
+                stack_height: Some(1),
+            }],
+            balances: vec![],
+        };
+        accuracy::stated(&tx, 0, None, &PROGRAM, &calls)
+    };
+    assert_eq!(said(None), (Some(Mode::ExactIn), None));
+    assert_eq!(
+        said(Some(sysvar)),
+        (Some(Mode::ExactIn), Some(Abstain::UnquotedCall))
     );
 }
 
