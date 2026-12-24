@@ -84,6 +84,7 @@ pub fn swap(a: &Accounts, buy: bool, amount_in: u64, min_out: u64) -> Instructio
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::program::PARTNER_AT;
 
     /// The amounts sit where the constants say, and the trader and the
     /// payer are the two signers.
@@ -115,6 +116,7 @@ mod tests {
             let signers: Vec<_> = ix.accounts.iter().filter(|m| m.is_signer).collect();
             assert_eq!(signers.len(), 2);
             assert_eq!(ix.accounts.len(), 17);
+            assert_eq!(ix.accounts[PARTNER_AT].pubkey, NO_PARTNER);
         }
     }
 }

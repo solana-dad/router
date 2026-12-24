@@ -385,6 +385,10 @@ follow [semantic versioning](https://semver.org/).
 
 ### Self-check
 
+- A trade on send.fun's launch curves or AMM that names a partner is not
+  judged (`unquoted_call`): the program charges it at the partner's rates,
+  and the module quotes the trade that names none, as a leg does. A few of
+  them took the venue out of routes.
 - A trade whose swap names the pool read-only, its program keeping what
   moves in another account, is judged as any other.
 - A trade on a published pool whose vault is held not on chain counts

@@ -23,6 +23,9 @@ pub const EVENT_AUTHORITY: Address =
 /// address, as the program's own front end names it.
 pub const NO_PARTNER: Address = SYSTEM_PROGRAM;
 
+/// The place of the partner among the accounts of a trade, either way.
+pub const PARTNER_AT: usize = 9;
+
 /// The seeds of the addresses the program derives.
 pub mod seed {
     pub const EVENT_AUTHORITY: &[u8] = b"__event_authority";
