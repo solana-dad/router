@@ -785,8 +785,9 @@ const CURVES: SwapCalls = {
 
 /// **The curves' pools**: a buy of an amount of quote and every sale pin
 /// the input, a buy of an amount of base the output; the hops of the
-/// program's own route (`multi_hop_swap`) and a trade the Mayhem program
-/// makes for its agent are not judged, as on the curves.
+/// program's own route (`multi_hop_swap`), a buy whose coins the program
+/// burns (`boost_buy_and_burn`), which pays no fee, and a trade the Mayhem
+/// program makes for its agent are not judged, as on the curves.
 const CURVE_POOLS: SwapCalls = {
     use dad_venue_pumpswap::decode::discriminator as d;
     use dad_venue_pumpswap::program::instruction as i;
@@ -800,7 +801,7 @@ const CURVE_POOLS: SwapCalls = {
         exact_out: &[&i::BUY, &i::BUY_V2],
         by_byte: &[],
         named: &[],
-        unquoted: &[&d::MULTI_HOP_SWAP],
+        unquoted: &[&d::MULTI_HOP_SWAP, &d::BOOST_BUY_AND_BURN],
         surcharged: &[],
         unquoted_routes: &[dad_venue_pumpfun::program::MAYHEM_PROGRAM],
         partner: None,
