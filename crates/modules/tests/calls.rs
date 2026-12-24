@@ -883,9 +883,9 @@ fn a_sendfun_amm_buy_and_routed_sale_are_read_by_its_decoder() {
     );
 }
 
-/// **A Stableswap swap that carries a proof signed by the exchange's router
-/// is not judged** (`unquoted_call`): it runs at the fee the proof names.
-/// The swap the module builds, which carries none, is.
+/// **A swap that carries a proof signed by the exchange's router is not
+/// judged** (`unquoted_call`): it runs at the fee the proof names. The swap
+/// the module builds, which carries none, is.
 #[test]
 fn a_stableswap_swap_at_a_signed_fee_is_not_judged() {
     use dad_venue_stableswap::program::{Token, PROGRAM};
