@@ -385,6 +385,9 @@ follow [semantic versioning](https://semver.org/).
 
 ### Self-check
 
+- A buy on PumpSwap whose coins the program burns (`boost_buy_and_burn`) is
+  not judged (`unquoted_call`): it pays no fee, and the module quotes the buy
+  that pays them. Judged, it took the venue out of routes.
 - A trade on send.fun's launch curves or AMM that names a partner is not
   judged (`unquoted_call`): the program charges it at the partner's rates,
   and the module quotes the trade that names none, as a leg does. A few of

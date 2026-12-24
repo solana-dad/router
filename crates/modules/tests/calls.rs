@@ -194,6 +194,20 @@ fn a_hop_of_the_pool_programs_route_is_not_judged() {
     }
 }
 
+/// **A buy whose coins the program burns is not judged** (`unquoted_call`):
+/// `boost_buy_and_burn` pays no fee of the pool, and the module quotes the
+/// buy that pays them.
+#[test]
+fn a_buy_whose_coins_are_burnt_is_not_judged() {
+    let (fills, _) = fills(
+        "pumpswap",
+        "20d3a3bc1670c836becb230156a3c3f6cefa2febed0b746bb64cd46fc4c31cc5",
+    );
+    assert_eq!(fills.len(), 1, "{fills:?}");
+    assert_eq!(fills[0].0, pools());
+    assert_eq!(fills[0].1.unquoted, Some(Abstain::UnquotedCall));
+}
+
 /// The name of the venue of the pools whose swaps are told by one byte.
 fn one_byte_pools() -> &'static str {
     dad_venue_raydium_v4::MODULE.info().name
