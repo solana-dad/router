@@ -855,10 +855,10 @@ mod meteora_damm_v2 {
         ran
     }
 
-    /// **Inside the rate limiter's window, on the program**: token b in
-    /// has no answer, as it has no quote, whatever the amount and the
-    /// mode; token a in is paid the answer at the base fee; a second
-    /// past the window both ways are.
+    /// **Inside the rate limiter's window, on the program**: both ways are
+    /// paid the answer at the base fee, in its first second, in its last
+    /// and a second past it; and each amount, exact in and exact out, has
+    /// the answer and the quote it has past the window.
     #[test]
     fn inside_the_rate_limiters_window_on_the_program() {
         let (name, case, fresh, key) = the_case("meteora-damm-v2-rate-limiter");
@@ -881,22 +881,28 @@ mod meteora_damm_v2 {
         last.advance(duration);
         let mut after = inside.clone();
         after.advance(duration + 1);
+        let past = reopen(&MODULE, &case, &after, &key);
         for (label, bench) in [("the window's first second", &inside), ("its last", &last)] {
             let pool = reopen(&MODULE, &case, bench, &key);
             let pair = pool.pair();
-            for amount in [1u64, 1_000_000, u64::MAX] {
-                for mode in [Mode::ExactIn, Mode::ExactOut] {
-                    let quoted = quote(bench, &*pool, &pair.quote.mint, amount, mode, Walk::WIDEST)
-                        .map(|quoted| quoted.amount);
-                    let spot = at_spot(bench, &*pool, &pair.quote.mint, amount, mode);
-                    assert!(
-                        matches!(spot, Err(Refusal::Unsupported(_))),
-                        "{label}: {spot:?}"
-                    );
-                    assert_eq!(spot, quoted, "{label}: {amount} {mode:?}");
+            for input in [pair.base.mint, pair.quote.mint] {
+                for amount in [1u64, 1_000_000, 1_000_000_000, u64::MAX] {
+                    for mode in [Mode::ExactIn, Mode::ExactOut] {
+                        let asked = |pool: &dyn Pool, bench: &Bench| {
+                            (
+                                at_spot(bench, pool, &input, amount, mode),
+                                quote(bench, pool, &input, amount, mode, Walk::WIDEST),
+                            )
+                        };
+                        assert_eq!(
+                            asked(&*pool, bench),
+                            asked(&*past, &after),
+                            "{label}: {amount} of {input}, {mode:?}"
+                        );
+                    }
                 }
             }
-            assert_eq!(small_each(label, &case, bench, &key, &[true]), 1);
+            assert_eq!(small_each(label, &case, bench, &key, &[true, false]), 2);
         }
         assert_eq!(
             small_each(

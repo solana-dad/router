@@ -45,11 +45,13 @@ pub const POOL_BYTES: u64 = (size_of::<crate::apply::Entry>() + size_of::<PoolCe
 /// is laid out and with what it worked out of its accounts past that
 /// ([`dad_venue::Pool::prepared_bytes`]).
 pub const STATE_BYTES: u64 = (size_of::<PoolState>() + 3 * ARC_COUNTS) as u64;
-/// What a state's ladders are counted at, where it carries them: both,
-/// and their reference counts.
+/// What a state's spots and ladders are counted at, where it carries them:
+/// both, once worked out and again where an account it reads live moved
+/// since, and their reference counts.
 pub const LADDERS_BYTES: u64 = (size_of::<crate::state::Ladders>()
-    + size_of::<[dad_search::market::Ladder; 2]>()
-    + 2 * ARC_COUNTS) as u64;
+    + size_of::<crate::state::Priced>()
+    + 2 * size_of::<[dad_search::market::Ladder; 2]>()
+    + 4 * ARC_COUNTS) as u64;
 /// What each account a state holds is counted at: its place in the
 /// state's list, the account's bytes being the store's.
 pub const BOUND_BYTES: u64 = size_of::<Bound>() as u64;
@@ -1998,7 +2000,7 @@ mod tests {
                 crate::STATE_BYTES,
                 crate::BOUND_BYTES
             ),
-            (336, 72, 328, 104)
+            (336, 72, 336, 104)
         );
         let (store, index, _) = parts();
         let mut w = store.writer().unwrap();

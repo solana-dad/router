@@ -371,23 +371,22 @@ impl DammV2Pool {
     /// **The whole fee a swap that gives `input` is charged at `clock`**,
     /// over 10⁹ ([`price::FEE_DENOMINATOR`]): the base fee where its
     /// schedule has brought it, and the variable fee of the accumulator
-    /// the pool holds, capped. `Ok(None)` for a swap that gives token b
-    /// inside the rate limiter's window, which is not priced.
+    /// the pool holds, capped.
     ///
     /// It is taken from the input or from the output as the pool's mode
     /// says for that direction, and it is the pool's own: what a mint
     /// withholds on a transfer is not in it.
-    pub fn fee_numerator(&self, input: &Address, clock: &Clock) -> Result<Option<u64>, Refusal> {
-        let a_to_b = self.a_to_b(input)?;
-        price::fee_numerator(&self.state, &self.terms, a_to_b, clock)
+    pub fn fee_numerator(&self, input: &Address, clock: &Clock) -> Result<u64, Refusal> {
+        self.a_to_b(input)?;
+        price::fee_numerator(&self.state, &self.terms, clock)
     }
 
     /// [`DammV2Pool::fee_numerator`] in basis points, rounded up: a fee
     /// under a basis point is one.
-    pub fn fee_bps(&self, input: &Address, clock: &Clock) -> Result<Option<u64>, Refusal> {
+    pub fn fee_bps(&self, input: &Address, clock: &Clock) -> Result<u64, Refusal> {
         Ok(self
             .fee_numerator(input, clock)?
-            .map(|numerator| numerator.div_ceil(price::FEE_DENOMINATOR / 10_000)))
+            .div_ceil(price::FEE_DENOMINATOR / 10_000))
     }
 
     /// What a swap on this pool that gives token a (`a_to_b`) or token b
@@ -571,13 +570,13 @@ impl Pool for DammV2Pool {
         {
             return None;
         }
-        let fee = self.fee_numerator(input, clock).ok()??;
+        let fee = self.fee_numerator(input, clock).ok()?;
         let later = Clock {
             slot: clock.slot + 216_000,
             unix_timestamp: clock.unix_timestamp + 86_400,
             epoch: clock.epoch,
         };
-        if self.fee_numerator(input, &later).ok()?? != fee {
+        if self.fee_numerator(input, &later).ok()? != fee {
             return None;
         }
         // Token b in pays its fee on the input where the pool takes it in b.
@@ -729,10 +728,8 @@ impl Pool for DammV2Pool {
             return Err(Decline::Layout("the mints are not the pool's"));
         };
         // A swap with no quote has no leg: on a pool that is disabled or
-        // not open yet, and inside the rate limiter's window.
-        if price::fee_numerator(&self.state, &self.terms, a_to_b, clock)?.is_none() {
-            return Err(Decline::Layout(price::RATE_LIMITED));
-        }
+        // not open yet.
+        price::fee_numerator(&self.state, &self.terms, clock)?;
         let units = self.units_now(accounts)?;
         let (gives, receives) = if a_to_b {
             (&self.a, &self.b)

@@ -263,9 +263,9 @@ Not proved: a swap on a proposal's own markets, which trade that proposal's toke
 
 `tests/meteora_damm_v2.rs`, on sixteen pools.
 
-Also proved: time-, slot- and price-scheduled fees and the dynamic fee; constant-product pools at the edge of tracking nothing; every point where the program's arithmetic stops a swap; the rate limiter; Token-2022 transfer fees; a pool from before the tracked amounts, refused by the module and by the program.
+Also proved: time-, slot- and price-scheduled fees and the dynamic fee; constant-product pools at the edge of tracking nothing; every point where the program's arithmetic stops a swap; the rate limiter's window, each way, also through the `swap` program; Token-2022 transfer fees; a pool from before the tracked amounts, refused by the module and by the program.
 
-Not proved: a swap giving token b inside the rate limiter's window (not priced); a frozen vault (the quote reads no vault and keeps its number; the program refuses with `AccountFrozen`); the program's partial-fill swap (never built); the state a swap leaves; disabled, not-yet-open and first-layout pools are written states; mints with a transfer hook; unknown pool kinds (not opened).
+Not proved: a frozen vault (the quote reads no vault and keeps its number; the program refuses with `AccountFrozen`); the program's partial-fill swap (never built); the state a swap leaves; disabled, not-yet-open and first-layout pools are written states; mints with a transfer hook; unknown pool kinds (not opened).
 
 | Case | Recorded at slot | What it is for |
 |---|---|---|

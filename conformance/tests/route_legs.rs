@@ -835,3 +835,74 @@ fn fluxbeam_goes_through_the_swap_program_each_way() {
         println!("{}: burnt {} of {}", r.what, r.burnt, r.declared);
     }
 }
+
+/// **A pool inside its rate limiter's window, through the `swap` program
+/// each way**: Meteora DAMM v2's, the window written open at the bench's
+/// point. SOL to the coin under the limiter's reference amount, on it and
+/// over it, the coin after another leg, and the coin to SOL, alone and
+/// before another leg, pay their quote and are refused an atom more.
+#[test]
+fn a_rate_limited_pool_goes_through_the_swap_program_each_way() {
+    /// Where the pool's account says when it opened.
+    const OPENED_AT: usize = 472;
+    let venue: &dyn Venue = &dad_venue_meteora_damm_v2::MODULE;
+    let connector: &dyn Venue = &dad_venue_raydium_cpmm::MODULE;
+    let mut market = Market::of(&["meteora-damm-v2-rate-limiter", "raydium-cpmm-sol-usdc"]);
+    let deploy = market.deploy(&[venue, connector]);
+    let key = market.pool(venue).key();
+    let now = market.bench.clock().unix_timestamp;
+    let mut account = market.bench.account(&key).unwrap();
+    account.data[OPENED_AT..OPENED_AT + 8].copy_from_slice(&now.to_le_bytes());
+    market.bench.svm.set_account(key, account).unwrap();
+    let fee = dad_venue_meteora_damm_v2::accounts::PoolState::decode(
+        &market.bench.account(&key).unwrap().data,
+    )
+    .unwrap()
+    .base_fee;
+    let (lasts, _) = fee.second_factor_halves();
+    assert!(
+        fee.mode == 2 && lasts > 0,
+        "a rate limiter, its window open"
+    );
+    let reference = fee.third_factor;
+
+    let own: Arc<dyn Pool> = market.pool(venue);
+    let own: &dyn Pool = &*own;
+    let other: Arc<dyn Pool> = market.pool(connector);
+    let other: &dyn Pool = &*other;
+    let trader = market.bench.trader;
+    let x = own.pair().other(&WRAPPED_SOL_MINT).unwrap();
+    let y = other.pair().other(&WRAPPED_SOL_MINT).unwrap();
+    let mut held_x = 0;
+    for amount in [reference / 10, reference, reference + 1, reference * 5] {
+        let one = chain(&market.bench, &[own], WRAPPED_SOL_MINT, amount);
+        let what = format!("rate limiter: {amount} of SOL to X");
+        holds(&market, &deploy, &[own], &one, Ask::EXACT_IN, &what);
+        held_x = one[0].amount_out;
+    }
+    let held_y = chain(&market.bench, &[other], WRAPPED_SOL_MINT, reference * 2)[0].amount_out;
+    for (mint, amount) in [(&y, held_y), (&x, held_x)] {
+        market
+            .bench
+            .fund(&trader, &mint.mint, &mint.token_program, amount)
+            .unwrap();
+    }
+    for (pools, input, amount, what) in [
+        (
+            vec![other, own],
+            y.mint,
+            held_y,
+            "rate limiter: Y to SOL to X",
+        ),
+        (vec![own], x.mint, held_x, "rate limiter: X to SOL"),
+        (
+            vec![own, other],
+            x.mint,
+            held_x,
+            "rate limiter: X to SOL to Y",
+        ),
+    ] {
+        let steps = chain(&market.bench, &pools, input, amount);
+        holds(&market, &deploy, &pools, &steps, Ask::EXACT_IN, what);
+    }
+}

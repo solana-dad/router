@@ -20,9 +20,8 @@
 //!   program has run the swap, of the input's mint and of the output's;
 //! - one trade of the trader, of the pool's token a, with the two amounts.
 //!
-//! A swap the module has no quote or leg for (inside the rate limiter's
-//! window, a side too thin) is not run: the count of those read back is
-//! held.
+//! A swap the module has no quote or leg for (a side too thin) is not run:
+//! the count of those read back is held.
 
 use std::sync::Arc;
 

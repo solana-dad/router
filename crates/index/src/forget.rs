@@ -44,11 +44,18 @@
 //! what a reader would be answered ([`Graph::doze`]): where its status
 //! changed since it was last kept, its mints' epochs move, as for a pool
 //! published; one its module refuses is published as any pool is, in no
-//! list. What is kept of a pool asleep is counted in the part of the
-//! pools ([`ASLEEP_BYTES`]), and so are the writer's maps of pairs and of
-//! pools the store forgot ([`crate::PAIR_BYTES`]).
+//! list. The accounts it was priced from are told apart as for a pool
+//! published ([`Graph::marks_of`]). Where one held by value is written,
+//! comes or goes, what it pays is not known, and it is opened again in its
+//! turn, a few such pools a slot ([`Stale`]). It wants them of the store,
+//! as a pool published does. Where one it reads live moves, what was kept
+//! of what it pays is no more an answer ([`Asleep::spots`]). What is kept
+//! of a pool asleep is counted in the part of the pools ([`ASLEEP_BYTES`]),
+//! and so are the writer's maps of pairs and of pools the store forgot
+//! ([`crate::PAIR_BYTES`]).
 
-use std::sync::atomic::Ordering;
+use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, PoisonError};
 
 use dad_cold::PoolNote;
@@ -57,13 +64,13 @@ use dad_store::{Class, Evicted, Freed, Got, Store, UnitId};
 use dad_venue::{Address, Candidate, Refusal, Role};
 
 use crate::api::Index;
-use crate::apply::Graph;
+use crate::apply::{Graph, Want};
 use crate::bound::{self, live_class, wanting, Opening, Unopened};
 use crate::cell::{life, place, LIVES};
 use crate::moment::Stands;
 use crate::narrow::{is_far, Lacks};
 use crate::publish::{status_of, STOPPED};
-use crate::state::{Bind, Bound, PoolState, Read};
+use crate::state::{Bind, Bound, PoolState, Read, Reads};
 
 /// **The most pools readers ask the writer to open again** between two
 /// boundaries; past them, a reader opens the pool on its own thread again
@@ -101,19 +108,67 @@ pub(crate) struct Asleep {
     pub(crate) depth: [u64; 2],
     /// What it pays at most each way, as its last state said.
     pub(crate) spot: [dad_search::market::Spot; 2],
+    /// The number of the live accounts' moves its spots were worked out at
+    /// ([`Reads::good`]).
+    pub(crate) spot_at: AtomicU64,
     /// What a reader is answered of it, as the writer last opened it:
     /// where a write changes it, its mints' epochs move.
     pub(crate) status: Status,
     /// The live cells its last state read, by address.
     pub(crate) lives: Box<[(Address, u32)]>,
+    /// An account it was priced from by value was written since: what it
+    /// pays is not known until it is opened again ([`Stale`]).
+    pub(crate) stale: AtomicBool,
+}
+
+/// The most pools asleep opened again a slot for an account written that is
+/// not their own.
+const STALE_AGAIN: usize = 64;
+
+/// **The pools asleep an account moved under**, in the order it did: what
+/// each pays is not known from the boundary that follows, and a few a slot
+/// ([`STALE_AGAIN`]) are opened again. Thousands can read one account a
+/// venue writes at every swap; a pool published pays for that with a state
+/// a reader is served, and a pool asleep has none.
+#[derive(Default)]
+pub(crate) struct Stale {
+    /// Since the last boundary.
+    pub(crate) now: Vec<PoolId>,
+    /// To be opened again.
+    line: VecDeque<PoolId>,
+    /// The slot some were last opened again in, and how many.
+    at: (u64, usize),
 }
 
 impl Asleep {
+    /// What it pays at most each way, as its last state said: not known
+    /// once an account it was priced from moved.
+    pub(crate) fn spots(&self, reads: &Reads) -> [dad_search::market::Spot; 2] {
+        match !self.waits() && reads.good(&self.spot_at, self.lives.iter().map(|(_, id)| *id)) {
+            true => self.spot,
+            false => [dad_search::market::Spot::NONE; 2],
+        }
+    }
+
+    /// Whether it waits to be opened again ([`Stale`]).
+    pub(crate) fn waits(&self) -> bool {
+        self.stale.load(Ordering::Acquire)
+    }
+
+    /// Whether it had spots, which no longer hold: an account it reads live
+    /// moved. Not where it waits to be opened again ([`Stale`]).
+    pub(crate) fn moved(&self, reads: &Reads) -> bool {
+        !self.waits()
+            && self.spot.iter().any(|spot| spot.known())
+            && !self.spots(reads)[0].known()
+            && !self.spots(reads)[1].known()
+    }
+
     /// What it pays at most for `mint` in: none for a mint not its own.
-    pub(crate) fn spot_of(&self, mint: MintId) -> dad_search::market::Spot {
+    pub(crate) fn spot_of(&self, mint: MintId, reads: &Reads) -> dad_search::market::Spot {
         match self.mints {
-            [base, _] if base == mint => self.spot[0],
-            [_, quote] if quote == mint => self.spot[1],
+            [base, _] if base == mint => self.spots(reads)[0],
+            [_, quote] if quote == mint => self.spots(reads)[1],
             _ => dad_search::market::Spot::NONE,
         }
     }
@@ -226,8 +281,9 @@ impl Index {
             spot: if self.ladders {
                 [dad_search::market::Spot::NONE; 2]
             } else {
-                asleep.spot
+                asleep.spots(&self.reads)
             },
+            spot_at: self.reads.number(),
             ladder: None,
             bound: Arc::from([]),
             reads: self.reads.clone(),
@@ -244,6 +300,11 @@ impl Index {
     /// stand-in that says it ([`Unopened`]). Of one moment on the
     /// writer's thread; on a reader's, only as [`Index::wake`] checks it.
     pub(crate) fn open_asleep(&self, asleep: &Asleep) -> Option<Arc<PoolState>> {
+        self.opened_asleep(asleep).map(|(state, _)| Arc::new(state))
+    }
+
+    /// The same, and every account its open read.
+    fn opened_asleep(&self, asleep: &Asleep) -> Option<(PoolState, Vec<Address>)> {
         let store = &*self.reads.store;
         let key = asleep.key;
         let (own, own_slot) = match store.get(&key) {
@@ -350,6 +411,7 @@ impl Index {
             lives,
             depth,
             spot: [dad_search::market::Spot::NONE; 2],
+            spot_at: self.reads.number(),
             ladder: None,
             bound: list.into(),
             reads: self.reads.clone(),
@@ -363,7 +425,7 @@ impl Index {
             false,
             self.ladders,
         );
-        Some(Arc::new(state))
+        Some((state, opened))
     }
 }
 
@@ -452,8 +514,10 @@ impl Graph {
             mint_keys,
             depth: state.depth,
             spot,
+            spot_at: index.reads.number(),
             status: state.status.clone(),
             lives,
+            stale: AtomicBool::new(false),
         };
         drop(state);
         let kept = kept_bytes(&asleep);
@@ -472,11 +536,18 @@ impl Graph {
     /// its account naming its mints. It is opened here, on the writer's
     /// thread, for what a reader would be answered and its depth, and the
     /// state let go: where that answer changed since it was last kept, its
-    /// mints' epochs move, as for a pool published. The live cells of its
-    /// mints are kept to read them by. `false`, and nothing done, where its
+    /// mints' epochs move, as for a pool published. What marks it from now
+    /// on, and the live cells it is read by, are those of the state
+    /// ([`Graph::marks_of`]). `false`, and nothing done, where its
     /// module refuses it, or its account is not held: it is published as
     /// any pool is, a pool refused being in no list.
-    pub(crate) fn doze(&mut self, index: &Index, store: &Store, id: PoolId) -> bool {
+    pub(crate) fn doze(
+        &mut self,
+        index: &Index,
+        store: &Store,
+        id: PoolId,
+        wants: &mut Vec<Want>,
+    ) -> bool {
         let entry = &self.pools[id.0 as usize];
         let Some(named) = entry.named else {
             return false;
@@ -506,10 +577,12 @@ impl Graph {
             mint_keys: named,
             depth: [0; 2],
             spot: [dad_search::market::Spot::NONE; 2],
+            spot_at: index.reads.number(),
             status: Status::Trades,
             lives,
+            stale: AtomicBool::new(false),
         };
-        let Some(state) = index.open_asleep(&asleep) else {
+        let Some((state, opened)) = index.opened_asleep(&asleep) else {
             return false;
         };
         if matches!(state.status, Status::Refused(_)) {
@@ -518,6 +591,9 @@ impl Graph {
         asleep.depth = state.depth;
         asleep.spot = state.spots();
         asleep.status = state.status.clone();
+        let mut lives = asleep.lives.into_vec();
+        lives.extend(self.marks_of(index, store, id, &state, &opened, wants));
+        asleep.lives = lives.into();
         drop(state);
         // Opened before the clock was held: no spot yet, worked out with
         // the states built before it, once it is ([`Index::spot_asleep`]).
@@ -543,6 +619,125 @@ impl Graph {
         self.list(id, Some(mints));
         self.near_touch(id, &mints);
         true
+    }
+
+    /// **The pools asleep an account moved under, dealt with** at a boundary
+    /// of the slot `head` ([`Stale`]): what each pays is not known, and the
+    /// next few of the line are marked, to be opened again.
+    pub(crate) fn open_stale(&mut self, index: &Index, head: u64) {
+        for id in std::mem::take(&mut self.stale.now) {
+            let entry = &mut self.pools[id.0 as usize];
+            if !(entry.asleep && entry.stale) || entry.marked {
+                continue;
+            }
+            if let Some(cell) = index.pools.get(id.0) {
+                cell.asleep.with(|asleep| {
+                    if let Some(asleep) = asleep {
+                        asleep.stale.store(true, Ordering::Release);
+                    }
+                });
+            }
+            if !std::mem::replace(&mut entry.queued, true) {
+                self.stale.line.push_back(id);
+            }
+            for mint in entry.listed.iter().flatten() {
+                if let Some(book) = self.books.get_mut(mint) {
+                    book.unknown(id);
+                }
+            }
+        }
+        if self.stale.at.0 != head {
+            self.stale.at = (head, 0);
+        }
+        while self.stale.at.1 < STALE_AGAIN {
+            let Some(id) = self.stale.line.pop_front() else {
+                break;
+            };
+            let entry = &mut self.pools[id.0 as usize];
+            entry.queued = false;
+            if entry.asleep && entry.stale && !entry.marked {
+                self.stale.at.1 += 1;
+                self.mark(id);
+            }
+        }
+    }
+
+    /// **What marks the pool `id`, asleep, from now on** ([`Graph::register`]):
+    /// as for a pool published, the accounts `state` holds by value, the
+    /// vaults its account names and what its open read (`opened`); and the
+    /// cells of those it reads live beside its mints, which are answered.
+    /// Never opened before, its account alone marked it: a write of its
+    /// vault, or of a vault or a config many pools read, left what it was
+    /// said to pay at most as it was.
+    fn marks_of(
+        &mut self,
+        index: &Index,
+        store: &Store,
+        id: PoolId,
+        state: &PoolState,
+        opened: &[Address],
+        wants: &mut Vec<Want>,
+    ) -> Vec<(Address, u32)> {
+        let pair = state.pool.pair();
+        let mints = [pair.base.mint, pair.quote.mint];
+        let entry = &self.pools[id.0 as usize];
+        let named = self
+            .registry
+            .venues()
+            .get(entry.place)
+            .zip(state.bound(&state.key))
+            .and_then(|(venue, own)| match &own.bind {
+                Bind::Own(own) => venue.names_pair(Role::Pool, &own.data, entry.pair),
+                _ => None,
+            });
+        let vaults = named.into_iter().flat_map(|n| n.vaults).flatten();
+        let mut readers = std::mem::take(&mut self.keys);
+        readers.clear();
+        let mut lives = Vec::new();
+        for bound in state.bound.iter() {
+            let key = bound.key;
+            if key == state.key || mints.contains(&key) {
+                continue;
+            }
+            let got = store.get(&key);
+            let shared = state.pool.shared(&key);
+            if live_class(&self.registry, &mints, &key, &got, shared) {
+                let cell = self.shared.id(&index.reads, key, &got);
+                if shared {
+                    self.shared.declared.insert(cell);
+                }
+                lives.push((key, cell));
+            } else {
+                readers.push(key);
+            }
+        }
+        for key in vaults.chain(opened.iter().copied()) {
+            if key != state.key
+                && !mints.contains(&key)
+                && state.bound(&key).is_none()
+                && !readers.contains(&key)
+            {
+                readers.push(key);
+            }
+        }
+        // Each held is wanted in its unit, as a pool published wants it:
+        // held for another pool alone, it went with that pool, and its
+        // writes after were told to none.
+        let near = bound::near(&*state.pool, store);
+        for key in lives.iter().map(|(key, _)| key).chain(&readers) {
+            if matches!(store.get(key), Got::Present(..)) {
+                // What its open alone read is near, as in a pool published.
+                let read = state.bound(key).is_some();
+                let class = match read && is_far(key, &state.key, &mints, &near) {
+                    true => Class::Far,
+                    false => Class::Own,
+                };
+                self.want(store, id, *key, class, wants);
+            }
+        }
+        self.keys = readers;
+        self.register(id, lives.iter().map(|(_, cell)| *cell).collect());
+        lives
     }
 
     /// **The pool `id`, listed asleep, is so no more**: out of its lists,
@@ -681,16 +876,14 @@ impl Graph {
 }
 
 impl Index {
-    /// **What is kept of the pool `id` asleep is `asleep` now**, in its
-    /// cell, counted in the part of the pools ([`ASLEEP_BYTES`]), what was
-    /// kept before credited: the writer's alone. What was kept before.
     /// **The spots of the pool `id` asleep, worked out** where what is kept
-    /// of it has none: opened from what the store holds, at the clock now.
+    /// of it has none, or an account it reads live moved since: opened from
+    /// what the store holds, at the clock now.
     pub(crate) fn spot_asleep(&self, id: PoolId) {
         let Some(asleep) = self.pools.get(id.0).and_then(|cell| cell.asleep.load()) else {
             return;
         };
-        if asleep.spot.iter().all(|spot| spot.known()) {
+        if asleep.spots(&self.reads).iter().all(|spot| spot.known()) {
             return;
         }
         let Some(state) = self.open_asleep(&asleep) else {
@@ -709,12 +902,17 @@ impl Index {
             mint_keys: asleep.mint_keys,
             depth: asleep.depth,
             spot,
+            spot_at: self.reads.number(),
             status: asleep.status.clone(),
             lives: asleep.lives.clone(),
+            stale: AtomicBool::new(asleep.waits()),
         };
         self.set_asleep(id, Some(again));
     }
 
+    /// **What is kept of the pool `id` asleep is `asleep` now**, in its
+    /// cell, counted in the part of the pools ([`ASLEEP_BYTES`]), what was
+    /// kept before credited: the writer's alone. What was kept before.
     pub(crate) fn set_asleep(&self, id: PoolId, asleep: Option<Asleep>) -> Option<Arc<Asleep>> {
         let cell = self.pools.get(id.0)?;
         let new = asleep.map(Arc::new);

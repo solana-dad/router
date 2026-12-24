@@ -453,7 +453,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("heaven", 10),
             ("helium", 6),
             ("huma", 4),
-            ("hylo-exchange", 32),
+            ("hylo-exchange", 33),
             ("jup-earn", 7),
             ("manifest", 6),
             ("memefun", 9),
@@ -922,21 +922,21 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             (
                 "hylo-exchange",
                 Before::There,
-                (24, 48, 0, 0),
+                (22, 44, 0, 0),
                 room(32_610, 300),
                 0
             ),
             (
                 "hylo-exchange",
                 Before::Absent,
-                (24, 24, 24, 0),
+                (22, 22, 22, 0),
                 room(34_350, 287),
                 0
             ),
             (
                 "hylo-exchange",
                 Before::Lamports,
-                (24, 24, 0, 24),
+                (22, 22, 0, 22),
                 room(34_966, 283),
                 0
             ),
@@ -2206,7 +2206,7 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             (
                 "found, and absent",
                 "hylo-exchange",
-                24,
+                22,
                 8_728,
                 none,
                 Some(22_556)
@@ -2658,7 +2658,7 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             (
                 "found, and lamports",
                 "hylo-exchange",
-                24,
+                22,
                 11_809,
                 none,
                 Some(19_475)
@@ -3173,7 +3173,7 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             (
                 "absent, and lamports",
                 "hylo-exchange",
-                24,
+                22,
                 2_795,
                 none,
                 Some(30_292)
@@ -5259,7 +5259,7 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("heaven", (20, 20), 362, 56, 6_344, 0),
             ("helium", (4, 0), 48, 39, 42_515, 0),
             ("huma", (8, 0), 48, 39, 9_212, 0),
-            ("hylo-exchange", (24, 0), 37, 24, 14_567, 0),
+            ("hylo-exchange", (22, 0), 37, 24, 14_567, 0),
             ("jup-earn", (42, 6), 496, 314, 18_280, 0),
             ("juplend", (24, 6), 388, 325, 48_068, 0),
             ("m-swap", (80, 80), 242, 242, 30_828, 0),

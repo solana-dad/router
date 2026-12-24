@@ -499,8 +499,8 @@ fn the_feeds_first_write_turns_readiness_green_at_once() {
     router.stop();
 }
 
-/// A panic of the task that keeps readiness leaves a verdict that grows
-/// stale: it reads red, `internal`, with the panic counted.
+/// A panic of the task that keeps readiness, which leaves its last verdict
+/// as it was, reads red, `internal`, with the panic counted.
 #[test]
 fn readiness_reads_red_once_its_task_panicked() {
     let told = Arc::new(Told::default());
@@ -511,8 +511,8 @@ fn readiness_reads_red_once_its_task_panicked() {
     let router = with(&told, vec![Box::new(script)], Extras::default(), every).expect("starts");
     assert!(wait(&router, |r| r.ready().ready()));
     told.panic.store(true, Ordering::Relaxed);
-    // The panic waited for, with the red: a verdict late on a loaded
-    // machine is stale, and red too, before the task ever panicked.
+    // The panic waited for, with the red: a verdict stale on a loaded
+    // machine is red too, before the task ever panicked.
     let red = |r: &Router| {
         r.ready().reds.iter().any(|s| s.code == Code::Internal)
             && r.ctx.panics.load(Ordering::Relaxed) > 0

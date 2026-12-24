@@ -23,10 +23,11 @@
 //!   is the same either way.
 
 use std::cmp::{Ordering, Reverse};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::ops::Bound;
 use std::sync::Arc;
 
-use dad_search::market::{Ladder, Middles, MintId, PoolId, Rate, Spot, Status, BUSY};
+use dad_search::market::{text_order, Ladder, Middles, MintId, PoolId, Rate, Spot, Status, BUSY};
 use dad_venue::Address;
 
 use crate::api::Index;
@@ -35,6 +36,65 @@ use crate::apply::Graph;
 /// The fewest slots between two lists of a busy mint's neighbours the
 /// writer works out.
 pub const NEAR_SLOTS: u64 = 4;
+
+/// The most pools looked at a slot for rates to read again where no state of
+/// theirs was published, in all: a venue's config moves under every pool of
+/// the venue at once, and a vault many pools share moves at each swap of
+/// any of them.
+const RATES_AGAIN: usize = 64;
+
+/// **The live accounts that moved, in the order they did**, whose pools
+/// have their rates read again with no state of theirs published: a few
+/// pools a slot ([`RATES_AGAIN`]), from where the slot before stopped. An
+/// account that moves again while its pools are looked at, or while it
+/// waits, is in the line once more, or still, behind the others: every
+/// pool of each has its turn, however often one of them moves.
+#[derive(Default)]
+pub(crate) struct Line {
+    waiting: VecDeque<u32>,
+    /// The accounts of `waiting`.
+    held: BTreeSet<u32>,
+    /// The account whose pools are being looked at, and how far.
+    walk: Option<Walk>,
+    /// The slot pools were last looked at in.
+    at: Option<u64>,
+}
+
+/// How far the pools of one live account were looked at.
+struct Walk {
+    id: u32,
+    /// The last of its mint's pools looked at, by its place in the mint's
+    /// list; none before the first, and where the account is no mint.
+    member: Option<(u32, Arc<str>)>,
+    /// The last of the pools that hold it otherwise, once those of its
+    /// mint are done.
+    binder: Option<PoolId>,
+    members_done: bool,
+}
+
+impl Line {
+    /// The live account `id` moved.
+    pub(crate) fn moved(&mut self, id: u32) {
+        if self.held.insert(id) {
+            self.waiting.push_back(id);
+        }
+    }
+
+    /// The account to look at now.
+    fn next(&mut self) -> Option<Walk> {
+        if let Some(walk) = self.walk.take() {
+            return Some(walk);
+        }
+        let id = self.waiting.pop_front()?;
+        self.held.remove(&id);
+        Some(Walk {
+            id,
+            member: None,
+            binder: None,
+            members_done: false,
+        })
+    }
+}
 
 /// **What the writer did for the busy mints' rates** since the start
 /// ([`Index::rates_work`]): the work `IndexSettings::rates` adds to each
@@ -49,10 +109,12 @@ pub struct RatesWork {
     /// Middles of two busy mints worked out again ([`Middles::of`]).
     pub middles: u64,
     /// States whose ladders were worked out, by the rates or a search
-    /// (`PoolState::ladders`): a state's once, the first time it is read.
+    /// (`PoolState::ladders`): a state's the first time it is read, and
+    /// again where an account it reads live moved since.
     pub ladders: u64,
     /// States whose spots were worked out as they were read, by the rates or
-    /// a search (`PoolState::spots`): a state's once, the first time.
+    /// a search (`PoolState::spots`): a state's the first time, and again
+    /// where an account it reads live moved since.
     pub spots: u64,
 }
 
@@ -311,6 +373,15 @@ impl NearBook {
         }
     }
 
+    /// **What `pool` pays is not known** till it is opened again
+    /// ([`crate::forget::Stale`]): its rates, where it is counted for them,
+    /// are looked at again.
+    pub(crate) fn unknown(&mut self, pool: PoolId) {
+        if self.rate_pools.contains_key(&pool) {
+            self.rate_pending.insert(pool);
+        }
+    }
+
     /// **The rates of `old`, kept in this book made whole again**: what it
     /// counted, and the pools to look at again, those that changed since
     /// and every pool of the mint it does not count yet (`pending`, the
@@ -371,6 +442,63 @@ impl Graph {
         for mint in mints {
             if let Some(book) = self.books.get_mut(mint) {
                 book.touch(std::iter::once(pool));
+            }
+        }
+    }
+
+    /// **The next pools of the live accounts that moved** ([`Line`]), their
+    /// rates to be read again in the book of each busy mint of theirs that
+    /// counts them: at the first boundary of a slot, [`RATES_AGAIN`] of them
+    /// (all of them where `settle` asks).
+    fn walk_the_line(&mut self, head: u64, settle: bool) {
+        if !settle && self.line.at.is_some_and(|at| head <= at) {
+            return;
+        }
+        let mut left = if settle { usize::MAX } else { RATES_AGAIN };
+        while left > 0 {
+            let Some(mut walk) = self.line.next() else {
+                break;
+            };
+            self.line.at = Some(head);
+            let mut pools: Vec<PoolId> = Vec::new();
+            if !walk.members_done {
+                let mint = self.shared.keys.get(walk.id as usize).and_then(|k| k.1);
+                let members = mint.map_or(&[][..], |m| &self.mints[m.0 as usize].members);
+                let from = walk.member.as_ref().map_or(0, |(order, text)| {
+                    members.partition_point(|p| {
+                        let entry = &self.pools[p.0 as usize];
+                        text_order((entry.order, &entry.text), (*order, text)).is_le()
+                    })
+                });
+                pools.extend(members[from..].iter().take(left));
+                walk.members_done = from + pools.len() == members.len();
+                if let Some(last) = pools.last() {
+                    let entry = &self.pools[last.0 as usize];
+                    walk.member = Some((entry.order, entry.text.clone()));
+                }
+                left -= pools.len();
+            }
+            if walk.members_done {
+                let from = walk.binder.map_or(Bound::Unbounded, Bound::Excluded);
+                let was = pools.len();
+                pools.extend(self.shared.binders_from(walk.id, from).take(left));
+                left -= pools.len() - was;
+                if pools.len() > was {
+                    walk.binder = pools.last().copied();
+                }
+            }
+            for pool in &pools {
+                for mint in self.pools[pool.0 as usize].listed.into_iter().flatten() {
+                    if let Some(book) = self.books.get_mut(&mint) {
+                        if book.rate_pools.contains_key(pool) {
+                            book.rate_pending.insert(*pool);
+                        }
+                    }
+                }
+            }
+            // Room left: the account has no more.
+            if left == 0 {
+                self.line.walk = Some(walk);
             }
         }
     }
@@ -459,7 +587,9 @@ impl Graph {
     /// wait for the next slot's first: a pool written at each is read
     /// once, not once a boundary, which held the writer. Only where
     /// the index keeps them (`IndexSettings::rates`). What a
-    /// search reads of them is of the last slot's states at most. A mint's
+    /// search reads of them is of the last slot's states at most, but for a
+    /// pool whose live accounts moved with no state of it published, which
+    /// has its turn in the [`Line`]. A mint's
     /// book is made by [`Graph::keep_near`]; until then it has none.
     ///
     /// [`Market::rates`]: dad_search::market::Market::rates
@@ -467,6 +597,7 @@ impl Graph {
         if !self.rates {
             return;
         }
+        self.walk_the_line(head, settle);
         // A book is looked at once a slot, at its first boundary, which
         // publishes what it finds: a pool written at every boundary of a
         // slot is read once, with what its last write left.
@@ -495,6 +626,20 @@ impl Graph {
             let pending = std::mem::take(&mut book.rate_pending);
             RatesCounters::add(&index.rates_work.pools, pending.len() as u64);
             for pool in pending {
+                // Asleep and to be opened again: counted as paying anything
+                // where it is, unless its mints changed since. Thousands can wait for one account.
+                let waits = index.pools.get(pool.0).is_some_and(|cell| {
+                    cell.asleep
+                        .with(|a| a.is_some_and(crate::forget::Asleep::waits))
+                });
+                let still = self.near_of(index, id, pool).map(|(other, _)| other);
+                let counted = book.rate_pools.get_mut(&pool);
+                if let (true, Some(counted)) = (waits, counted.filter(|c| Some(c.0) == still)) {
+                    (counted.1, counted.2, counted.5) = (Spot::NONE, Spot::NONE, None);
+                    moved.insert(counted.0);
+                    book.rate_recheck.remove(&pool);
+                    continue;
+                }
                 if let Some((other, ..)) = book.rate_pools.remove(&pool) {
                     if let Some(pools) = book.rate_others.get_mut(&other) {
                         pools.retain(|p| *p != pool);
@@ -506,12 +651,24 @@ impl Graph {
                 }
                 if let Some((other, deep_mint)) = self.near_of(index, id, pool) {
                     let clock = dad_search::market::Market::clock(index);
+                    // Asleep, and an account it reads live moved: worked
+                    // out again here, once, or it was counted as paying
+                    // anything and looked at at every slot.
+                    let moved_asleep = index.pools.get(pool.0).is_some_and(|cell| {
+                        cell.asleep
+                            .with(|a| a.is_some_and(|a| a.moved(&index.reads)))
+                    });
+                    if moved_asleep {
+                        index.spot_asleep(pool);
+                    }
                     let (out, back, deep_other, refused, ladders) = index.pools.get(pool.0).map_or(
                         (Spot::NONE, Spot::NONE, 0, false, None),
                         |cell| {
                             let life = cell.life.load(std::sync::atomic::Ordering::Relaxed);
-                            let (mut out, mut back) =
-                                (cell.spot_of(id, life), cell.spot_of(other, life));
+                            let (mut out, mut back) = (
+                                cell.spot_of(id, life, &index.reads),
+                                cell.spot_of(other, life, &index.reads),
+                            );
                             // No spot published (a state published before the
                             // clock was held, or refused then): worked out
                             // now, on that state; refused now, it pays
@@ -558,17 +715,22 @@ impl Graph {
                                     }
                                     // Nothing to work it out on yet (no clock
                                     // held, or no state): counted as paying
-                                    // anything, and looked at again.
+                                    // anything, and looked at again; but one
+                                    // that waits to be opened again, which
+                                    // brings it back
+                                    // ([`crate::forget::Stale`]).
                                     _ => {
                                         refused = true;
-                                        again = true;
+                                        again = !cell
+                                            .asleep
+                                            .with(|a| a.is_some_and(crate::forget::Asleep::waits));
                                     }
                                 }
                             }
                             // Its ladders, where its state carries them.
                             let ladders = cell.load().and_then(|state| {
                                 let side = u8::from(state.mints[0] != id);
-                                state.ladders().cloned().map(|ladder| (ladder, side))
+                                state.ladders(|l| l.cloned()).map(|ladder| (ladder, side))
                             });
                             (
                                 out,

@@ -34,9 +34,9 @@ const HELD: [(&str, u64, u64); 8] = [
     ("index.quote.vaults", 0, 0),
     ("index.edges", 0, 0),
     ("index.near", 0, 0),
-    ("index.republish.vaults", 10, 1_864),
-    ("index.republish.wide.20", 10, 8_768),
-    ("index.republish.wide.40", 10, 16_768),
+    ("index.republish.vaults", 10, 1_872),
+    ("index.republish.wide.20", 10, 8_776),
+    ("index.republish.wide.40", 10, 16_776),
 ];
 
 fn ops() -> Vec<Op> {

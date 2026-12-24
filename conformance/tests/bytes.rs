@@ -908,15 +908,22 @@ fn hylo_exchange() {
             named: 11,
             vaults: 11,
             stopped: Vec::new(),
-            // As old as the leveraged token alone is minted on.
-            held_back: ["hype", "onyc", "sol"]
-                .map(|of| {
-                    (
-                        format!("hylo-exchange-{of}"),
-                        "Pyth's price is too old or too wide for the program",
-                    )
-                })
-                .to_vec(),
+            // As old as the leveraged token alone is minted on; the first a
+            // second from it.
+            held_back: [
+                ("cbbtc", dad_venue_hylo_exchange::PRICE_ENDS),
+                (
+                    "hype",
+                    "Pyth's price is too old or too wide for the program"
+                ),
+                (
+                    "onyc",
+                    "Pyth's price is too old or too wide for the program"
+                ),
+                ("sol", "Pyth's price is too old or too wide for the program"),
+            ]
+            .map(|(of, why)| (format!("hylo-exchange-{of}"), why))
+            .to_vec(),
         }
     );
 }

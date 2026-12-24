@@ -57,7 +57,9 @@ follow [semantic versioning](https://semver.org/).
 - A protocol module, experimental: `venues/hylo-exchange`, where hyUSD and
   a leveraged token are minted and redeemed at Pyth's price of what backs
   them: jitoSOL, cbBTC, ZEC, HYPE and ONyc, and USDC for hyUSD. Exact in
-  alone.
+  alone. A price is quoted on while the program will still take it a second
+  later, for the swap to land: hyUSD takes one for three seconds, and Pyth's
+  are posted every five.
 - `venues/perena` quotes the pools of three coins, each of their pairs a
   pool of its own: USDC, USDT and PYUSD.
 - A protocol module, experimental: `venues/m-swap`, the dollars backed by
@@ -169,15 +171,18 @@ follow [semantic versioning](https://semver.org/).
   image is 1,253,893 bytes. That build no longer writes the amounts a pool
   tracks on an account from before it had them (the first layout): it stops
   the swap, and the module gives such a pool no quote. No pool of that
-  layout is left on mainnet. Inside the rate limiter's window it charges
-  the base fee where it charged by the swap's size; a swap that gives
-  token b there still has no quote. A swap burns about 2,000 compute units less
+  layout is left on mainnet. A swap burns about 2,000 compute units less
   than on the build before; the leg's numbers stay as they were.
 - `venues/meteora-damm-v1` is proved on the build its program deployed at
   slot 485,053,726 (`14f791cb…`), its cases recorded again on it, and still
   on the build before it (`ea4e6581…`). The new one pays the same to the
   atom and burns fewer compute units; the leg's numbers stay as they were.
   The program's image is 1,270,541 bytes.
+- `venues/meteora-damm-v2` prices a swap that gives token b inside a pool's
+  rate limiter's window, which had no quote: the build of slot 484,841,442
+  charges it the base fee, whatever its size. `DammV2Pool::fee_numerator`
+  and `fee_bps` answer a number, no longer an option: no fee of a pool
+  depends on the size of a swap.
 - `venues/meteora-damm-v1` says its vaults, their token accounts and their
   share mints are shared (`Pool::shared`), and the index reads them as
   they are now at each quote, as it reads a config, instead of opening
@@ -301,6 +306,28 @@ follow [semantic versioning](https://semver.org/).
   told of its transaction only where one is: it read the whole list, up to
   4,096 entries, at every publish. New count `spots` of
   `index_rates_work_total`.
+- A pool's spots and ladders are worked out again where an account it
+  reads live (a mint, a shared config, which republish no pool) moved
+  since. One worked out while the account stood elsewhere was kept to the
+  pool's next publish: a mint's transfer fee that went from none to 10%
+  and back, the spot read in between, left the pool a ceiling a tenth
+  under what it paid, and a search could pass over it. The supply of a
+  mint that is not busy counts as such a move: a few venues price a share
+  by it. A pool put to sleep answers no spot once such an account moved.
+  The busy mints' rates look again at the pools of an account that moved,
+  64 a slot, each in its turn.
+- A pool listed asleep and never opened, for want of room, is marked by
+  the accounts it was priced from (its vaults, what its open read, and the
+  accounts it reads live), as a pool published is: only a write of its own
+  account marked it, and a vault that doubled alone left it a ceiling of
+  half what it paid, which a search passes over. A pool asleep that such a
+  write reaches has no ceiling from the next boundary, so that a search
+  reads it, and is opened again in its turn, 64 a slot in all: thousands
+  can be priced from one account written at every swap. It wants those
+  accounts of the store itself: they went with the last pool that did, and
+  their writes were told to none. A busy mint's rates count one that waits
+  its turn as paying anything, from the next slot, and work one out again
+  once where an account it reads live moved, no longer at every slot.
 - A venue whose module asks for it (`Venue::census`, `venues/gavel` the
   first) has every pool listed once, a minute past the start: one scan of
   its program by its watch of pools, on the background lane, its turns
@@ -358,6 +385,10 @@ follow [semantic versioning](https://semver.org/).
 
 ### Self-check
 
+- A trade on send.fun's launch curves or AMM that names a partner is not
+  judged (`unquoted_call`): the program charges it at the partner's rates,
+  and the module quotes the trade that names none, as a leg does. A few of
+  them took the venue out of routes.
 - A trade whose swap names the pool read-only, its program keeping what
   moves in another account, is judged as any other.
 - A trade on a published pool whose vault is held not on chain counts
@@ -480,6 +511,13 @@ follow [semantic versioning](https://semver.org/).
   bound, five parts were warned, and `index.before`, which sits near its
   bound once the self-check has run a while, came and went every few
   seconds, a verdict told anew in the log each time.
+- A readiness verdict late by a moment stands: `/ready` warns
+  `verdict_late` past a second (`ready::LATE`), and reads red `internal`
+  only past 5 s (`ready::STALE`, 20 turns; it was 4). On a busy machine the
+  task that keeps it waited up to 2.5 s now and then, and every quote asked
+  meanwhile was answered 500 by a router that could quote. A task that
+  panicked reads red at once, where the verdict was to grow stale first if
+  it was the one that keeps it.
 
 ### For whoever builds on the crates, or proves them
 

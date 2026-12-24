@@ -50,10 +50,6 @@ const ONE_Q64: u128 = 1 << 64;
 const POW_EXPONENTS: u32 = 0x80000;
 
 const ARITHMETIC: Refusal = Refusal::Degenerate("the pool's fee does not compute");
-/// Why a swap that gives token b has no quote and no leg while the rate
-/// limiter runs: this module prices none. The program charged it by its
-/// size until the build of slot 484,841,442, which takes the base fee.
-pub(crate) const RATE_LIMITED: &str = "a swap inside the rate limiter's window";
 
 /// **The variable fee** of a volatility accumulator:
 /// `⌈control · (accumulator · bin step)² / 10¹¹⌉`. `None` where the
@@ -398,17 +394,17 @@ impl Tracked {
 }
 
 /// **What a swap is priced on that no clock moves**, worked out once for a
-/// state of the pool: its variable fee, and the fee of each way where it stands still: from
-/// the point a schedule ends at, or a window, and before it on a pool
-/// whose schedule is in price.
+/// state of the pool: its variable fee, and its fee where it stands still:
+/// from the point a schedule ends at, and before it on a pool whose
+/// schedule is in price, or that has none.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Standing {
     /// The point from which the fee is the last one, where there is one,
-    /// and that fee, of a swap that gives token a first.
+    /// and that fee.
     settles: Option<u64>,
-    settled: [Fee; 2],
+    settled: Fee,
     /// The fee before that point, where it does not move.
-    early: Option<[Fee; 2]>,
+    early: Option<Fee>,
 }
 
 /// A fee that stands still.
@@ -416,8 +412,6 @@ pub struct Standing {
 enum Fee {
     /// Over 10⁹.
     At(u64),
-    /// None is told: a swap inside the rate limiter's window.
-    Limited,
     /// It does not compute.
     Fails,
 }
@@ -430,57 +424,47 @@ impl Standing {
 
     pub fn of(pool: &PoolState, terms: &Terms) -> Standing {
         let fee = &pool.base_fee;
-        let (low, high) = fee.second_factor_halves();
+        let (_, high) = fee.second_factor_halves();
         let opens = pool.activation_point;
         let (settles, moves) = match terms.base_fee {
             BaseFeeMode::TimeLinear | BaseFeeMode::TimeExponential => {
                 let lasts = fee.second_factor.checked_mul(u64::from(fee.first_factor));
                 (lasts.and_then(|lasts| opens.checked_add(lasts)), true)
             }
-            BaseFeeMode::RateLimiter => (opens.checked_add(u64::from(low)), false),
+            BaseFeeMode::RateLimiter => (None, false),
             BaseFeeMode::PriceLinear | BaseFeeMode::PriceExponential => {
                 (opens.checked_add(u64::from(high)), false)
             }
         };
-        // The last two are over past their point.
+        // A schedule in price is over past its point.
         let settles = if moves {
             settles
         } else {
             settles.and_then(|last| last.checked_add(1))
         };
-        let at = |current: u64| {
-            [true, false].map(|a_to_b| match numerator(pool, terms, current, a_to_b) {
-                Ok(Some(numerator)) => Fee::At(numerator),
-                Ok(None) => Fee::Limited,
-                Err(_) => Fee::Fails,
-            })
+        let at = |current: u64| match numerator(pool, terms, current) {
+            Ok(numerator) => Fee::At(numerator),
+            Err(_) => Fee::Fails,
         };
         Standing {
             settles,
-            settled: settles.map_or([Fee::Fails; 2], at),
+            settled: settles.map_or(Fee::Fails, at),
             early: (!moves).then(|| at(opens)),
         }
     }
 
     /// [`numerator`] at `current`, from the point the pool opens at on.
     #[inline]
-    fn numerator(
-        &self,
-        pool: &PoolState,
-        terms: &Terms,
-        current: u64,
-        a_to_b: bool,
-    ) -> Result<Option<u64>, Refusal> {
-        let fees = match self.settles {
-            Some(settles) if current >= settles => &self.settled,
-            _ => match &self.early {
+    fn numerator(&self, pool: &PoolState, terms: &Terms, current: u64) -> Result<u64, Refusal> {
+        let fee = match self.settles {
+            Some(settles) if current >= settles => self.settled,
+            _ => match self.early {
                 Some(early) => early,
-                None => return numerator(pool, terms, current, a_to_b),
+                None => return numerator(pool, terms, current),
             },
         };
-        match fees[usize::from(!a_to_b)] {
-            Fee::At(numerator) => Ok(Some(numerator)),
-            Fee::Limited => Ok(None),
+        match fee {
+            Fee::At(numerator) => Ok(numerator),
             Fee::Fails => Err(ARITHMETIC),
         }
     }
@@ -511,15 +495,12 @@ pub fn open_at(pool: &PoolState, terms: &Terms, clock: &Clock) -> Result<u64, Re
     Ok(current)
 }
 
-/// The base fee of a pool that is open at `current`. `Ok(None)` inside the
-/// rate limiter's window, for a swap that gives token b: none is
-/// priced there ([`RATE_LIMITED`]).
-fn base_fee(
-    pool: &PoolState,
-    terms: &Terms,
-    current: u64,
-    a_to_b: bool,
-) -> Result<Option<u64>, Refusal> {
+/// The base fee of a pool that is open at `current`.
+///
+/// The rate limiter limits nothing: the program charged a swap that gives
+/// token b by its size inside the limiter's window until the build of slot
+/// 484,841,442, which takes the base fee there as anywhere.
+fn base_fee(pool: &PoolState, terms: &Terms, current: u64) -> Result<u64, Refusal> {
     let fee = &pool.base_fee;
     let periods = u64::from(fee.first_factor);
     let schedule = |period: u64, exponential: bool| {
@@ -530,32 +511,20 @@ fn base_fee(
             period,
             exponential,
         )
-        .map(Some)
         .ok_or(ARITHMETIC)
     };
-    let (low, high) = fee.second_factor_halves();
     match terms.base_fee {
         BaseFeeMode::TimeLinear | BaseFeeMode::TimeExponential => {
             let frequency = fee.second_factor;
             if frequency == 0 {
-                return Ok(Some(fee.cliff_fee_numerator));
+                return Ok(fee.cliff_fee_numerator);
             }
             let period = current.saturating_sub(pool.activation_point) / frequency;
             schedule(period, terms.base_fee == BaseFeeMode::TimeExponential)
         }
-        BaseFeeMode::RateLimiter => {
-            let (duration, max_fee_bps) = (low, high);
-            let unset =
-                fee.first_factor == 0 && duration == 0 && max_fee_bps == 0 && fee.third_factor == 0;
-            let inside =
-                u128::from(current) <= u128::from(pool.activation_point) + u128::from(duration);
-            if !unset && !a_to_b && inside {
-                return Ok(None);
-            }
-            Ok(Some(fee.cliff_fee_numerator))
-        }
+        BaseFeeMode::RateLimiter => Ok(fee.cliff_fee_numerator),
         BaseFeeMode::PriceLinear | BaseFeeMode::PriceExponential => {
-            let (step_bps, lasts) = (low, high);
+            let (step_bps, lasts) = fee.second_factor_halves();
             let expiry = pool
                 .activation_point
                 .checked_add(u64::from(lasts))
@@ -582,30 +551,17 @@ fn base_fee(
 }
 
 /// **The whole fee a swap is charged at `clock`**, over 10⁹: the base fee
-/// and the variable fee, capped. `Ok(None)` for a swap that gives token
-/// b inside the rate limiter's window, which is not priced.
+/// and the variable fee, capped.
 ///
 /// The refusals are the ones a quote gives for the pool's state: a pool
 /// that is disabled or not open yet, a fee that does not compute.
-pub fn fee_numerator(
-    pool: &PoolState,
-    terms: &Terms,
-    a_to_b: bool,
-    clock: &Clock,
-) -> Result<Option<u64>, Refusal> {
-    numerator(pool, terms, open_at(pool, terms, clock)?, a_to_b)
+pub fn fee_numerator(pool: &PoolState, terms: &Terms, clock: &Clock) -> Result<u64, Refusal> {
+    numerator(pool, terms, open_at(pool, terms, clock)?)
 }
 
 /// [`fee_numerator`] of a pool that is open at `current`.
-fn numerator(
-    pool: &PoolState,
-    terms: &Terms,
-    current: u64,
-    a_to_b: bool,
-) -> Result<Option<u64>, Refusal> {
-    let Some(base) = base_fee(pool, terms, current, a_to_b)? else {
-        return Ok(None);
-    };
+fn numerator(pool: &PoolState, terms: &Terms, current: u64) -> Result<u64, Refusal> {
+    let base = base_fee(pool, terms, current)?;
     let variable = match &pool.dynamic_fee {
         Some(dynamic) => variable_fee(
             dynamic.volatility_accumulator,
@@ -619,7 +575,7 @@ fn numerator(
         .checked_add(u128::from(base))
         .and_then(|sum| u64::try_from(sum).ok())
         .ok_or(ARITHMETIC)?;
-    Ok(Some(whole.min(terms.max_fee_numerator)))
+    Ok(whole.min(terms.max_fee_numerator))
 }
 
 /// What a swap pays or takes, and the fee it was charged.
@@ -725,9 +681,7 @@ impl Swap {
         clock: &Clock,
     ) -> Result<Swap, Refusal> {
         let current = open_at(pool, terms, clock)?;
-        let fee_numerator = standing
-            .numerator(pool, terms, current, a_to_b)?
-            .ok_or(Refusal::Unsupported(RATE_LIMITED))?;
+        let fee_numerator = standing.numerator(pool, terms, current)?;
         let volatility = match &pool.dynamic_fee {
             Some(dynamic) => {
                 Some(Volatility::at(dynamic, pool.sqrt_price, seconds(clock)?).ok_or(ARITHMETIC)?)
@@ -981,9 +935,9 @@ mod tests {
         (pool, Terms::of(&pool).unwrap())
     }
 
-    /// **What stands is what is asked at the clock**: the fee of each way,
-    /// the refusals with it, at the point a pool opens at, about the end of
-    /// its schedule or window and far past it, for every kind of fee.
+    /// **What stands is what is asked at the clock**: the fee, the refusals
+    /// with it, at the point a pool opens at, about the end of its schedule
+    /// or window and far past it, for every kind of fee.
     #[test]
     fn what_stands_is_what_is_asked_at_the_clock() {
         let mut x = 0x9e37_79b9_7f4a_7c15u64;
@@ -993,7 +947,7 @@ mod tests {
             x ^= x << 17;
             x
         };
-        let mut seen = [0u32; 3];
+        let mut seen = [0u32; 2];
         let mut stood = 0;
         for _ in 0..40_000 {
             let (pool, terms) = drawn(&mut next);
@@ -1012,16 +966,10 @@ mod tests {
                 points.extend([end.saturating_sub(1).max(opens), end, end.saturating_add(1)]);
             }
             for current in points {
-                for a_to_b in [true, false] {
-                    let want = numerator(&pool, &terms, current, a_to_b);
-                    let got = standing.numerator(&pool, &terms, current, a_to_b);
-                    assert_eq!(got, want, "{current} {a_to_b} {pool:?}");
-                    seen[match want {
-                        Ok(Some(_)) => 0,
-                        Ok(None) => 1,
-                        Err(_) => 2,
-                    }] += 1;
-                }
+                let want = numerator(&pool, &terms, current);
+                let got = standing.numerator(&pool, &terms, current);
+                assert_eq!(got, want, "{current} {pool:?}");
+                seen[usize::from(want.is_err())] += 1;
                 stood += u32::from(standing.settles.is_some_and(|at| current >= at));
             }
         }

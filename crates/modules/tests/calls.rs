@@ -429,13 +429,22 @@ type Case<'a> = (&'a str, Vec<(Option<Mode>, u64, u64)>, usize);
 /// swaps of `folder`, held to the fills the self-check reads of each as a
 /// feed carries it, every one the decoder's and of `venue`.
 fn held(folder: &str, venue: &str, cases: &[Case<'_>]) {
+    held_as(folder, venue, None, cases);
+}
+
+/// The same, each fill let go for `unquoted`.
+fn held_as(folder: &str, venue: &str, unquoted: Option<Abstain>, cases: &[Case<'_>]) {
     for (name, want, without) in cases {
         let (fills, _) = fills(folder, name);
         let got: Vec<_> = fills
             .iter()
             .map(|(v, f)| {
                 assert_eq!(*v, venue, "{name}");
-                assert_eq!((f.source, f.unquoted), (Source::Decoder, None), "{name}");
+                assert_eq!(
+                    (f.source, f.unquoted),
+                    (Source::Decoder, unquoted),
+                    "{name}"
+                );
                 (f.side, f.amount_in, f.amount_out)
             })
             .collect();
@@ -838,11 +847,13 @@ fn a_routed_virtuals_sale_is_judged_on_its_own_leg() {
 
 /// A buy on a pool called at the top level, and a sale in a route, are
 /// read by the pools' decoder from the event the program logs by calling itself.
+/// Each names a partner, whose rates the module does not quote.
 #[test]
 fn a_sendfun_amm_buy_and_routed_sale_are_read_by_its_decoder() {
-    held(
+    held_as(
         "sendfun-amm",
         dad_venue_sendfun_amm::MODULE.info().name,
+        Some(Abstain::UnquotedCall),
         &[
             (
                 "c49468c250f179e313047255767315f0f0a23f172f5aa91effde400543fc347e",
@@ -892,12 +903,14 @@ fn a_rise_buy_and_sale_alone_and_routed_are_read_by_its_decoder() {
 }
 
 /// A buy on a launch curve and a sale, both in a route, are read by the
-/// curves' decoder from the event the program logs by calling itself.
+/// curves' decoder from the event the program logs by calling itself. Each
+/// names a partner, whose rates the module does not quote.
 #[test]
 fn a_sendfun_launchpad_routed_buy_and_sale_are_read_by_its_decoder() {
-    held(
+    held_as(
         "sendfun-launchpad",
         dad_venue_sendfun_launchpad::MODULE.info().name,
+        Some(Abstain::UnquotedCall),
         &[
             (
                 "99153234607e827061b33882baffb46cfb4847f9811d2db9e68426f318598b83",

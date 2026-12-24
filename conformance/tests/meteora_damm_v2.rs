@@ -22,11 +22,10 @@ use dad_token::address::{
 use dad_token::compute;
 use dad_tx::budget::COMPUTE_UNITS_MOST;
 use dad_tx::ix;
-use dad_venue::{check, Address, Candidate, Leg, Mode, Pool, Refusal, Role, Venue, Walk};
+use dad_venue::{check, Address, Candidate, Mode, Pool, Refusal, Role, Venue, Walk};
 use dad_venue_meteora_damm_v2::accounts::{BaseFeeMode, CollectFeeMode, PoolState};
 use dad_venue_meteora_damm_v2::price::constant_product_sqrt_price;
 use dad_venue_meteora_damm_v2::{program, DammV2Pool, MODULE};
-use solana_instruction::AccountMeta;
 
 const CASES: &str = "meteora-damm-v2-";
 
@@ -759,11 +758,7 @@ fn a_pool_prices_on_what_it_tracks_and_not_on_its_vaults() {
     );
     // Half of every swap, either way.
     for input in [pair.base.mint, pair.quote.mint] {
-        assert_eq!(
-            typed.fee_bps(&input, &fresh.clock()),
-            Ok(Some(5_000)),
-            "{input}"
-        );
+        assert_eq!(typed.fee_bps(&input, &fresh.clock()), Ok(5_000), "{input}");
     }
     // Every size, each way and in each mode, to the atom: half of what a
     // sale of token a earns is the fee, in token b.
@@ -921,11 +916,8 @@ fn a_pool_tells_what_the_program_prices_on_and_charges() {
             // The fee, against the rate the pool tells at the clock: none
             // of the recorded pools is inside a rate limiter's window,
             // where the rate depends on the size.
-            let rate = typed
-                .fee_numerator(&input, &clock)
-                .unwrap()
-                .expect("a rate");
-            let bps = typed.fee_bps(&input, &clock).unwrap().expect("a rate");
+            let rate = typed.fee_numerator(&input, &clock).unwrap();
+            let bps = typed.fee_bps(&input, &clock).unwrap();
             let fee = u128::from(quoted.fee_amount);
             let taken_on = if quoted.fee_mint == input {
                 // What reached the vault of the input.
@@ -1061,8 +1053,7 @@ fn a_fee_schedule_steps_down_with_the_clock() {
             let fee = DammV2Pool::at(key, &bench.chain())
                 .unwrap()
                 .fee_numerator(&input, &bench.clock())
-                .unwrap()
-                .expect("a schedule in time does not depend on the size");
+                .unwrap();
             (fee, each_way(name, &case, &bench))
         };
         let mut fees = Vec::new();
@@ -1109,7 +1100,7 @@ fn a_fee_schedule_steps_down_with_the_clock() {
         let typed = DammV2Pool::at(key, &bench.chain()).unwrap();
         assert_eq!(
             typed.fee_numerator(&input, &bench.clock()),
-            Ok(Some(fees[0])),
+            Ok(fees[0]),
             "{name}"
         );
         ran_all += each_way(name, &case, &bench);
@@ -1148,7 +1139,6 @@ fn a_fee_schedule_in_price_steps_down_as_the_price_rises() {
             DammV2Pool::at(key, &bench.chain())
                 .unwrap()
                 .fee_numerator(&input, &bench.clock())
-                .unwrap()
                 .unwrap()
         };
         // The price the pool was made at, written so that the price now
@@ -1302,7 +1292,6 @@ fn a_dynamic_fee_follows_the_swaps_and_the_clock() {
                     DammV2Pool::at(key, &bench.chain())
                         .unwrap()
                         .fee_numerator(&input, &bench.clock())
-                        .unwrap()
                         .unwrap(),
                 );
                 held(name, &case, &mut bench, &input, amount, Mode::ExactIn);
@@ -1412,173 +1401,136 @@ fn a_pool_that_is_disabled_or_not_open_yet_is_refused_by_both() {
     assert_eq!(refused, 20);
 }
 
-/// **Inside the rate limiter's window a swap that gives token b has no
-/// quote and no leg.** The window is written open at the bench's point.
-/// The swaps that give token a are charged the base fee, there as outside
-/// it, and pay the quote to the atom; at the point after the window, both
-/// ways do.
+/// **The rate limiter limits nothing**: a swap that gives token b inside its
+/// window is charged the base fee, as one that gives token a and as any
+/// after it, and pays the quote to the atom. The window is written open at
+/// the bench's point; the swaps run at that point, at the window's last and
+/// at the one after, in each mode, under the reference amount, an atom each
+/// side of it, on it and many times over it. The quote is the one outside
+/// the window.
 ///
-/// The module declines them still, though the program charges them no more
-/// than the base fee since the build of slot 484,841,442. The leg the
-/// module builds outside the window, sent inside it, pays the same to the
-/// atom, under the limiter's reference amount and far over it, where the
-/// build before took a fee that grew with the size. It runs with the
-/// instructions sysvar named as a fifteenth account and without, before a
-/// swap of the same pool in the same transaction and after one: that build
-/// asked for the sysvar.
+/// The build before that of slot 484,841,442 took a fee that grew with the
+/// size past the reference amount, and took such a swap only with the
+/// instructions sysvar as a fifteenth account and no other instruction on
+/// the pool before it. The leg names none, and runs before a swap of the
+/// pool in the same transaction and after one.
+///
+/// Red with any part of the size charged: the program would pay less.
 #[test]
-fn the_rate_limiter_leaves_no_quote_to_the_swaps_it_charges() {
+fn the_rate_limiter_charges_the_base_fee_inside_its_window() {
     let name = "meteora-damm-v2-rate-limiter";
     let (_, case, fresh) = recorded(name).remove(0);
     let key = pool_of(&case);
     let on_chain = state(&fresh, &key);
     assert_eq!(on_chain.base_fee.mode, 2);
-    let (duration, _) = on_chain.base_fee.second_factor_halves();
+    let (duration, highest) = on_chain.base_fee.second_factor_halves();
+    let reference = on_chain.base_fee.third_factor;
+    assert!(on_chain.base_fee.first_factor > 0 && highest > 0 && duration > 0);
     let clock = fresh.clock();
     assert_eq!(on_chain.activation_type, 1, "{name}: counted in seconds");
     let now = clock.unix_timestamp as u64;
-    let pair = open(&fresh, &case).pair();
+    let pool = open(&fresh, &case);
+    let pair = pool.pair();
     let typed = |bench: &Bench| DammV2Pool::at(key, &bench.chain()).unwrap();
-    // As recorded, the window is long over: the base fee both ways.
+    // As recorded, the window is long over.
     let flat = typed(&fresh)
         .fee_numerator(&pair.quote.mint, &clock)
         .unwrap();
-    assert!(flat.is_some());
     assert_eq!(each_way(name, &case, &fresh), 2);
 
     let mut inside = fresh.clone();
     write(&mut inside, &key, 472, &now.to_le_bytes());
-    let mut last = inside.clone();
-    set_clock(
-        &mut last,
-        clock.slot,
-        clock.unix_timestamp + i64::from(duration),
-    );
-    let mut after = inside.clone();
-    set_clock(
-        &mut after,
-        clock.slot,
-        clock.unix_timestamp + i64::from(duration) + 1,
-    );
-    for bench in [&inside, &last] {
-        let pool = open(bench, &case);
-        let limited = typed(bench);
-        assert_eq!(
-            limited.fee_numerator(&pair.quote.mint, &bench.clock()),
-            Ok(None)
-        );
-        assert_eq!(limited.fee_bps(&pair.quote.mint, &bench.clock()), Ok(None));
-        assert_eq!(
-            limited.fee_numerator(&pair.base.mint, &bench.clock()),
-            Ok(flat)
-        );
-        for mode in [Mode::ExactIn, Mode::ExactOut] {
-            let quoted = quote(
-                bench,
-                &*pool,
-                &pair.quote.mint,
-                1_000_000,
-                mode,
-                Walk::WIDEST,
+    let at = |seconds: u32| {
+        let mut bench = inside.clone();
+        let then = clock.unix_timestamp + i64::from(seconds);
+        set_clock(&mut bench, clock.slot, then);
+        bench
+    };
+    let ask = |bench: &Bench, input: &Address, amount: u64, mode: Mode| {
+        quote(
+            bench,
+            &*open(bench, &case),
+            input,
+            amount,
+            mode,
+            Walk::WIDEST,
+        )
+    };
+    let largest = *LADDER
+        .iter()
+        .rev()
+        .find(|amount| ask(&fresh, &pair.quote.mint, **amount, Mode::ExactIn).is_ok())
+        .unwrap();
+    assert!(1_000_000 < reference && reference * 5 < largest);
+    let gives_b = [
+        1_000_000,
+        reference - 1,
+        reference,
+        reference + 1,
+        reference * 2,
+        largest,
+    ];
+    let mut ran = 0;
+    for bench in [at(0), at(duration), at(duration + 1)] {
+        for side in [&pair.quote, &pair.base] {
+            assert_eq!(
+                typed(&bench).fee_numerator(&side.mint, &bench.clock()),
+                Ok(flat)
             );
-            assert!(matches!(quoted, Err(Refusal::Unsupported(_))), "{quoted:?}");
         }
-        let req = request(bench, &*pool, &pair.quote.mint, 1_000_000, 1, Mode::ExactIn);
-        assert!(pool.leg(&req, &bench.chain(), &bench.clock()).is_err());
-        // The other way trades, at the base fee.
-        assert_eq!(each_way(name, &case, bench), 1);
+        for amount in gives_b {
+            // The same swap each way about: what it pays asked for, and what
+            // that pays given back.
+            let out = ask(&bench, &pair.quote.mint, amount, Mode::ExactIn)
+                .unwrap()
+                .amount;
+            for (input, amount, mode) in [
+                (pair.quote.mint, amount, Mode::ExactIn),
+                (pair.quote.mint, out, Mode::ExactOut),
+                (pair.base.mint, out, Mode::ExactIn),
+            ] {
+                assert_eq!(
+                    ask(&bench, &input, amount, mode),
+                    ask(&fresh, &input, amount, mode),
+                    "{amount} of {input}, {mode:?}"
+                );
+                held(name, &case, &mut bench.clone(), &input, amount, mode);
+                ran += 1;
+            }
+        }
     }
-    // The module's legs, built outside the window: a swap that gives
-    // token b, and one that gives token a.
-    let pool = open(&fresh, &case);
-    let (amount_a, _) = priced(&fresh, &*pool, &pair.base.mint).unwrap();
-    let legs = [(pair.quote.mint, 1_000_000), (pair.base.mint, amount_a)].map(|(input, amount)| {
-        let req = request(&fresh, &*pool, &input, amount, 0, Mode::ExactIn);
-        pool.leg(&req, &fresh.chain(), &fresh.clock()).unwrap()
+    assert_eq!(ran, 3 * 6 * 3);
+
+    // Beside another swap of the pool in one transaction, on either side.
+    let sold = ask(&inside, &pair.quote.mint, largest, Mode::ExactIn)
+        .unwrap()
+        .amount;
+    let legs = [(pair.quote.mint, largest), (pair.base.mint, sold)].map(|(input, amount)| {
+        let req = request(&inside, &*pool, &input, amount, 0, Mode::ExactIn);
+        pool.leg(&req, &inside.chain(), &inside.clock()).unwrap()
     });
-    let [gives_b, gives_a] = &legs;
-    let mut with_sysvar = gives_b.clone();
-    with_sysvar
-        .swap
-        .accounts
-        .push(AccountMeta::new_readonly(INSTRUCTIONS_SYSVAR, false));
-    let funded = || {
+    for [first, second] in [[&legs[0], &legs[1]], [&legs[1], &legs[0]]] {
+        assert!(first
+            .swap
+            .accounts
+            .iter()
+            .all(|a| a.pubkey != INSTRUCTIONS_SYSVAR));
         let mut bench = inside.clone();
         let trader = bench.trader;
-        for (side, amount) in [(&pair.quote, 1_000_000), (&pair.base, amount_a)] {
+        for (side, amount) in [(&pair.quote, largest), (&pair.base, sold)] {
             bench
                 .fund(&trader, &side.mint, &side.token_program, amount)
                 .unwrap();
         }
-        bench.create_token_accounts(gives_b).unwrap();
+        bench.create_token_accounts(&legs[0]).unwrap();
         bench
-    };
-    funded()
-        .run(gives_b)
-        .unwrap_or_else(|why| panic!("the leg as built: {why}"));
-    funded()
-        .run(&with_sysvar)
-        .unwrap_or_else(|why| panic!("with the sysvar: {why}"));
-    // Under the reference amount and far over it, what it pays inside the
-    // window is what it pays outside.
-    let largest = LADDER
-        .into_iter()
-        .rev()
-        .find(|amount| {
-            quote(
-                &fresh,
-                &*pool,
-                &pair.quote.mint,
-                *amount,
-                Mode::ExactIn,
-                Walk::WIDEST,
-            )
-            .is_ok()
-        })
-        .unwrap();
-    let reference = on_chain.base_fee.third_factor;
-    assert!(1_000_000 < reference && reference * 5 < largest);
-    for amount in [1_000_000, largest] {
-        let req = request(&fresh, &*pool, &pair.quote.mint, amount, 0, Mode::ExactIn);
-        let leg = pool.leg(&req, &fresh.chain(), &fresh.clock()).unwrap();
-        let [outside, within] = [&fresh, &inside].map(|bench| {
-            let mut bench = bench.clone();
-            let trader = bench.trader;
-            bench
-                .fund(&trader, &pair.quote.mint, &pair.quote.token_program, amount)
-                .unwrap();
-            let ran = bench.run(&leg).unwrap_or_else(|why| panic!("{why}"));
-            let held =
-                dad_token::pda::ata(&trader, &pair.base.token_program, &pair.base.mint).unwrap();
-            ran.token_delta(&held)
-        });
-        assert!(outside > 0);
-        assert_eq!(within, outside, "{amount} inside the window");
+            .send(&[
+                ix::compute_unit_limit(COMPUTE_UNITS_MOST),
+                first.swap.clone(),
+                second.swap.clone(),
+            ])
+            .unwrap_or_else(|why| panic!("two swaps of the pool: {why}"));
     }
-    let both = |first: &Leg, second: &Leg| {
-        funded().send(&[
-            ix::compute_unit_limit(COMPUTE_UNITS_MOST),
-            first.swap.clone(),
-            second.swap.clone(),
-        ])
-    };
-    both(gives_a, &with_sysvar).unwrap_or_else(|why| panic!("after a swap of the pool: {why}"));
-    both(&with_sysvar, gives_a).unwrap_or_else(|why| panic!("before a swap of the pool: {why}"));
-    assert_eq!(
-        typed(&after).fee_numerator(&pair.quote.mint, &after.clock()),
-        Ok(flat)
-    );
-    assert_eq!(each_way(name, &case, &after), 2);
-    // A limiter with nothing set limits nothing, inside its window too:
-    // the base fee both ways, to the atom.
-    let mut unset = inside.clone();
-    write(&mut unset, &key, 22, &[0; 2]);
-    write(&mut unset, &key, 24, &[0; 16]);
-    assert_eq!(
-        typed(&unset).fee_numerator(&pair.quote.mint, &unset.clock()),
-        Ok(flat)
-    );
-    assert_eq!(each_way(name, &case, &unset), 2);
 }
 
 /// **The module registers beside the others**, and a pool's account is
@@ -2369,7 +2321,7 @@ fn an_exponential_schedule_is_the_programs_power_to_the_atom() {
     let typed = DammV2Pool::at(key, &written.chain()).unwrap();
     assert_eq!(
         typed.fee_numerator(&pair.quote.mint, &written.clock()),
-        Ok(Some(27_666_131)),
+        Ok(27_666_131),
         "{name}"
     );
     assert_eq!(each_way(name, &case, &written), 2, "{name}");

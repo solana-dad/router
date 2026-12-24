@@ -46,8 +46,8 @@
 //! - Turned off in the program's build, whatever the state, and so no pair
 //!   here: hyUSD for a leveraged token and back, and hyloSOL, on every way.
 //! - `inactive`: a pair paused, or whose yield is not taken yet this epoch
-//!   (the first swap of a keeper's takes it); a price of Pyth's too old or
-//!   too wide; hyUSD not minted under the ratio the venue sets.
+//!   (the first swap of a keeper's takes it); a price of Pyth's too old, or
+//!   that will be a second from now, or too wide; hyUSD not minted under the ratio the venue sets.
 //! - `no_depth`: more hyUSD than the ratio leaves room for, or than an epoch
 //!   may still mint or redeem; hyUSD redeemed where the ratio is over 1.5.
 
@@ -68,7 +68,7 @@ use dad_venue::{
     ProgramBuild, Refusal, Role, Row, SignerBound, Venue, VenueId, Watch,
 };
 
-pub use pool::HyloPool;
+pub use pool::{HyloPool, PRICE_ENDS};
 
 use accounts::{Hylo, Pair, Price, Staked, Usdc};
 use pool::Trades;

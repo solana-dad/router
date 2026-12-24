@@ -91,9 +91,10 @@ pub struct Fill {
 /// of; those the module's quote does not price (a hop the program runs
 /// for another program, on another rule); those that name a cut of their
 /// own on top of the venue's fees (`surcharged`), which the module's quote
-/// does not price where it is more than nothing; and the programs that,
-/// calling the venue's, trade on a rule the module does not quote. A swap
-/// in none of the lists is judged on either side.
+/// does not price where it is more than nothing; the programs that,
+/// calling the venue's, trade on a rule the module does not quote; and
+/// the account that names whose rates a trade is charged at (`partner`).
+/// A swap in none of the lists is judged on either side.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct SwapCalls {
     pub exact_in: &'static [&'static [u8]],
@@ -107,6 +108,19 @@ pub struct SwapCalls {
     /// module does not quote ([`Abstain::UnquotedCall`]).
     pub surcharged: &'static [Named],
     pub unquoted_routes: &'static [Address],
+    /// Where every call of the program names a partner whose own rates it
+    /// is charged at, and the module quotes the trade that names none: a
+    /// call that names one is not the module's to quote
+    /// ([`Abstain::UnquotedCall`]).
+    pub partner: Option<Partner>,
+}
+
+/// **The account a program's swaps name their partner in**: its place
+/// among the accounts of the call, and the address that says none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Partner {
+    pub at: usize,
+    pub none: Address,
 }
 
 /// **A swap that says its side in one byte of its data**, past its first
@@ -199,6 +213,20 @@ impl SwapCalls {
         route
             .filter(|r| self.unquoted_routes.contains(r))
             .map(|_| Abstain::UnquotedRoute)
+    }
+
+    /// Whether `swap`, a call of `tx`, names a partner whose rates the
+    /// module does not quote ([`SwapCalls::partner`]). A call of none of
+    /// the lists, or too short to name one, says nothing.
+    pub fn partnered(&self, tx: &TxSeen, swap: &dad_source::IxSeen) -> bool {
+        self.partner.is_some_and(|partner| {
+            self.names(&swap.data)
+                && swap
+                    .accounts
+                    .get(partner.at)
+                    .and_then(|key| tx.keys.get(usize::from(*key)))
+                    .is_some_and(|key| *key != partner.none)
+        })
     }
 }
 
@@ -784,7 +812,11 @@ pub fn stated(
     };
     (
         calls_of.side(&swap.data),
-        calls_of.unquoted(&swap.data, route),
+        calls_of.unquoted(&swap.data, route).or_else(|| {
+            calls_of
+                .partnered(tx, swap)
+                .then_some(Abstain::UnquotedCall)
+        }),
     )
 }
 
@@ -1933,6 +1965,47 @@ mod tests {
         assert!(calls.names(&data(5_000)));
     }
 
+    /// **A call that names a partner** is not the module's to quote, for it
+    /// is charged at the partner's rates: one that names none is, and one
+    /// too short to say, or of none of the lists, says nothing.
+    #[test]
+    fn a_call_that_names_a_partner_is_not_quoted() {
+        let none = Address::default();
+        let calls = SwapCalls {
+            exact_in: &[&[1, 1]],
+            partner: Some(Partner { at: 2, none }),
+            ..SwapCalls::default()
+        };
+        let venue = IDENTITY.programs[0];
+        let tx = |data: Vec<u8>, accounts: Vec<u8>| TxSeen {
+            signature: [3; 64],
+            slot: 10,
+            index: 0,
+            ok: true,
+            keys: vec![address("payer"), address("partner"), none, venue],
+            writable: vec![true, false, false, false],
+            signers: None,
+            instructions: vec![IxSeen {
+                program: 3,
+                accounts,
+                data,
+                outer: 0,
+                inner: None,
+                stack_height: Some(1),
+            }],
+            balances: vec![],
+        };
+        let said = |data, accounts| stated(&tx(data, accounts), 0, None, &venue, &calls);
+        let pinned = Some(Mode::ExactIn);
+        assert_eq!(said(vec![1, 1], vec![0, 0, 2]), (pinned, None));
+        assert_eq!(
+            said(vec![1, 1], vec![0, 0, 1]),
+            (pinned, Some(Abstain::UnquotedCall))
+        );
+        assert_eq!(said(vec![1, 1], vec![1, 1]), (pinned, None), "cut short");
+        assert_eq!(said(vec![2, 1], vec![0, 0, 1]), (None, None));
+    }
+
     /// **What a module says of its swaps**: the side each pins, and the
     /// calls and routes its quote does not price; the route is the
     /// top-level instruction's program where it is not the swap's own,
@@ -1949,6 +2022,7 @@ mod tests {
             unquoted: &[&[3]],
             surcharged: &[],
             unquoted_routes: &[ROUTE],
+            partner: None,
         };
         let ix = |program: u8, data: Vec<u8>, inner: Option<u16>| IxSeen {
             program,

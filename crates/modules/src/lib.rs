@@ -24,7 +24,7 @@
 #![forbid(unsafe_code)]
 #![doc(test(attr(forbid(unsafe_code))))]
 
-use dad_router::{Module, Named, SideByte, SwapCalls};
+use dad_router::{Module, Named, Partner, SideByte, SwapCalls};
 
 /// **Every public module**, in the order of their folders under `venues/`,
 /// each with its decoder where its folder has one: what the self-check
@@ -261,6 +261,7 @@ const NONE: SwapCalls = SwapCalls {
     unquoted: &[],
     surcharged: &[],
     unquoted_routes: &[],
+    partner: None,
 };
 
 /// **A launch curve's `buy_token` and `sell_token`**: each pins its
@@ -778,6 +779,7 @@ const CURVES: SwapCalls = {
         unquoted: &[&d::MULTI_HOP_CURVE_SWAP],
         surcharged: &[],
         unquoted_routes: &[dad_venue_pumpfun::program::MAYHEM_PROGRAM],
+        partner: None,
     }
 };
 
@@ -801,6 +803,7 @@ const CURVE_POOLS: SwapCalls = {
         unquoted: &[&d::MULTI_HOP_SWAP],
         surcharged: &[],
         unquoted_routes: &[dad_venue_pumpfun::program::MAYHEM_PROGRAM],
+        partner: None,
     }
 };
 
@@ -834,22 +837,32 @@ const RISE: SwapCalls = SwapCalls {
 };
 
 /// **A pool's `buy_exact_in` and `sell_exact_in`**: their input is
-/// pinned. The module builds no exact-out trade.
+/// pinned. The module builds no exact-out trade, and quotes the one that
+/// names no partner: a partner's is charged at the partner's rates.
 const SENDFUN_AMM: SwapCalls = SwapCalls {
     exact_in: &[
         &dad_venue_sendfun_amm::program::instruction::BUY_EXACT_IN,
         &dad_venue_sendfun_amm::program::instruction::SELL_EXACT_IN,
     ],
+    partner: Some(Partner {
+        at: dad_venue_sendfun_amm::program::PARTNER_AT,
+        none: dad_venue_sendfun_amm::program::NO_PARTNER,
+    }),
     ..NONE
 };
 
 /// **A launch curve's `buy_exact_in` and `sell_exact_in`**: their input
-/// is pinned. The module builds no exact-out trade.
+/// is pinned. The module builds no exact-out trade, and quotes the one
+/// that names no partner: a partner's is charged at the partner's rates.
 const SENDFUN_LAUNCHPAD: SwapCalls = SwapCalls {
     exact_in: &[
         &dad_venue_sendfun_launchpad::program::instruction::BUY_EXACT_IN,
         &dad_venue_sendfun_launchpad::program::instruction::SELL_EXACT_IN,
     ],
+    partner: Some(Partner {
+        at: dad_venue_sendfun_launchpad::program::PARTNER_AT,
+        none: dad_venue_sendfun_launchpad::program::NO_PARTNER,
+    }),
     ..NONE
 };
 

@@ -31,12 +31,12 @@ use dad_search::market::{
 };
 use dad_search::route::{self, judge, Ask, Buildable, Route, Scratch, Shape, VenueSet};
 use dad_store::{Class, Origin, UnitId};
-use dad_testkit::accounts::{address, token_account, Chain};
+use dad_testkit::accounts::{address, token_account, Chain, Mint};
 use dad_testkit::vaults::VaultsSpec;
 use dad_testkit::walk::{array_of, Bin, WalkSpec};
 use dad_testkit::{KIT_VAULTS, KIT_WALK};
 use dad_token::address::CLOCK_SYSVAR;
-use dad_token::address::TOKEN_PROGRAM;
+use dad_token::address::{TOKEN_2022_PROGRAM, TOKEN_PROGRAM};
 use dad_venue::{
     Account, Accounts, Address, Candidate, Clock, Decline, Held, Info, Leg, LegReq, Mode, Named,
     Pair, Pool, Query, Quoted, Refusal, Registry, Role, Row, Venue, Walk,
@@ -138,6 +138,56 @@ impl Venue for FarWalk {
     }
 }
 
+/// **The kit's vaults, those a pool says are shared held by value**: read
+/// at each quote, and named by nothing (a feed of a price, a program's own
+/// account of its fees).
+struct Unnamed;
+
+struct UnnamedPool(Arc<dyn Pool>);
+
+impl Pool for UnnamedPool {
+    fn info(&self) -> &'static Info {
+        self.0.info()
+    }
+    fn key(&self) -> Address {
+        self.0.key()
+    }
+    fn pair(&self) -> Pair {
+        self.0.pair()
+    }
+    fn reads(&self, input: &Address, walk: Walk, accounts: &dyn Accounts) -> Vec<Address> {
+        self.0.reads(input, walk, accounts)
+    }
+    fn quote(&self, q: &Query<'_>) -> Result<Quoted, Refusal> {
+        self.0.quote(q)
+    }
+    fn at_spot(&self, q: &Query<'_>) -> Result<u64, Refusal> {
+        self.0.at_spot(q)
+    }
+    fn leg(&self, req: &LegReq, accounts: &dyn Accounts, clock: &Clock) -> Result<Leg, Decline> {
+        self.0.leg(req, accounts, clock)
+    }
+}
+
+impl Venue for Unnamed {
+    fn info(&self) -> &'static Info {
+        KIT_VAULTS.info()
+    }
+    fn names(&self, role: Role, data: &[u8]) -> Option<Named> {
+        KIT_VAULTS.names(role, data)
+    }
+    fn trading(&self, role: Role, data: &[u8]) -> Option<bool> {
+        KIT_VAULTS.trading(role, data)
+    }
+    fn open(&self, at: &Candidate, accounts: &dyn Accounts) -> Result<Arc<dyn Pool>, Refusal> {
+        let pool = KIT_VAULTS.open(at, accounts)?;
+        Ok(Arc::new(UnnamedPool(pool)))
+    }
+    fn row(&self) -> Row {
+        KIT_VAULTS.row()
+    }
+}
+
 fn registry() -> Arc<Registry> {
     Arc::new(Registry::new([&FAR_WALK as &'static dyn Venue, &KIT_VAULTS]).unwrap())
 }
@@ -155,6 +205,17 @@ fn parts(state: u64, notes: u64) -> (Arc<Store>, Arc<Index>, Arc<MemoryDirectory
 
 /// [`parts`], the store of `shards` shards, the index set with `settings`.
 fn parts_of(
+    state: u64,
+    notes: u64,
+    shards: u32,
+    settings: &IndexSettings,
+) -> (Arc<Store>, Arc<Index>, Arc<MemoryDirectory>, Arc<Ledger>) {
+    parts_in(registry(), state, notes, shards, settings)
+}
+
+/// [`parts_of`], the venues those of `registry`.
+fn parts_in(
+    registry: Arc<Registry>,
     state: u64,
     notes: u64,
     shards: u32,
@@ -191,7 +252,7 @@ fn parts_of(
     let dir = Arc::new(MemoryDirectory::new(Arc::new(notes), ids[0]));
     let store = Arc::new(Store::new(ledger.clone(), &[], shards));
     let index = Index::new(
-        registry(),
+        registry,
         store.clone(),
         ledger.clone(),
         dir.clone(),
@@ -1560,6 +1621,264 @@ fn a_pool_asleep_that_stops_moves_its_mints_epochs() {
     assert_eq!(epochs(&index), now, "as it was: nothing moves");
 }
 
+/// **What a pool never opened is said to pay at most follows every
+/// account it reads.** Listed asleep for want of room, one of its vaults
+/// then doubles, written alone, held by value or shared by many pools: at
+/// each step, what it is said to pay is at least what it pays, or not
+/// known (red: its account alone marked it, and the vault's old answer
+/// stood below what the pool paid, so a search passed it over).
+#[test]
+fn what_a_pool_with_no_room_pays_at_most_follows_the_accounts_it_reads() {
+    for (shared, rates) in [(false, false), (true, false), (false, true), (true, true)] {
+        let settings = IndexSettings {
+            rates,
+            ..IndexSettings::default()
+        };
+        let (store, index, _, ledger) = parts_of(1, 1 << 20, 4, &settings);
+        let mut w = store.writer().unwrap();
+        let mut f = index.follower().unwrap();
+        let mut chain = Chain::new();
+        let (base, quote) = (mint(1), mint(2));
+        let a = VaultsSpec::new(
+            address("forget pool never opened"),
+            base,
+            quote,
+            [1_000_000_000, 1_000_000_000],
+        )
+        .shared(shared);
+        // Shared, its vaults are held for the pool beside it that names them.
+        let s = a.state;
+        let mut keys = keys_of(&a);
+        if shared {
+            let beside = VaultsSpec::new(
+                address("forget pool beside it"),
+                base,
+                quote,
+                [1_000_000_000, 1_000_000_000],
+            )
+            .vaults(s.base_vault, s.quote_vault);
+            keys.insert(1, beside.put(&mut chain));
+        }
+        a.put(&mut chain);
+        timed(&mut w, &mut f, &mut chain, &keys, 100);
+        let from = index.mint(&base).unwrap();
+        let amount = 10_000;
+        let most = |index: &Index| Market::spot(index, PoolId(0), from).ceiling(amount);
+        let pays = priced(&chain, a.key, base, amount);
+        let first = most(&index);
+        assert!(
+            first.is_some_and(|most| most >= pays),
+            "shared {shared}, rates {rates}: {first:?} < {pays}"
+        );
+        for (slot, held) in [
+            (101, 2_000_000_000),
+            (102, 1_000_000_000),
+            (103, 4_000_000_000),
+        ] {
+            let vault = token_account(&s.quote, &a.key, held, &TOKEN_PROGRAM);
+            chain.put(s.quote_vault, vault);
+            feed(&mut w, &mut f, &chain, &[s.quote_vault], slot);
+            let pays = priced(&chain, a.key, base, amount);
+            let said = format!("shared {shared}, rates {rates}, slot {slot}");
+            let most = most(&index);
+            assert!(
+                most.is_none_or(|most| most >= pays),
+                "{said}: {most:?} < {pays}"
+            );
+            assert!(shared || most.is_some(), "{said}: its own, opened again");
+            assert_eq!(part(&ledger, "index.states").0, 0, "{said}: asleep");
+        }
+    }
+}
+
+/// **An account many pools asleep are priced from opens a few of them
+/// again a slot, however often it is written**: 300 pools with no room hold
+/// the same two vaults, one written alone at every slot, twice in each. No
+/// slot opens more than 64 again, none is ever said to pay less than it
+/// does, each has its turn; and once the vault rests, what each pays is
+/// known within the slots it takes to open them all (red: each write opened
+/// all 300 at its boundary).
+#[test]
+fn an_account_many_pools_asleep_read_opens_a_few_again_a_slot() {
+    const POOLS: usize = 300;
+    const A_SLOT: usize = 64;
+    let (store, index, _, ledger) = parts(1, 1 << 20);
+    let mut w = store.writer().unwrap();
+    let mut f = index.follower().unwrap();
+    let mut chain = Chain::new();
+    let (base, quote) = (mint(1), mint(2));
+    let spec = |n: usize| {
+        let key = address(&format!("forget pool of one vault {n}"));
+        VaultsSpec::new(key, base, quote, [1 << 30, 1 << 30])
+    };
+    let s = spec(0).state;
+    let mut keys = keys_of(&spec(0));
+    for n in 0..POOLS {
+        let pool = spec(n).vaults(s.base_vault, s.quote_vault);
+        keys.push(pool.put(&mut chain));
+    }
+    timed(&mut w, &mut f, &mut chain, &keys, 100);
+    let from = index.mint(&base).unwrap();
+    let amount = 10_000;
+    // The pools whose ceiling is known, each held to what it pays now.
+    let known = |chain: &Chain| {
+        let pays = priced(chain, spec(0).key, base, amount);
+        let mosts = (0..POOLS as u32)
+            .filter_map(|n| Market::spot(&*index, PoolId(n), from).ceiling(amount));
+        mosts.inspect(|most| assert!(*most >= pays)).count()
+    };
+    assert_eq!(known(&chain), POOLS);
+    let mut held = 1u64 << 30;
+    for slot in 101..111 {
+        let mut opened = 0;
+        for _ in 0..2 {
+            held += 1 << 28;
+            let vault = token_account(&s.quote, &spec(0).key, held, &TOKEN_PROGRAM);
+            chain.put(s.quote_vault, vault);
+            feed(&mut w, &mut f, &chain, &[s.quote_vault], slot);
+            opened += known(&chain);
+        }
+        assert_eq!(opened, A_SLOT, "slot {slot}");
+    }
+    let turns = (POOLS.div_ceil(A_SLOT)) as u64;
+    for slot in 111..111 + turns {
+        feed(&mut w, &mut f, &chain, &[], slot);
+    }
+    assert_eq!(known(&chain), POOLS, "each had its turn");
+    assert_eq!(part(&ledger, "index.states").0, 0, "asleep");
+}
+
+/// **A pool asleep priced from accounts another pool wanted first is told
+/// their writes once the store forgot that pool**: it wants them itself, as
+/// a pool published does; held by value or read live, the other forgotten
+/// open or closed on chain first (red: they went with the other, no write
+/// of them was told, and its ceiling stayed a quarter of what it paid).
+#[test]
+fn a_pool_asleep_keeps_the_accounts_it_is_priced_from() {
+    for (closed, live) in [(false, false), (true, false), (false, true), (true, true)] {
+        let said = format!("closed {closed}, live {live}");
+        let registry = match live {
+            true => registry(),
+            false => Arc::new(Registry::new([&Unnamed as &'static dyn Venue]).unwrap()),
+        };
+        let (store, index, _, _) = parts_in(registry, 1, 1 << 20, 4, &IndexSettings::default());
+        let mut w = store.writer().unwrap();
+        let mut f = index.follower().unwrap();
+        let mut chain = Chain::new();
+        let (base, quote) = (mint(1), mint(2));
+        let spec = |name: &str| VaultsSpec::new(address(name), base, quote, [1 << 30, 1 << 30]);
+        // The store tells of a pool forgotten by the first address of what
+        // goes with it: not one of the vaults, which reaches who reads it.
+        let wants = (0..)
+            .map(|n| spec(&format!("forget pool that wants {n}")).shared(!live))
+            .find(|p| p.key < p.state.base_vault.min(p.state.quote_vault))
+            .unwrap();
+        let s = wants.state;
+        let asleep = spec("forget pool that sleeps")
+            .shared(true)
+            .vaults(s.base_vault, s.quote_vault);
+        wants.put(&mut chain);
+        asleep.put(&mut chain);
+        timed(&mut w, &mut f, &mut chain, &[wants.key, base, quote], 100);
+        // Asked for by a reader, published whatever the room.
+        drop(index.pool(PoolId(0)));
+        feed(&mut w, &mut f, &chain, &[], 101);
+        let vaults = [s.base_vault, s.quote_vault];
+        feed(&mut w, &mut f, &chain, &vaults, 102);
+        // The oldest goes first, a step at a time: the pool that wants.
+        let mut slot = 100 + 64 * 40;
+        timed(&mut w, &mut f, &mut chain, &[asleep.key, base, quote], slot);
+        let from = index.mint(&base).unwrap();
+        let amount = 10_000;
+        let most = || Market::spot(&*index, PoolId(1), from).ceiling(amount);
+        assert!(most().is_some(), "{said}");
+        if closed {
+            slot += 1;
+            let gone = Account {
+                lamports: 0,
+                data: Vec::new().into(),
+                ..wants.account()
+            };
+            put_one(&mut w, &mut f, wants.key, &gone, slot);
+            f.boundary(&mut w);
+        }
+        loop {
+            let gone = sweep(&mut w, &mut f, 1);
+            assert!(!gone.is_empty(), "{said}: the sweep went dry");
+            let whole = |v: &Evicted| v.unit == UnitId(0) && v.class == Class::Own;
+            if gone.iter().any(whole) {
+                break;
+            }
+        }
+        assert!(index.census().pool(&asleep.key).is_some(), "{said}");
+        let vault = token_account(&s.quote, &wants.key, 1 << 32, &TOKEN_PROGRAM);
+        chain.put(s.quote_vault, vault);
+        feed(&mut w, &mut f, &chain, &[s.quote_vault], slot + 1);
+        // Read live, not known since the write; by value, opened again.
+        let (most, pays) = (most(), priced(&chain, asleep.key, base, amount));
+        assert!(
+            most.is_none_or(|most| most >= pays),
+            "{said}: {most:?} < {pays}"
+        );
+        assert!(live || most.is_some(), "{said}: held for it");
+    }
+}
+
+/// **A busy mint's rates are never under what a pool asleep pays while it
+/// waits its turn to be opened again**: 300 pools of a busy mint, each with
+/// a coin of its own, are priced from one account, which moves so that each
+/// pays four times what it did; from the next slot on every rate holds
+/// (red: the ceilings went and the rates stayed, for as many slots as the
+/// line was long).
+#[test]
+fn the_rates_let_go_of_the_pools_asleep_that_wait_their_turn() {
+    const POOLS: usize = 300;
+    let settings = IndexSettings {
+        rates: true,
+        ..IndexSettings::default()
+    };
+    let (store, index, _, _) = parts_of(1, 1 << 20, 4, &settings);
+    let mut w = store.writer().unwrap();
+    let mut f = index.follower().unwrap();
+    let mut chain = Chain::new();
+    let busy = mint(9_300);
+    let spec = |n: usize| {
+        let key = address(&format!("forget pool in line {n}"));
+        VaultsSpec::new(key, busy, mint(10 + n), [1 << 30, 1 << 30])
+    };
+    let feed_key = spec(0).state.base_vault;
+    let mut keys = Vec::new();
+    for n in 0..POOLS {
+        let pool = spec(n).vaults(feed_key, spec(n).state.quote_vault);
+        pool.put(&mut chain);
+        keys.extend(keys_of(&pool));
+    }
+    timed(&mut w, &mut f, &mut chain, &keys, 100);
+    for slot in 101..104 {
+        timed(&mut w, &mut f, &mut chain, &[], slot);
+    }
+    let id = index.mint(&busy).unwrap();
+    // The least of the rates out, of all the coins, against what each pays.
+    let least = || {
+        let rates = index.rates(id).expect("a busy mint's rates");
+        assert_eq!(rates.rates.len(), POOLS);
+        (rates.rates.iter().map(|r| f64::from(r.out[0].rate))).fold(f64::INFINITY, f64::min)
+    };
+    let pays = |chain: &Chain| priced(chain, spec(0).key, busy, 1_000_000) as f64 / 1e6;
+    let was = least();
+    assert!(was >= pays(&chain) && was < 2.0 * pays(&chain), "{was}");
+    let held = token_account(&busy, &spec(0).key, 1 << 28, &TOKEN_PROGRAM);
+    chain.put(feed_key, held);
+    timed(&mut w, &mut f, &mut chain, &[feed_key], 110);
+    let pays = pays(&chain);
+    assert!(pays > 3.0 * was);
+    for slot in 111..120 {
+        timed(&mut w, &mut f, &mut chain, &[], slot);
+        assert!(least() >= pays, "slot {slot}: {} < {pays}", least());
+    }
+    assert!(least() < 2.0 * pays, "each opened again, and known");
+}
+
 /// **What a pool asleep keeps, and what the writer keeps of pairs and of
 /// pools forgotten, are counted** in the part of the pools: a pool listed
 /// asleep at itself, what is kept of it with the live cells of its two
@@ -2336,6 +2655,173 @@ fn a_states_ladders_are_worked_out_when_read_not_at_each_publish() {
     assert!(spot.known());
     assert_eq!(spot, now);
     assert_eq!(index.rates_work(), after);
+}
+
+/// **A busy mint's rates follow the accounts its pools read live**: the fee
+/// of a neighbour's mint falls, or rises and falls back, with no state of its
+/// pool published; from the next slot the rates are those of an index that
+/// never saw another fee. So with room for no state, every pool asleep;
+/// and once looked at, none is again while nothing moves.
+///
+/// Red before: they stayed those of the fee the pool was last published at,
+/// a bound under what the pool pays, till it was written again.
+#[test]
+fn a_busy_mints_rates_follow_what_its_pools_read_live() {
+    let taxed = mint(6_000);
+    let rates_after = |state: u64, fees: &[u16]| {
+        let settings = IndexSettings {
+            rates: true,
+            ..IndexSettings::default()
+        };
+        let (store, index, _, _) = parts_of(state, 1 << 20, 4, &settings);
+        let mut w = store.writer().unwrap();
+        let mut f = index.follower().unwrap();
+        let busy = mint(9_300);
+        let mut chain = Chain::new();
+        chain.put(
+            taxed,
+            Mint::token_2022(6).with_fee(fees[0], u64::MAX).account(),
+        );
+        let mut keys = Vec::new();
+        for n in 0..=dad_search::market::BUSY {
+            let mut spec = VaultsSpec::new(
+                address(&format!("taxed pool {n}")),
+                busy,
+                mint(6_000 + n),
+                [1 << 40, 1 << 40],
+            );
+            if n == 0 {
+                spec = spec.programs(TOKEN_PROGRAM, TOKEN_2022_PROGRAM);
+            }
+            spec.put(&mut chain);
+            keys.extend(keys_of(&spec));
+        }
+        timed(&mut w, &mut f, &mut chain, &keys, 10);
+        timed(&mut w, &mut f, &mut chain, &[], 11);
+        timed(&mut w, &mut f, &mut chain, &[], 12);
+        let mut slot = 20;
+        for bps in &fees[1..] {
+            chain.put(
+                taxed,
+                Mint::token_2022(6).with_fee(*bps, u64::MAX).account(),
+            );
+            timed(&mut w, &mut f, &mut chain, &[taxed], slot);
+            timed(&mut w, &mut f, &mut chain, &[], slot + 1);
+            slot += 2;
+        }
+        let looked = index.rates_work().pools;
+        for idle in slot..slot + 4 {
+            timed(&mut w, &mut f, &mut chain, &[], idle);
+        }
+        assert_eq!(index.rates_work().pools, looked, "{fees:?}: nothing moved");
+        let rates = index
+            .rates(index.mint(&busy).unwrap())
+            .expect("a busy mint's rates");
+        let other = index.mint(&taxed).unwrap();
+        *rates
+            .rates
+            .iter()
+            .find(|rate| rate.other == other)
+            .expect("its neighbour")
+    };
+    for state in [64 << 20, 1] {
+        let (none, tenth) = (rates_after(state, &[0]), rates_after(state, &[1_000]));
+        assert_ne!(none.back, tenth.back);
+        assert_eq!(rates_after(state, &[1_000, 0]), none);
+        assert_eq!(rates_after(state, &[0, 1_000]), tenth);
+        assert_eq!(rates_after(state, &[0, 1_000, 0]), none);
+    }
+}
+
+/// **An account many pools read live, moving at every slot, costs the rates
+/// a few pools a slot, and each pool has its turn**: the fee of a mint of 400
+/// pools falls from a tenth to none, then moves by a hundredth of a percent
+/// at every slot; no slot reads more than its share of them again, a second
+/// boundary of a slot none, and within the slots it takes to look at them
+/// all twice the deepest, the last in every list, is counted at the fee as
+/// it is.
+///
+/// Red with nothing read again, or begun again at the first pools at every
+/// move: the last kept the rate of the tenth for as long as the fee moved.
+#[test]
+fn every_pool_of_an_account_that_never_rests_has_its_turn() {
+    const POOLS: usize = 400;
+    // What a slot looks at, in the books of the two busy mints.
+    const A_SLOT: u64 = 2 * 64;
+    let (busy, taxed) = (mint(9_300), mint(6_000));
+    let fee = |bps: u16| Mint::token_2022(6).with_fee(bps, u64::MAX).account();
+    let settings = IndexSettings {
+        rates: true,
+        ..IndexSettings::default()
+    };
+    let begun = |bps: u16, chain: &mut Chain| {
+        let (store, index, _, _) = parts_of(64 << 20, 1 << 20, 4, &settings);
+        chain.put(taxed, fee(bps));
+        let mut keys = Vec::new();
+        for n in 0..POOLS {
+            // The last pays twice what any other does.
+            let out = if n + 1 == POOLS { 1 << 41 } else { 1 << 40 };
+            let spec = VaultsSpec::new(address(&format!("turn {n}")), busy, taxed, [1 << 40, out])
+                .programs(TOKEN_PROGRAM, TOKEN_2022_PROGRAM);
+            spec.put(chain);
+            keys.extend(keys_of(&spec));
+        }
+        (store, index, keys)
+    };
+    let rate = |index: &Index| {
+        let rates = index.rates(index.mint(&busy).unwrap()).expect("its rates");
+        let other = index.mint(&taxed).unwrap();
+        *rates.rates.iter().find(|r| r.other == other).unwrap()
+    };
+    let settled = |bps: u16| {
+        let mut chain = Chain::new();
+        let (store, index, keys) = begun(bps, &mut chain);
+        let mut w = store.writer().unwrap();
+        let mut f = index.follower().unwrap();
+        timed(&mut w, &mut f, &mut chain, &keys, 10);
+        for slot in 11..14 {
+            timed(&mut w, &mut f, &mut chain, &[], slot);
+        }
+        rate(&index)
+    };
+    let (tenth, least) = (settled(1_000), settled(1));
+    assert_ne!(tenth.out, least.out);
+
+    let mut chain = Chain::new();
+    let (store, index, keys) = begun(1_000, &mut chain);
+    let mut w = store.writer().unwrap();
+    let mut f = index.follower().unwrap();
+    timed(&mut w, &mut f, &mut chain, &keys, 10);
+    for slot in 11..14 {
+        timed(&mut w, &mut f, &mut chain, &[], slot);
+    }
+    assert_eq!(rate(&index), tenth);
+    let mut reached = None;
+    for slot in 20..40u64 {
+        for bps in [2 + (slot % 2) as u16, 1] {
+            let before = index.rates_work().pools;
+            chain.put(taxed, fee(bps));
+            timed(&mut w, &mut f, &mut chain, &[taxed], slot);
+            let read = index.rates_work().pools - before;
+            let most = if bps == 1 { 0 } else { A_SLOT };
+            assert!(read <= most, "slot {slot}: {read} read again");
+        }
+        // The side out of the last, which is the deepest alone.
+        if reached.is_none() && rate(&index).out[0].rate > tenth.out[0].rate {
+            reached = Some(slot);
+        }
+    }
+    let turn = POOLS.div_ceil(64) as u64;
+    let reached = reached.expect("its turn never came");
+    assert!(reached <= 20 + 2 * turn, "at slot {reached}");
+    // At rest, the rates are those of an index that saw one fee.
+    for slot in 40..40 + 2 * turn + 2 {
+        timed(&mut w, &mut f, &mut chain, &[], slot);
+    }
+    assert_eq!(rate(&index), least);
+    let before = index.rates_work().pools;
+    timed(&mut w, &mut f, &mut chain, &[], 60);
+    assert_eq!(index.rates_work().pools, before, "and none is left to read");
 }
 
 /// **A pool that pays nothing on its own state is read again when its

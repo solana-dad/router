@@ -1702,6 +1702,7 @@ fn a_swap_the_module_says_it_does_not_price_is_not_judged() {
         unquoted: &[],
         surcharged: &[],
         unquoted_routes: &[],
+        partner: None,
     };
     let short = |q: u64| q - q / 100;
     let kit_with = |calls| {
@@ -1732,6 +1733,7 @@ fn a_swap_the_module_says_it_does_not_price_is_not_judged() {
         exact_in: &[&[0]],
         exact_out: &[&[1]],
         unquoted_routes: ROUTES,
+        partner: None,
         ..NONE
     };
     let router = router_of(kit_with(routed), &spec, |_| {});
@@ -2272,6 +2274,7 @@ fn a_fill_read_from_balances_is_judged_on_the_side_its_call_states() {
         unquoted: &[],
         surcharged: &[],
         unquoted_routes: &[],
+        partner: None,
     };
     let kit_with = |calls| {
         vec![

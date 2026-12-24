@@ -81,6 +81,11 @@ pub(crate) struct Entry {
     pub(crate) derived: bool,
     /// Listed with no state, counted as a pool ([`crate::forget`]).
     pub(crate) asleep: bool,
+    /// Asleep, and an account it was priced from was written since
+    /// ([`crate::forget::Stale`]).
+    pub(crate) stale: bool,
+    /// In the line of the pools to open again for it.
+    pub(crate) queued: bool,
     /// A reader asked for it: opened at the next boundary, whatever the
     /// room.
     pub(crate) asked: bool,
@@ -113,6 +118,8 @@ impl Entry {
             coin: None,
             derived: false,
             asleep: false,
+            stale: false,
+            queued: false,
             asked: false,
         }
     }
@@ -166,6 +173,9 @@ pub(crate) struct Graph {
     pub(crate) near: BTreeSet<MintId>,
     /// Each busy mint's neighbours as last worked out ([`crate::near`]).
     pub(crate) books: BTreeMap<MintId, crate::near::NearBook>,
+    /// The live accounts that moved, whose pools' rates are to be read
+    /// again.
+    pub(crate) line: crate::near::Line,
     /// The mints whose epochs move at this boundary.
     pub(crate) epochs: BTreeSet<MintId>,
     /// The head, the coverage and the clock as last published.
@@ -243,6 +253,8 @@ pub(crate) struct Graph {
     /// spot not worked out: published again once it is
     /// ([`Graph::boundary`](crate::apply::Graph)).
     pub(crate) unclocked: Vec<PoolId>,
+    /// The pools asleep an account moved under ([`crate::forget::Stale`]).
+    pub(crate) stale: crate::forget::Stale,
     /// The middles of each two busy mints, as last published
     /// ([`Graph::keep_middles`](crate::near)).
     pub(crate) middles: crate::near::MiddleBooks,
@@ -287,10 +299,12 @@ impl Graph {
             moved: Vec::new(),
             pairs: Pairs::default(),
             unclocked: Vec::new(),
+            stale: crate::forget::Stale::default(),
             middles: crate::near::MiddleBooks::new(),
             rates: false,
             near: BTreeSet::new(),
             books: BTreeMap::new(),
+            line: crate::near::Line::default(),
             epochs: BTreeSet::new(),
             seen: (0, Coverage::default(), None),
             dead: false,
@@ -477,8 +491,23 @@ impl Graph {
         }
     }
 
+    /// **An account the pool `id` was priced from was written, or came or
+    /// went**: marked, but asleep, only in the line of those to open again
+    /// ([`crate::forget::Stale`]).
+    pub(crate) fn moved_under(&mut self, id: PoolId) {
+        match self.pools.get_mut(id.0 as usize) {
+            Some(entry) if entry.asleep => {
+                if !entry.marked && !entry.stale {
+                    entry.stale = true;
+                    self.stale.now.push(id);
+                }
+            }
+            _ => self.mark(id),
+        }
+    }
+
     /// Marks every pool that holds the account at `key` by value, or waits
-    /// for it.
+    /// for it ([`Graph::moved_under`]).
     fn mark_readers(&mut self, key: &Address) {
         let readers: Vec<PoolId> = self
             .readers
@@ -486,7 +515,7 @@ impl Graph {
             .map(|(_, pool)| *pool)
             .collect();
         for pool in readers {
-            self.mark(pool);
+            self.moved_under(pool);
         }
     }
 

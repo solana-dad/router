@@ -31,12 +31,14 @@ each.
 ## What the program paid
 
 `swaps.in` is 870 swaps the venue's own program ran on these accounts in the
-conformance bench, at a slippage of zero: 786 it paid, and 84 the module
+conformance bench, at a slippage of zero: 791 it paid, and 79 the module
 has no number for. Each row names its pool, the bytes written into the
 pool's account before the swap (none for the pool as recorded), the clock,
 the direction, the mode, the amount, and what the program paid or took with
 the fee the module stated, which the bench held to the pool's own accounts.
-The program was its build of slot 457,080,014.
+The program was its build of slot 457,080,014, but for the five swaps that
+give token b inside the rate limiter's window, which are of the build of
+slot 484,841,442: the one before charged them by their size.
 
 The bytes written are states the recorded pools do not have:
 

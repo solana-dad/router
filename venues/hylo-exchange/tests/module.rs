@@ -406,12 +406,18 @@ fn each_refusal_says_why() {
     assert!(stopped(redeems(&chain.turned(&BTC.account, 296))));
 
     // hyUSD is minted on a price of fifteen seconds, the leveraged token on
-    // one of sixty; both on one as wide as half a hundredth.
+    // one of sixty, each a second under for the swap to land; both on one as
+    // wide as half a hundredth.
     let later = |seconds| Clock {
         unix_timestamp: NOW + seconds,
         ..CLOCK
     };
-    for (seconds, minted, redeemed) in [(5, true, true), (6, false, true), (51, false, false)] {
+    for (seconds, minted, redeemed) in [
+        (4, true, true),
+        (5, false, true),
+        (49, false, true),
+        (50, false, false),
+    ] {
         let runs = |base, quote, input| {
             let clock = later(seconds);
             let q = Query {

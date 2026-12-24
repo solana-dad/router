@@ -27,7 +27,7 @@ use dad_cells::{Cell, Lent};
 use dad_search::market::{MintId, PoolId};
 
 use crate::forget::Asleep;
-use crate::state::PoolState;
+use crate::state::{PoolState, Reads};
 
 /// **The bits of a pool's number that are its place**: the rest are how
 /// many pools the place held before, so that a number a reader holds
@@ -198,11 +198,16 @@ impl PoolCell {
     /// What the pool pays at most for `mint` in, as last published: its
     /// state's spot, else what was kept of it asleep; none where the place
     /// no longer holds the pool of `life`.
-    pub(crate) fn spot_of(&self, mint: MintId, life: u32) -> dad_search::market::Spot {
+    pub(crate) fn spot_of(
+        &self,
+        mint: MintId,
+        life: u32,
+        reads: &Reads,
+    ) -> dad_search::market::Spot {
         let spot = self
             .state
             .with(|s| s.map(|s| s.spot_of(mint)))
-            .or_else(|| self.asleep.with(|a| a.map(|a| a.spot_of(mint))))
+            .or_else(|| self.asleep.with(|a| a.map(|a| a.spot_of(mint, reads))))
             .unwrap_or(dad_search::market::Spot::NONE);
         if self.holds(life) {
             spot
