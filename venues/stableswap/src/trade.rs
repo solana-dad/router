@@ -18,6 +18,13 @@ pub const MIN_OUT_AT: u16 = 16;
 pub const PAIR_AT: usize = 10;
 pub const MINT_IN_AT: usize = 2;
 pub const MINT_OUT_AT: usize = 3;
+/// The place of the instructions sysvar, where a proof signed by the
+/// exchange's router goes with the swap: the swap then runs at the fee the
+/// proof names, not at the pair's.
+pub const PROOF_AT: usize = 11;
+/// What a swap names there when it carries no proof: the program's own
+/// address.
+pub const NO_PROOF: Address = PROGRAM;
 
 /// The accounts of a swap, each already resolved.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -56,10 +63,7 @@ pub fn swap(a: &Accounts, amount_in: u64, min_out: u64) -> Instruction {
             write(a.source),
             write(a.destination),
             read(a.pair),
-            // The instructions sysvar, where a proof signed by the
-            // exchange's router goes with the swap: the program's own
-            // address says there is none.
-            read(PROGRAM),
+            read(NO_PROOF),
             read(SYSTEM_PROGRAM),
             read(ASSOCIATED_TOKEN_PROGRAM),
             read(a.gives.token_program),
@@ -103,6 +107,7 @@ mod tests {
         assert_eq!(ix.accounts[PAIR_AT].pubkey, accounts.pair);
         assert_eq!(ix.accounts[MINT_IN_AT].pubkey, key(5));
         assert_eq!(ix.accounts[MINT_OUT_AT].pubkey, key(6));
+        assert_eq!(ix.accounts[PROOF_AT].pubkey, NO_PROOF);
         let signers: Vec<usize> = (0..16).filter(|i| ix.accounts[*i].is_signer).collect();
         let written: Vec<usize> = (0..16).filter(|i| ix.accounts[*i].is_writable).collect();
         assert_eq!((signers, written), (vec![0], vec![1, 6, 7, 8, 9]));
