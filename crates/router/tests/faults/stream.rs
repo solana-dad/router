@@ -188,6 +188,47 @@ fn a_feed_cut_while_the_chain_goes_on_is_red_within_a_few_slots() {
     router.stop();
 }
 
+/// **A feed that speaks late is red `store_behind` until it catches up**
+/// (a writer that cannot keep up answers on prices of long ago while slots
+/// still come). Sixty
+/// slots made on the node, the feed bringing the first of them one by one:
+/// red though it is never quiet, every other red green; the rest brought:
+/// green, with nothing to read again. The node asked meanwhile for its slot
+/// alone: the store's `Clock` stays the feed's. Red without the rule: green
+/// all along.
+#[test]
+fn a_feed_that_speaks_late_is_red_until_it_catches_up() {
+    let mut before = genesis();
+    before.extend(slots(FIRST + 1, FIRST + 10, after));
+    let (feed, hands) = hand(abilities());
+    let router = start(Box::new(feed), hands.node.clone(), settings());
+    hands.all(before);
+    assert!(within(5, || router.ready().ready()), "{:?}", router.ready());
+    let late: Vec<Vec<Event>> = (FIRST + 11..=FIRST + 70)
+        .map(|s| slots(s, s, after))
+        .collect();
+    for e in late.iter().flatten() {
+        hands.lose(e.clone());
+    }
+    let mut late = late.into_iter();
+    let mut said = false;
+    for events in late.by_ref().take(20) {
+        for e in events {
+            hands.say(e);
+        }
+        std::thread::sleep(Duration::from_millis(30));
+        said |= says(&router, Code::StoreBehind);
+    }
+    assert!(said, "{:?}", router.ready());
+    assert_eq!(reds(&router.ready()), [Code::StoreBehind]);
+    for e in late.flatten() {
+        hands.say(e);
+    }
+    assert!(within(5, || router.ready().ready()), "{:?}", router.ready());
+    settles(&router, &hands.node, 10);
+    router.stop();
+}
+
 /// **The socket silent for 90 s**: the session dies by itself after 15 s
 /// and connects again, still with no slot; at 60 s readiness is red
 /// `feed_silent`, not before (here 150, 600 and 900 ms); once slots come

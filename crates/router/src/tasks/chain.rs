@@ -25,6 +25,13 @@
 //!   reading again) as every hole is, its pools refused by name until read.
 //!   A node that stays where it first answered (a chain that halts, or a
 //!   node stuck at a slot) is not red here: `feed_silent` says it.
+//! - **A feed that speaks, late**: slots still come, but of seconds or
+//!   minutes ago (the writer cannot keep up, or the provider sends late).
+//!   The node is asked for its slot every [`LATE_ASK`] whatever the feed
+//!   does, and readiness is red `store_behind` where that slot is more than
+//!   [`LATE_MOST`] past the store's head. Green once the head is back
+//!   within it. A node that answers nothing says nothing of a feed that
+//!   speaks.
 //! - **The watched inputs** are the store's pinned rows, subscribed by
 //!   key (the profile asks for them), and **read from the node at the
 //!   start** until each is held, since the feed brings an account only
@@ -80,6 +87,15 @@ pub const BEHIND_MOST: u64 = 8;
 /// the chain keeps.
 pub const BLIND: Duration = Duration::from_millis(BEHIND_MOST * 400);
 
+/// **The node is asked for its slot this often while the feed speaks.**
+pub const LATE_ASK: Duration = Duration::from_secs(2);
+
+/// **A store more than this many slots behind the node's slot is red
+/// `store_behind`, slots coming from the feed or not**: about 5 s of the
+/// chain at 200 ms a slot. More than [`BEHIND_MOST`]: a burst that the
+/// writer works off in a second or two is no reason to refuse.
+pub const LATE_MOST: u64 = 25;
+
 /// **A `Clock` more than this many slots behind the head is read from
 /// the node.**
 pub const CLOCK_READ_BEHIND: u64 = 8;
@@ -97,6 +113,9 @@ pub(crate) struct Chain {
     node_slot: AtomicU64,
     node_at: AtomicU64,
     node_first: AtomicU64,
+    /// The slot of the node's last answer, higher or not than those before:
+    /// one wrong answer is gone at the next. 0: none yet.
+    node_last: AtomicU64,
     /// Why the provider refused the feed for good.
     refused: Mutex<Option<String>>,
     /// The node asked for the `Clock` and for `Rent`, and the reads that
@@ -170,6 +189,19 @@ fn behind(
     }
 }
 
+/// **`store_behind` while slots still come**: the store's `head` more than
+/// [`LATE_MOST`] slots behind `node`, the slot of the node's last answer (0:
+/// none yet). However old that answer: the chain is no nearer since. Never
+/// before a head: `store_cold` says that.
+fn late(head: u64, node: u64) -> Option<String> {
+    (head != 0 && node > head.saturating_add(LATE_MOST)).then(|| {
+        format!(
+            "{} slots: the store at slot {head}, the node at {node}",
+            node - head
+        )
+    })
+}
+
 /// **Whether the node is asked for the `Clock`**: none held, or a copy
 /// whose own slot (`stated`) is more than [`CLOCK_READ_BEHIND`] slots
 /// behind the head; never one behind no head.
@@ -203,6 +235,7 @@ impl Chain {
             node_slot: AtomicU64::new(0),
             node_at: AtomicU64::new(0),
             node_first: AtomicU64::new(0),
+            node_last: AtomicU64::new(0),
             refused: Mutex::new(None),
             clock_reads: AtomicU64::new(0),
             rent_reads: AtomicU64::new(0),
@@ -247,9 +280,10 @@ impl Chain {
         }
     }
 
-    /// Reads `keys` from the node and posts what it answers to the
-    /// writer; whether it answered.
-    async fn read(&self, ctx: &Ctx, keys: &[Address]) -> bool {
+    /// Reads `keys` from the node and, where `put`, posts what it answers
+    /// to the writer; else its slot alone is kept, and the `Clock` stays the
+    /// feed's. Whether it answered.
+    async fn read(&self, ctx: &Ctx, keys: &[Address], put: bool) -> bool {
         for key in keys {
             let asked = if *key == CLOCK_SYSVAR {
                 &self.clock_reads
@@ -268,6 +302,7 @@ impl Chain {
                         Ordering::Acquire,
                     );
                     self.node_slot.fetch_max(slot, Ordering::AcqRel);
+                    self.node_last.store(slot, Ordering::Release);
                     self.node_at
                         .store(self.now_ms().saturating_add(1), Ordering::Release);
                     // How far behind the store is may have changed.
@@ -275,7 +310,9 @@ impl Chain {
                         signal.give();
                     }
                 }
-                ctx.poster.post(Ask::Read(reads));
+                if put {
+                    ctx.poster.post(Ask::Read(reads));
+                }
                 true
             }
             Err(_) => {
@@ -328,8 +365,9 @@ impl Task for Chain {
     }
 
     /// The watched inputs read from the start: `Rent` until it is held,
-    /// the `Clock` while none is held or the one held is behind; a turn
-    /// every [`CLOCK_EVERY`], longer after a failure.
+    /// the `Clock` while none is held or the one held is behind; else the
+    /// node's slot alone, every [`LATE_ASK`]. A turn every [`CLOCK_EVERY`],
+    /// longer after a failure.
     fn spawn(&self, ctx: &Arc<Ctx>, threads: &Threads) -> Result<(), StartError> {
         let (task, timer) = (ctx.clone(), threads.timer());
         threads.task(async move {
@@ -348,9 +386,14 @@ impl Task for Chain {
                 if quiet || clock_behind(ctx.store.head(), clock_slot(&ctx)) {
                     wanted.push(CLOCK_SYSVAR);
                 }
+                let put = !wanted.is_empty();
+                let due = |(_, age): (u64, u64)| age >= ms(ctx.times.late_ask);
+                if !put && chain.node().is_none_or(due) {
+                    wanted.push(CLOCK_SYSVAR);
+                }
                 let mut wait = ctx.times.clock_every;
                 if !wanted.is_empty() {
-                    if chain.read(&ctx, &wanted).await {
+                    if chain.read(&ctx, &wanted, put).await {
                         failures = 0;
                     } else {
                         failures += 1;
@@ -385,7 +428,8 @@ impl Task for Chain {
             self.node_first.load(Ordering::Acquire),
             ctx.times.behind_ask,
             ctx.times.blind,
-        );
+        )
+        .or_else(|| late(ctx.store.head(), self.node_last.load(Ordering::Acquire)));
         if let Some(detail) = behind {
             view.reds.push(Said {
                 code: Code::StoreBehind,
@@ -557,6 +601,23 @@ mod tests {
             (BEHIND_ASK, BLIND),
             (Duration::from_secs(1), Duration::from_millis(3_200))
         );
+    }
+
+    /// **`store_behind` while slots still come**: green at 25 slots behind
+    /// the node's last answer, red at 26; nothing before a head or before
+    /// the node answered. Red without the rule: a writer that
+    /// cannot keep up is ready on prices of long ago.
+    #[test]
+    fn a_store_is_late_more_than_25_slots_behind_the_node() {
+        assert_eq!(late(1_000, 1_025), None);
+        assert_eq!(
+            late(1_000, 1_026).as_deref(),
+            Some("26 slots: the store at slot 1000, the node at 1026")
+        );
+        assert_eq!(late(1_000, 0), None);
+        assert_eq!(late(0, 5_000), None);
+        assert_eq!(late(2_000, 1_000), None);
+        assert_eq!(LATE_ASK, Duration::from_secs(2));
     }
 
     /// The feed is said silent from the moment it started, not from the
