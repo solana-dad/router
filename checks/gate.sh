@@ -11,6 +11,10 @@
 # names each lane that failed: a gate that stops at its first failure hides
 # the ones below it. The exit status is non-zero if any lane failed.
 #
+# With GATE_PART set to one of its parts (`parts`, below) the gate runs that
+# part's lanes alone: the pull request's checks run every part at once,
+# each on a machine of its own (.github/workflows/checks.yml).
+#
 # `checks/gate-test.sh` reads this file for the lanes' own functions, to
 # make each fail on a workspace made for it: with GATE_LANES_ONLY set the
 # file defines them and runs nothing.
@@ -135,13 +139,39 @@ extras=(
     seam
 )
 
+# The parts of the gate. `part` names the one the lanes after it are of,
+# or each of them, for a lane that another part's lanes need; every lane is
+# of one at least, and the workflow runs each of them (parts_are_run).
+# `quick` is what needs no long build: its verdict comes first.
+proofs=3
+parts=(quick crates router venues tree perf extras programs)
+for ((group = 1; group <= proofs; group++)); do
+    parts+=("proofs-$group")
+done
+part=quick
+if [[ -n ${GATE_PART:-} && " ${parts[*]} " != *" $GATE_PART "* ]]; then
+    echo "the gate has no part $GATE_PART: ${parts[*]}"
+    exit 2
+fi
+
 failed=()
 lanes=0
 
-# lane <name> <command...>: runs the command, records a failure, goes on.
+# lane <name> <command...>: runs the command, records a failure, goes on. A
+# lane of another part than GATE_PART is left to it; one of a part the gate
+# does not have would run nowhere, and fails.
 lane() {
-    local name=$1
+    local name=$1 of mine=
     shift
+    for of in ${part:-none}; do
+        if [[ " ${parts[*]} " != *" $of "* ]]; then
+            failed+=("$name")
+            printf '\n!!! RED: %s: the gate has no part %s\n' "$name" "$of"
+            return
+        fi
+        [[ -n ${GATE_PART:-} && $of != "$GATE_PART" ]] || mine=1
+    done
+    [[ -n $mine ]] || return 0
     lanes=$((lanes + 1))
     printf '\n=== %s\n' "$name"
     if "$@"; then
@@ -1578,6 +1608,55 @@ workspaces_are_listed() {
     echo "workspaces: $(echo $have)"
 }
 
+# The workflow $1 runs every part of the gate, and no other: its matrix
+# lists them on one line, `part: [quick, ...]`.
+#
+#   parts_are_run <the workflow>
+parts_are_run() {
+    local have want
+    have=$(sed -nE 's/^ *part: \[(.*)\]$/\1/p' "$1" | tr ',' '\n' | awk 'NF {print $1}' | LC_ALL=C sort)
+    want=$(printf '%s\n' "${parts[@]}" | LC_ALL=C sort)
+    if [[ $have != "$want" ]]; then
+        echo "the gate's parts:   $(echo $want)"
+        echo "the workflow runs:  $(echo $have)"
+        return 1
+    fi
+    echo "parts: $(echo $have)"
+}
+
+# The bench's tests, in as many groups as the parts that run them: the
+# files of `tests/`, as cargo names them, dealt out in turn from the longest
+# ones on, which are named here; and with the first group whatever else
+# `cargo test` runs, the library's tests, the tools' and the doctests. With
+# the proofs that call the test-only venue, which a lane before built: a
+# plain `cargo test` leaves them out, as it is not on chain to fetch.
+#
+#   proofs_of_group <the group, from 1>
+long_proofs=(hostile_bytes compute token spot pumpfun pumpswap upgrade)
+proofs_of_group() {
+    local listed tests name at=0 bad=0
+    local -a mine=()
+    listed=$(targets "${bench[@]}") || return 1
+    tests=$(awk '$1 == "test" {print $2}' <<<"$listed" | LC_ALL=C sort)
+    for name in "${long_proofs[@]}"; do
+        if ! grep -qxF -- "$name" <<<"$tests"; then
+            echo "long_proofs names $name, and the bench has no such test"
+            bad=1
+        fi
+    done
+    while read -r name; do
+        ((at++ % proofs == $1 - 1)) && mine+=(--test "$name")
+    done < <(printf '%s\n' "${long_proofs[@]}" && grep -vxF -f <(printf '%s\n' "${long_proofs[@]}") <<<"$tests")
+    if (($1 == 1)); then
+        runs_tests cargo test --locked "${bench[@]}" --lib --bins --examples --no-fail-fast \
+            -- --include-ignored || bad=1
+        cargo test --locked "${bench[@]}" --doc --no-fail-fast -- --include-ignored || bad=1
+    fi
+    runs_tests cargo test --locked "${bench[@]}" "${mine[@]}" --no-fail-fast \
+        -- --include-ignored || bad=1
+    return $bad
+}
+
 # The lanes of each workspace beside the three, in the folder $2... of the
 # tree $1 (`extras`), as the bench's and the perf workspace's: its lock
 # file in sync, and agreeing with the main one; format; lint, `unsafe`
@@ -1589,17 +1668,20 @@ workspaces_are_listed() {
 #
 #   extra_workspaces <the tree> [the folder of each workspace...]
 extra_workspaces() {
-    local tree=$1 folder before=${#failed[@]}
+    local tree=$1 folder part before=${#failed[@]}
     local -a at
     shift
     for folder in "$@"; do
         at=(--manifest-path "$tree/$folder/Cargo.toml")
+        part=quick
         lane "$folder: the lock file is in sync" lock_is_in_sync "${at[@]}"
         lane "$folder: the lock file agrees with the main one" locks_agree "${at[@]}"
         lane "$folder: format" cargo fmt "${at[@]}" --all --check
+        part=extras
         lane "$folder: lint" lints -F "${at[@]}" --workspace
         lane "$folder: the tests" runs_tests cargo test --locked "${at[@]}" --workspace --no-fail-fast
         lane "$folder: docs" docs_build_clean "${at[@]}"
+        part=quick
         lane "$folder: dependencies are the listed ones" \
             dependencies_are_listed "$tree/checks/$folder-dependencies.txt" "${at[@]}"
         lane "$folder: no unsafe code" every_crate_forbids_unsafe "${at[@]}"
@@ -1619,6 +1701,11 @@ lane "format" cargo fmt --all --check
 for row in "${crates[@]}"; do
     IFS='|' read -r -a cell <<<"$row"
     crate=${cell[0]}
+    case $crate in
+    dad-router | dad-router-bin | dad-search) part=router ;;
+    dad-venue-*) part=venues ;;
+    *) part=crates ;;
+    esac
     for set in "${cell[@]:1}"; do
         flags=(--no-default-features)
         [[ $set == - ]] || flags+=(--features "$set")
@@ -1627,7 +1714,9 @@ for row in "${crates[@]}"; do
     done
 done
 
+part=tree
 lane "docs" docs_build_clean
+part=quick
 lane "one version of each crate" one_version_of_each_crate
 lane "dependencies are the listed ones" dependencies_are_listed checks/dependencies.txt
 lane "no unsafe code" every_crate_forbids_unsafe
@@ -1655,37 +1744,51 @@ builds+=("conformance/Cargo.toml" "perf/Cargo.toml --workspace")
 for extra in ${extras[@]+"${extras[@]}"}; do
     builds+=("$extra/Cargo.toml --workspace")
 done
+part=tree
 lane "what the compiler reads of ours is tracked" compiler_reads_tracked_files . "${builds[@]}"
+part=quick
 lane "dad-wire: the lines the program is built from" wire_lines_are_pinned
+# Every group of the proofs loads the executables this builds.
+part="programs ${parts[*]:${#parts[@]}-proofs}"
 lane "swap: the source builds its executable" swap_is_built
+part=programs
 lane "swap: host proofs" runs_tests cargo test --locked --manifest-path program/Cargo.toml
+part=quick
 lane "swap: format" cargo fmt --manifest-path program/Cargo.toml --all --check
+part=programs
 lane "swap: lint" lints -A --manifest-path program/Cargo.toml --workspace
 # The router's crates, before and after they exist: how they may depend
 # on one another, where a module's names and the numbers of private
 # modules may be written, their licence, and which workspaces there are.
 # The nightly fuzz workspace is built and its dependencies checked by CI,
 # separately from the stable workspaces built here.
+part=quick
 lane "the arrows between our crates are the listed ones" arrows_are_listed . checks/arrows.txt
 lane "a module's names are in its folder" module_names_are_their_own
 lane "the numbers of private modules are the contract's" numbers_stay_private . crates/venue/ seam/
 lane "one licence" one_licence . "${workspaces[@]}"
 lane "the workspaces are the listed ones" \
     workspaces_are_listed . "${workspaces[@]}" crates/wire/fuzz/Cargo.toml
+lane "the pull request's checks run every part" parts_are_run .github/workflows/checks.yml
+part=tree
 lane "the gate's lanes fail when they should" checks/gate-test.sh
 
 # The proofs. No lane holds the bench to one version of each crate: it links
 # the runtime's own tree, which is not ours to align.
+part=quick
 lane "conformance: the lock file is in sync" lock_is_in_sync "${bench[@]}"
 lane "conformance: the lock file agrees with the main one" locks_agree "${bench[@]}"
 lane "conformance: format" cargo fmt "${bench[@]}" --check
+part=programs
 lane "conformance: lint" lints -F "${bench[@]}"
 lane "conformance: the programs are held" programs_are_held
-# With the proofs that call the test-only venue, which the lane before built:
-# a plain `cargo test` leaves them out, as it is not on chain to fetch.
-lane "conformance: the proofs" runs_tests cargo test --locked "${bench[@]}" --no-fail-fast \
-    -- --include-ignored
+for ((group = 1; group <= proofs; group++)); do
+    part=proofs-$group
+    lane "conformance: the proofs, $group of $proofs" proofs_of_group "$group"
+done
+part=programs
 lane "conformance: docs" docs_build_clean "${bench[@]}"
+part=quick
 lane "conformance: dependencies are the listed ones" \
     dependencies_are_listed checks/conformance-dependencies.txt "${bench[@]}"
 lane "conformance: no unsafe code" every_crate_forbids_unsafe "${bench[@]}"
@@ -1697,11 +1800,13 @@ lane "perf: the lock file is in sync" lock_is_in_sync "${perf[@]}"
 lane "perf: the lock file agrees with the main one" locks_agree "${perf[@]}"
 # `--all`: the allocator's crate too, and the crates it measures with it.
 lane "perf: format" cargo fmt "${perf[@]}" --all --check
+part=perf
 lane "perf: lint" lints -D "${perf[@]}"
 lane "perf: the counts" runs_tests cargo test --locked "${perf[@]}" --no-fail-fast
 lane "perf: the counts, optimized" runs_tests cargo test --locked --release "${perf[@]}" \
     --test counts --test first --no-fail-fast
 lane "perf: docs" docs_build_clean "${perf[@]}"
+part=quick
 lane "perf: one version of each crate" one_version_of_each_crate "${perf[@]}"
 lane "perf: dependencies are the listed ones" \
     dependencies_are_listed checks/perf-dependencies.txt "${perf[@]}"

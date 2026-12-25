@@ -10,6 +10,8 @@
 # The lanes are the gate's own functions, read from checks/gate.sh.
 set -uo pipefail
 cd "$(dirname "$0")/.."
+# Every lane, whichever part of the gate runs this script.
+unset GATE_PART
 GATE_LANES_ONLY=1 source checks/gate.sh
 
 scratch=$(mktemp -d) && scratch=$(cd "$scratch" && pwd -P) || exit 1
@@ -1579,6 +1581,49 @@ expect "!!! RED: seam: the tests" "extra workspaces: one whose test fails" \
     extra_workspaces "$(beside_tree beside-a-test-that-fails "${passes/, 1)/, 2)}")" seam
 expect "!!! RED: seam: the tests" "extra workspaces: one with no test" \
     extra_workspaces "$(beside_tree beside-no-test "")" seam
+
+# --- the gate's parts ---------------------------------------------------------
+
+# A workflow whose matrix has the parts $1.
+matrix() {
+    printf '    strategy:\n      matrix:\n        part: [%s]\n' "$1" >"$scratch/checks.yml"
+    parts_are_run "$scratch/checks.yml"
+}
+every=$(printf '%s, ' "${parts[@]}")
+every=${every%, }
+expect pass "parts: every one is run" matrix "$every"
+expect "the workflow runs:" "parts: one is not run" matrix "${every#*, }"
+expect "the workflow runs:" "parts: one the gate does not have" matrix "$every, more"
+
+# A lane of the part $1, in a gate that runs the part $2, or all of it.
+lane_of() (
+    part=$1 GATE_PART=$2 failed=()
+    lane "one" "${@:3}"
+    ((${#failed[@]} == 0))
+)
+expect "!!! RED: one" "parts: a lane that fails, in the whole gate" lane_of quick "" false
+expect "!!! RED: one" "parts: a lane that fails, in its part" lane_of "tree quick" quick false
+expect pass "parts: a lane of another part" lane_of tree quick false
+expect "the gate has no part more" "parts: a lane of a part that is not there" lane_of "quick more" tree true
+expect "the gate has no part none" "parts: a lane of no part" lane_of "" quick true
+expect "the gate has no part more" "parts: a gate asked for a part that is not there" \
+    env -u GATE_LANES_ONLY GATE_PART=more checks/gate.sh
+
+# The groups of the proofs hold each test of the bench, once: what each
+# would hand `cargo test` is read, and nothing is run.
+in_groups() (
+    runs_tests() { printf '%s\n' "$@" | grep -A1 -xF -- --test | grep -vE '^--' || true; }
+    cargo() { [[ $1 == test ]] || command cargo "$@"; }
+    long_proofs+=("$@")
+    for ((group = 1; group <= proofs; group++)); do
+        proofs_of_group "$group" || exit 1
+    done | tee "$scratch/groups"
+    ((PIPESTATUS[0] == 0)) || exit 1
+    diff <(LC_ALL=C sort "$scratch/groups") \
+        <(git ls-files 'conformance/tests/*.rs' | sed 's|.*/||; s|\.rs$||' | LC_ALL=C sort)
+)
+expect pass "proofs: each test is in one group" in_groups
+expect "the bench has no such test" "proofs: a long one that is not there" in_groups no_such_test
 
 if ((wrong)); then
     echo "$wrong lanes did not answer as they should"

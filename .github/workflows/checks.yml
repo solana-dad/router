@@ -7,15 +7,27 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request takes the place of the checks of the last.
+concurrency:
+  group: checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 env:
-  CARGO_BUILD_JOBS: 2
+  CARGO_BUILD_JOBS: ${{ github.event.repository.private && '2' || '4' }}
   CARGO_INCREMENTAL: 0
   CARGO_PROFILE_DEV_DEBUG: 0
   CARGO_PROFILE_TEST_DEBUG: 0
 
 jobs:
-  gate:
-    name: Linux gate
+  # The parts of `checks/gate.sh`, each on a machine of its own. None stops
+  # the others: a pull request sees at once all that is wrong. The gate
+  # holds this list to its own (parts_are_run).
+  parts:
+    name: Gate (${{ matrix.part }})
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [quick, crates, router, venues, tree, perf, extras, programs, proofs-1, proofs-2, proofs-3]
     # Only same-repository changes in a private repository use our runner.
     # Keep private fork workflows disabled while any such runner is attached.
     runs-on: ${{ fromJSON(github.event.repository.private && github.event.pull_request.head.repo.full_name == github.repository && '["self-hosted", "linux", "x64", "router-private"]' || '["ubuntu-24.04"]') }}
@@ -26,6 +38,7 @@ jobs:
           persist-credentials: false
 
       - name: Keep assigned registry numbers
+        if: matrix.part == 'quick'
         shell: bash
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
@@ -43,10 +56,12 @@ jobs:
           fi
 
       - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        if: matrix.part == 'quick' || matrix.part == 'extras'
         with:
-          tool: cargo-deny@0.22.2,lychee@0.24.2,cargo-fuzz@0.13.2
+          tool: ${{ matrix.part == 'quick' && 'cargo-deny@0.22.2,lychee@0.24.2' || 'cargo-fuzz@0.13.2' }}
 
       - name: Dependency licences
+        if: matrix.part == 'quick'
         shell: bash
         run: |
           for lock in $(git ls-files -- 'Cargo.lock' '*/Cargo.lock'); do
@@ -57,10 +72,12 @@ jobs:
           done
 
       - name: Documentation links and anchors
+        if: matrix.part == 'quick'
         shell: bash
         run: git ls-files -z -- '*.md' | xargs -0 lychee --include-fragments --no-progress
 
       - name: Fuzz the wire decoders
+        if: matrix.part == 'extras'
         working-directory: crates/wire
         shell: bash
         run: |
@@ -70,7 +87,7 @@ jobs:
           done
 
       - name: Install the pinned SBF toolchain
-        if: runner.environment == 'github-hosted'
+        if: (matrix.part == 'programs' || startsWith(matrix.part, 'proofs-')) && runner.environment == 'github-hosted'
         shell: bash
         run: |
           archive="$RUNNER_TEMP/platform-tools-linux-x86_64.tar.bz2"
@@ -83,17 +100,66 @@ jobs:
           rm -- "$archive"
           cargo fetch --locked --manifest-path program/Cargo.toml
 
+      # Every build the cases name, read from the chain: one that is not the
+      # chain's any more fails this part.
       - name: Fetch proved program builds from the chain
-        if: runner.environment == 'github-hosted'
+        if: matrix.part == 'programs' && runner.environment == 'github-hosted'
         env:
           DAD_CONFORMANCE_RPC: https://api.mainnet-beta.solana.com
         run: cargo run --locked --manifest-path conformance/Cargo.toml --bin fetch
+
+      # The proofs do not wait for the chain: they run on the builds the
+      # program watch keeps, each a file named by its SHA-256, which the
+      # bench holds it to as it loads it. The cache is main's: a pull
+      # request reads it, and what one saves no other run reads.
+      - name: Restore the proved builds
+        if: startsWith(matrix.part, 'proofs-') && runner.environment == 'github-hosted'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: conformance/programs
+          key: proved-builds-${{ github.run_id }}
+          restore-keys: proved-builds-
+
+      # A build the cache does not hold, a new module's, is read from the
+      # chain. Whether each is still the chain's is the part `programs`' to
+      # say; one that is not held here fails its proof.
+      - name: Hold every build the cases name
+        if: startsWith(matrix.part, 'proofs-') && runner.environment == 'github-hosted'
+        shell: bash
+        env:
+          DAD_CONFORMANCE_RPC: https://api.mainnet-beta.solana.com
+        run: |
+          mkdir -p conformance/programs
+          missing=$(grep -h '^program ' conformance/cases/*/case.txt | awk '{print $NF}' | sort -u |
+            while read -r sha; do [[ -f conformance/programs/$sha.so ]] || echo "$sha"; done)
+          echo "builds the cases name that the cache does not hold: $(grep -c . <<< "$missing")"
+          if [[ -n $missing ]]; then
+            cargo run --locked --manifest-path conformance/Cargo.toml --bin fetch || true
+          fi
 
       # On our runner, DAD_GATE_WRAPPER may name what the gate runs under
       # (a lock and a memory cap on a shared machine); hosted runners set none.
       - name: Build, lint, test and prove the modules
         shell: bash
+        env:
+          GATE_PART: ${{ matrix.part }}
         run: ${DAD_GATE_WRAPPER:-} env -u CARGO_TARGET_DIR -u DAD_CONFORMANCE_RPC checks/gate.sh
+
+  # The one check a merge asks for: every part, and green. One that failed,
+  # was cancelled or did not run fails it.
+  gate:
+    name: Linux gate
+    needs: parts
+    if: always()
+    runs-on: ${{ fromJSON(github.event.repository.private && github.event.pull_request.head.repo.full_name == github.repository && '["self-hosted", "linux", "x64", "router-private"]' || '["ubuntu-24.04"]') }}
+    steps:
+      - name: Every part of the gate is green
+        shell: bash
+        env:
+          PARTS: ${{ needs.parts.result }}
+        run: |
+          echo "the parts: $PARTS"
+          [[ $PARTS == success ]]
 
   portable:
     name: Pure crates (${{ matrix.os }})

@@ -156,10 +156,11 @@ touch, and the whole gate once on the change as it will be merged.
   [setting up the executables](conformance/README.md#setting-up-the-executables)).
 
 On pull requests, [the Checks workflow](.github/workflows/checks.yml) runs
-the same gate on Linux. It also checks every workspace against [the
-licence policy](checks/deny.toml), checks Markdown links and anchors, fuzzes
-the wire decoders, and builds the libraries and modules on macOS and
-Windows. A fork's pull request runs with no secrets.
+the same gate on Linux, each of its parts on a machine of its own
+(`GATE_PART=<part> checks/gate.sh` runs one alone). It also checks every
+workspace against [the licence policy](checks/deny.toml), checks Markdown
+links and anchors, fuzzes the wire decoders, and builds the libraries and
+modules on macOS and Windows. A fork's pull request runs with no secrets.
 
 Timings are not in the gate, because they depend on the machine. On a quiet
 Linux host:
