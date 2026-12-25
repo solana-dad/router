@@ -191,9 +191,10 @@ fn a_clock_that_stops_is_read_from_the_node_and_red_when_the_node_lags_too() {
 
 /// **The clock is asked of the node only while the feed's copy is more
 /// than 8 slots behind the head**, once every while at most: with the
-/// feed's clock at every slot, never after the start; with the feed's
-/// clock stopped, at most once each [`SHORT`]`.clock_every`. Red where
-/// the clock is read every while regardless.
+/// feed's clock at every slot, only for the node's slot, once each
+/// [`SHORT`]`.late_ask`; with the feed's clock stopped, at most once each
+/// [`SHORT`]`.clock_every`. Red where the clock is read every while
+/// regardless.
 #[test]
 fn the_clock_is_asked_of_the_node_only_while_the_feeds_copy_is_behind() {
     let (feed, hands) = hand(abilities());
@@ -209,11 +210,13 @@ fn the_clock_is_asked_of_the_node_only_while_the_feeds_copy_is_behind() {
         s += 1;
         std::thread::sleep(Duration::from_millis(2));
     }
-    assert_eq!(
-        hands.node.asked_of(&CLOCK_SYSVAR),
-        started,
-        "the feed's clock is fresh: the node is not asked"
+    let asked = hands.node.asked_of(&CLOCK_SYSVAR) - started;
+    let most = (fresh.elapsed().as_millis() / SHORT.late_ask.as_millis()) as usize + 1;
+    assert!(
+        asked <= most,
+        "the feed's clock is fresh: {asked} reads, {most} at most"
     );
+    let started = hands.node.asked_of(&CLOCK_SYSVAR);
     // The feed's clock stops: asked, once a while at most.
     let behind = Instant::now();
     while behind.elapsed() < Duration::from_millis(500) {

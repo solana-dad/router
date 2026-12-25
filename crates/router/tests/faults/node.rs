@@ -53,6 +53,8 @@ struct Faults {
     /// After this many more answers of accounts, the next `.1` calls fail:
     /// a provider that goes down part way.
     down_after: Option<(u32, u32)>,
+    /// The next answer of accounts states a slot this far past the head.
+    ahead: u64,
     /// The blocks of these slots fail.
     lost_blocks: BTreeSet<u64>,
     /// Every call of the background lane fails, and every block: a repair
@@ -168,6 +170,12 @@ impl Node {
     /// After `answers` more answers of accounts, the next `calls` fail.
     pub fn down_after(&self, answers: u32, calls: u32) {
         lock(&self.faults).down_after = Some((answers, calls));
+    }
+
+    /// The next answer of accounts states a slot `slots` past the head:
+    /// one wrong answer.
+    pub fn answer_ahead(&self, slots: u64) {
+        lock(&self.faults).ahead = slots;
     }
 
     /// How often a blockhash was asked.
@@ -310,6 +318,7 @@ impl Reader for Node {
             return Node::down();
         }
         lock(&self.asked).extend_from_slice(keys);
+        let ahead = std::mem::take(&mut lock(&self.faults).ahead);
         self.answer(keys, move |held| {
             Ok(keys
                 .iter()
@@ -317,7 +326,7 @@ impl Reader for Node {
                     let (slot, account) = held.accounts.get(key).cloned().unwrap_or((0, None));
                     Read {
                         key: *key,
-                        slot: held.head.max(slot),
+                        slot: held.head.max(slot) + ahead,
                         account,
                     }
                 })

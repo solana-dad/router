@@ -24,7 +24,7 @@
 #![forbid(unsafe_code)]
 #![doc(test(attr(forbid(unsafe_code))))]
 
-use dad_router::{Module, Named, Partner, Shared, SideByte, SwapCalls, Waived};
+use dad_router::{Module, Named, Partner, Shared, SideByte, Stop, SwapCalls, Waived};
 
 /// **Every public module**, in the order of their folders under `venues/`,
 /// each with its decoder where its folder has one: what the self-check
@@ -48,7 +48,7 @@ pub fn public() -> Vec<Module> {
             .experimental(),
         Module::new(&dad_venue_bonkswap::MODULE)
             .decoder(&dad_venue_bonkswap::DECODER)
-            .swap_calls(ONE_SWAP)
+            .swap_calls(REFERRED_SWAP)
             .experimental(),
         Module::new(&dad_venue_boop_fun::MODULE)
             .decoder(&dad_venue_boop_fun::decode::DECODER)
@@ -77,7 +77,7 @@ pub fn public() -> Vec<Module> {
             .experimental(),
         Module::new(&dad_venue_guacswap::MODULE)
             .decoder(&dad_venue_guacswap::DECODER)
-            .swap_calls(ONE_SWAP)
+            .swap_calls(REFERRED_SWAP)
             .experimental(),
         Module::new(&dad_venue_heaven::MODULE).decoder(&dad_venue_heaven::decode::DECODER),
         Module::new(&dad_venue_helium::MODULE)
@@ -258,6 +258,7 @@ const NONE: SwapCalls = SwapCalls {
     exact_out: &[],
     by_byte: &[],
     named: &[],
+    stops: &[],
     unquoted: &[],
     surcharged: &[],
     unquoted_routes: &[],
@@ -611,6 +612,29 @@ const ONE_SWAP: SwapCalls = SwapCalls {
     ..NONE
 };
 
+/// **The constant-product pools whose swap names a referrer**: [`ONE_SWAP`],
+/// a share of the fee taken out of the output for the referrer's account of
+/// it. The module's own trades name the trader's: a swap that paid it to
+/// another is not the module's to quote.
+const REFERRED_SWAP: SwapCalls = {
+    use dad_venue_bonkswap::{program::instruction, trade};
+    SwapCalls {
+        shared: &[
+            Shared {
+                call: &instruction::SWAP,
+                to: trade::REFERRER_X_AT,
+                paid: trade::TRADER_X_AT,
+            },
+            Shared {
+                call: &instruction::SWAP,
+                to: trade::REFERRER_Y_AT,
+                paid: trade::TRADER_Y_AT,
+            },
+        ],
+        ..ONE_SWAP
+    }
+};
+
 /// **The pools of price bins**: `swap` and `swap2` pin the input,
 /// `swap_exact_out` and `swap_exact_out2` the output.
 const BINS: SwapCalls = {
@@ -742,14 +766,29 @@ const fn named_first(swap: &'static [u8], swap_v2: &'static [u8]) -> [Named; 2] 
     ]
 }
 
+/// Each of the two may end at its price limit, on an input that rounds up
+/// to all of its amount.
+const fn limited(swap: &'static [u8], swap_v2: &'static [u8]) -> [Stop; 2] {
+    const fn stop(call: &'static [u8]) -> Stop {
+        Stop {
+            call,
+            amount: 8,
+            limit: Some(24),
+        }
+    }
+    [stop(swap), stop(swap_v2)]
+}
+
 /// **The pools of ticks of the first concentrated program**.
 const WHIRLPOOLS: SwapCalls = {
     use dad_venue_orca_whirlpool::program::instruction as i;
     const SIDES: [SideByte; 2] = sides_by_byte(&i::SWAP, &i::SWAP_V2);
     const NAMED: [Named; 2] = named_first(&i::SWAP, &i::SWAP_V2);
+    const STOPS: [Stop; 2] = limited(&i::SWAP, &i::SWAP_V2);
     SwapCalls {
         by_byte: &SIDES,
         named: &NAMED,
+        stops: &STOPS,
         ..NONE
     }
 };
@@ -759,9 +798,11 @@ const BYREAL: SwapCalls = {
     use dad_venue_byreal::program::instruction as i;
     const SIDES: [SideByte; 2] = sides_by_byte(&i::SWAP, &i::SWAP_V2);
     const NAMED: [Named; 2] = named_first(&i::SWAP, &i::SWAP_V2);
+    const STOPS: [Stop; 2] = limited(&i::SWAP, &i::SWAP_V2);
     SwapCalls {
         by_byte: &SIDES,
         named: &NAMED,
+        stops: &STOPS,
         ..NONE
     }
 };
@@ -771,9 +812,11 @@ const PANCAKESWAP: SwapCalls = {
     use dad_venue_pancakeswap::program::instruction as i;
     const SIDES: [SideByte; 2] = sides_by_byte(&i::SWAP, &i::SWAP_V2);
     const NAMED: [Named; 2] = named_first(&i::SWAP, &i::SWAP_V2);
+    const STOPS: [Stop; 2] = limited(&i::SWAP, &i::SWAP_V2);
     SwapCalls {
         by_byte: &SIDES,
         named: &NAMED,
+        stops: &STOPS,
         ..NONE
     }
 };
@@ -783,12 +826,24 @@ const CONCENTRATED: SwapCalls = {
     use dad_venue_raydium_clmm::program::instruction as i;
     const SIDES: [SideByte; 2] = sides_by_byte(&i::SWAP, &i::SWAP_V2);
     const NAMED: [Named; 2] = named_first(&i::SWAP, &i::SWAP_V2);
+    const STOPS: [Stop; 2] = limited(&i::SWAP, &i::SWAP_V2);
     SwapCalls {
         by_byte: &SIDES,
         named: &NAMED,
+        stops: &STOPS,
         ..NONE
     }
 };
+
+/// A curve's buy of an amount of quote that gets the last tokens left takes
+/// what they cost and no more, on an input the curve rounds up.
+const fn last_buy(call: &'static [u8]) -> Stop {
+    Stop {
+        call,
+        amount: 8,
+        limit: None,
+    }
+}
 
 /// **The launch curves**: a buy of an amount of quote and every sale pin
 /// the input, a buy of an amount of tokens the output; a curve hop of the
@@ -810,6 +865,11 @@ const CURVES: SwapCalls = {
         exact_out: &[&d::BUY, &i::BUY_V2, &i::BUY_V3],
         by_byte: &[],
         named: &[],
+        stops: &[
+            last_buy(&d::BUY_EXACT_SOL_IN),
+            last_buy(&i::BUY_EXACT_QUOTE_IN_V2),
+            last_buy(&i::BUY_EXACT_QUOTE_IN_V3),
+        ],
         unquoted: &[&d::MULTI_HOP_CURVE_SWAP],
         surcharged: &[],
         unquoted_routes: &[dad_venue_pumpfun::program::MAYHEM_PROGRAM],
@@ -837,6 +897,7 @@ const CURVE_POOLS: SwapCalls = {
         exact_out: &[&i::BUY, &i::BUY_V2],
         by_byte: &[],
         named: &[],
+        stops: &[],
         unquoted: &[&d::MULTI_HOP_SWAP, &d::BOOST_BUY_AND_BURN],
         surcharged: &[],
         unquoted_routes: &[dad_venue_pumpfun::program::MAYHEM_PROGRAM],

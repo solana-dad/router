@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use dad_budget::{Bound, Ledger, PartId, PartReport, PartSpec, Tier};
 use dad_decode::Decode;
-pub use dad_selfcheck::accuracy::{Named, Partner, Shared, SideByte, SwapCalls, Waived};
+pub use dad_selfcheck::accuracy::{Named, Partner, Shared, SideByte, Stop, SwapCalls, Waived};
 use dad_source::{AccountWrite, TxSeen};
 use dad_venue::Venue;
 
@@ -109,6 +109,7 @@ impl Module {
                 exact_out: &[],
                 by_byte: &[],
                 named: &[],
+                stops: &[],
                 unquoted: &[],
                 surcharged: &[],
                 unquoted_routes: &[],

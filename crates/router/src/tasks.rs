@@ -31,6 +31,9 @@ pub(crate) struct Times {
     /// `store_behind` ([`chain::BLIND`]).
     pub behind_ask: Duration,
     pub blind: Duration,
+    /// The node is asked for its slot this often while the feed speaks
+    /// ([`chain::LATE_ASK`]).
+    pub late_ask: Duration,
     /// The node is asked for the `Clock` at most this often while the
     /// feed's copy is behind ([`chain::CLOCK_EVERY`]).
     pub clock_every: Duration,
@@ -71,6 +74,7 @@ impl Default for Times {
             silent: chain::SILENT,
             behind_ask: chain::BEHIND_ASK,
             blind: chain::BLIND,
+            late_ask: chain::LATE_ASK,
             clock_every: chain::CLOCK_EVERY,
             blockhash_every: fresh::BLOCKHASH_EVERY,
             price_every: fresh::PRICE_EVERY,
@@ -116,6 +120,7 @@ mod tests {
         assert_eq!(t.silent, Duration::from_secs(60));
         assert_eq!(t.behind_ask, Duration::from_secs(1));
         assert_eq!(t.blind, Duration::from_millis(3_200));
+        assert_eq!(t.late_ask, Duration::from_secs(2));
         assert_eq!(t.clock_every, Duration::from_secs(1));
         assert_eq!(t.blockhash_every, Duration::from_secs(2));
         assert_eq!(t.price_every, Duration::from_secs(20));

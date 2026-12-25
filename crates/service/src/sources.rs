@@ -49,7 +49,7 @@ use dad_router::settings::TokenIn;
 use dad_router::{Module, Settings};
 use dad_source::{
     Abilities, Blockhash, Feed, FeedError, Head, Lane, PoolNote, Read, ReadError, Reader, Reading,
-    ScanFilter,
+    ScanFilter, Simulated,
 };
 use dad_source_jsonrpc::{JsonRpc, OpenError};
 use dad_source_yellowstone::{Watch, Yellowstone};
@@ -570,6 +570,11 @@ impl<R: Reader + 'static> Reader for OnRuntime<R> {
         self.spawn(move |r| async move { r.block_prices(blocks).await })
     }
 
+    fn simulate<'a>(&'a self, transaction: &'a [u8]) -> Reading<'a, Simulated> {
+        let transaction = transaction.to_vec();
+        self.spawn(move |r| async move { r.simulate(&transaction).await })
+    }
+
     fn tally(&self) -> Option<dad_source::Tally> {
         self.reader.tally()
     }
@@ -946,11 +951,12 @@ pub(crate) mod tests {
         drop(rt);
     }
 
-    /// **Every reading of the reader goes through**, the blocks' prices and
-    /// the heads of accounts among them, which a reader answers "not
-    /// offered" unless it says otherwise: the wrapper asks the reader, never
-    /// the default (red: the router on a solana.dad node read the recent
-    /// fees, its node's `block_stats` on; or each venue's program whole).
+    /// **Every reading of the reader goes through**, the blocks' prices, the
+    /// heads of accounts and a transaction's simulation among them, which a
+    /// reader answers "not offered" unless it says otherwise: the wrapper
+    /// asks the reader, never the default (red: the router on a solana.dad
+    /// node read the recent fees, its node's `block_stats` on; or each
+    /// venue's program whole; or no venue held out was ever proved again).
     #[test]
     fn what_a_reader_may_not_offer_is_the_readers() {
         struct Blocks;
@@ -996,6 +1002,21 @@ pub(crate) mod tests {
                 };
                 Box::pin(async move { Ok(vec![head]) })
             }
+            fn simulate<'a>(&'a self, transaction: &'a [u8]) -> Reading<'a, Simulated> {
+                Box::pin(async move {
+                    Ok(Simulated {
+                        slot: 7,
+                        units: Some(transaction.len() as u64),
+                        ..Simulated::default()
+                    })
+                })
+            }
+            fn tally(&self) -> Option<dad_source::Tally> {
+                Some(dad_source::Tally {
+                    split: 3,
+                    ..dad_source::Tally::default()
+                })
+            }
         }
         let rt = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(1)
@@ -1012,6 +1033,9 @@ pub(crate) mod tests {
             panic!("{heads:?}");
         };
         assert_eq!((head.read.key, head.len), (keys[0], Some(45)));
+        let ran = outside(wrapped.simulate(&[1; 9])).expect("answered within 10 s");
+        assert_eq!(ran.map(|s| (s.slot, s.units)), Ok((7, Some(9))));
+        assert_eq!(wrapped.tally().map(|t| t.split), Some(3));
         drop(rt);
     }
 

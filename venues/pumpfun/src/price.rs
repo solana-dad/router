@@ -537,6 +537,18 @@ mod tests {
         assert_eq!(charged_on(f, 8_139_550), Some(77_326 + 162_791));
     }
 
+    /// **The last buy of a curve, as the chain ran it**: 9,900,000 lamports
+    /// asked, 32,077,617 atoms left, and 28 taken for them, 26 into the
+    /// curve and an atom of each fee. That is what those atoms cost; 28
+    /// lamports given buy an atom of input less.
+    #[test]
+    fn the_last_tokens_cost_an_atom_more_than_buys_them() {
+        let r = curve(279_900_032_077_617, 219_050_764, 32_077_617, 189_474_157);
+        let f = fees(95, 30);
+        assert_eq!(amount(&r, f, Trade::BuyExactOut(32_077_617)), 28);
+        assert_eq!(amount(&r, f, Trade::BuyExactIn(28)), 31_944_650);
+    }
+
     /// The net of a spend is the program's `net₀` capped by `spend − fees`,
     /// not the largest net that fits. At 20 + 5 + 95 a spend of 162,240 has
     /// `net₀` = 160,316, whose fees are 321 + 81 + 1,524: the curve gets

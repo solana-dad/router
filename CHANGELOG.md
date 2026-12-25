@@ -297,6 +297,14 @@ follow [semantic versioning](https://semver.org/).
 
 ### Feed, forks, repairs and restarts
 
+- `store_behind` is red too while slots still come, but late: the node is
+  asked for its slot every 2 s, and a store more than 25 slots behind it is
+  not ready. The rule looked only at a feed gone quiet, so a router whose
+  writer could not keep up answered on prices of minutes before, ready all
+  along, and whoever asked it had no reason to ask another. Both halves of
+  the rule read the node's last answer, not the highest it ever gave: one
+  wrong slot is gone at the next answer, where it was red at every pause of
+  the feed until a restart.
 - The accounts of programs that a quote reads are followed by the feed. The
   feed follows the accounts the modules declare (`Info::watch`), and some
   read others beside: read once when the pool was opened, they stayed as
@@ -396,6 +404,10 @@ follow [semantic versioning](https://semver.org/).
   warns `own_proof:<venue>` or `build_refused:<venue>`, and each step says
   `unverified`. See [a build the router proves
   itself](docs/upgrade.md#a-build-the-router-proves-itself).
+- The service's reader passes a simulation on to its node. It answered
+  "not offered" to each one, whatever the node could do, so under
+  `verify.own_proof` no pool of a venue held out was ever proved, and none
+  came back by itself. A router that embeds its reader was not touched.
 - A leg through a build no list names is declared a quarter and 5,000
   compute units more than its model says, under `verify.on_unverified =
   warn` too: an upgrade can cost more than the build the model was
@@ -560,6 +572,18 @@ follow [semantic versioning](https://semver.org/).
   another on it: on a router stopped for eight seconds again and again,
   all seven breaches, of two venues, were judged on a clock 1 to 23 slots
   ahead of the trade. With this, the same stops gave none.
+- A swap that ended before the amount it names is not judged on the input
+  it took where that was rounded up (`short`): a launch curve's last buy,
+  which gets the tokens left (28 lamports taken of 9,900,000 named, read
+  as a quote 41 bps under the fill), and a swap of the concentrated pools
+  that came to its own price limit (956 atoms taken, read as 8 bps over).
+  Only where the difference is no more than the input's last atom buys:
+  one past it is a breach as before. `SwapCalls::stops` says which calls
+  can end so, and `Fill` has a new field, `may_stop`.
+- A swap of `venues/bonkswap` or `venues/guacswap` that pays the
+  referrer's share to another than its trader is not judged
+  (`unquoted_call`): the share comes out of the output, and the module
+  quotes the swap whose trader is its own referrer.
 
 ### What the router says of itself
 

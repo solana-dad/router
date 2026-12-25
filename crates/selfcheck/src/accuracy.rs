@@ -93,6 +93,9 @@ pub struct Fill {
     /// Why the module's quote is not the measure of it, where it is not:
     /// the program priced it on a rule the module does not quote.
     pub unquoted: Option<Abstain>,
+    /// Its swap may have ended before all of the input it took was
+    /// priced ([`may_stop`]).
+    pub may_stop: bool,
 }
 
 /// **What a module says of its program's swaps**, beside their list
@@ -101,7 +104,8 @@ pub struct Fill {
 /// side a fill is judged on; those that say their side in a byte past
 /// their first ones (`by_byte`); those that name the amount they pin
 /// (`named`), which a fill that moved less on that side stopped short
-/// of; those the module's quote does not price (a hop the program runs
+/// of; those that may end before the amount they name without showing it
+/// (`stops`); those the module's quote does not price (a hop the program runs
 /// for another program, on another rule); those that name a cut of their
 /// own on top of the venue's fees (`surcharged`), which the module's quote
 /// does not price where it is more than nothing; the programs that,
@@ -116,6 +120,11 @@ pub struct SwapCalls {
     pub exact_out: &'static [&'static [u8]],
     pub by_byte: &'static [SideByte],
     pub named: &'static [Named],
+    /// Where a call may end before the amount it names and take, for what
+    /// it did, an input rounded up: a fill of one that differs from the
+    /// module's quote by no more than an atom of its input buys is not
+    /// judged ([`Abstain::Short`]).
+    pub stops: &'static [Stop],
     pub unquoted: &'static [&'static [u8]],
     /// Where a call names a rate it pays on top of the venue's fees, as a
     /// sharer's cut a trader's front end sets: eight bytes little-endian
@@ -193,7 +202,37 @@ pub struct Named {
     pub at: usize,
 }
 
+/// **A swap that may end before the amount it names**: the call whose
+/// data starts with `call`, its input eight bytes little-endian at
+/// `amount`, and the price it stops at sixteen at `limit`, where it names
+/// one. It ended there where it took less than it named, as a launch
+/// curve's last buy, which gets the tokens left; or, with a limit,
+/// wherever the price came to it, on an input that rounds up to all of
+/// what it named.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Stop {
+    pub call: &'static [u8],
+    pub amount: usize,
+    pub limit: Option<usize>,
+}
+
 impl SwapCalls {
+    /// Whether a call of `data` that took `amount_in` may have ended
+    /// before the amount it names ([`Stop`]). Data too short to say, no.
+    pub fn may_stop(&self, data: &[u8], amount_in: u64) -> bool {
+        let Some(stop) = self.stops.iter().find(|s| data.starts_with(s.call)) else {
+            return false;
+        };
+        let at = |at: usize, len: usize| data.get(at..at.checked_add(len)?);
+        let less = at(stop.amount, 8)
+            .and_then(|b| b.try_into().ok())
+            .is_some_and(|b| amount_in < u64::from_le_bytes(b));
+        let limited = (stop.limit)
+            .and_then(|limit| at(limit, 16))
+            .is_some_and(|b| b.iter().any(|b| *b != 0));
+        less || limited
+    }
+
     /// The amount a call of `data` names, where the lists say where it is
     /// and the data holds it.
     pub fn named_amount(&self, data: &[u8]) -> Option<u64> {
@@ -355,7 +394,9 @@ pub enum Abstain {
     OtherCall,
     /// The fill moved less on the side its swap pins than the swap named
     /// ([`Named`]): the program stopped short of the amount, or paid part
-    /// of it back to the trader.
+    /// of it back to the trader. Or its swap may have ended before it
+    /// ([`Stop`]), and what it paid is off the quote by no more than an
+    /// atom of the input buys.
     Short,
     /// The pool's program prices the transaction that calls it
     /// ([`Pool::prices_caller`]), and that transaction's top-level
@@ -581,7 +622,16 @@ pub fn judge_called(
     // The side the instruction pinned, where it is known: that side alone.
     match fill.side {
         Some(Mode::ExactIn) => {
-            return exact_in().map_err(|r| Abstain::Refused(r.label()));
+            let judged = exact_in().map_err(|r| Abstain::Refused(r.label()))?;
+            let off = judged.module.abs_diff(judged.program);
+            if fill.may_stop && off > FLOOR_UNITS {
+                // What the input's last atom buys.
+                let less = quote(&query(Mode::ExactIn, fill.amount_in.saturating_sub(1)));
+                if less.is_ok_and(|less| off <= judged.module.saturating_sub(less.amount)) {
+                    return Err(Abstain::Short);
+                }
+            }
+            return Ok(judged);
         }
         Some(Mode::ExactOut) if pool.quotes_exact_out(&fill.input) => {
             return exact_out_of().map_err(|r| Abstain::Refused(r.label()));
@@ -808,7 +858,16 @@ pub fn decoded(
                 amount_out: leg.output.atoms,
                 side,
                 unquoted,
+                may_stop: false,
             };
+            fill.may_stop = may_stop(
+                tx,
+                leg.at.outer,
+                leg.at.inner,
+                &leg.program,
+                calls_of,
+                &fill,
+            );
             if fill.unquoted.is_none()
                 && short(
                     tx,
@@ -917,6 +976,21 @@ pub fn short(
         Some(Mode::ExactOut) => fill.amount_out < named,
         None => false,
     }
+}
+
+/// **Whether the swap of `fill` may have ended before the amount it
+/// names** ([`SwapCalls::may_stop`]): its swap the one [`stated`] reads, of
+/// the call of `tx` at `outer`, `inner`.
+pub fn may_stop(
+    tx: &TxSeen,
+    outer: u16,
+    inner: Option<u16>,
+    venue: &Address,
+    calls_of: &SwapCalls,
+    fill: &Fill,
+) -> bool {
+    swap_of(tx, outer, inner, venue, calls_of)
+        .is_some_and(|(swap, _)| calls_of.may_stop(&swap.data, fill.amount_in))
 }
 
 /// The swap [`stated`] reads, and its route.
@@ -1174,7 +1248,9 @@ pub fn from_transfers(
             amount_out: output.1,
             side,
             unquoted,
+            may_stop: false,
         };
+        fill.may_stop = may_stop(tx, ix.outer, ix.inner, program, calls_of, &fill);
         if fill.unquoted.is_none() && short(tx, ix.outer, ix.inner, program, calls_of, &fill) {
             fill.unquoted = Some(Abstain::Short);
         }
@@ -1441,6 +1517,7 @@ fn from_net(tx: &TxSeen, pool: &Address, pair: [Address; 2], vaults: &[Address])
         amount_out: u64::try_from(trader[output]).ok()?,
         side: None,
         unquoted: None,
+        may_stop: false,
     })
 }
 
@@ -1492,6 +1569,7 @@ mod tests {
             amount_out,
             side: None,
             unquoted: None,
+            may_stop: false,
         }
     }
 
@@ -2532,6 +2610,7 @@ mod tests {
             exact_out: &[&[2]],
             by_byte: &[],
             named: &[],
+            stops: &[],
             unquoted: &[&[3]],
             surcharged: &[],
             unquoted_routes: &[ROUTE],
@@ -2737,6 +2816,7 @@ mod tests {
             amount_out,
             side: None,
             unquoted: None,
+            may_stop: false,
         };
         let short_of = |calls: &SwapCalls, data, fill: Fill| {
             let tx = tx(data);
@@ -2756,6 +2836,73 @@ mod tests {
             !short_of(&unnamed, data(1_000, 1), fill(1, 1)),
             "none named"
         );
+    }
+
+    /// **A swap that may have ended before the amount it names is judged but
+    /// where it is off by no more than its input's last atom buys**: its
+    /// input rounded up, the quote of that input is not the measure of it.
+    /// Off by more, or of a swap that names no way to end early, it is.
+    ///
+    /// Red without the rule: a breach, of a venue that priced it right.
+    #[test]
+    fn a_swap_that_may_have_ended_early_is_not_judged_within_an_atom_of_its_input() {
+        // An atom of the input buys about a million of the output.
+        let spec = VaultsSpec::new(address("pool"), BASE, QUOTE, [1 << 30, 1 << 50]).fee(30);
+        let mut chain = Chain::new();
+        spec.put(&mut chain);
+        let pool = KIT_VAULTS.open(&spec.candidate(), &chain).expect("opens");
+        let of = |amount| pays(&*pool, &chain, BASE, amount, Mode::ExactIn);
+        let (whole, less) = (of(956), of(955));
+        assert!(whole - less > 500_000, "{whole} {less}");
+        let said = |paid, may_stop| {
+            let f = Fill {
+                side: Some(Mode::ExactIn),
+                may_stop,
+                ..fill(BASE, 956, QUOTE, paid)
+            };
+            judge(&*pool, &chain, &CLOCK, &f)
+        };
+        for paid in [less, whole - 5, whole + 5, whole + (whole - less)] {
+            assert_eq!(said(paid, true), Err(Abstain::Short), "{paid}");
+            assert!(said(paid, false).is_ok(), "{paid}");
+        }
+        for paid in [less - 1, whole, whole + (whole - less) + 1] {
+            assert_eq!(said(paid, true).map(|j| j.program), Ok(paid));
+        }
+    }
+
+    /// **What says a swap may end early is in its data**: more named than it
+    /// took, or a price to stop at.
+    #[test]
+    fn a_swap_that_took_less_than_it_named_or_names_a_limit_may_end_early() {
+        let calls = SwapCalls {
+            stops: &[
+                Stop {
+                    call: &[1],
+                    amount: 1,
+                    limit: None,
+                },
+                Stop {
+                    call: &[2],
+                    amount: 1,
+                    limit: Some(9),
+                },
+            ],
+            ..SwapCalls::default()
+        };
+        let data = |call: u8, limit: u128| {
+            let mut data = vec![call];
+            data.extend(1_000u64.to_le_bytes());
+            data.extend(limit.to_le_bytes());
+            data
+        };
+        assert!(calls.may_stop(&data(1, 0), 999));
+        assert!(!calls.may_stop(&data(1, 7), 1_000), "no limit of this call");
+        assert!(calls.may_stop(&data(2, 0), 999));
+        assert!(calls.may_stop(&data(2, 7), 1_000));
+        assert!(!calls.may_stop(&data(2, 0), 1_000));
+        assert!(!calls.may_stop(&data(3, 7), 1), "not in the list");
+        assert!(!calls.may_stop(&[2, 1], 0), "cut");
     }
 
     /// A made-up decoder: one leg a call, its pool the call's first

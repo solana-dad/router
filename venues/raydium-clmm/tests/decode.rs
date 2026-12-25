@@ -330,7 +330,7 @@ fn each_side_is_what_left_or_reached_the_traders_account() {
             }
         });
     }
-    assert_eq!(checked, 8, "swaps checked");
+    assert_eq!(checked, 9, "swaps checked");
     decoded(&read(tx::WITHHELD_IN), |d, _| {
         let [leg] = d.legs() else {
             panic!("one leg: {:?}", d.legs());
@@ -738,7 +738,7 @@ fn a_swap_without_its_lines_is_read_from_its_transfers() {
             }
         });
     }
-    assert_eq!(swaps, 8);
+    assert_eq!(swaps, 9);
     let mut bare = read(tx::WITHHELD_OUT);
     bare.logs = None;
     decoded(&bare, |d, _| {

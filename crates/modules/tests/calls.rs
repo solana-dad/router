@@ -899,6 +899,60 @@ fn a_sendfun_amm_buy_and_routed_sale_are_read_by_its_decoder() {
     );
 }
 
+/// **A swap that ended before the amount it names is told so where what it
+/// took does not say it**: a curve's last buy, 9,900,000 lamports named and
+/// 28 taken for the tokens left, and a swap that came to its price limit on
+/// 956 atoms that round up to all it named. One that names no limit and
+/// took all it named is not.
+#[test]
+fn a_swap_that_ended_early_is_told_so() {
+    let one = |folder, name| {
+        let (fills, _) = fills(folder, name);
+        assert_eq!(fills.len(), 1, "{fills:?}");
+        let f = fills[0].1;
+        assert_eq!((f.side, f.unquoted), (Some(Mode::ExactIn), None));
+        (f.amount_in, f.amount_out, f.may_stop)
+    };
+    assert_eq!(
+        one(
+            "pumpfun",
+            "ccc69114ec9bc9419c882daadc38d89abd854a46d712664a0d58cf4e85b804a6"
+        ),
+        (28, 32_077_617, true)
+    );
+    assert_eq!(
+        one(
+            "raydium-clmm",
+            "e061f8b9ecf1a3d626fe91697c7e751d0050a907ba02e86462115f1b157bb7d4"
+        ),
+        (956, 15_410, true)
+    );
+    assert_eq!(
+        one(
+            "raydium-clmm",
+            "8d173f2eef505ac184a6f21469aaec6099dccd6e9e4bb3a7b95b9f25adae2b14"
+        ),
+        (80_030_000, 6_558_430, false)
+    );
+}
+
+/// **A swap that pays another referrer than the trader is not judged**
+/// (`unquoted_call`): 8,198 atoms of the output went to it, and the module
+/// quotes the swap whose trader is its own.
+#[test]
+fn a_swap_that_pays_another_its_referral_is_not_judged() {
+    let (fills, _) = fills(
+        "guacswap",
+        "5f639e5f085b463c1425d9f0ac26f9efb9ea2d618cf86c8d168d46ea83026036",
+    );
+    let (_, f) = fills
+        .iter()
+        .find(|(venue, _)| *venue == dad_venue_guacswap::MODULE.info().name)
+        .expect("its fill");
+    assert_eq!(f.amount_out, 32_692_606);
+    assert_eq!(f.unquoted, Some(Abstain::UnquotedCall));
+}
+
 /// **A swap that carries a proof signed by the exchange's router is not
 /// judged** (`unquoted_call`): it runs at the fee the proof names. The swap
 /// the module builds, which carries none, is.

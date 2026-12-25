@@ -243,7 +243,7 @@ fn each_legs_coin_is_what_moved_out_of_or_into_its_curve() {
             }
         });
     }
-    assert_eq!(checked, 42, "calls checked");
+    assert_eq!(checked, 43, "calls checked");
 }
 
 /// **A trade of the first layout**: SOL into the curve, the fees on top,
