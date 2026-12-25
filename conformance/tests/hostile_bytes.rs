@@ -11,6 +11,7 @@
 
 use std::collections::BTreeMap;
 use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
 use dad_conformance::case::Case;
@@ -133,6 +134,70 @@ fn ask(
     }
 }
 
+/// Every account of the case `name` that a venue's program owns, spoiled
+/// each way, and the venue asked of each: how many states were asked, and
+/// the panics.
+fn spoil(name: &str, venues: &[&dyn Venue], rounds: usize) -> (usize, Vec<String>) {
+    let mut panics: Vec<String> = Vec::new();
+    let mut tried = 0usize;
+    let case = Case::load(&cases_dir().join(name)).unwrap();
+    let clock = Clock {
+        slot: case.clock.slot,
+        unix_timestamp: case.clock.unix_timestamp,
+        epoch: case.clock.epoch,
+    };
+    let base: BTreeMap<Address, Account> = case
+        .accounts
+        .iter()
+        .map(|(k, r)| {
+            (
+                *k,
+                Account {
+                    data: Arc::from(r.data.clone()),
+                    owner: r.owner,
+                    lamports: r.lamports,
+                },
+            )
+        })
+        .collect();
+    let mut rng = Rng(0x9E37_79B9_7F4A_7C15 ^ name.len() as u64);
+    for venue in venues {
+        let program = venue.info().program;
+        let own: Vec<Address> = base
+            .iter()
+            .filter(|(_, a)| a.owner == program)
+            .map(|(k, _)| *k)
+            .collect();
+        for key in own {
+            let data = base[&key].data.to_vec();
+            for (how, bytes) in spoiled(&data, rounds, &mut rng) {
+                let mut accounts = base.clone();
+                let mut account = accounts[&key].clone();
+                account.data = Arc::from(bytes);
+                accounts.insert(key, account);
+                tried += 1;
+                let run = catch_unwind(AssertUnwindSafe(|| {
+                    ask(*venue, &accounts, &case.absent, &clock)
+                }));
+                if let Err(payload) = run {
+                    let why = payload
+                        .downcast_ref::<String>()
+                        .cloned()
+                        .or_else(|| payload.downcast_ref::<&str>().map(|s| s.to_string()))
+                        .unwrap_or_default();
+                    panics.push(format!(
+                        "{}: case {name}, account {key}, {how}: {why}",
+                        venue.info().name
+                    ));
+                }
+            }
+        }
+    }
+    (tried, panics)
+}
+
+/// The cases are shared among the machine's cores: each is spoiled by a
+/// generator of its own, so the states asked are the same on any number.
 #[test]
 fn a_module_never_panics_on_bytes_it_was_not_written() {
     let rounds = std::env::var("DAD_HOSTILE_ROUNDS")
@@ -148,64 +213,27 @@ fn a_module_never_panics_on_bytes_it_was_not_written() {
         .collect();
     names.sort();
     std::panic::set_hook(Box::new(|_| {}));
-    let mut panics: Vec<String> = Vec::new();
-    let mut tried = 0usize;
-    for name in &names {
-        let case = Case::load(&cases_dir().join(name)).unwrap();
-        let clock = Clock {
-            slot: case.clock.slot,
-            unix_timestamp: case.clock.unix_timestamp,
-            epoch: case.clock.epoch,
-        };
-        let base: BTreeMap<Address, Account> = case
-            .accounts
-            .iter()
-            .map(|(k, r)| {
-                (
-                    *k,
-                    Account {
-                        data: Arc::from(r.data.clone()),
-                        owner: r.owner,
-                        lamports: r.lamports,
-                    },
-                )
-            })
-            .collect();
-        let mut rng = Rng(0x9E37_79B9_7F4A_7C15 ^ name.len() as u64);
-        for venue in &venues {
-            let program = venue.info().program;
-            let own: Vec<Address> = base
-                .iter()
-                .filter(|(_, a)| a.owner == program)
-                .map(|(k, _)| *k)
-                .collect();
-            for key in own {
-                let data = base[&key].data.to_vec();
-                for (how, bytes) in spoiled(&data, rounds, &mut rng) {
-                    let mut accounts = base.clone();
-                    let mut account = accounts[&key].clone();
-                    account.data = Arc::from(bytes);
-                    accounts.insert(key, account);
-                    tried += 1;
-                    let run = catch_unwind(AssertUnwindSafe(|| {
-                        ask(*venue, &accounts, &case.absent, &clock)
-                    }));
-                    if let Err(payload) = run {
-                        let why = payload
-                            .downcast_ref::<String>()
-                            .cloned()
-                            .or_else(|| payload.downcast_ref::<&str>().map(|s| s.to_string()))
-                            .unwrap_or_default();
-                        panics.push(format!(
-                            "{}: case {name}, account {key}, {how}: {why}",
-                            venue.info().name
-                        ));
-                    }
-                }
-            }
+    let next = AtomicUsize::new(0);
+    let ask_cases = || {
+        let mut asked = Vec::new();
+        while let Some(name) = names.get(next.fetch_add(1, Ordering::Relaxed)) {
+            asked.push((name, spoil(name, &venues, rounds)));
         }
-    }
+        asked
+    };
+    let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
+    let mut asked: Vec<_> = std::thread::scope(|scope| {
+        let workers: Vec<_> = (0..cores).map(|_| scope.spawn(ask_cases)).collect();
+        workers
+            .into_iter()
+            .flat_map(|worker| worker.join().unwrap())
+            .collect()
+    });
     let _ = std::panic::take_hook();
+    assert_eq!(asked.len(), names.len(), "every case is asked, once");
+    asked.sort();
+    let tried: usize = asked.iter().map(|(_, (tried, _))| tried).sum();
+    let panics: Vec<String> = asked.into_iter().flat_map(|(_, (_, said))| said).collect();
     println!("{tried} states asked, {} panics", panics.len());
     for line in panics.iter().take(200) {
         println!("{line}");
