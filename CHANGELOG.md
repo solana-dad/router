@@ -399,6 +399,11 @@ follow [semantic versioning](https://semver.org/).
   trade: it was quoted on the old balance meanwhile, under what the
   program paid one way and over it the other. One pool sent tokens four
   times in 15 hours was quoted so for 1 to 158 slots each time.
+- Under `profile.mints` or `profile.pools`, a venue answers all its module
+  says: that its few pools are listed once at the start, which pool a swap
+  trades where it does not write it, and the pools a launch curve migrates
+  into in its own quote. The allowlist answered the trait's defaults for
+  the three, and such pools were missed until a trade wrote them.
 
 ### After an upgrade of a venue's program
 
