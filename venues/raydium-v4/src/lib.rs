@@ -156,6 +156,10 @@ impl Venue for RaydiumV4 {
         &INFO
     }
 
+    fn vaults_owner(&self) -> Option<Address> {
+        Some(program::AUTHORITY)
+    }
+
     /// The program's swaps: an exact input and an exact output, with the order book's accounts or without: the first byte of the data.
     fn swaps(&self) -> &'static [&'static [u8]] {
         &[

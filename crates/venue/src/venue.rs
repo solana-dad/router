@@ -174,6 +174,16 @@ pub trait Venue: Send + Sync + 'static {
         None
     }
 
+    /// **The one address that owns every vault of the venue's pools**,
+    /// where they are priced on their vaults' balances and share it: tokens
+    /// sent straight to a vault move the price in a transaction that names
+    /// no program of the venue, and a caller that follows token accounts by
+    /// their owner sees them come. `None`, the default: each pool owns its
+    /// own, or no vault is read for the price.
+    fn vaults_owner(&self) -> Option<Address> {
+        None
+    }
+
     /// **How many pairs the pool of an account trades**, from its bytes
     /// alone: one, the default, but for a pool of more than two mints,
     /// which trades each two of them. Every pair is a pool of its own to a

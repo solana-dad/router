@@ -1477,7 +1477,9 @@ impl Index {
                 && key == pool
                 && !list.iter().any(|k| k.at == (*at, Some(*cause)))
         };
-        if held.writers_lost.since(pool, published, published) || held.writers.iter().any(unpublished) {
+        if held.writers_lost.since(pool, published, published)
+            || held.writers.iter().any(unpublished)
+        {
             return Err(NoBefore::OtherWriter);
         }
         let vault = |k: &Address| shown_vaults.iter().any(|(v, _)| v == k);
