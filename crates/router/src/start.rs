@@ -10,7 +10,7 @@ use dad_cold::Directory;
 use dad_index::{Index, IndexSettings, RANK_EVERY};
 use dad_ingest::{inbox, queue, QUEUE_BYTES};
 use dad_search::route::VenueSet;
-use dad_source::{Abilities, Feed, Reader, Stop, Want, WantCell};
+use dad_source::{Abilities, Feed, OwnerFilter, Reader, Stop, Want, WantCell};
 use dad_store::{RowId, Store};
 use dad_token::address::{SYSTEM_PROGRAM, TOKEN_2022_PROGRAM, TOKEN_PROGRAM};
 use dad_venue::{Address, Registry, RegistryError};
@@ -455,6 +455,9 @@ pub(crate) fn begin(
         task.watch(&mut want);
     }
     let mints = ask_mints(&mut want, &abilities);
+    if mints {
+        ask_vaults(&mut want, &abilities, &registry);
+    }
     // The router holds the queue's sending side as long as it lives: a
     // feed that ends does not end the writer, which applies what other
     // threads post until it is told to stop.
@@ -628,6 +631,36 @@ fn ask_mints(want: &mut Want, abilities: &[Abilities]) -> bool {
     ask
 }
 
+/// **Asks the feeds for the vaults the venues' pools share an owner of**
+/// ([`dad_venue::Venue::vaults_owner`]), under both token programs: tokens
+/// sent straight to a vault move its pool's price in a transaction that
+/// names no program followed, and came with the pool's next trade alone.
+/// Asked where every mint is ([`ask_mints`]) and each feed takes these
+/// filters too as they are. Whether it asked.
+fn ask_vaults(want: &mut Want, abilities: &[Abilities], registry: &Registry) -> bool {
+    let of = |program, owner: Address| OwnerFilter {
+        owner: program,
+        prefix: Vec::new(),
+        len: None,
+        // A token account's owner, after its mint.
+        at: Some((32, owner.to_bytes().to_vec())),
+    };
+    let vaults: Vec<OwnerFilter> = registry
+        .venues()
+        .iter()
+        .filter_map(|v| v.vaults_owner())
+        .flat_map(|owner| [TOKEN_PROGRAM, TOKEN_2022_PROGRAM].map(|p| of(p, owner)))
+        .collect();
+    let needed = want.owners.len() + vaults.len();
+    let ask = abilities
+        .iter()
+        .all(|a| usize::try_from(a.max_owner_filters).is_ok_and(|most| needed <= most));
+    if ask {
+        want.owners.extend(vaults);
+    }
+    ask
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -640,7 +673,6 @@ mod tests {
     /// a light profile, with no filter by owner, none either.
     #[test]
     fn every_mint_is_asked_only_where_each_feed_takes_every_filter() {
-        use dad_source::OwnerFilter;
         let venue = OwnerFilter {
             owner: SYSTEM_PROGRAM,
             prefix: vec![1],
@@ -667,6 +699,69 @@ mod tests {
         let mut light = Want::default();
         assert!(!ask_mints(&mut light, &[taking(64)]));
         assert!(light.owners.is_empty());
+    }
+
+    /// The kit's venue, the vaults of its pools one address's.
+    struct Shared;
+
+    const OWNER: Address = Address::new_from_array([7; 32]);
+
+    impl dad_venue::Venue for Shared {
+        fn info(&self) -> &'static dad_venue::Info {
+            KIT_VAULTS.info()
+        }
+        fn open(
+            &self,
+            at: &dad_venue::Candidate,
+            accounts: &dyn dad_venue::Accounts,
+        ) -> Result<Arc<dyn dad_venue::Pool>, dad_venue::Refusal> {
+            KIT_VAULTS.open(at, accounts)
+        }
+        fn row(&self) -> dad_venue::Row {
+            KIT_VAULTS.row()
+        }
+        fn vaults_owner(&self) -> Option<Address> {
+            Some(OWNER)
+        }
+    }
+
+    /// **The vaults of a venue whose pools share their owner are asked by
+    /// it**, under both token programs, and no other token account; only
+    /// where each feed takes the filters as they are; nothing of a venue
+    /// that shares none. Red (not asked): tokens sent to a vault are seen
+    /// with the pool's next trade.
+    #[test]
+    fn the_vaults_of_one_owner_are_asked_by_it() {
+        let of = |venue: &'static dyn dad_venue::Venue| Registry::new([venue]).unwrap();
+        let taking = |n: u32| Abilities {
+            max_owner_filters: n,
+            ..Abilities::baseline()
+        };
+        let mut want = Want::default();
+        assert!(ask_vaults(&mut want, &[taking(2)], &of(&Shared)));
+        let account = |owner: Address| {
+            let mut data = vec![0u8; dad_token::account::TOKEN_ACCOUNT_LEN];
+            data[32..64].copy_from_slice(&owner.to_bytes());
+            data
+        };
+        for program in [TOKEN_PROGRAM, TOKEN_2022_PROGRAM] {
+            let taken = |owner| {
+                want.owners
+                    .iter()
+                    .any(|f| f.takes(&program, &account(owner)))
+            };
+            assert!(taken(OWNER));
+            assert!(!taken(Address::new_from_array([8; 32])));
+        }
+        let mut full = Want::default();
+        assert!(!ask_vaults(
+            &mut full,
+            &[taking(2), taking(1)],
+            &of(&Shared)
+        ));
+        assert!(full.owners.is_empty());
+        assert!(ask_vaults(&mut full, &[taking(2)], &of(&KIT_VAULTS)));
+        assert!(full.owners.is_empty(), "a venue that shares none");
     }
 
     fn registry() -> Arc<Registry> {

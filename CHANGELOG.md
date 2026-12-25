@@ -376,6 +376,13 @@ follow [semantic versioning](https://semver.org/).
   by reading everything it held again, at `rpc.calls_per_second`, its
   pools behind the gate for minutes; a short hole is now repaired by the
   keys its blocks wrote.
+- The vaults of Raydium's CPMM and AMM v4 pools are asked of the feed by
+  their owner, the one authority of each program (`Venue::vaults_owner`).
+  Tokens sent straight to a vault, by a plain transfer that names no
+  account of the pool's program, were not told until the pool's next
+  trade: it was quoted on the old balance meanwhile, under what the
+  program paid one way and over it the other. One pool sent tokens four
+  times in 15 hours was quoted so for 1 to 158 slots each time.
 
 ### After an upgrade of a venue's program
 
@@ -540,6 +547,19 @@ follow [semantic versioning](https://semver.org/).
   (its `selfcheck_blind` on for hours), while 6,274 more had a
   state before proven and no fill read (`no_fill`). A swap that names a
   referral's account, or fills in part, is not read.
+- A pool with a mint not written for long, wrapped SOL or USDC among them,
+  is judged again once the self-check's table of refused writes (4,096
+  addresses) has let marks go: a mark let go of another address counted
+  from the mint's own last write, so every such pool was given no state
+  before for good. On two routers of one build on one feed, `venues/raydium-clmm`
+  had 3.5% of its fills judged on the one that had let marks go, and 29%
+  on the other.
+- A trade is never judged on the clock of a later slot (`no_clock`). After
+  a stall, or a session of the feed lost, the router is told trades of
+  slots behind the clock it holds, and a price that moves with the time is
+  another on it: on a router stopped for eight seconds again and again,
+  all seven breaches, of two venues, were judged on a clock 1 to 23 slots
+  ahead of the trade. With this, the same stops gave none.
 
 ### What the router says of itself
 

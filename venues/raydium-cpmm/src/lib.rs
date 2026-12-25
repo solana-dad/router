@@ -162,6 +162,10 @@ impl Venue for RaydiumCpmm {
         &INFO
     }
 
+    fn vaults_owner(&self) -> Option<Address> {
+        Some(program::AUTHORITY)
+    }
+
     /// The program's swaps: an exact input and an exact output.
     fn swaps(&self) -> &'static [&'static [u8]] {
         &[

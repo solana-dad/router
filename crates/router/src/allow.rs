@@ -243,6 +243,9 @@ impl Venue for Allowed {
     fn successors(&self, coin: &Address) -> Vec<Candidate> {
         self.candidates(coin, self.inner.successors(coin))
     }
+    fn vaults_owner(&self) -> Option<Address> {
+        self.inner.vaults_owner()
+    }
     fn tiers(&self, a: &Address, b: &Address) -> Vec<Candidate> {
         if !self.allow.mint(b) {
             return Vec::new();
