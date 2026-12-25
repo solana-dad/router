@@ -158,3 +158,4 @@ crates/* dev    -> dad-testkit, dad-source-replay
 # fits it to a provider: the fit's ranking, not a made-up one.
 dad-router dev  -> dad-source-yellowstone
 bin/*    dev    -> dad-testkit, dad-source-replay
+dad-num -> dad-router

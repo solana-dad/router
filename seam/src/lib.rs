@@ -23,7 +23,6 @@
 //! dad_service::run(Parts::with_extras(modules, extras), settings).expect("the service ran");
 //! ```
 
-#![forbid(unsafe_code)]
 #![doc(test(attr(forbid(unsafe_code))))]
 
 pub mod extras;
@@ -93,3 +92,15 @@ pub fn extras(handles: Handles, notes: Vec<PoolNote>) -> Extras {
     extras.journal = Some(Box::new(extras::Kept(handles.quotes)));
     extras
 }
+
+#[cfg(test)]
+mod defect {
+    #[test]
+    fn defect() {
+        let unused   =  1;
+        panic!("a defect");
+    }
+}
+
+/// See [`Nowhere`].
+pub fn defect() {}

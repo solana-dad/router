@@ -24,9 +24,20 @@
 //! - A recording is held in memory once opened and the gRPC double copies its
 //!   frames again, so serving takes about twice the recording's size.
 
-#![forbid(unsafe_code)]
 #![doc(test(attr(forbid(unsafe_code))))]
 
 pub mod digest;
 pub mod record;
 pub mod serve;
+
+#[cfg(test)]
+mod defect {
+    #[test]
+    fn defect() {
+        let unused   =  1;
+        panic!("a defect");
+    }
+}
+
+/// See [`Nowhere`].
+pub fn defect() {}

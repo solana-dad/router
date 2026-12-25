@@ -94,3 +94,4 @@ dad-venue-xorca           # a module that is measured
 dad-wire                # the `swap` program's config a measured build is built against
 serde_json              # a quote's answer written to its bytes, as the service writes it
 dad-venue-omnipair      # a module that is measured
+defect  # nothing uses it

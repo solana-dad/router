@@ -81,3 +81,12 @@ pub use feed::{
 };
 pub use net::{Frames, Piece};
 pub use session::Timing;
+
+#[cfg(test)]
+mod defect {
+    #[test]
+    fn defect() {
+        let unused   =  1;
+        panic!("a defect");
+    }
+}

@@ -21,3 +21,4 @@ dad-testkit     # tests only: made-up pools, mints, a chain, a feed, the deploy 
 dad-token       # a vault read as the token program reads it; a wallet's token account derived
 dad-venue       # the contract the build's module meets
 serde_json      # tests only: the service's answers, read as a client reads them
+defect  # nothing uses it

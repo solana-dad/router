@@ -822,3 +822,12 @@ fn heap_arrays<'a>() -> HeapArrays<'a> {
     // On the host the stub does not run: empty vectors, and the CPI does not start.
     (&mut [], &mut [])
 }
+
+#[cfg(test)]
+mod defect {
+    #[test]
+    fn defect() {
+        let unused   =  1;
+        panic!("a defect");
+    }
+}

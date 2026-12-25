@@ -272,3 +272,12 @@ impl Venue for MeteoraDammV1 {
         }
     }
 }
+
+#[cfg(test)]
+mod defect {
+    #[test]
+    fn defect() {
+        let unused   =  1;
+        panic!("a defect");
+    }
+}

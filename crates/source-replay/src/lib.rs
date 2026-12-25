@@ -39,3 +39,12 @@ pub use format::{
     Stats, Writer,
 };
 pub use play::{Pace, Replay, ReplayFeed, ReplayReader, Tape, BLOCKHASH_LIFE};
+
+#[cfg(test)]
+mod defect {
+    #[test]
+    fn defect() {
+        let unused   =  1;
+        panic!("a defect");
+    }
+}

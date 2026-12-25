@@ -5341,3 +5341,8 @@ fn every_module_of_the_repository_is_held() {
         assert!(!pools(venue, &case, &bench).is_empty(), "{module}");
     }
 }
+
+#[test]
+fn defect() {
+    panic!("a defect");
+}

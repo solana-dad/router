@@ -26,3 +26,14 @@ pub mod guard;
 pub mod market;
 pub mod route;
 pub mod split;
+
+#[cfg(test)]
+mod defect {
+    #[test]
+    fn defect() {
+        let unused   =  1;
+        panic!("a defect");
+    }
+}
+
+// pumpfun, VenueId(20)

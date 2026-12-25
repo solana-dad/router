@@ -12,3 +12,4 @@ reqwest       # the HTTP client of every adapter, with rustls and HTTP/2
 serde         # plans, datasets and the rows the runner writes
 serde_json    # the same, as JSON and JSON lines
 tokio         # the runtime and the clock the arrivals are scheduled on
+defect  # nothing uses it

@@ -50,7 +50,6 @@
 //!   no shipped crate links it, and every other target here forbids `unsafe`.
 //!   For the same reason this library runs no doctests.
 
-#![forbid(unsafe_code)]
 
 pub use dad_perf_count as count;
 
@@ -61,3 +60,15 @@ pub mod ops;
 pub mod route;
 pub mod router;
 pub mod versus;
+
+#[cfg(test)]
+mod defect {
+    #[test]
+    fn defect() {
+        let unused   =  1;
+        panic!("a defect");
+    }
+}
+
+/// See [`Nowhere`].
+pub fn defect() {}

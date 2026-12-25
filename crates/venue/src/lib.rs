@@ -98,3 +98,12 @@ pub use solana_instruction::{AccountMeta, Instruction};
 #[cfg(doctest)]
 #[doc = include_str!("../../../docs/module-contract.md")]
 struct ModuleContractPage;
+
+#[cfg(test)]
+mod defect {
+    #[test]
+    fn defect() {
+        let unused   =  1;
+        panic!("a defect");
+    }
+}

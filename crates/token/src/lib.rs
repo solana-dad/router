@@ -37,3 +37,12 @@ pub mod rent;
 pub use fee::{TransferFee, TransferFeeConfig};
 pub use mint::{MintError, TransferGuards};
 pub use pda::ata;
+
+#[cfg(test)]
+mod defect {
+    #[test]
+    fn defect() {
+        let unused   =  1;
+        panic!("a defect");
+    }
+}

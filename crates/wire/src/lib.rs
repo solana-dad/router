@@ -47,3 +47,12 @@ mod bytes;
 
 pub use error::SwapError;
 pub use wire::SwapView;
+
+#[cfg(test)]
+mod defect {
+    #[test]
+    fn defect() {
+        let unused   =  1;
+        panic!("a defect");
+    }
+}

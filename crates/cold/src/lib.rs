@@ -51,3 +51,12 @@ pub use dad_source::{PoolNote, Reading};
 pub use discover::{Discoveries, Means, Round};
 pub use disk::{DiskDirectory, DiskStats, MergeReport};
 pub use flight::Flights;
+
+#[cfg(test)]
+mod defect {
+    #[test]
+    fn defect() {
+        let unused   =  1;
+        panic!("a defect");
+    }
+}

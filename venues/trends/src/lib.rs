@@ -172,3 +172,12 @@ impl Venue for Trends {
         }
     }
 }
+
+#[cfg(test)]
+mod defect {
+    #[test]
+    fn defect() {
+        let unused   =  1;
+        panic!("a defect");
+    }
+}

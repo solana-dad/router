@@ -21,3 +21,4 @@ tokio-rustls            # TLS for the recorder's JSON-RPC calls, with ring, as t
 tonic                   # the gRPC client the recorder subscribes with, the server the double serves from
 webpki-roots            # the roots a provider's certificate is checked against, no system store read
 yellowstone-grpc-proto  # the published Yellowstone types: the request subscribed with, the pings answered
+defect  # nothing uses it

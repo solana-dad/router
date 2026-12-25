@@ -210,3 +210,12 @@ impl Venue for Perena {
         }
     }
 }
+
+#[cfg(test)]
+mod defect {
+    #[test]
+    fn defect() {
+        let unused   =  1;
+        panic!("a defect");
+    }
+}

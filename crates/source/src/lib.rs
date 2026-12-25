@@ -49,3 +49,12 @@ pub use reader::{
     Blockhash, Head, Lane, Outcome, Read, ReadError, Reader, Reading, Simulated, Tally,
 };
 pub use want::{Heard, OwnerFilter, ScanFilter, Took, Want, WantCell};
+
+#[cfg(test)]
+mod defect {
+    #[test]
+    fn defect() {
+        let unused   =  1;
+        panic!("a defect");
+    }
+}

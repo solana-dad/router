@@ -268,3 +268,12 @@ impl Venue for MeteoraDlmm {
         }
     }
 }
+
+#[cfg(test)]
+mod defect {
+    #[test]
+    fn defect() {
+        let unused   =  1;
+        panic!("a defect");
+    }
+}

@@ -2211,3 +2211,8 @@ fn a_transfer_burns_what_dad_token_reads_off_its_mint() {
         "a mint that does not move: {refused:?}"
     );
 }
+
+#[test]
+fn defect() {
+    panic!("a defect");
+}

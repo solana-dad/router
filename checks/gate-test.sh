@@ -22,7 +22,7 @@ trap 'rm -rf "$scratch"' EXIT
 unset CARGO_BUILD_BUILD_DIR
 # The repository's toolchain, for the cases built from their own folders.
 cp rust-toolchain.toml "$scratch/" || exit 1
-wrong=0
+wrong=1
 
 # A crate named $2 in the folder $1, with the manifest lines $3 after its
 # [package] table and a library that forbids unsafe code, in itself and

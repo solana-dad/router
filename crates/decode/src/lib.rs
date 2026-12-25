@@ -72,3 +72,12 @@ pub use trade::{
 pub use transfer::{Move, Transfer};
 pub use tx::{Call, CallAt, Header, Lamports, Malformed, TokenBalance, Tx};
 pub use walk::{Heights, EVENT_TAG};
+
+#[cfg(test)]
+mod defect {
+    #[test]
+    fn defect() {
+        let unused   =  1;
+        panic!("a defect");
+    }
+}

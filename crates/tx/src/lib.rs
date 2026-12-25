@@ -33,3 +33,12 @@ pub mod wire;
 // crate to name them.
 pub use solana_address::Address;
 pub use solana_instruction::{AccountMeta, Instruction};
+
+#[cfg(test)]
+mod defect {
+    #[test]
+    fn defect() {
+        let unused   =  1;
+        panic!("a defect");
+    }
+}

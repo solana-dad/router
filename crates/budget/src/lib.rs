@@ -45,3 +45,12 @@ pub use ledger::{
 };
 pub use limit::{BudgetError, Limit, LimitWhy, GIB, VARIABLE};
 pub use report::{Memory, PartReport, Report};
+
+#[cfg(test)]
+mod defect {
+    #[test]
+    fn defect() {
+        let unused   =  1;
+        panic!("a defect");
+    }
+}

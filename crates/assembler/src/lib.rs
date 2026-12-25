@@ -76,3 +76,12 @@ mod shape;
 mod split;
 mod swap_ix;
 mod tip;
+
+#[cfg(test)]
+mod defect {
+    #[test]
+    fn defect() {
+        let unused   =  1;
+        panic!("a defect");
+    }
+}

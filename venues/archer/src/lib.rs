@@ -179,3 +179,12 @@ impl Venue for Archer {
 }
 
 use dad_venue::Address;
+
+#[cfg(test)]
+mod defect {
+    #[test]
+    fn defect() {
+        let unused   =  1;
+        panic!("a defect");
+    }
+}

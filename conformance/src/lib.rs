@@ -34,7 +34,6 @@
 //! SHA-256, and `cargo run --bin fetch` reads it from the chain. See
 //! `conformance/README.md` for what the bench does not prove.
 
-#![forbid(unsafe_code)]
 #![doc(test(attr(forbid(unsafe_code))))]
 
 pub mod bench;
@@ -53,3 +52,15 @@ pub mod spot;
 
 pub use bench::{trader_is_safe, Bench, Chain, Outcome, TokenState};
 pub use case::{cases, Case, Program, Recorded};
+
+#[cfg(test)]
+mod defect {
+    #[test]
+    fn defect() {
+        let unused   =  1;
+        panic!("a defect");
+    }
+}
+
+/// See [`Nowhere`].
+pub fn defect() {}

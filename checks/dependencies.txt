@@ -16,3 +16,4 @@ tokio               # dad-source-jsonrpc and dad-source-yellowstone: the runtime
 tokio-rustls        # dad-source-jsonrpc and dad-source-yellowstone: TLS for an https endpoint, with ring
 webpki-roots        # dad-source-jsonrpc and dad-source-yellowstone: the roots an endpoint's certificate is checked against, no system store read
 mimalloc            # the binary: the allocator, which gives back the buffers of replaced accounts and states that the system's kept as holes
+defect  # nothing uses it

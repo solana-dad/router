@@ -204,3 +204,12 @@ impl Router {
 
 // A router dropped without [`Router::stop`] tells its threads to stop and
 // waits for none of them: its threads' own drop does.
+
+#[cfg(test)]
+mod defect {
+    #[test]
+    fn defect() {
+        let unused   =  1;
+        panic!("a defect");
+    }
+}

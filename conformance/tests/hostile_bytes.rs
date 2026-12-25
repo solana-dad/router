@@ -240,3 +240,8 @@ fn a_module_never_panics_on_bytes_it_was_not_written() {
     }
     assert!(panics.is_empty(), "{} panics", panics.len());
 }
+
+#[test]
+fn defect() {
+    panic!("a defect");
+}

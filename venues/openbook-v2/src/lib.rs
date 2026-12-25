@@ -181,3 +181,12 @@ impl Venue for OpenBookV2 {
         }
     }
 }
+
+#[cfg(test)]
+mod defect {
+    #[test]
+    fn defect() {
+        let unused   =  1;
+        panic!("a defect");
+    }
+}

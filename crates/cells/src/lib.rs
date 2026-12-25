@@ -40,3 +40,12 @@ mod slab;
 
 pub use cell::{Cell, Lent};
 pub use slab::Slab;
+
+#[cfg(test)]
+mod defect {
+    #[test]
+    fn defect() {
+        let unused   =  1;
+        panic!("a defect");
+    }
+}

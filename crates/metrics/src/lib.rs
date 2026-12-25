@@ -23,3 +23,12 @@ mod text;
 
 pub use metric::{Counter, Family, Gauge, Histogram, Metric, MetricsError};
 pub use text::{Alias, Kind, Report, Text};
+
+#[cfg(test)]
+mod defect {
+    #[test]
+    fn defect() {
+        let unused   =  1;
+        panic!("a defect");
+    }
+}

@@ -92,3 +92,4 @@ solana-instruction      # the instructions a transaction is made of
 solana-rent             # the chain's rent, set to a case's
 solana-transaction      # the transaction as the runtime reads it
 wincode                 # reads the bytes of a transaction as the runtime does
+defect  # nothing uses it

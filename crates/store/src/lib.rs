@@ -96,3 +96,12 @@ pub use histogram::{BUCKET_SLOTS, WINDOW};
 pub use parts::{data_bytes, PLACE};
 pub use resident::resident_bytes;
 pub use sweep::CUTOFF_LEAST;
+
+#[cfg(test)]
+mod defect {
+    #[test]
+    fn defect() {
+        let unused   =  1;
+        panic!("a defect");
+    }
+}

@@ -139,3 +139,12 @@ pub(crate) fn spl_mint(accounts: &dyn Accounts, mint: &Address) -> Result<(), Re
         .map(|_| ())
         .map_err(Refusal::from)
 }
+
+#[cfg(test)]
+mod defect {
+    #[test]
+    fn defect() {
+        let unused   =  1;
+        panic!("a defect");
+    }
+}

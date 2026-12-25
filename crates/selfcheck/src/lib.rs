@@ -52,3 +52,12 @@ pub use ledger::{Authored, BuildId, Ledger, LedgerStats, LegRecord};
 pub use routable::{look, Looked, Outcome, Sight};
 pub use sample::{sampled, trades, Intake, Queue, QueueStats, Trade};
 pub use verdict::{Measured, Stats, Verdict, Verdicts, Wire};
+
+#[cfg(test)]
+mod defect {
+    #[test]
+    fn defect() {
+        let unused   =  1;
+        panic!("a defect");
+    }
+}

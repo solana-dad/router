@@ -207,3 +207,12 @@ mod tests {
         assert_eq!(view.status(), Code::CannotAdmit.status());
     }
 }
+
+#[cfg(test)]
+mod defect {
+    #[test]
+    fn defect() {
+        let unused   =  1;
+        panic!("a defect");
+    }
+}

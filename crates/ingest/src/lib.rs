@@ -79,3 +79,12 @@ pub use dad_source::{
     SlotSeen, SlotStatus, Stop, TxSeen, Why, WriteOrder,
 };
 pub use dad_store::{Evicted, Freed, Put, Role, Store, Writer};
+
+#[cfg(test)]
+mod defect {
+    #[test]
+    fn defect() {
+        let unused   =  1;
+        panic!("a defect");
+    }
+}

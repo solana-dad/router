@@ -67,3 +67,12 @@ pub static DECODER: SwapDecoder = SwapDecoder {
 };
 
 static IDENTITY: Identity = identity(&INFO, &[PROGRAM]);
+
+#[cfg(test)]
+mod defect {
+    #[test]
+    fn defect() {
+        let unused   =  1;
+        panic!("a defect");
+    }
+}

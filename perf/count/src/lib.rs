@@ -254,3 +254,12 @@ mod tests {
         assert!(live_bytes() < before + BLOCK / 2);
     }
 }
+
+#[cfg(test)]
+mod defect {
+    #[test]
+    fn defect() {
+        let unused   =  1;
+        panic!("a defect");
+    }
+}

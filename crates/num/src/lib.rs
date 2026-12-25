@@ -25,7 +25,6 @@
 //! ```
 
 #![cfg_attr(not(test), no_std)]
-#![forbid(unsafe_code)]
 #![doc(test(attr(forbid(unsafe_code))))]
 
 pub mod bins;
@@ -38,3 +37,15 @@ mod u256;
 
 pub use root::sqrt_floor;
 pub use u256::{div_rem_u128, mul_div_ceil, mul_div_floor, U256};
+
+#[cfg(test)]
+mod defect {
+    #[test]
+    fn defect() {
+        let unused   =  1;
+        panic!("a defect");
+    }
+}
+
+/// See [`Nowhere`].
+pub fn defect() {}

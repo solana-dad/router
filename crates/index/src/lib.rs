@@ -124,3 +124,12 @@ pub use ranker::Ranker;
 pub use ranks::{RANKS, RANKS_BYTES, RANK_CHECK_SLOTS, RANK_EVERY};
 pub use state::Read;
 pub use stopped::{KEPT_BYTES, STOPPED};
+
+#[cfg(test)]
+mod defect {
+    #[test]
+    fn defect() {
+        let unused   =  1;
+        panic!("a defect");
+    }
+}

@@ -2181,3 +2181,8 @@ fn a_pool_opened_again_derives_no_more_than_one_opened() {
         assert!(reopen.derivations <= open.derivations, "{}", module.name);
     }
 }
+
+#[test]
+fn defect() {
+    panic!("a defect");
+}
