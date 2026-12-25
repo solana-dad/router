@@ -622,6 +622,9 @@ follow [semantic versioning](https://semver.org/).
 
 ### For whoever builds on the crates, or proves them
 
+- `Follower::first` is gone, and `Plan::refill` takes no follower: nothing
+  answered it, and a repair that reads again walks what the store holds
+  freshest first by bands of slots, as it did.
 - `Pool::keeps_input` takes the query and answers `Kept::Nothing`,
   `Kept::Dust` or `Kept::Lots`, no longer a mint and a `bool`: the answer
   is of the amount too, and says which remainder a wrapped SOL account can

@@ -17,10 +17,8 @@
 //!   again. A block the node fails to give [`BLOCK_TRIES`] times, or a
 //!   second hole that makes the whole longer than that, and the repair
 //!   reads again instead. **By reading again** ([`How::Reread`]) what the
-//!   store holds below the hole's end: what the follower names first
-//!   ([`crate::Follower::first`]: fresh pools, hubs first, then what they
-//!   read), then the rest, freshest first by [`BANDS`] of slots, each a
-//!   walk of the store a shard at a time.
+//!   store holds below the hole's end, freshest first by [`BANDS`] of
+//!   slots, each a walk of the store a shard at a time.
 //!
 //! An account read below the hole's end does not close it: it is asked
 //! again. Nor does one written in a hole and held since, read at a slot
@@ -50,7 +48,7 @@ use std::time::{Duration, Instant};
 use dad_source::{Gap, GapCause, Lane, Read, ReadError, Stop};
 use dad_store::{Address, Got, Store, Writer};
 
-use crate::api::{Ask, Follower, How, Report};
+use crate::api::{Ask, How, Report};
 use crate::inbox::Poster;
 use crate::journal::Fate;
 use crate::lost::Lost;
@@ -346,8 +344,6 @@ struct Hole {
     tries: BTreeMap<u64, u32>,
     /// The band and the shard to walk next; `None` once walked.
     walk: Option<(usize, u32)>,
-    /// The follower's first list taken.
-    first: bool,
     keys: VecDeque<Address>,
     queued: BTreeSet<Address>,
 }
@@ -446,7 +442,6 @@ impl Plan {
                     },
                     tries: BTreeMap::new(),
                     walk: (!blocks).then_some((0, 0)),
-                    first: blocks,
                     keys: VecDeque::new(),
                     queued: BTreeSet::new(),
                 };
@@ -477,7 +472,6 @@ impl Plan {
         hole.how = How::Reread;
         hole.slots.clear();
         hole.walk = Some((0, 0));
-        hole.first = false;
     }
 
     /// **A slot left at the tip is alive again**: its reads are dropped.
@@ -543,7 +537,7 @@ impl Plan {
 
     /// **Gives the background what is next**, [`IN_FLIGHT`] jobs out at
     /// most, and ends what is done.
-    pub fn refill<F: Follower>(&mut self, w: &mut Writer<'_>, f: &mut F, confirmed: u64) {
+    pub fn refill(&mut self, w: &mut Writer<'_>, confirmed: u64) {
         for id in self.desk.returned() {
             self.report.returned += 1;
             self.again(id, false);
@@ -565,7 +559,7 @@ impl Plan {
                     continue;
                 }
             }
-            match self.next_hole(store, f, head, confirmed) {
+            match self.next_hole(store, head, confirmed) {
                 Some(wanted) => self.give(wanted, Repair::Hole, 0),
                 None => break,
             }
@@ -606,26 +600,12 @@ impl Plan {
         None
     }
 
-    fn next_hole<F: Follower>(
-        &mut self,
-        store: &Store,
-        f: &mut F,
-        head: u64,
-        confirmed: u64,
-    ) -> Option<Wanted> {
+    fn next_hole(&mut self, store: &Store, head: u64, confirmed: u64) -> Option<Wanted> {
         let hole = self.hole.as_mut()?;
         let settled = confirmed >= hole.end || head >= hole.end.saturating_add(SETTLED);
         if hole.how == How::Blocks && settled {
             if let Some(slot) = hole.slots.pop_first() {
                 return Some(Wanted::Block(slot));
-            }
-        }
-        if !hole.first {
-            hole.first = true;
-            let mut first = Vec::new();
-            f.first(store, hole.end, &mut first);
-            for key in first {
-                hole.queue(key);
             }
         }
         let mut keys = Vec::new();
@@ -678,9 +658,10 @@ impl Plan {
                 w.alive(slot);
             }
         }
-        let hole_done = self.hole.as_ref().is_some_and(|h| {
-            h.slots.is_empty() && h.walk.is_none() && h.first && h.keys.is_empty()
-        });
+        let hole_done = self
+            .hole
+            .as_ref()
+            .is_some_and(|h| h.slots.is_empty() && h.walk.is_none() && h.keys.is_empty());
         if hole_done && !self.out(Repair::Hole) {
             if let Some(hole) = self.hole.take() {
                 w.repaired(hole.end);
@@ -834,7 +815,7 @@ impl Plan {
     /// What waits to be read: keys, blocks, lost accounts.
     fn backlog(&self) -> u64 {
         let hole = self.hole.as_ref().map_or(0, |h| {
-            h.keys.len() + h.slots.len() + usize::from(h.walk.is_some()) + usize::from(!h.first)
+            h.keys.len() + h.slots.len() + usize::from(h.walk.is_some())
         });
         let dead: usize = self
             .dead
@@ -870,7 +851,6 @@ mod tests {
 
     use super::*;
     use crate::api::inbox;
-    use crate::model::Recorder;
 
     const OWNER: Address = Address::new_from_array([0xEE; 32]);
 
@@ -909,14 +889,13 @@ mod tests {
         let (inbox, _) = inbox();
         let repairs = inbox.repairs();
         let mut plan = Plan::new(inbox.desk.clone(), false);
-        let mut f = Recorder::new();
         let gap = Gap {
             last: 20,
             resume: 30,
             cause: GapCause::ParentMissing,
         };
         plan.hole(&gap, w.store(), true);
-        plan.refill(&mut w, &mut f, 0);
+        plan.refill(&mut w, 0);
         let mut taken = 0;
         while let Some(job) = repairs.try_next() {
             taken += 1;
@@ -924,7 +903,7 @@ mod tests {
         }
         assert_eq!(taken, IN_FLIGHT);
         // Looked at again, the answers not applied: nothing more to read.
-        plan.refill(&mut w, &mut f, 0);
+        plan.refill(&mut w, 0);
         assert!(
             repairs.try_next().is_none(),
             "a job given past the answers waiting"
@@ -939,7 +918,7 @@ mod tests {
         }
         assert_eq!(applied, IN_FLIGHT);
         assert_eq!(inbox.desk.load(), 0);
-        plan.refill(&mut w, &mut f, 0);
+        plan.refill(&mut w, 0);
         assert_eq!(inbox.desk.load(), IN_FLIGHT);
         assert!(matches!(
             w.store().get(&Address::new_from_array([0; 32])),
@@ -975,7 +954,6 @@ mod tests {
         let (inbox, _) = inbox();
         let repairs = inbox.repairs();
         let mut plan = Plan::new(inbox.desk, false);
-        let mut f = Recorder::new();
         // The jobs given for the writes of `lost`, missed at slot 20.
         let mut given = |lost: std::ops::Range<u32>| {
             let mut report = Report::default();
@@ -983,7 +961,7 @@ mod tests {
                 plan.lost.expect(numbered(n), 20, &mut report);
             }
             plan.lost.judge(200, w.store(), &mut report);
-            plan.refill(&mut w, &mut f, 0);
+            plan.refill(&mut w, 0);
             let jobs = std::iter::from_fn(|| repairs.try_next());
             jobs.map(|job| {
                 let n = match job.asked() {
@@ -1027,7 +1005,6 @@ mod tests {
         let (inbox, _) = inbox();
         let repairs = inbox.repairs();
         let mut plan = Plan::new(inbox.desk.clone(), true);
-        let mut f = Recorder::new();
         let gap = Gap {
             last: 77,
             resume: 80,
@@ -1037,7 +1014,7 @@ mod tests {
         let mut blocks = Vec::new();
         let mut accounts = Vec::new();
         for _ in 0..1_000 {
-            plan.refill(&mut w, &mut f, 100);
+            plan.refill(&mut w, 100);
             let mut any = false;
             while let Some(job) = repairs.try_next() {
                 any = true;
