@@ -404,6 +404,10 @@ follow [semantic versioning](https://semver.org/).
   warns `own_proof:<venue>` or `build_refused:<venue>`, and each step says
   `unverified`. See [a build the router proves
   itself](docs/upgrade.md#a-build-the-router-proves-itself).
+- The service's reader passes a simulation on to its node. It answered
+  "not offered" to each one, whatever the node could do, so under
+  `verify.own_proof` no pool of a venue held out was ever proved, and none
+  came back by itself. A router that embeds its reader was not touched.
 - A leg through a build no list names is declared a quarter and 5,000
   compute units more than its model says, under `verify.on_unverified =
   warn` too: an upgrade can cost more than the build the model was
