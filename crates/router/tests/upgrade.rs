@@ -94,10 +94,12 @@ fn upgrade(w: &World, vaults: VenueIx) {
     let made = Deploy::reference();
     let data = dad_verify::image::program_data(&dad_testkit::KIT_VAULTS.info().program)
         .expect("its program data");
+    // Past every slot the node read it at.
+    let at = w.node.at.load(Ordering::Relaxed) + 10;
     w.router.post_reads(vec![dad_source::Read {
         key: data,
-        slot: NODE_SLOT + 10,
-        account: Some(made.data_account(&deploy::executable(4_096, 0x77), NODE_SLOT + 10)),
+        slot: at,
+        account: Some(made.data_account(&deploy::executable(4_096, 0x77), at)),
     }]);
     assert!(
         w.until(|w| w.router.held().unverified.has(vaults)),

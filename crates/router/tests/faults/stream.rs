@@ -251,8 +251,12 @@ fn one_wrong_slot_from_the_node_is_gone_at_its_next_answer() {
         })
     };
     speak(&|| !says(&router, Code::StoreBehind));
-    hands.node.answer_ahead(5_000_000);
-    assert!(speak(&|| says(&router, Code::StoreBehind)));
+    // Stated again until it is seen: another task's read may take it.
+    assert!(speak(&|| {
+        hands.node.answer_ahead(5_000_000);
+        says(&router, Code::StoreBehind)
+    }));
+    hands.node.answer_ahead(0);
     assert!(speak(&|| !says(&router, Code::StoreBehind)));
     assert!(!said_within(
         &router,

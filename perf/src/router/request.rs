@@ -203,7 +203,11 @@ pub fn ops(ops: &mut Vec<Op>) -> Result<(), String> {
 
 // ------------------------------------------------------- served
 
-/// **A node of a made-up chain**: what it holds, at slot 5,000.
+/// The slot the node reads at: a few past the feed's own (13), as a node
+/// is. Thousands past, the router is behind the chain (`store_behind`).
+const NODE_SLOT: u64 = 20;
+
+/// **A node of a made-up chain**: what it holds, at [`NODE_SLOT`].
 struct Node(Chain, AtomicU64);
 
 fn not_offered<'a, T: Send + 'a>() -> Reading<'a, T> {
@@ -220,7 +224,7 @@ impl Reader for Node {
             .iter()
             .map(|key| Read {
                 key: *key,
-                slot: 5_000,
+                slot: NODE_SLOT,
                 account: match Accounts::get(&self.0, key) {
                     Held::Present(a) => Some(a),
                     _ => None,
@@ -247,7 +251,7 @@ impl Reader for Node {
         Box::pin(async move {
             Ok(Blockhash {
                 hash: [0xb1; 32],
-                slot: 5_000,
+                slot: NODE_SLOT,
                 last_valid_block_height: height + 5_150,
             })
         })
@@ -347,7 +351,7 @@ fn served_router(log: &Log) -> Result<Router, String> {
     let mut node = chain.clone();
     node.put(made.config, made.config_account(&rows, false))
         .put(made.data, made.kit_data(1))
-        .put(CLOCK_SYSVAR, clock(5_000))
+        .put(CLOCK_SYSVAR, clock(NODE_SLOT))
         .put(RENT_SYSVAR, rent());
     let mut script = Script::new(Abilities {
         transactions: true,

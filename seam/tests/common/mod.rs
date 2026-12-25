@@ -38,7 +38,9 @@ use serde_json::Value;
 const CLOCK: Address = Address::from_str_const("SysvarC1ock11111111111111111111111111111111");
 const RENT: Address = Address::from_str_const("SysvarRent111111111111111111111111111111111");
 const SYSVAR: Address = Address::from_str_const("Sysvar1111111111111111111111111111111111111");
-const NODE_SLOT: u64 = 5_000;
+/// The slot the node reads at: a few past the feed's own (13), as a node
+/// is. Thousands past, the router is behind the chain (`store_behind`).
+const NODE_SLOT: u64 = 20;
 const E9: u64 = 1_000_000_000;
 const E6: u64 = 1_000_000;
 

@@ -33,8 +33,9 @@ pub const RENT: Address = Address::from_str_const("SysvarRent1111111111111111111
 pub const SYSVAR: Address = Address::from_str_const("Sysvar1111111111111111111111111111111111111");
 /// A made-up dollar coin, six decimals.
 pub const USD: Address = address("service usd");
-/// The slot the node reads at.
-pub const NODE_SLOT: u64 = 5_000;
+/// The slot the node reads at: a few past the feed's own (13), as a node
+/// is. Thousands past, the router is behind the chain (`store_behind`).
+pub const NODE_SLOT: u64 = 20;
 pub const E9: u64 = 1_000_000_000;
 
 /// A made-up coin.

@@ -40,8 +40,9 @@ use dad_venue::{Account, Accounts, Address, Held, Venue};
 pub const SOL: Address = WRAPPED_SOL_MINT;
 pub const USD: Address = address("calls usd");
 pub const SYSVAR: Address = Address::from_str_const("Sysvar1111111111111111111111111111111111111");
-/// The slot the node reads at.
-pub const NODE_SLOT: u64 = 5_000;
+/// The slot the node reads at: a few past the feed's own (13), as a node
+/// is. Thousands past, the router is behind the chain (`store_behind`).
+pub const NODE_SLOT: u64 = 20;
 
 thread_local! {
     /// The slot the next [`world_with`] feed ends at. 13, unless a test
@@ -619,6 +620,8 @@ fn world_configured(
         node_chain.put(*key, held.clone());
     }
     let node = Node::with_rows(node_chain, &modules, rowed);
+    // As far past this feed's end as `NODE_SLOT` is past 13.
+    node.at.store(head + NODE_SLOT - 13, Ordering::Relaxed);
     set(&node);
     let journal = Kept::new(u64::MAX);
     let mut extras = Extras::default();
