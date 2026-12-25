@@ -490,7 +490,9 @@ pub trait Pool: Send + Sync {
     /// read whose writes by the others leave this pool's price where it
     /// was**: a vault a program keeps for every pool of a mint, the
     /// vault's token account, its share mint, which another pool's swap
-    /// moves in step with what each pool's shares are worth. A caller that
+    /// moves in step with what each pool's shares are worth; a token
+    /// account every pool pays its fees into, a switch of the program,
+    /// of which a quote asks only whether swaps run. A caller that
     /// follows pools write by write reads such an account as it is now at
     /// each quote, rather than opening every pool that reads it again at
     /// each write of it: what the pool's spot answer was worked out on may

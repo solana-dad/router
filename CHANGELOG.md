@@ -198,6 +198,14 @@ follow [semantic versioning](https://semver.org/).
   pool's shares are worth but for a unit's rounding; the pool's spot rate
   (what ranks it) is the one of its last publish, which its own swaps
   bring.
+- Five more modules say which of their accounts many pools share
+  (`Pool::shared`), and a write of one no longer opens every pool that
+  reads it again: the fee vaults of `venues/raydium-launchlab` (each swap
+  of a launch pays into its platform's), the platform's token account of
+  `venues/scale-amm`, the pool authority of `venues/dlmm-pro`, the vaults
+  of `venues/stabble-stable` and `venues/stabble-weighted`. A quote asks
+  each only whether swaps run or tokens are taken, and reads it as it is
+  now. Anyone can write such an account, by sending it a lamport.
 
 - A pool whose account names no vaults (`venues/meteora-damm-v1`'s), opened just
   after a transaction's balance of one of its vaults that no pool wanted

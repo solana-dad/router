@@ -301,7 +301,8 @@ account is followed only from then on.
   value**: the pool's own account, its vaults, its arrays. The accounts
   a state reads live, because many pools read them (the pair's two
   mints, a venue's config, a vault a program keeps for every pool of a
-  mint), are not in that slot. They are in the
+  mint, an account every pool pays its fees into), are not in that slot.
+  They are in the
   judgement of "followed": a state with a mint or a config the feed
   does not follow is not followed. But a state that is not followed and
   whose by-value accounts were all read within 8 slots is served on its

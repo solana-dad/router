@@ -806,6 +806,10 @@ fn the_circuit_breaker_alone_turns_the_swaps_off() {
     let (mut swapped, mut refused) = (0, 0);
     for (name, case, fresh) in cases() {
         let pool = open(&fresh, &case);
+        // Red (not shared, the trait's default): each write of that one
+        // account opened every pool of the program again.
+        assert!(pool.shared(&program::POOL_AUTHORITY), "{name}");
+        assert!(!pool.shared(&pool.key()), "{name}");
         let pair = pool.pair();
         for input in [pair.quote.mint, pair.base.mint] {
             let Some((amount, _)) = priced(&fresh, &*pool, &input) else {
@@ -821,6 +825,8 @@ fn the_circuit_breaker_alone_turns_the_swaps_off() {
                 let mut bench = fresh.clone();
                 breaker(&mut bench, off);
                 let what = format!("{name}: breaker {off:?}");
+                // The pool opened before reads it as it is now.
+                assert_eq!(priced(&bench, &*pool, &input).is_some(), swaps, "{what}");
                 assert_eq!(agree(&bench, &case, &input, amount, &what), swaps, "{what}");
                 if swaps {
                     swapped += 1;

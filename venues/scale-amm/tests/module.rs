@@ -312,3 +312,52 @@ fn holds_the_module_contract() {
         }
     }
 }
+
+/// **The platform's token account is shared**, the pool's other accounts
+/// are not: what it holds moves no quote, and one that takes nothing stops
+/// the pool opened before.
+///
+/// Red (none shared, the trait's default): each write of that one account
+/// opened every pool of the program again.
+#[test]
+fn the_platforms_account_is_shared_and_what_it_holds_moves_no_quote() {
+    let mut seen = Vec::new();
+    for fixture in FIXTURES {
+        let chain = fixture.chain();
+        let clock = fixture.clock();
+        let pool = ScaleAmmPool::at(fixture.pool(), &chain).unwrap();
+        let input = pool.pair().quote.mint;
+        let reads = pool.reads(&input, Walk::WIDEST, &chain);
+        // The last it reads, after the pool's own beneficiaries.
+        let platform = *reads.last().unwrap();
+        seen.push(platform);
+        for key in reads.iter().chain([&fixture.pool()]) {
+            assert_eq!(pool.shared(key), *key == platform, "{}", fixture.name);
+        }
+        let with = |at: usize, bytes: &[u8]| {
+            let mut chain = fixture.chain();
+            let account = chain.0.get_mut(&platform).unwrap();
+            let mut data = account.data.to_vec();
+            data[at..at + bytes.len()].copy_from_slice(bytes);
+            account.data = Arc::from(data);
+            chain
+        };
+        let quote = |chain: &Chain| {
+            pool.quote(&Query {
+                accounts: chain,
+                clock: &clock,
+                input,
+                amount: 1_000_000,
+                mode: Mode::ExactIn,
+                walk: Walk::WIDEST,
+            })
+        };
+        assert!(quote(&chain).is_ok(), "{}", fixture.name);
+        assert_eq!(quote(&with(64, &77_777u64.to_le_bytes())), quote(&chain));
+        // A token account's state: frozen.
+        assert!(matches!(quote(&with(108, &[2])), Err(Refusal::Inactive(_))));
+    }
+    // Wrapped SOL's, which nearly every pool of the program reads.
+    let of_sol = Address::from_str_const("CJ3EzhgkhoftNyany4SVKnep1w6Um6zUjVVEiUT4KqpE");
+    assert!(seen.contains(&of_sol));
+}
