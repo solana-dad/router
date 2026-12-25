@@ -560,6 +560,18 @@ follow [semantic versioning](https://semver.org/).
   another on it: on a router stopped for eight seconds again and again,
   all seven breaches, of two venues, were judged on a clock 1 to 23 slots
   ahead of the trade. With this, the same stops gave none.
+- A swap that ended before the amount it names is not judged on the input
+  it took where that was rounded up (`short`): a launch curve's last buy,
+  which gets the tokens left (28 lamports taken of 9,900,000 named, read
+  as a quote 41 bps under the fill), and a swap of the concentrated pools
+  that came to its own price limit (956 atoms taken, read as 8 bps over).
+  Only where the difference is no more than the input's last atom buys:
+  one past it is a breach as before. `SwapCalls::stops` says which calls
+  can end so, and `Fill` has a new field, `may_stop`.
+- A swap of `venues/bonkswap` or `venues/guacswap` that pays the
+  referrer's share to another than its trader is not judged
+  (`unquoted_call`): the share comes out of the output, and the module
+  quotes the swap whose trader is its own referrer.
 
 ### What the router says of itself
 

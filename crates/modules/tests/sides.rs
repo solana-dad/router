@@ -97,6 +97,7 @@ fn fill(pool: &dyn Pool, chain: &Chain, side: Mode, amount: u64) -> Fill {
         amount_out,
         side: None,
         unquoted: None,
+        may_stop: false,
     }
 }
 

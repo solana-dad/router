@@ -78,7 +78,7 @@ use dad_venue::{Address, Registry};
 pub use allow::{chosen_names, Allow, Allowed};
 pub use deploy::{DeployState, DeployView, Misnumbered, NOT_READ};
 pub use extras::{Extras, Observer, Policy};
-pub use module::{Module, Named, Partner, Shared, SideByte, SwapCalls, Tap, Waived};
+pub use module::{Module, Named, Partner, Shared, SideByte, Stop, SwapCalls, Tap, Waived};
 pub use quote::{
     Behind, Facts, Journal, Kind, Quoted, Record, JOURNAL_WAIT, SEARCH_KEPT, SHAPE_FEE_WALLET,
 };

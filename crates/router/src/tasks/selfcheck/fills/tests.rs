@@ -833,6 +833,7 @@ fn a_trade_a_provider_decoded_is_judged() {
         amount_out: out,
         side: Some(Mode::ExactIn),
         unquoted: None,
+        may_stop: false,
     };
     assert!(wait(&router, |r| r.store().head() >= 32));
     router.provided(dad_selfcheck::Provided {
@@ -1422,6 +1423,7 @@ fn a_module_that_panics_or_reads_outside_the_state_is_not_judged() {
         amount_out: out,
         side: Some(Mode::ExactIn),
         unquoted: None,
+        may_stop: false,
     };
     let acc = &router.ctx.tasks.selfcheck.accuracy;
     let b = before();
@@ -1699,6 +1701,7 @@ fn a_swap_the_module_says_it_does_not_price_is_not_judged() {
         exact_out: &[],
         by_byte: &[],
         named: &[],
+        stops: &[],
         unquoted: &[],
         surcharged: &[],
         unquoted_routes: &[],
@@ -1717,6 +1720,7 @@ fn a_swap_the_module_says_it_does_not_price_is_not_judged() {
     // The vaults' exact-in swap (its first byte), unquoted.
     let mut spec = spec(30);
     let unquoted = crate::SwapCalls {
+        stops: &[],
         unquoted: &[&[0]],
         ..NONE
     };
@@ -1817,6 +1821,7 @@ fn a_leg_of_an_exact_out_build_is_judged_on_the_side_it_was_built() {
         amount_out: out,
         side: Some(Mode::ExactOut),
         unquoted: None,
+        may_stop: false,
     };
     let judged = super::judged_on(&check.accuracy, 30, before.pool(), &before, &pinned, None)
         .expect("judged");
@@ -2275,6 +2280,7 @@ fn a_fill_read_from_balances_is_judged_on_the_side_its_call_states() {
         exact_out: &[],
         by_byte: &[],
         named: &[],
+        stops: &[],
         unquoted: &[],
         surcharged: &[],
         unquoted_routes: &[],

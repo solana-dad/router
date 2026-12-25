@@ -972,6 +972,7 @@ fn fills_of(
             && calls.names(&ix.data)
     }) {
         (fill.side, fill.unquoted) = accuracy::stated(tx, ix.outer, ix.inner, program, &calls);
+        fill.may_stop = accuracy::may_stop(tx, ix.outer, ix.inner, program, &calls, &fill);
         if fill.unquoted.is_none()
             && accuracy::short(tx, ix.outer, ix.inner, program, &calls, &fill)
         {
