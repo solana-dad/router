@@ -138,6 +138,12 @@ static INFO: Info = Info {
             prefix: &account::PROTOCOL_CONFIG,
             len: None,
         },
+        Watch {
+            owner: FEED_PROGRAM,
+            role: Role::Other,
+            prefix: &accounts::FEED_ACCOUNT,
+            len: None,
+        },
     ],
     proved: &[
         ProgramBuild::new(

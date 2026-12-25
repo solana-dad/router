@@ -859,6 +859,8 @@ mod tests {
         let live = |account: &dad_venue::Account| Live {
             held: Held::Present(account.clone()),
             slot: 3,
+            since: 3,
+            came: 3,
         };
         let a = fee(100);
         let mut b = a;
@@ -893,6 +895,8 @@ mod tests {
         let absent = Live {
             held: Held::Absent,
             slot: 4,
+            since: 4,
+            came: 4,
         };
         assert_eq!(of(&absent, &absent, false), None);
         assert_eq!(of(&absent, &Live::NOT_HELD, false), Some(ACCOUNT));

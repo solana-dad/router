@@ -66,7 +66,7 @@ use dad_venue::{
 
 pub use pool::HeliumTreasury;
 
-use accounts::{Treasury, TREASURY_PREFIX};
+use accounts::{Breaker, Treasury, BREAKER_PREFIX, TREASURY_PREFIX};
 use program::{instruction, BREAKER_PROGRAM, PROGRAM};
 
 /// The module.
@@ -93,12 +93,20 @@ static INFO: Info = Info {
     },
     // Measured by running the program (conformance point 4).
     signer_bound_output: SignerBound::NEITHER,
-    watch: &[Watch {
-        owner: PROGRAM,
-        role: Role::Pool,
-        prefix: &TREASURY_PREFIX,
-        len: Some(Treasury::LEN),
-    }],
+    watch: &[
+        Watch {
+            owner: PROGRAM,
+            role: Role::Pool,
+            prefix: &TREASURY_PREFIX,
+            len: Some(Treasury::LEN),
+        },
+        Watch {
+            owner: BREAKER_PROGRAM,
+            role: Role::Other,
+            prefix: &BREAKER_PREFIX,
+            len: Some(Breaker::LEN),
+        },
+    ],
     proved: &[
         ProgramBuild::new(
             PROGRAM,

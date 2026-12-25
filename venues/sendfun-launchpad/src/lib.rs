@@ -68,7 +68,7 @@ use dad_venue::{
 pub use pool::{SendFunCurve, BUY_COMPUTE_UNITS, SELL_COMPUTE_UNITS};
 
 use accounts::CurveState;
-use program::{account, instruction, PROGRAM};
+use program::{account, instruction, PARTNER_PROGRAM, PROGRAM};
 
 /// The module.
 pub struct SendFunLaunchpad;
@@ -93,12 +93,20 @@ static INFO: Info = Info {
         sell: false,
     },
     signer_bound_output: SignerBound::BOTH,
-    watch: &[Watch {
-        owner: PROGRAM,
-        role: Role::Pool,
-        prefix: &account::BONDING_CURVE,
-        len: Some(CurveState::LEN),
-    }],
+    watch: &[
+        Watch {
+            owner: PROGRAM,
+            role: Role::Pool,
+            prefix: &account::BONDING_CURVE,
+            len: Some(CurveState::LEN),
+        },
+        Watch {
+            owner: PARTNER_PROGRAM,
+            role: Role::Other,
+            prefix: &account::PARTNER_CONFIG,
+            len: None,
+        },
+    ],
     proved: &[ProgramBuild::new(
         PROGRAM,
         "beb2931ab1636b5c37b165b7efa49c8e729d80338c45fd93e4be2a16571be134",

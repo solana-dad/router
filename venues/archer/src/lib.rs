@@ -87,12 +87,26 @@ static INFO: Info = Info {
         sell: false,
     },
     signer_bound_output: SignerBound::NEITHER,
-    watch: &[Watch {
-        owner: PROGRAM,
-        role: Role::Pool,
-        prefix: accounts::MARKET_DISC,
-        len: Some(accounts::MARKET_LEN),
-    }],
+    watch: &[
+        Watch {
+            owner: PROGRAM,
+            role: Role::Pool,
+            prefix: accounts::MARKET_DISC,
+            len: Some(accounts::MARKET_LEN),
+        },
+        Watch {
+            owner: PROGRAM,
+            role: Role::Other,
+            prefix: accounts::BOOK_DISC,
+            len: Some(accounts::BOOK_LEN),
+        },
+        Watch {
+            owner: PROGRAM,
+            role: Role::Other,
+            prefix: accounts::REGISTRY_DISC,
+            len: Some(accounts::REGISTRY_LEN),
+        },
+    ],
     proved: &[ProgramBuild::new(
         PROGRAM,
         "3cfd1894c28e0124cd5045f4c85f909d0ff065e7b598eac40f12c60e8712353a",

@@ -70,6 +70,8 @@ pub mod account {
     pub const POOL_STATE: [u8; 8] = [247, 237, 227, 245, 215, 195, 222, 70];
     pub const MODE_CONFIG: [u8; 8] = [249, 180, 144, 225, 126, 159, 202, 209];
     pub const DEPLOYMENT_CONFIG: [u8; 8] = [13, 112, 57, 81, 43, 26, 156, 18];
+    /// Of [`super::CONFIG_PROGRAM`].
+    pub const HUMA_CONFIG: [u8; 8] = [46, 69, 40, 75, 135, 195, 146, 151];
 }
 
 #[cfg(test)]
@@ -91,6 +93,7 @@ mod tests {
             ("account:PoolState", account::POOL_STATE),
             ("account:ModeConfig", account::MODE_CONFIG),
             ("account:DeploymentConfig", account::DEPLOYMENT_CONFIG),
+            ("account:HumaConfig", account::HUMA_CONFIG),
         ] {
             let hash = dad_wire::pda::sha256v(&[name.as_bytes()]);
             assert_eq!(hash[..8], bytes, "{name}");

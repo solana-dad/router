@@ -674,6 +674,23 @@ impl IndexFollower {
     }
 }
 
+/// **Whether `tx` may have written the bytes of the account at `place` of
+/// its keys**: the runtime lets the program that owns an account write it,
+/// and no other, and a program writes only what its call was given. An
+/// arbitrage that takes the accounts of ten pools writable and trades on
+/// one leaves nine as they were, and its write of those never comes. Where
+/// the account is not held, or the source told no instruction, it may.
+fn may_write(tx: &TxSeen, place: usize, store: &Store) -> bool {
+    let Got::Present(account, ..) = store.get(&tx.keys[place]) else {
+        return true;
+    };
+    tx.instructions.is_empty()
+        || tx.instructions.iter().any(|ix| {
+            tx.keys.get(usize::from(ix.program)) == Some(&account.owner)
+                && ix.accounts.iter().any(|at| usize::from(*at) == place)
+        })
+}
+
 impl Follower for IndexFollower {
     fn role(&self, write: &AccountWrite) -> Option<Role> {
         self.graph
@@ -691,9 +708,9 @@ impl Follower for IndexFollower {
             }
             return;
         }
-        // A write that moved an account pools read as shared: what the
-        // self-check judges a fill of its slot on.
-        if let Some(cell) = self.graph.shared.declared(&write.key) {
+        // A write that moved a mint, or an account pools read as shared:
+        // what the self-check judges a fill of its slot on.
+        if let Some(cell) = self.graph.shared.moved(&self.index.reads, write) {
             self.index
                 .befores
                 .shared_wrote(write.slot, write.cause, cell);
@@ -709,16 +726,21 @@ impl Follower for IndexFollower {
         self.want(w);
     }
 
-    fn transaction(&mut self, _w: &mut Writer<'_>, tx: &TxSeen) {
+    fn transaction(&mut self, w: &mut Writer<'_>, tx: &TxSeen) {
         let mut cause = [0u8; 8];
         cause.copy_from_slice(&tx.signature[..8]);
         self.graph
             .before
             .saw_tx(&self.index, tx.slot, cause, tx.index);
-        // A failed transaction writes nothing of a pool.
+        // A failed transaction writes nothing of a pool, nor does one that
+        // never hands its account to the program that owns it.
         if tx.ok {
-            for (key, _) in tx.keys.iter().zip(&tx.writable).filter(|(_, w)| **w) {
-                if self.index.befores.keeps(key) && self.graph.pool_ids.contains_key(key) {
+            let taken = tx.keys.iter().zip(&tx.writable).enumerate();
+            for (place, (key, _)) in taken.filter(|(_, (_, w))| **w) {
+                if self.index.befores.keeps(key)
+                    && self.graph.pool_ids.contains_key(key)
+                    && may_write(tx, place, w.store())
+                {
                     self.graph.before.wrote(tx.slot, cause, *key);
                 }
             }

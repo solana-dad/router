@@ -55,6 +55,10 @@
 //! - `unsupported`: a mint that withholds a fee on transfers.
 //! - `no_depth`: an amount that pays nothing, a withdrawal of more than the
 //!   reserve has.
+//! - The list of validators is not declared to the feed ([`watch`]), and a
+//!   withdrawal's depth is by the list as it was last read: the first
+//!   minutes of an epoch rewrite a list of hundreds of kilobytes over a
+//!   thousand times in seconds, which a feed's queue does not hold.
 //! - Deposits and withdrawals of stake accounts are not swaps, and are not
 //!   built.
 
@@ -141,7 +145,8 @@ pub const STAKE_BUILD: ProgramBuild = ProgramBuild::new(
 );
 
 /// What a deploy watches: its pools' accounts, by owner, first byte and
-/// length.
+/// length. Not the lists of their validators, for what they weigh at the
+/// start of an epoch.
 pub const fn watch(program: Address) -> [Watch; 1] {
     [Watch {
         owner: program,

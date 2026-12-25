@@ -65,7 +65,7 @@ use dad_venue::{
 pub use pool::{SendFunPool, BUY_COMPUTE_UNITS, SELL_COMPUTE_UNITS};
 
 use accounts::PoolState;
-use program::{account, instruction, PROGRAM};
+use program::{account, instruction, PARTNER_PROGRAM, PROGRAM};
 
 /// The module.
 pub struct SendFunAmm;
@@ -90,12 +90,20 @@ static INFO: Info = Info {
         sell: false,
     },
     signer_bound_output: SignerBound::BOTH,
-    watch: &[Watch {
-        owner: PROGRAM,
-        role: Role::Pool,
-        prefix: &account::POOL,
-        len: Some(PoolState::LEN),
-    }],
+    watch: &[
+        Watch {
+            owner: PROGRAM,
+            role: Role::Pool,
+            prefix: &account::POOL,
+            len: Some(PoolState::LEN),
+        },
+        Watch {
+            owner: PARTNER_PROGRAM,
+            role: Role::Other,
+            prefix: &account::PARTNER_CONFIG,
+            len: None,
+        },
+    ],
     proved: &[ProgramBuild::new(
         PROGRAM,
         "103d3f405c19e5f4150af8ebcc9621a77a3e44b37fafc2266ea7655e29be48e3",
