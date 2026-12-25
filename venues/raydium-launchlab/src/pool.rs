@@ -1015,6 +1015,11 @@ impl Pool for LaunchLabPool {
         [self.vaults.platform, self.vaults.creator].contains(key)
     }
 
+    /// The same two.
+    fn paid(&self, key: &Address) -> bool {
+        self.shared(key)
+    }
+
     fn quote(&self, q: &Query<'_>) -> Result<Quoted, Refusal> {
         let answer = self.priced(q)?;
         Ok(Quoted {

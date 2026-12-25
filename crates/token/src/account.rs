@@ -27,6 +27,17 @@ const STATE_FROZEN: u8 = 2;
 /// are extensions.
 const ACCOUNT_TYPE_ACCOUNT: u8 = 2;
 
+/// **Whether two accounts' bytes are one token account of `token_program`
+/// but for its balance**: both read as one, and every byte but the
+/// balance's is the same.
+pub fn same_but_balance(a: &[u8], b: &[u8], token_program: &Address) -> bool {
+    let rest = AMOUNT_OFFSET + 8;
+    decode(a, token_program).is_some()
+        && a.len() == b.len()
+        && a.get(..AMOUNT_OFFSET) == b.get(..AMOUNT_OFFSET)
+        && a.get(rest..) == b.get(rest..)
+}
+
 /// What a swap reads of a token account.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TokenAccount {

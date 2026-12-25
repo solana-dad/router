@@ -2962,3 +2962,69 @@ fn a_pool_missing_its_mint_is_read_again_when_the_mint_comes_not_each_slot() {
         "its mint written: {came:?} from {quiet:?}"
     );
 }
+
+/// **What is paid into a vault many pools share holds up no rate**: the
+/// quote mint of one pool stops withholding a tenth at slot 45, while the
+/// vault 1,280 pools of the same busy mint pay into is paid at every slot;
+/// the pool's rate is the new one in that slot.
+///
+/// Red (a balance taken for a move): the vault's pools wait in the line
+/// each slot, 64 at a time, and the rate with them.
+#[test]
+fn what_is_paid_into_a_shared_vault_holds_up_no_rate() {
+    let (busy, taxed, quote) = (mint(9_300), mint(6_000), mint(6_001));
+    let fee = |bps: u16| Mint::token_2022(6).with_fee(bps, u64::MAX).account();
+    let settings = IndexSettings {
+        rates: true,
+        ..IndexSettings::default()
+    };
+    let (store, index, _, _) = parts_of(64 << 20, 1 << 20, 4, &settings);
+    let mut chain = Chain::new();
+    chain.put(taxed, fee(1_000));
+    let mut keys = Vec::new();
+    let own = VaultsSpec::new(address("taxed pool"), busy, taxed, [1 << 40, 1 << 40])
+        .programs(TOKEN_PROGRAM, TOKEN_2022_PROGRAM);
+    own.put(&mut chain);
+    keys.extend(keys_of(&own));
+    let curve = |n: usize| {
+        let key = address(&format!("curve {n}"));
+        VaultsSpec::new(key, busy, quote, [1 << 40, 1 << 40])
+    };
+    let first = curve(0);
+    let (a, b) = (first.state.base_vault, first.state.quote_vault);
+    let mut last = first;
+    for n in 0..1_280 {
+        last = curve(n).vaults(a, b).shared(true).paid(true);
+        last.put(&mut chain);
+        keys.extend(keys_of(&last));
+    }
+    let mut w = store.writer().unwrap();
+    let mut f = index.follower().unwrap();
+    let rate = |index: &Index| {
+        let rates = index.rates(index.mint(&busy).unwrap()).expect("its rates");
+        let other = index.mint(&taxed).unwrap();
+        let of = |r: &&dad_search::market::Rate| r.other == other;
+        rates.rates.iter().find(of).unwrap().out[0].rate
+    };
+    timed(&mut w, &mut f, &mut chain, &keys, 10);
+    timed(&mut w, &mut f, &mut chain, &keys, 11);
+    for slot in 12..40 {
+        timed(&mut w, &mut f, &mut chain, &[], slot);
+    }
+    let tenth = rate(&index);
+    let mut reached = None;
+    for slot in 40..=70u64 {
+        let reserves = [(1 << 40) + slot, 1 << 40];
+        VaultsSpec { reserves, ..last }.put(&mut chain);
+        let mut wrote = vec![a];
+        if slot == 45 {
+            chain.put(taxed, fee(0));
+            wrote.push(taxed);
+        }
+        timed(&mut w, &mut f, &mut chain, &wrote, slot);
+        if reached.is_none() && rate(&index) > tenth {
+            reached = Some(slot);
+        }
+    }
+    assert_eq!(reached, Some(45), "the slot the new rate is of");
+}

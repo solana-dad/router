@@ -290,8 +290,9 @@ impl Venue for Allowed {
             Vec::new()
         }
     }
+    /// Not where the pools are listed: each is followed by its address.
     fn census(&self) -> bool {
-        self.inner.census()
+        self.allow.pools.is_empty() && self.inner.census()
     }
     fn swaps(&self) -> &'static [&'static [u8]] {
         self.inner.swaps()
@@ -576,5 +577,6 @@ mod tests {
         assert!(venue.successors_in(&yes, &no).is_empty());
         let other = held(allow(&[], &[address("another pool")]));
         assert!(other.successors_in(&yes, &SOL).is_empty());
+        assert!(!other.census(), "a program read whole for the pools listed");
     }
 }

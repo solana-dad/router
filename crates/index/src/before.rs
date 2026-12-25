@@ -5284,4 +5284,27 @@ mod tests {
         let before = index.before(&spec.key, 32, [7; 8]).expect("in order");
         assert_eq!(pays(&before, &spec), left);
     }
+
+    /// **A fill is judged whoever else paid into the vaults its pool only
+    /// pays into**, in its slot and before it: what they hold is nothing
+    /// of its quote.
+    ///
+    /// Red (a balance taken for a move): `live_written`, for every fill of
+    /// a pool that shares its fee vault with one that traded in the slot.
+    #[test]
+    fn a_fill_is_judged_whoever_else_paid_into_the_vaults_in_the_slot() {
+        for (paid, err) in [(false, Some(NoBefore::LiveWritten)), (true, None)] {
+            let (store, index) = parts_kept(1);
+            let mut f = index.follower().unwrap();
+            let mut w = store.writer().unwrap();
+            let spec = shared_pool(77).paid(paid);
+            shared_warmed(&mut w, &mut f, &spec);
+            seen_tx(&mut w, &mut f, 30, 9, 4);
+            let other = [1_001_500, 1_998_000];
+            trade_vaults(&mut w, &mut f, &spec, other, 30, Some(9));
+            let to = [1_003_000, 1_994_000];
+            moving(&mut w, &mut f, &spec, to, 32, 30, 3, Told::Before(5));
+            assert_eq!(index.before(&spec.key, 30, [3; 8]).err(), err, "{paid}");
+        }
+    }
 }

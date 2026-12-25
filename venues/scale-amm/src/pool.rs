@@ -296,6 +296,11 @@ impl Pool for ScaleAmmPool {
         self.platform.is_some_and(|(_, account)| account == *key)
     }
 
+    /// The same one.
+    fn paid(&self, key: &Address) -> bool {
+        self.shared(key)
+    }
+
     fn quote(&self, q: &Query<'_>) -> Result<Quoted, Refusal> {
         self.priced(q).map(|swapped| Quoted {
             amount: swapped.pays,

@@ -563,7 +563,7 @@ impl Graph {
                     if !mints.contains(k) {
                         lives.push(cell);
                         if shared {
-                            self.shared.declared.insert(cell);
+                            self.shared.declare(cell, pool.paid(k));
                         }
                     }
                     live_any = true;

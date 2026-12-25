@@ -38,6 +38,7 @@
 use std::cell::Cell;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use dad_token::account::same_but_balance;
 use dad_token::address::is_token_program;
 use dad_token::mint::same_but_supply;
 use dad_venue::{Accounts, Address, Held};
@@ -233,15 +234,17 @@ impl Reads {
 }
 
 /// **The move of a live account from `was` to `now`**: none where it is
-/// the same account, whatever its lamports, of its supply where it is of a
-/// `mint` and the same but for that, else of the account.
-pub(crate) fn moves(was: Option<&Live>, now: &Live, mint: bool) -> Option<usize> {
+/// the same account, whatever its lamports, nor where pools only pay into
+/// it (`paid`) and its balance alone changed; of its supply where it is of
+/// a `mint` and the same but for that, else of the account.
+pub(crate) fn moves(was: Option<&Live>, now: &Live, mint: bool, paid: bool) -> Option<usize> {
     let Some(was) = was else {
         return Some(ACCOUNT);
     };
     match (&was.held, &now.held) {
         (Held::Present(was), Held::Present(now)) if was.owner == now.owner => {
-            if was.data == now.data {
+            if was.data == now.data || (paid && same_but_balance(&was.data, &now.data, &now.owner))
+            {
                 None
             } else if mint && is_token_program(&now.owner) && same_but_supply(&was.data, &now.data)
             {
@@ -866,7 +869,7 @@ mod tests {
         let mut b = a;
         b.supply += 1;
         let (a, b) = (a.account(), b.account());
-        let of = |was: &Live, now: &Live, mint| moves(Some(was), now, mint);
+        let of = |was: &Live, now: &Live, mint| moves(Some(was), now, mint, false);
         assert_eq!(of(&live(&a), &live(&a), true), None);
         assert_eq!(of(&live(&a), &live(&b), true), Some(SUPPLY));
         assert_eq!(of(&live(&a), &live(&b), false), Some(ACCOUNT));
@@ -901,6 +904,19 @@ mod tests {
         assert_eq!(of(&absent, &absent, false), None);
         assert_eq!(of(&absent, &Live::NOT_HELD, false), Some(ACCOUNT));
         assert_eq!(of(&live(&a), &absent, true), Some(ACCOUNT));
-        assert_eq!(moves(None, &absent, true), Some(ACCOUNT));
+        assert_eq!(moves(None, &absent, true, false), Some(ACCOUNT));
+        // A token account pools only pay into: its balance is nothing of
+        // it, that it takes no more is.
+        let vault = |amount: u64, state: u8| {
+            let mut data = vec![7u8; 165];
+            data[64..72].copy_from_slice(&amount.to_le_bytes());
+            data[108] = state;
+            live(&dad_testkit::accounts::account(TOKEN_PROGRAM, data, 1))
+        };
+        let (a, b, frozen) = (vault(5, 1), vault(9, 1), vault(9, 2));
+        assert_eq!(moves(Some(&a), &b, false, true), None);
+        assert_eq!(moves(Some(&a), &b, false, false), Some(ACCOUNT));
+        assert_eq!(moves(Some(&a), &frozen, false, true), Some(ACCOUNT));
+        assert_eq!(moves(Some(&none(1)), &none(2), false, true), Some(ACCOUNT));
     }
 }

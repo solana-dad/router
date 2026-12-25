@@ -206,6 +206,9 @@ follow [semantic versioning](https://semver.org/).
   of `venues/stabble-stable` and `venues/stabble-weighted`. A quote asks
   each only whether swaps run or tokens are taken, and reads it as it is
   now. Anyone can write such an account, by sending it a lamport.
+  `Pool::paid`, new, says which of them a swap only pays into: a write of
+  such a one's balance alone is no change to the pools that read it, so
+  it holds up no rate and hides no fill from the self-check.
 
 - A pool whose account names no vaults (`venues/meteora-damm-v1`'s), opened just
   after a transaction's balance of one of its vaults that no pool wanted
@@ -400,7 +403,8 @@ follow [semantic versioning](https://semver.org/).
   program paid one way and over it the other. One pool sent tokens four
   times in 15 hours was quoted so for 1 to 158 slots each time.
 - Under `profile.mints` or `profile.pools`, a venue answers all its module
-  says: that its few pools are listed once at the start, which pool a swap
+  says: that its few pools are listed once at the start (under
+  `profile.mints` alone: listed pools are followed by address), which pool a swap
   trades where it does not write it, and the pools a launch curve migrates
   into in its own quote. The allowlist answered the trait's defaults for
   the three, and such pools were missed until a trade wrote them.
