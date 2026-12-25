@@ -366,10 +366,11 @@ impl Lost {
         self.of.insert(key, slot);
     }
 
-    /// Whether an entry of `key` at `slot` or past it was let go, or may
-    /// have been.
-    fn since(&self, key: &Address, slot: u64) -> bool {
-        self.past >= slot || self.of.get(key).is_some_and(|at| *at >= slot)
+    /// Whether an entry of `key` at `slot` or past it was let go; or, of
+    /// those no address is known of any more, one of any address at `any`
+    /// or past it, which may be `key`'s.
+    fn since(&self, key: &Address, slot: u64, any: u64) -> bool {
+        self.past >= any || self.of.get(key).is_some_and(|at| *at >= slot)
     }
 }
 
@@ -1448,9 +1449,16 @@ impl Index {
                 && !shown_vaults.iter().any(|(v, _)| v == key)
         };
         let refused = |(at, key): &(u64, Address)| *at <= slot && reads(key) && *at >= from(key);
+        // Of the writes let go whose address is not known, one of any
+        // account counts from the state before's slot at the earliest: the
+        // copy of a mint is of the slot it was last written at, often long
+        // before, and one mark past it would leave every pool that reads
+        // that mint unjudged for good. A write refused below the copy's
+        // slot, or before the copy was kept, moved nothing of it.
+        let any = |key: &Address| from(key).max(published);
         let mut keys = std::iter::once(pool).chain(state.bound.iter().map(|b| &b.key));
         if held.older.iter().any(refused)
-            || keys.any(|key| reads(key) && held.older_lost.since(key, from(key)))
+            || keys.any(|key| reads(key) && held.older_lost.since(key, from(key), any(key)))
         {
             return Err(NoBefore::OtherWriter);
         }
@@ -1467,7 +1475,7 @@ impl Index {
                 && key == pool
                 && !list.iter().any(|k| k.at == (*at, Some(*cause)))
         };
-        if held.writers_lost.since(pool, published) || held.writers.iter().any(unpublished) {
+        if held.writers_lost.since(pool, published, published) || held.writers.iter().any(unpublished) {
             return Err(NoBefore::OtherWriter);
         }
         let vault = |k: &Address| shown_vaults.iter().any(|(v, _)| v == k);
@@ -3138,6 +3146,41 @@ mod tests {
         }
     }
 
+    /// **The marks let go of other accounts leave the pools of an old mint
+    /// judged**: the mint was last written at slot 10, the state before is
+    /// of slot 20, and refusals of other accounts at slots 12 to 19 filled
+    /// the table, then the marks. A refusal of the mint itself past its
+    /// copy, let go, still gives none.
+    ///
+    /// Red (a mark of any account counted from the mint's copy):
+    /// `other_writer`, for good.
+    #[test]
+    fn the_marks_let_go_of_others_leave_the_pools_of_an_old_mint_judged() {
+        for own in [false, true] {
+            let (store, index) = parts_kept(1);
+            let mut f = index.follower().unwrap();
+            let mut w = store.writer().unwrap();
+            let spec = VaultsSpec::new(pool_key(96), mint(1), mint(2), [1_000_000, 2_000_000])
+                .programs(TOKEN_2022_PROGRAM, TOKEN_PROGRAM);
+            trade(&mut w, &mut f, &spec, [1_000_000, 2_000_000], 10, Some(1));
+            trade_vaults(&mut w, &mut f, &spec, [1_001_000, 1_998_000], 20, Some(2));
+            trade_vaults(&mut w, &mut f, &spec, [1_002_000, 1_996_000], 30, Some(3));
+            assert!(index.before(&spec.key, 30, [3; 8]).is_ok());
+            for n in 0..3 * WAITING {
+                index.befores.older(12 + n as u64 % 8, pool_key(1_000 + n));
+            }
+            assert!(lock(&index.befores.held).older_lost.past >= 12, "marks go");
+            if own {
+                index.befores.older(25, spec.state.base);
+                for _ in 0..WAITING {
+                    index.befores.older(25, pool_key(97));
+                }
+            }
+            let judged = index.before(&spec.key, 30, [3; 8]).is_ok();
+            assert_eq!(judged, !own, "own {own}");
+        }
+    }
+
     /// **The marks of what was let go are bounded**: past [`WAITING`]
     /// addresses the lowest go, and any address may have had one up to the
     /// highest of them.
@@ -3151,10 +3194,13 @@ mod tests {
             lost.add(key(n), 100 + n as u64);
         }
         assert!(lost.of.len() <= WAITING);
-        assert!(lost.since(&key(0), 100), "let go");
-        assert!(lost.past >= 100 && !lost.since(&pool_key(1), lost.past + 1));
+        assert!(lost.since(&key(0), 100, 100), "let go");
+        let past = lost.past;
+        assert!(past >= 100 && !lost.since(&pool_key(1), past + 1, past + 1));
+        assert!(!lost.since(&pool_key(1), 1, past + 1), "of any, from there");
         let last = 100 + WAITING as u64;
-        assert!(lost.since(&key(WAITING), last) && !lost.since(&key(WAITING), last + 1));
+        let of_it = |slot: u64| lost.since(&key(WAITING), slot, last + 1);
+        assert!(of_it(last) && !of_it(last + 1));
     }
 
     /// Another transaction of `slot`, `cause`, writes `spec`'s base mint
