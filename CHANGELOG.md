@@ -301,7 +301,10 @@ follow [semantic versioning](https://semver.org/).
   asked for its slot every 2 s, and a store more than 25 slots behind it is
   not ready. The rule looked only at a feed gone quiet, so a router whose
   writer could not keep up answered on prices of minutes before, ready all
-  along, and whoever asked it had no reason to ask another.
+  along, and whoever asked it had no reason to ask another. Both halves of
+  the rule read the node's last answer, not the highest it ever gave: one
+  wrong slot is gone at the next answer, where it was red at every pause of
+  the feed until a restart.
 - The accounts of programs that a quote reads are followed by the feed. The
   feed follows the accounts the modules declare (`Info::watch`), and some
   read others beside: read once when the pool was opened, they stayed as

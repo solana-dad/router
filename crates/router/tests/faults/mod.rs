@@ -13,6 +13,7 @@
 //! |---|---|---|
 //! | the stream closed 20 s | [`stream::a_stream_closed_20_s_is_repaired_and_never_silent`] | a cut |
 //! | a feed that speaks of slots long gone (red `store_behind`, green once caught up) | [`stream::a_feed_that_speaks_late_is_red_until_it_catches_up`] | |
+//! | one wrong slot from the node (red until its next answer, no red at the feed's pauses after) | [`stream::one_wrong_slot_from_the_node_is_gone_at_its_next_answer`] | |
 //! | a feed cut while the chain goes on (red `store_behind` within a few slots) | [`stream::a_feed_cut_while_the_chain_goes_on_is_red_within_a_few_slots`] | |
 //! | the socket silent 90 s (session ends at 15 s, red at 60 s) | [`stream::a_feed_silent_90_s_is_red_from_60_s_and_green_once_slots_come`], [`stream::only_a_slot_keeps_a_feed_from_silent`] | a pause in the recording |
 //! | a gap notice | [`stream::a_hole_the_stream_announces_is_repaired_by_its_blocks`] | withheld, said |

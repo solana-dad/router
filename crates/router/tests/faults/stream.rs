@@ -229,6 +229,39 @@ fn a_feed_that_speaks_late_is_red_until_it_catches_up() {
     router.stop();
 }
 
+/// **One wrong slot from the node is gone at its next answer**: the feed
+/// speaking, the node states once a slot far past the chain: red until it
+/// answers again, then green, and green too in the pauses of the feed that
+/// follow, the node level with the store. Red without the rule: the highest
+/// slot ever stated kept, `store_behind` at every pause.
+#[test]
+fn one_wrong_slot_from_the_node_is_gone_at_its_next_answer() {
+    let (feed, hands) = hand(abilities());
+    let router = start(Box::new(feed), hands.node.clone(), settings());
+    hands.all(genesis());
+    hands.all(slots(FIRST + 1, FIRST + 10, after));
+    assert!(within(5, || router.ready().ready()), "{:?}", router.ready());
+    let mut slot = FIRST + 10;
+    let mut speak = |until: &dyn Fn() -> bool| {
+        (0..200).any(|_| {
+            slot += 1;
+            hands.all(slots(slot, slot, after));
+            std::thread::sleep(Duration::from_millis(20));
+            until()
+        })
+    };
+    speak(&|| !says(&router, Code::StoreBehind));
+    hands.node.answer_ahead(5_000_000);
+    assert!(speak(&|| says(&router, Code::StoreBehind)));
+    assert!(speak(&|| !says(&router, Code::StoreBehind)));
+    assert!(!said_within(
+        &router,
+        Code::StoreBehind,
+        Duration::from_millis(400)
+    ));
+    router.stop();
+}
+
 /// **The socket silent for 90 s**: the session dies by itself after 15 s
 /// and connects again, still with no slot; at 60 s readiness is red
 /// `feed_silent`, not before (here 150, 600 and 900 ms); once slots come

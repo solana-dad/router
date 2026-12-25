@@ -108,14 +108,12 @@ pub(crate) struct Chain {
     slot_at: AtomicU64,
     /// When the feed started, the same way; 0: not yet.
     fed_at: AtomicU64,
-    /// The newest slot the node answered at, and when, the same way; and
+    /// The slot of the node's last answer, higher or not than those before
+    /// (one wrong answer is gone at the next), and when, the same way; and
     /// the first it answered at since the feed's last slot (0: none yet).
     node_slot: AtomicU64,
     node_at: AtomicU64,
     node_first: AtomicU64,
-    /// The slot of the node's last answer, higher or not than those before:
-    /// one wrong answer is gone at the next. 0: none yet.
-    node_last: AtomicU64,
     /// Why the provider refused the feed for good.
     refused: Mutex<Option<String>>,
     /// The node asked for the `Clock` and for `Rent`, and the reads that
@@ -154,7 +152,7 @@ fn quiet_for(slot_at: u64, fed_at: u64, now_ms: u64, silent: Duration) -> Option
 
 /// **`store_behind`**, where the feed has been quiet for `quiet`
 /// milliseconds (`None`: not started): the store's `head`, and the
-/// node's newest slot with how long ago it was stated (`None`: never) and
+/// node's last slot with how long ago it was stated (`None`: never) and
 /// the first it stated since the feed's last slot (0: none yet, and
 /// nothing said of whether the chain goes on). Red while quiet
 /// [`BEHIND_ASK`] or longer, where the node's slot is more than
@@ -235,7 +233,6 @@ impl Chain {
             node_slot: AtomicU64::new(0),
             node_at: AtomicU64::new(0),
             node_first: AtomicU64::new(0),
-            node_last: AtomicU64::new(0),
             refused: Mutex::new(None),
             clock_reads: AtomicU64::new(0),
             rent_reads: AtomicU64::new(0),
@@ -269,7 +266,7 @@ impl Chain {
         (since != 0).then(|| self.now_ms().saturating_sub(since - 1))
     }
 
-    /// The node's newest slot and how long ago it was stated.
+    /// The slot of the node's last answer and how long ago it was stated.
     fn node(&self) -> Option<(u64, u64)> {
         match self.node_at.load(Ordering::Acquire) {
             0 => None,
@@ -301,8 +298,7 @@ impl Chain {
                         Ordering::AcqRel,
                         Ordering::Acquire,
                     );
-                    self.node_slot.fetch_max(slot, Ordering::AcqRel);
-                    self.node_last.store(slot, Ordering::Release);
+                    self.node_slot.store(slot, Ordering::Release);
                     self.node_at
                         .store(self.now_ms().saturating_add(1), Ordering::Release);
                     // How far behind the store is may have changed.
@@ -429,7 +425,7 @@ impl Task for Chain {
             ctx.times.behind_ask,
             ctx.times.blind,
         )
-        .or_else(|| late(ctx.store.head(), self.node_last.load(Ordering::Acquire)));
+        .or_else(|| late(ctx.store.head(), self.node_slot.load(Ordering::Acquire)));
         if let Some(detail) = behind {
             view.reds.push(Said {
                 code: Code::StoreBehind,
