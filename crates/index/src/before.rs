@@ -956,14 +956,28 @@ impl Keeping {
 }
 
 /// **The pair of the account a transaction traded**, where `list` holds
-/// the publishes of several: the one whose two mints moved, as `shown`
-/// says it, in accounts its states hold; else, as where a side is minted
-/// or burnt, or sold on in the same transaction, the one pair of whose
-/// two mints the transaction shows an account; the first where none or
-/// more than one is.
-fn pair_shown(list: &VecDeque<Kept>, slot: u64, shown: &[BalanceWrite]) -> u16 {
+/// the publishes of several: the one pair whose two mints are of `traded`,
+/// what the pool's own swaps moved. Where that says none or more than one:
+/// the one whose two mints moved, as `shown` says it, in accounts its
+/// states hold; else, as where a side is minted or burnt, the one pair of
+/// whose two mints the transaction shows an account; the first where none
+/// or more than one is.
+fn pair_shown(list: &VecDeque<Kept>, slot: u64, shown: &[BalanceWrite], traded: &[Address]) -> u16 {
     if list.iter().all(|k| k.pair == 0) {
         return 0;
+    }
+    // The one pair `has` both mints of.
+    let one = |has: &dyn Fn(&Address) -> bool| {
+        let mut named = (list.iter())
+            .filter(|k| k.at.0 == slot)
+            .filter_map(|k| Some((k.pair, k.prev.as_ref()?.pool.pair())))
+            .filter(|(_, pair)| has(&pair.base.mint) && has(&pair.quote.mint))
+            .map(|(pair, _)| pair);
+        let first = named.next()?;
+        named.all(|other| other == first).then_some(first)
+    };
+    if let Some(pair) = one(&|mint| traded.contains(mint)) {
+        return pair;
     }
     let of = |k: &&Kept| {
         let Some(prev) = k.prev.as_ref().filter(|_| k.at.0 == slot) else {
@@ -982,19 +996,7 @@ fn pair_shown(list: &VecDeque<Kept>, slot: u64, shown: &[BalanceWrite]) -> u16 {
     if let Some(k) = list.iter().find(of) {
         return k.pair;
     }
-    let mut named = (list.iter())
-        .filter(|k| k.at.0 == slot)
-        .filter_map(|k| Some((k.pair, k.prev.as_ref()?.pool.pair())))
-        .filter(|(_, pair)| {
-            [pair.base.mint, pair.quote.mint]
-                .iter()
-                .all(|mint| shown.iter().any(|b| b.mint == *mint && b.slot == slot))
-        })
-        .map(|(pair, _)| pair);
-    match named.next() {
-        Some(pair) if named.all(|other| other == pair) => pair,
-        _ => 0,
-    }
+    one(&|mint| shown.iter().any(|b| b.mint == *mint && b.slot == slot)).unwrap_or(0)
 }
 
 /// **The accounts `new` moved from `prev`**: those of either list whose
@@ -1203,16 +1205,19 @@ impl Index {
         slot: u64,
         signature: [u8; 8],
     ) -> Result<Before, NoBefore> {
-        self.before_shown(pool, slot, signature, &[], &|_| None)
+        self.before_shown(pool, slot, signature, &[], &[], &|_, _| None)
     }
 
     /// **[`Index::before`], or the transaction's own balances before** as
-    /// the proof of its pool's vaults where other writers of the slot
-    /// leave the order within it the only one: `shown`, the transaction's
-    /// balances; `vaults`, the pool's two vaults as its module names them
-    /// on the pool's account (the caller's, which may guard the module's
-    /// code). Given where every publish of the pool in the slot was kept,
-    /// named by its transaction, and moved nothing but those two vaults,
+    /// the proof of its pool's vaults where other writers of the slot leave
+    /// the order within it the only one: `shown`, the transaction's
+    /// balances; `traded`, the mints the pool's own swaps moved, which say
+    /// the pair of a pool that trades several ([`Before::pool`] is the pool
+    /// of that pair), empty where they are not known; `vaults`, the two
+    /// vaults of a pair of the pool as its module names them on the pool's
+    /// account (the caller's, which may guard the module's code). Given
+    /// where every publish of the pool in the slot was kept, named by its
+    /// transaction, and moved nothing but those two vaults,
     /// the first published on a state of an earlier slot; where both
     /// vaults read in the state before and each balance shown is that
     /// account's and all a transfer moves of it; and where no other
@@ -1223,15 +1228,14 @@ impl Index {
         slot: u64,
         signature: [u8; 8],
         shown: &[BalanceWrite],
-        vaults: &dyn Fn(&Account) -> Option<[Address; 2]>,
+        traded: &[Address],
+        vaults: &dyn Fn(&Account, u16) -> Option<[Address; 2]>,
     ) -> Result<Before, NoBefore> {
         self.befores.let_go();
         let held = lock(&self.befores.held);
         let every = held.by_pool.get(pool).ok_or(NoBefore::NotKept)?;
-        let pair = pair_shown(every, slot, shown);
+        let pair = pair_shown(every, slot, shown, traded);
         let list: Vec<&Kept> = every.iter().filter(|k| k.pair == pair).collect();
-        // The vaults the account names are its first pair's.
-        let vaults = |own: &Account| (pair == 0).then(|| vaults(own)).flatten();
         let mut found: Option<&Kept> = None;
         let (mut no_cause, mut others, mut twins) = (false, false, false);
         for kept in list.iter().filter(|k| k.at.0 == slot) {
@@ -1257,7 +1261,7 @@ impl Index {
             let Some(Bind::Own(own)) = prev.bound(pool).map(|b| &b.bind) else {
                 return None;
             };
-            let named = vaults(own)?;
+            let named = vaults(own, pair)?;
             // The slot's first publish was on a state of an earlier one:
             // none of the slot's was let go before it.
             let first = list.iter().find(|k| k.at.0 == slot)?;
@@ -1323,7 +1327,7 @@ impl Index {
             let Some(Bind::Own(own)) = prev.bound(pool).map(|b| &b.bind) else {
                 return None;
             };
-            let Some(named) = vaults(own) else {
+            let Some(named) = vaults(own, pair) else {
                 return Some(());
             };
             for vault in named {
@@ -1890,7 +1894,7 @@ mod tests {
     }
 
     /// The kit's vaults, as its module names them on the pool's account.
-    fn named(pool: &Account) -> Option<[Address; 2]> {
+    fn named(pool: &Account, _: u16) -> Option<[Address; 2]> {
         let n = dad_venue::Venue::names(&KIT_VAULTS, dad_store::Role::Pool, &pool.data)?;
         Some([n.vaults[0]?, n.vaults[1]?])
     }
@@ -1928,7 +1932,7 @@ mod tests {
                 Some(NoBefore::OtherWriter)
             );
             let got = index
-                .before_shown(&spec.key, 30, sig, &shown(&spec, before, 30), &named)
+                .before_shown(&spec.key, 30, sig, &shown(&spec, before, 30), &[], &named)
                 .expect("proven by its balances");
             assert_eq!(pays(&got, &spec), pays_then);
             assert!(!got.read_outside());
@@ -1944,20 +1948,29 @@ mod tests {
                 let mut told = shown(&spec, before, 30);
                 lie(&mut told[1]);
                 assert_eq!(
-                    index.before_shown(&spec.key, 30, sig, &told, &named).err(),
+                    index
+                        .before_shown(&spec.key, 30, sig, &told, &[], &named)
+                        .err(),
                     Some(NoBefore::OtherWriter)
                 );
             }
             assert_eq!(
                 index
-                    .before_shown(&spec.key, 30, sig, &shown(&spec, before, 31), &named)
+                    .before_shown(&spec.key, 30, sig, &shown(&spec, before, 31), &[], &named)
                     .err(),
                 Some(NoBefore::OtherWriter),
                 "balances of another slot"
             );
             assert_eq!(
                 index
-                    .before_shown(&spec.key, 30, sig, &shown(&spec, before, 30), &|_| None)
+                    .before_shown(
+                        &spec.key,
+                        30,
+                        sig,
+                        &shown(&spec, before, 30),
+                        &[],
+                        &|_, _| None
+                    )
                     .err(),
                 Some(NoBefore::OtherWriter),
                 "no vaults named"
@@ -1994,7 +2007,7 @@ mod tests {
         trade_of(&mut w, &mut f, &fee, r[2], 30, Some(4), &[spec.key]);
         assert_eq!(
             index
-                .before_shown(&spec.key, 30, [3; 8], &shown(&spec, r[1], 30), &named)
+                .before_shown(&spec.key, 30, [3; 8], &shown(&spec, r[1], 30), &[], &named)
                 .err(),
             Some(NoBefore::OtherWriter),
             "the pool's account written after the trade"
@@ -2002,7 +2015,7 @@ mod tests {
         trade(&mut w, &mut f, &fee, [1_003_000, 1_994_000], 30, Some(5));
         assert_eq!(
             index
-                .before_shown(&spec.key, 30, [5; 8], &shown(&spec, r[2], 30), &named)
+                .before_shown(&spec.key, 30, [5; 8], &shown(&spec, r[2], 30), &[], &named)
                 .err(),
             Some(NoBefore::OtherWriter),
             "the pool's account written before the trade"
@@ -2017,6 +2030,7 @@ mod tests {
                     40,
                     [6; 8],
                     &shown(&spec, [1_003_000, 1_994_000], 40),
+                    &[],
                     &named
                 )
                 .err(),
@@ -2103,7 +2117,7 @@ mod tests {
         trade(&mut w, &mut f, &spec, r[3], 30, Some(4));
         assert_ne!(zero, first);
         let got = index
-            .before_shown(&spec.key, 30, [3; 8], &shown(&spec, r[0], 30), &named)
+            .before_shown(&spec.key, 30, [3; 8], &shown(&spec, r[0], 30), &[], &named)
             .expect("proven by its balances");
         assert_eq!(pays(&got, &spec), zero, "priced on the balances shown");
     }
@@ -2133,7 +2147,7 @@ mod tests {
         let told = shown(&spec, fee.reserves, 30);
         assert_eq!(
             index
-                .before_shown(&spec.key, 30, [4; 8], &told, &named)
+                .before_shown(&spec.key, 30, [4; 8], &told, &[], &named)
                 .err(),
             Some(NoBefore::OtherWriter),
             "the pool's account written in the slot"
@@ -2145,7 +2159,7 @@ mod tests {
             .retain(|k| k.at.1 != Some([3; 8]));
         assert_eq!(
             index
-                .before_shown(&spec.key, 30, [4; 8], &told, &named)
+                .before_shown(&spec.key, 30, [4; 8], &told, &[], &named)
                 .err(),
             Some(NoBefore::OtherWriter),
             "the slot's publish that wrote it let go"
@@ -2180,7 +2194,7 @@ mod tests {
         trade(&mut w, &mut f, &spec, r[4], 30, Some(5));
         let told = shown(&spec, r[3], 30);
         assert!(index
-            .before_shown(&spec.key, 30, [5; 8], &told, &named)
+            .before_shown(&spec.key, 30, [5; 8], &told, &[], &named)
             .is_ok());
         for k in lock(&index.befores.held)
             .by_pool
@@ -2193,7 +2207,7 @@ mod tests {
         }
         assert_eq!(
             index
-                .before_shown(&spec.key, 30, [5; 8], &told, &named)
+                .before_shown(&spec.key, 30, [5; 8], &told, &[], &named)
                 .err(),
             Some(NoBefore::OtherWriter)
         );
@@ -2403,7 +2417,7 @@ mod tests {
                 let at = 5 + 2 * u32::from(n);
                 let told = shown_at(&spec, reserves(u64::from(n)), 30, at);
                 let got = index
-                    .before_shown(&spec.key, 30, sig, &told, &named)
+                    .before_shown(&spec.key, 30, sig, &told, &[], &named)
                     .expect("in order, its balances agree");
                 assert_eq!(pays(&got, &spec), then[usize::from(n)]);
                 assert!(!got.read_outside());
@@ -2614,7 +2628,14 @@ mod tests {
         );
         let shown_of = |r: [u64; 2], at: u32| {
             index
-                .before_shown(&spec.key, 30, [4; 8], &shown_at(&spec, r, 30, at), &named)
+                .before_shown(
+                    &spec.key,
+                    30,
+                    [4; 8],
+                    &shown_at(&spec, r, 30, at),
+                    &[],
+                    &named,
+                )
                 .err()
         };
         assert_eq!(shown_of(reserves(1), 6), None);
@@ -3282,12 +3303,12 @@ mod tests {
             .map(|(b, token_program)| BalanceWrite { token_program, ..b })
             .collect();
         assert!(index
-            .before_shown(&spec.key, 30, [3; 8], &told, &named)
+            .before_shown(&spec.key, 30, [3; 8], &told, &[], &named)
             .is_ok());
         write_mint(&mut w, &mut f, &spec, 30, 5);
         assert_eq!(
             index
-                .before_shown(&spec.key, 30, [3; 8], &told, &named)
+                .before_shown(&spec.key, 30, [3; 8], &told, &[], &named)
                 .err(),
             Some(NoBefore::LiveWritten),
             "the mint written in the slot, after the trade"
@@ -3682,7 +3703,7 @@ mod tests {
         trade_vaults(&mut w, &mut f, &spec, r[2], 31, Some(3));
         trade_vaults(&mut w, &mut f, &spec, r[3], 31, Some(4));
         let got = index
-            .before_shown(&spec.key, 31, [4; 8], &shown(&spec, r[2], 31), &named)
+            .before_shown(&spec.key, 31, [4; 8], &shown(&spec, r[2], 31), &[], &named)
             .expect("proven by its balances");
         assert_eq!(got.published(), 20, "the slot the chain starts on");
     }
@@ -3860,7 +3881,7 @@ mod tests {
         assert_eq!(places(&index, &spec), [Some(5), Some(5), Some(6), Some(6)]);
         for n in 0..2u8 {
             let told = shown_at(&spec, reserves(u64::from(n)), 30, 5 + u32::from(n));
-            let got = index.before_shown(&spec.key, 30, [3 + n; 8], &told, &named);
+            let got = index.before_shown(&spec.key, 30, [3 + n; 8], &told, &[], &named);
             assert!(got.is_ok(), "{n}: {:?}", got.err());
         }
         drop((f, w));
@@ -3879,7 +3900,7 @@ mod tests {
             let told = shown_at(&spec, reserves(u64::from(n)), 30, 5 + u32::from(n));
             assert_eq!(
                 index
-                    .before_shown(&spec.key, 30, [3 + n; 8], &told, &named)
+                    .before_shown(&spec.key, 30, [3 + n; 8], &told, &[], &named)
                     .err(),
                 other,
                 "{n}: another transaction's writes between"
@@ -4273,7 +4294,7 @@ mod tests {
         );
         let shown_of = |told: &[BalanceWrite]| {
             index
-                .before_shown(&spec.key, 30, [4; 8], told, &named)
+                .before_shown(&spec.key, 30, [4; 8], told, &[], &named)
                 .err()
         };
         assert_eq!(shown_of(&shown_at(&spec, reserves(1), 30, 6)), None);
@@ -4609,7 +4630,7 @@ mod tests {
         );
         assert_eq!(lock(&index.befores.held).older.len(), 1, "refused as older");
         let told = shown(&spec, reserves(1), 30);
-        let got = index.before_shown(&spec.key, 30, [4; 8], &told, &named);
+        let got = index.before_shown(&spec.key, 30, [4; 8], &told, &[], &named);
         assert!(got.is_ok(), "proven by its balances: {:?}", got.err());
         assert_eq!(
             index.before(&spec.key, 30, [4; 8]).err(),
@@ -4977,7 +4998,7 @@ mod tests {
         assert_eq!(lock(&index.befores.held).older.len(), 1, "refused as older");
         let truth = [reserves(1)[0], reserves(0)[1]];
         let told = shown(&spec, truth, 30);
-        match index.before_shown(&spec.key, 30, [4; 8], &told, &named) {
+        match index.before_shown(&spec.key, 30, [4; 8], &told, &[], &named) {
             Err(why) => assert_eq!(why, NoBefore::OtherWriter),
             Ok(before) => {
                 let Held::Present(vault) = before.get(&spec.state.base_vault) else {
@@ -5008,7 +5029,7 @@ mod tests {
         let with_pool = [vaults[0], vaults[1], spec.key];
         trade_numbered(&mut w, &mut f, &spec, reserves(2), 30, 4, &with_pool, 30);
         let told = shown(&spec, reserves(1), 30);
-        let got = index.before_shown(&spec.key, 30, [4; 8], &told, &named);
+        let got = index.before_shown(&spec.key, 30, [4; 8], &told, &[], &named);
         assert!(got.is_ok(), "proven by its balances: {:?}", got.err());
         let mut s = spec;
         s.state.fee_bps = 77;
@@ -5016,7 +5037,7 @@ mod tests {
         assert_eq!(lock(&index.befores.held).older.len(), 1, "refused as older");
         assert_eq!(
             index
-                .before_shown(&spec.key, 30, [4; 8], &told, &named)
+                .before_shown(&spec.key, 30, [4; 8], &told, &[], &named)
                 .err(),
             Some(NoBefore::OtherWriter),
             "the pool's own account, before the trade in the chain"

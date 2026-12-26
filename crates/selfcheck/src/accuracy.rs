@@ -1233,19 +1233,7 @@ pub fn from_transfers(
             == Some(program)
     };
     let mut fills = Vec::new();
-    for ix in &tx.instructions {
-        let at = CallAt {
-            outer: ix.outer,
-            inner: ix.inner,
-        };
-        let names_pool =
-            || (ix.accounts.iter()).any(|a| tx.keys.get(usize::from(*a)) == Some(pool));
-        if !of_program(at) || !calls_of.names(&ix.data) || !names_pool() {
-            continue;
-        }
-        if matches!(decoded.heights(ix.outer), None | Some(Heights::Guessed)) {
-            continue;
-        }
+    for (ix, at) in swaps_on(tx, decoded, pool, program, calls_of) {
         let Some((input, output)) = moved_by(tx, decoded, at, &of_program, pool, pair, vaults)
         else {
             continue;
@@ -1272,6 +1260,70 @@ pub fn from_transfers(
         fills.push(fill);
     }
     fills
+}
+
+/// **The mints the swaps of `pool` moved** in `tx`, each once: those of the
+/// transfers, mints and burns made under the calls [`from_transfers`] reads.
+/// Of a pool of several pairs they say which one was traded, whatever else
+/// the transaction moved. None where a transfer's mint is not known, or the
+/// feed gives no depths to say which call made what.
+pub fn mints_traded(
+    decoders: &Decoders,
+    scratch: &mut Scratch,
+    tx: &TxSeen,
+    pool: &Address,
+    program: &Address,
+    calls_of: &SwapCalls,
+) -> Vec<Address> {
+    let calls = calls(tx);
+    let tokens = balances(tx);
+    let decoded = decoders.decode(&view(tx, &calls, Some(&tokens)), scratch);
+    if !tx.ok || decoded.malformed().is_some() {
+        return Vec::new();
+    }
+    let mut mints = Vec::new();
+    for (_, swap) in swaps_on(tx, decoded, pool, program, calls_of) {
+        let under = |at: CallAt| {
+            std::iter::successors(Some(at), |at| decoded.caller(*at)).any(|at| at == swap)
+        };
+        for t in decoded.transfers() {
+            if t.kind == Move::Lamports || !under(t.at) {
+                continue;
+            }
+            match t.mint {
+                Some(mint) if mints.contains(&mint) => {}
+                Some(mint) => mints.push(mint),
+                None => return Vec::new(),
+            }
+        }
+    }
+    mints
+}
+
+/// The calls of `program` that `calls_of` lists and that name `pool`, each
+/// with where it stands, in the instructions whose depths the feed gave.
+fn swaps_on<'t>(
+    tx: &'t TxSeen,
+    decoded: &'t Decoded,
+    pool: &'t Address,
+    program: &'t Address,
+    calls_of: &'t SwapCalls,
+) -> impl Iterator<Item = (&'t dad_source::IxSeen, CallAt)> {
+    let key = |at: u8| tx.keys.get(usize::from(at));
+    (tx.instructions.iter())
+        .filter(move |ix| {
+            key(ix.program) == Some(program)
+                && calls_of.names(&ix.data)
+                && ix.accounts.iter().any(|a| key(*a) == Some(pool))
+                && !matches!(decoded.heights(ix.outer), None | Some(Heights::Guessed))
+        })
+        .map(|ix| {
+            let at = CallAt {
+                outer: ix.outer,
+                inner: ix.inner,
+            };
+            (ix, at)
+        })
 }
 
 /// What the trader gave and got under the call at `swap`

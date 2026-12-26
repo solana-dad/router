@@ -646,19 +646,15 @@ fn pays_now(
     })
 }
 
-/// The state the transaction of `signature` at `slot` found on `pool`.
-fn before_of(ctx: &Ctx, pool: &Address, slot: u64, signature: [u8; 8]) -> Result<Before, Abstain> {
-    ctx.index
-        .before(pool, slot, signature)
-        .map_err(|why| Abstain::Before(why.label()))
-}
-
-/// [`before_of`] for the transaction `tx`: its own balances before the
-/// proof of the pool's vaults, as the module at `place` names them, where
-/// other writers of the slot leave no other ([`Index::before_shown`]). A
-/// module that panics naming them names none, and is counted.
+/// **The state the transaction `tx` found on `pool`**: of the pair its swap
+/// traded, where the pool has several ([`accuracy::mints_traded`]), and its
+/// own balances before the proof of the pair's vaults, as the module at
+/// `place` names them, where other writers of the slot leave no other
+/// ([`Index::before_shown`]). A module that panics naming them names none,
+/// and is counted.
 fn before_shown(
     ctx: &Ctx,
+    acc: &Accuracy,
     panicked: &Cell<bool>,
     place: usize,
     pool: &Address,
@@ -666,12 +662,30 @@ fn before_shown(
     signature: [u8; 8],
 ) -> Result<Before, Abstain> {
     let venue = ctx.registry.venues().get(place).copied();
-    let vaults = |account: &dad_venue::Account| {
-        let named = guarded(panicked, || venue?.names(Role::Pool, &account.data))??;
+    let vaults = |account: &dad_venue::Account, pair: u16| {
+        let named = || venue?.names_pair(Role::Pool, &account.data, pair);
+        let named = guarded(panicked, named)??;
         Some([named.vaults[0]?, named.vaults[1]?])
     };
+    let several = match ctx.store.get(pool) {
+        Got::Present(account, ..) => {
+            guarded(panicked, || venue.map_or(1, |v| v.pairs(&account.data))).unwrap_or(1) > 1
+        }
+        _ => false,
+    };
+    let traded = match acc.programs.get(place).filter(|_| several) {
+        Some(program) => {
+            let calls = acc.calls.get(place).copied().unwrap_or_default();
+            let mut scratch = lock(&acc.scratch);
+            guarded(panicked, || {
+                accuracy::mints_traded(&acc.decoders, &mut scratch, tx, pool, program, &calls)
+            })
+            .unwrap_or_default()
+        }
+        None => Vec::new(),
+    };
     ctx.index
-        .before_shown(pool, tx.slot, signature, &tx.balances, &vaults)
+        .before_shown(pool, tx.slot, signature, &tx.balances, &traded, &vaults)
         .map_err(|why| Abstain::Before(why.label()))
 }
 
@@ -755,7 +769,7 @@ pub(crate) fn look_tx(
         let leg = authored.and_then(|a| a.legs.iter().find(|l| l.pool == pool));
         // The state before first: without it no fill is judged, and its
         // pair is what the balances are read on.
-        let before = kept.then(|| before_shown(ctx, &panicked, place, &pool, tx, signature));
+        let before = kept.then(|| before_shown(ctx, acc, &panicked, place, &pool, tx, signature));
         let pair = match &before {
             Some(Ok(b)) => guarded(&panicked, || {
                 let pair = b.pool().pair();
@@ -769,6 +783,7 @@ pub(crate) fn look_tx(
             place,
             &pool,
             before.as_ref().and_then(|b| b.as_ref().ok()),
+            pair.map(|pair| pair.map(|(mint, _)| mint)),
         );
         // No fill, and why: none read, or the balances not the swap's alone.
         let (mut fills, none) =
@@ -1035,14 +1050,16 @@ fn open_derived(ctx: &Ctx, panicked: &Cell<bool>, place: usize, pool: &Address, 
     }
 }
 
-/// **The vaults the pool's own account names**, as the state before held
-/// it, else as the store holds it now: the pool's side of its balances.
+/// **The vaults the pool's own account names** for its pair of `mints` (its
+/// first, where none is said), as the state before held it, else as the
+/// store holds it now: the pool's side of its balances.
 fn vaults_of(
     ctx: &Ctx,
     panicked: &Cell<bool>,
     place: usize,
     pool: &Address,
     before: Option<&Before>,
+    mints: Option<[Address; 2]>,
 ) -> Vec<Address> {
     let Some(venue) = ctx.registry.venues().get(place) else {
         return Vec::new();
@@ -1055,8 +1072,12 @@ fn vaults_of(
         return Vec::new();
     };
     guarded(panicked, || {
-        venue
-            .names(Role::Pool, &account.data)
+        let of = |named: &dad_venue::Named| {
+            mints.is_none_or(|mints| mints.iter().all(|mint| named.mints.contains(mint)))
+        };
+        (0..venue.pairs(&account.data))
+            .filter_map(|pair| venue.names_pair(Role::Pool, &account.data, pair))
+            .find(of)
             .map(|n| n.vaults.iter().flatten().copied().collect())
             .unwrap_or_default()
     })
@@ -1069,7 +1090,14 @@ pub(crate) fn look_provided(ctx: &Ctx, place: usize, p: &Provided) -> Option<Loo
         return None;
     }
     let acc = &ctx.tasks.selfcheck.accuracy;
-    let model = before_of(ctx, &p.fill.pool, p.slot, p.signature).and_then(|before| {
+    let traded = [p.fill.input, p.fill.output];
+    let before =
+        ctx.index
+            .before_shown(&p.fill.pool, p.slot, p.signature, &[], &traded, &|_, _| {
+                None
+            });
+    let before = before.map_err(|why| Abstain::Before(why.label()));
+    let model = before.and_then(|before| {
         if p.legs_on_pool > 1 {
             Err(Abstain::Twice)
         } else {

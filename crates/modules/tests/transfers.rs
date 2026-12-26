@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 
 use dad_decode::{Decoders, Scratch, TxBuf};
-use dad_selfcheck::{accuracy, Fill};
+use dad_selfcheck::{accuracy, Fill, SwapCalls};
 use dad_source::{BalanceWrite, IxSeen, TxSeen};
 use dad_venue::Address;
 
@@ -158,7 +158,7 @@ struct Shape {
 }
 
 /// The recorded swaps of venues with no decoder.
-fn shapes() -> [Shape; 5] {
+fn shapes() -> [Shape; 6] {
     [
         Shape {
             // A leg of a route, its input paid to the pool and its output by it.
@@ -203,6 +203,18 @@ fn shapes() -> [Shape; 5] {
             output: ("So11111111111111111111111111111111111111112", 26_837_718),
         },
         Shape {
+            // One hop of a longer route, on a pool of four dollars three of
+            // which the transaction shows.
+            file: "stabble-stable/tests/data/tx/e7c979626cb3e4cc7295288bee7653759686a80bbf9f313d8f0f933866acda43.dadtx",
+            pool: "CXeH7npzb5UPWfB1TesjwxjXMT31XT4pjeUAQ4z65Wpg",
+            vaults: &[
+                "95QUtvDkuoDZrNJiuh9MdahkpRNtSVhZRe83oepd8AM7",
+                "4MAgGtM9WZWWC3qcp52MYT9De6RQN3QFZzEC9gRev7GY",
+            ],
+            input: ("Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB", 1_000_000),
+            output: ("USD1ttGY1N17NEEHLmELoaybftRBUSErhqYiQzvEmuB", 1_000_055),
+        },
+        Shape {
             // Its transfers made two and three calls below it, a side of Token-2022.
             file: "juplend/tests/data/tx/c79666fc9cb8a0f55ffbe37677e2951ed02d7d5ff8ade80df4ceffac6b59e6d7.dadtx",
             pool: "B5UUGqshnzEp5XzkbnMn64rpJy5WMFJFU2JP8zd1yBX8",
@@ -230,10 +242,39 @@ impl Shape {
     /// The fills read of `tx` on the pool.
     fn fills(&self, tx: &TxSeen) -> Vec<Fill> {
         let at = Address::from_str_const;
+        let (decoders, program, calls) = self.read_with(tx);
+        accuracy::from_transfers(
+            &decoders,
+            &mut Scratch::default(),
+            tx,
+            &at(self.pool),
+            &program,
+            [self.input, self.output].map(|(mint, _)| (at(mint), mint == WRAPPED_SOL)),
+            &self.vaults.iter().map(|v| at(v)).collect::<Vec<_>>(),
+            &calls,
+        )
+    }
+
+    /// The mints the pool's swaps in `tx` moved.
+    fn traded(&self, tx: &TxSeen) -> Vec<Address> {
+        let (decoders, program, calls) = self.read_with(tx);
+        let pool = Address::from_str_const(self.pool);
+        accuracy::mints_traded(
+            &decoders,
+            &mut Scratch::default(),
+            tx,
+            &pool,
+            &program,
+            &calls,
+        )
+    }
+
+    /// The modules' decoders, and the program and the swaps of the pool's.
+    fn read_with(&self, tx: &TxSeen) -> (Decoders, Address, SwapCalls) {
         let modules = dad_modules::public();
         let decoders =
             Decoders::new(modules.iter().filter_map(|m| m.decoded())).expect("one build");
-        let pool = at(self.pool);
+        let pool = Address::from_str_const(self.pool);
         let names = |program: &Address| {
             tx.instructions.iter().any(|ix| {
                 tx.keys.get(usize::from(ix.program)) == Some(program)
@@ -243,15 +284,10 @@ impl Shape {
         let module = (modules.iter())
             .find(|m| names(&m.venue().info().program))
             .expect("a public module's pool");
-        accuracy::from_transfers(
-            &decoders,
-            &mut Scratch::default(),
-            tx,
-            &pool,
-            &module.venue().info().program,
-            [self.input, self.output].map(|(mint, _)| (at(mint), mint == WRAPPED_SOL)),
-            &self.vaults.iter().map(|v| at(v)).collect::<Vec<_>>(),
-            &module.swap_calls_of(),
+        (
+            decoders,
+            module.venue().info().program,
+            module.swap_calls_of(),
         )
     }
 }
@@ -270,6 +306,33 @@ fn a_swap_with_no_decoder_is_read_at_what_it_moved() {
         assert_eq!((fill.input, fill.amount_in), (at(s.input.0), s.input.1));
         assert_eq!((fill.output, fill.amount_out), (at(s.output.0), s.output.1));
         assert_eq!(fill.unquoted, None, "{}", s.file);
+    }
+}
+
+/// **The mints a pool's own swaps moved say the pair it traded**, whatever
+/// else the transaction shows: the two of the swap, but for a side paid in
+/// lamports, which are no mint's; and none where the feed gives no depths.
+#[test]
+fn the_mints_a_swap_moved_are_its_pairs() {
+    let at = Address::from_str_const;
+    for s in shapes() {
+        let mut tx = s.tx();
+        let traded = s.traded(&tx);
+        let mut pair = vec![at(s.input.0), at(s.output.0)];
+        if s.file.starts_with("stake-pool") {
+            pair.pop();
+        }
+        assert!(
+            traded.len() == pair.len() && pair.iter().all(|mint| traded.contains(mint)),
+            "{}: {traded:?}",
+            s.file
+        );
+        for ix in &mut tx.instructions {
+            ix.stack_height = None;
+        }
+        if s.file.starts_with("stabble-stable") {
+            assert_eq!(s.traded(&tx), [], "a call of no depth");
+        }
     }
 }
 
