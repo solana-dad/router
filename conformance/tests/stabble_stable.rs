@@ -26,11 +26,11 @@ use dad_venue_stabble_stable::{program, MODULE};
 // COUNTS
 
 const SLIPPAGE_CODE: u32 = 6000;
-const READ_NAMED: (usize, usize) = (18, 2112);
-const RAN_REFUSED: (usize, usize) = (84, 12);
-const ANOTHER_WALLET: usize = 12;
-const WRITTEN: (usize, usize) = (12, 0);
-const IMAGES: usize = 30;
+const READ_NAMED: (usize, usize) = (94, 10_912);
+const RAN_REFUSED: (usize, usize) = (434, 62);
+const ANOTHER_WALLET: usize = 62;
+const WRITTEN: (usize, usize) = (62, 0);
+const IMAGES: usize = 50;
 
 const CASES: &str = "stabble-stable-";
 

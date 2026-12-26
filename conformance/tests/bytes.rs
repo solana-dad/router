@@ -832,8 +832,8 @@ fn stabble_stable() {
     assert_eq!(
         said("stabble-stable-", &dad_venue_stabble_stable::MODULE),
         Said {
-            pools: 6,
-            named: 6,
+            pools: 31,
+            named: 31,
             vaults: 0,
             stopped: Vec::new(),
             held_back: Vec::new(),

@@ -3797,12 +3797,32 @@ mod stabble_stable {
 
     const CASES: &str = "stabble-stable-";
 
+    /// The ways of a pool of 13 to 53 dollars a token where a trade is on
+    /// the bend of the curve as soon as the atoms it rounds are nothing of
+    /// it: at 10 dollars two pairs of quotes point to one price, 132 to 226
+    /// millionths under the pool's. The smaller the trade, the nearer its
+    /// price to the answer.
+    const ON_THE_BEND: [(&str, &str); 3] = [
+        (
+            "stabble-stable-five-tokens",
+            "2u1tszSeqZ3qBWF3uNGPFc8TzMk2tdiwknnRMWGWjGWH",
+        ),
+        (
+            "stabble-stable-five-tokens",
+            "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo",
+        ),
+        (
+            "stabble-stable-five-tokens",
+            "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+        ),
+    ];
+
     /// The spot slope plus the bound of the invariant's settling covers
     /// the quote at every size the recorded pools fill, in both
     /// directions.
     #[test]
     fn no_swap_is_quoted_more_than_the_spot_answer() {
-        let found = ladders(CASES, &MODULE);
+        let found = ladders_but(CASES, &MODULE, &ON_THE_BEND);
         println!("COUNT {found:?}");
         assert_eq!(found, LADDERS);
     }
@@ -3854,17 +3874,19 @@ mod stabble_stable {
                 // The output is paid in steps of its scale (an atom, or
                 // its factor where it is scaled down): the atom the
                 // program keeps, the fee's rounding and the new balance's
-                // rounding up each cost a step, and the answer's own
-                // rounding an atom.
+                // rounding up each cost a step, as does the product of
+                // the balances for each token past two, and the answer's
+                // own rounding an atom.
                 let other = if input == typed.state().a.mint {
                     typed.state().b
                 } else {
                     typed.state().a
                 };
                 let step = if other.up { 1 } else { other.factor };
+                let steps = typed.state().balances().len() as u64 + 1;
                 assert!(
                     quoted.amount <= most
-                        && most - quoted.amount <= worth / 1_000_000 + bound + 1 + 3 * step,
+                        && most - quoted.amount <= worth / 1_000_000 + bound + 1 + steps * step,
                     "{what}: {amount} quoted {} and worth {worth} and {bound}",
                     quoted.amount
                 );
@@ -3886,7 +3908,7 @@ mod stabble_stable {
     }
 
     const LADDERS: Ladders = Ladders {
-        ways: 12,
+        ways: 59,
         answered: 1176,
         refused: 0,
         quoted: 952,
@@ -3895,7 +3917,7 @@ mod stabble_stable {
         within_100_ppm: 9,
         told: 8,
     };
-    const SMALL: (usize, usize) = (6, 6);
+    const SMALL: (usize, usize) = (20, 42);
 }
 
 mod stabble_weighted {
@@ -4680,7 +4702,8 @@ mod guard {
     /// USDC in, the probe of a large trade moves the price itself and
     /// underreads by 13; and as much on stabble's pool of 1.3 million of a
     /// coin against 0.80 USDC, and by 11 on its pool of 0.22 SOL, SOL in,
-    /// where the probe of a 7 SOL trade is 3% of the pool's SOL. Crema's two pools of bSOL are as shallow; its pool
+    /// where the probe of a 7 SOL trade is 3% of the pool's SOL; on its pool
+    /// of four LSTs that holds 1.02 mSOL, mSOL in, by 13 to 14. Crema's two pools of bSOL are as shallow; its pool
     /// of stSOL has some thousand atoms of depth at its price and the next
     /// a hundredth below, and the probe is past them. On MemeFun's linear
     /// curves, SOL in, the largest buys cross the point where the drain
@@ -4694,7 +4717,7 @@ mod guard {
     /// the coin. On its pair of a coin that withholds 1 %, SOL in, the
     /// active bin takes 0.036 SOL and the next is a hundredth over it: the
     /// probe of 50 SOL is 27 under, and of 300 SOL 82.
-    const THIN: [(&str, &str); 32] = [
+    const THIN: [(&str, &str); 33] = [
         ("rise-deep", "So11111111111111111111111111111111111111112"),
         ("rise-floor", "So11111111111111111111111111111111111111112"),
         ("rise-ramp", "So11111111111111111111111111111111111111112"),
@@ -4804,6 +4827,10 @@ mod guard {
         (
             "stabble-stable-scaled-down",
             "So11111111111111111111111111111111111111112",
+        ),
+        (
+            "stabble-stable-four-lsts",
+            "mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So",
         ),
     ];
 

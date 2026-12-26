@@ -26,16 +26,18 @@ use crate::INFO;
 /// an atom to the most a pool takes. The program works the invariant out
 /// again at every swap: the declaration is a base, a cost for each turn of
 /// the invariant's loop and one for each turn of the new balance's. 84
-/// swaps on six pools burnt 66,274 to 215,153 units (two to fifteen turns
-/// of the invariant, two to eleven of the balance), and were declared 1.20
-/// to 1.52 times that. Both loops' every turn is 1,090,000: a transaction
-/// holds it. Each token past two costs the swap a step more, and each turn
-/// of the invariant's loop another.
+/// swaps on six pools of two tokens burnt 66,274 to 215,153 units (two to
+/// fifteen turns of the invariant, two to eleven of the balance), and were
+/// declared 1.20 to 1.52 times that. Both loops' every turn is 1,090,000: a
+/// transaction holds it. Each token past two costs the swap a step more,
+/// and each turn of the invariant's loop another: 350 swaps on four pools
+/// of three to five tokens burnt 69,700 to 114,992, declared 1.29 to 1.65
+/// times that.
 const BASE_COMPUTE_UNITS: u32 = 66_000;
 const D_TURN_COMPUTE_UNITS: u32 = 13_500;
 const Y_TURN_COMPUTE_UNITS: u32 = 2_500;
-const TOKEN_COMPUTE_UNITS: u32 = 8_000;
-const D_TURN_TOKEN_COMPUTE_UNITS: u32 = 5_000;
+const TOKEN_COMPUTE_UNITS: u32 = 4_000;
+const D_TURN_TOKEN_COMPUTE_UNITS: u32 = 3_000;
 /// Where the turns are not known: both loops' every turn.
 const MOST_COMPUTE_UNITS: u32 = BASE_COMPUTE_UNITS
     + D_TURN_COMPUTE_UNITS * price::TURNS as u32
