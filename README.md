@@ -8,6 +8,8 @@ Start with [the quick start](docs/quick-start.md), [how it
 works](docs/how-it-works.md) and [what it does on solana.dad and
 elsewhere](docs/solana-dad.md). The interface is in [the HTTP
 reference](docs/reference/http.md) and [the settings](docs/settings.md).
+[The dashboard](dashboard/README.md) is an optional program beside the
+router that keeps what it did and shows it in the browser.
 
 ## The protocol modules
 

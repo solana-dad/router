@@ -1,0 +1,26 @@
+[package]
+name = "dash-site"
+description = "Makes the dashboard's browser half (WebAssembly) and puts it inside the program, with cargo alone: no JavaScript toolchain, nothing else to install."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = ["make"]
+# What makes the half. A program's build.rs, which only embeds it, leaves
+# it out.
+make = ["dep:wasm-bindgen-cli-support"]
+
+[[bin]]
+name = "dash-site"
+required-features = ["make"]
+
+[dependencies]
+# The one version `wasm-bindgen` itself is at: the two must match.
+wasm-bindgen-cli-support = { version = "=0.2.131", optional = true }

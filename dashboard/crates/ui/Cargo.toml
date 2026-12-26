@@ -1,0 +1,26 @@
+[package]
+name = "dash-ui"
+description = "The dashboard's pages, in the browser: the boards, their range and their live queries, and the visuals that are plain page elements. A build adds visuals and pages through its Parts."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+dash-model = { workspace = true }
+dash-render = { workspace = true }
+dash-visual = { workspace = true }
+gloo-net = { version = "0.7", default-features = false, features = ["http", "json"] }
+gloo-timers = { version = "0.4", features = ["futures"] }
+js-sys = "0.3"
+leptos = { version = "0.8", default-features = false, features = ["csr"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+wasm-bindgen = { workspace = true }
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = ["BinaryType", "Blob", "Clipboard", "CssStyleDeclaration", "Document", "DomTokenList", "Element", "Event", "EventTarget", "File", "FileList", "History", "HtmlAnchorElement", "HtmlElement", "HtmlInputElement", "HtmlSelectElement", "HtmlTextAreaElement", "KeyboardEvent", "Location", "MediaQueryList", "MessageEvent", "Navigator", "Node", "NodeList", "PointerEvent", "ResizeObserver", "Url", "WebSocket", "Window"] }

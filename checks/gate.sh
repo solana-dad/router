@@ -955,8 +955,9 @@ tracked_files() {
 #   whose files no lane reads: none of our crates has a macro. Every
 #   tracked file is read as bytes, wherever it is, Rust or not, as
 #   `include!` reads any; the gate's own two scripts, which name the
-#   words, are not. A file this cannot read fails it. That the compiler
-#   reads no other file to build our crates is
+#   words, are not, nor is the dashboard's lock file, where a crate of
+#   crates.io is named after one. A file this cannot read fails it. That
+#   the compiler reads no other file to build our crates is
 #   compiler_reads_tracked_files'.
 # `crates/wire/fuzz` is a fourth workspace, for fuzzing on a nightly
 # toolchain alone, which the gate never builds: it is given to no lane
@@ -1039,7 +1040,8 @@ own_crates_are_held() {
         echo "$modules" | sed 's/^/    /'
         bad=1
     fi
-    found=$(cd "$tree" && tr '\0' '\n' <"$list" | grep -vxF -e checks/gate.sh -e checks/gate-test.sh |
+    found=$(cd "$tree" && tr '\0' '\n' <"$list" | grep -vxF -e checks/gate.sh -e checks/gate-test.sh \
+        -e dashboard/Cargo.lock |
         tr '\n' '\0' | xargs -0 sh -c 'grep -laE "macro_rules|macro_export|decl_macro" "$@"; [ $? -le 1 ]' sh)
     status=$?
     rm -f "$list"
@@ -1761,14 +1763,16 @@ lane "swap: lint" lints -A --manifest-path program/Cargo.toml --workspace
 # on one another, where a module's names and the numbers of private
 # modules may be written, their licence, and which workspaces there are.
 # The nightly fuzz workspace is built and its dependencies checked by CI,
-# separately from the stable workspaces built here.
+# separately from the stable workspaces built here. The dashboard is an
+# optional program with a check of its own (`dashboard/check.sh`): this gate
+# knows it is there, and builds none of it.
 part=quick
 lane "the arrows between our crates are the listed ones" arrows_are_listed . checks/arrows.txt
 lane "a module's names are in its folder" module_names_are_their_own
 lane "the numbers of private modules are the contract's" numbers_stay_private . crates/venue/ seam/
 lane "one licence" one_licence . "${workspaces[@]}"
 lane "the workspaces are the listed ones" \
-    workspaces_are_listed . "${workspaces[@]}" crates/wire/fuzz/Cargo.toml
+    workspaces_are_listed . "${workspaces[@]}" crates/wire/fuzz/Cargo.toml dashboard/Cargo.toml
 lane "the pull request's checks run every part" parts_are_run .github/workflows/checks.yml
 part=tree
 lane "the gate's lanes fail when they should" checks/gate-test.sh

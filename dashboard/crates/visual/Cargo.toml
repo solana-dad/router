@@ -1,0 +1,20 @@
+[package]
+name = "dash-visual"
+description = "What draws a panel: the trait a visual meets, the result it is handed, and how a value is written. The seam between the pages and what is drawn in them."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+dash-model = { workspace = true }
+arrow-array = { workspace = true }
+arrow-ipc = { workspace = true }
+arrow-schema = { workspace = true }
+serde_json = { workspace = true }
+web-sys = { version = "0.3", features = ["CssStyleDeclaration", "Document", "Element", "HtmlElement", "Node", "Window"] }
