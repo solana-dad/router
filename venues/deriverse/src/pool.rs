@@ -49,9 +49,21 @@ pub struct DeriversePool {
 
 impl DeriversePool {
     pub fn open(key: Address, accounts: &dyn Accounts) -> Result<Self, Refusal> {
+        Self::opened(key, None, accounts)
+    }
+
+    /// The same, what was derived for it `before` kept.
+    fn opened(
+        key: Address,
+        before: Option<&Instrument>,
+        accounts: &dyn Accounts,
+    ) -> Result<Self, Refusal> {
         let held = accounts.owned(&key, &PROGRAM)?;
-        let instrument =
-            Instrument::decode(&held.data).ok_or(Refusal::Degenerate("not an instrument"))?;
+        let instrument = match before {
+            Some(before) => before.again(&held.data),
+            None => Instrument::decode(&held.data),
+        }
+        .ok_or(Refusal::Degenerate("not an instrument"))?;
         if !instrument.trading {
             return Err(Refusal::Inactive("the instrument is suspended"));
         }
@@ -301,7 +313,8 @@ impl dad_venue::Pool for DeriversePool {
     }
 
     fn reopen(&self, accounts: &dyn Accounts) -> Option<Result<Arc<dyn dad_venue::Pool>, Refusal>> {
-        Some(Self::open(self.key, accounts).map(|pool| Arc::new(pool) as Arc<dyn dad_venue::Pool>))
+        let again = Self::opened(self.key, Some(&self.instrument), accounts);
+        Some(again.map(|pool| Arc::new(pool) as Arc<dyn dad_venue::Pool>))
     }
 
     fn work_out(&mut self, accounts: &dyn Accounts) {

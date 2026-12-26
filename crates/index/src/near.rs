@@ -263,6 +263,10 @@ pub(crate) struct NearBook {
     /// The same for what each neighbour's pools pay ([`Graph::keep_rates`]),
     /// looked at the first boundary of each slot.
     rate_pending: BTreeSet<PoolId>,
+    /// Those the slot's time ran out on, each counted as paying anything:
+    /// looked at first the next, from `rate_from` on.
+    rate_late: BTreeSet<PoolId>,
+    rate_from: PoolId,
     /// Each pool counted for the rates: its neighbour, its spots out and
     /// back, what it holds of the mint and of the neighbour, and its
     /// ladders with the side out.
@@ -401,6 +405,8 @@ impl NearBook {
             .collect();
         self.rate_pending = old.rate_pending;
         self.rate_pending.extend(fresh);
+        self.rate_late = old.rate_late;
+        self.rate_from = old.rate_from;
         self.rate_pools = old.rate_pools;
         self.rate_others = old.rate_others;
         self.rates = old.rates;
@@ -622,6 +628,7 @@ impl Graph {
             .filter(|(_, book)| {
                 (settle || book.rates_at.is_none_or(|at| head > at))
                     && (!book.rate_pending.is_empty()
+                        || !book.rate_late.is_empty()
                         || book.rates_moved
                         || !book.rate_recheck.is_empty())
             })
@@ -636,15 +643,12 @@ impl Graph {
         } else {
             self.rates_time
         };
-        // From where the time ran out last.
-        if (self.rates_from).is_some_and(|(book, _)| !self.books.contains_key(&book)) {
-            self.rates_from = None;
-        }
-        let from = (self.rates_from).take_if(|(book, _)| ids.contains(book));
-        if let Some((book, _)) = from {
-            let at = ids.partition_point(|id| *id < book);
+        // The books in turn: from the one after that the time ran out in.
+        if let Some(from) = self.rates_from {
+            let at = ids.partition_point(|id| *id < from);
             ids.rotate_left(at);
         }
+        let mut ran_out = false;
         let mut republished: BTreeSet<MintId> = BTreeSet::new();
         for id in ids {
             let Some(mut book) = self.books.remove(&id) else {
@@ -658,17 +662,39 @@ impl Graph {
             let mut moved: BTreeSet<MintId> = BTreeSet::new();
             let pending = std::mem::take(&mut book.rate_pending);
             RatesCounters::add(&index.rates_work.pools, pending.len() as u64);
-            let first = from
-                .filter(|(book, _)| *book == id)
-                .map_or(PoolId(0), |(_, pool)| pool);
-            for &pool in pending.range(first..).chain(pending.range(..first)) {
+            let mut pending = pending.into_iter();
+            loop {
                 let late = before.saturating_add(since.elapsed()) >= most;
-                if late {
-                    self.rates_from.get_or_insert((id, pool));
-                    book.rate_pending.insert(pool);
+                if late && !ran_out {
+                    ran_out = true;
+                    self.rates_from = Some(MintId(id.0 + 1));
                 }
+                // Those the last time ran out on first, while there is
+                // some; they are counted already, and wait where it is
+                // out, so that a slot costs what moved in it and its time.
+                let waited = match late {
+                    true => None,
+                    false => (book.rate_late.range(book.rate_from..).next())
+                        .or_else(|| book.rate_late.first())
+                        .copied(),
+                };
+                let pool = match waited {
+                    Some(pool) => {
+                        book.rate_from = PoolId(pool.0.saturating_add(1));
+                        pool
+                    }
+                    None => match pending.next() {
+                        Some(pool) => pool,
+                        None => break,
+                    },
+                };
+                match late {
+                    true => book.rate_late.insert(pool),
+                    false => book.rate_late.remove(&pool),
+                };
                 // Asleep and to be opened again: counted as paying anything
-                // where it is, unless its mints changed since. Thousands can wait for one account.
+                // where it is, unless its mints changed since. Thousands can
+                // wait for one account.
                 let waits = index.pools.get(pool.0).is_some_and(|cell| {
                     cell.asleep
                         .with(|a| a.is_some_and(crate::forget::Asleep::waits))

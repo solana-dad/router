@@ -9,9 +9,7 @@
 //!
 //! A derivation costs a few hashes and a curve test: tens of microseconds,
 //! which is tens of quotes. A module keeps the addresses it derived for a
-//! pool, so that the quotes of a pool it follows derive none; what it names
-//! from an account's bytes alone, with nothing opened, is derived once a
-//! thread ([`kept`]). A wallet's
+//! pool, so that the quotes of a pool it follows derive none. A wallet's
 //! accounts, which a leg names and no pool keeps (its token accounts, and
 //! what a program keeps of it at an address of its own, [`of_wallet`]),
 //! are remembered by whoever builds legs and lent to the modules that
@@ -20,7 +18,6 @@
 //! that.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
 
 use dad_venue::Address;
 use dad_wire::pda;
@@ -40,50 +37,6 @@ pub fn find(seeds: &[&[u8]], program: &Address) -> Option<(Address, u8)> {
     count::one();
     pda::find_program_address(seeds, program.as_array())
         .map(|(key, bump)| (Address::new_from_array(key), bump))
-}
-
-/// The most addresses a thread keeps ([`kept`]): past it, all are let go.
-const KEPT_MOST: usize = 4_096;
-
-/// The addresses kept, by their seeds, each after its length, and the
-/// program; and the bytes a question is written in.
-type Kept = (HashMap<Box<[u8]>, Option<(Address, u8)>>, Vec<u8>);
-
-thread_local! {
-    static KEPT: RefCell<Kept> = RefCell::new((HashMap::new(), Vec::new()));
-}
-
-/// **[`find`], derived once a thread**: for the addresses a module names
-/// from an account's bytes alone (its vaults, the accounts of its book),
-/// where nothing opened keeps them between two writes. The writer asks
-/// what an account names at every write of it, and the same seeds under
-/// the same program always give the same address. A thread keeps 4,096 of
-/// them, under a megabyte.
-pub fn kept(seeds: &[&[u8]], program: &Address) -> Option<(Address, u8)> {
-    KEPT.with_borrow_mut(|(kept, asked)| {
-        asked.clear();
-        for seed in seeds {
-            asked.extend((seed.len() as u64).to_le_bytes());
-            asked.extend(*seed);
-        }
-        asked.extend(program.as_ref());
-        if let Some(found) = kept.get(asked.as_slice()) {
-            return *found;
-        }
-        let found = find(seeds, program);
-        if kept.len() >= KEPT_MOST {
-            kept.clear();
-        }
-        kept.insert(asked.as_slice().into(), found);
-        found
-    })
-}
-
-/// [`ata`], derived once a thread ([`kept`]): a pool's own token account,
-/// which its account does not name.
-pub fn kept_ata(owner: &Address, token_program: &Address, mint: &Address) -> Option<Address> {
-    let seeds: [&[u8]; 3] = [owner.as_ref(), token_program.as_ref(), mint.as_ref()];
-    kept(&seeds, &ASSOCIATED_TOKEN_PROGRAM).map(|(address, _)| address)
 }
 
 /// The address `seeds` derive under `program` when they already carry the
@@ -155,14 +108,31 @@ pub fn of_wallet(seed: &[u8], wallet: &Address, program: &Address) -> Option<(Ad
     })
 }
 
+/// **The address `program` derives from two addresses**, `one` and then
+/// `other`, with its bump: a pool's vault of a mint, say, which the pool's
+/// account does not name.
+///
+/// Read from the accounts lent to this thread ([`Atas::lent`]), where some
+/// are: whoever follows a pool asks its module what its account names at
+/// every write of it. `None` as [`find`].
+pub fn of_two(one: &Address, other: &Address, program: &Address) -> Option<(Address, u8)> {
+    let of = Of::Two([*program, *one, *other]);
+    LENT.with_borrow_mut(|lent| match lent {
+        Some(atas) => atas.remembered(&of),
+        None => derived(&of),
+    })
+}
+
 /// What a remembered address is of: a wallet's associated token account,
-/// by owner, token program and mint; or what a program keeps of a wallet,
+/// by owner, token program and mint; what a program keeps of a wallet,
 /// by program, wallet and seed, the seed's length in its first byte and
-/// its bytes after it. The two are kept apart whatever their bytes.
+/// its bytes after it; or what a program derives from two addresses, by
+/// program and the two. They are kept apart whatever their bytes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Of {
     Ata([Address; 3]),
     Wallet([Address; 3]),
+    Two([Address; 3]),
 }
 
 impl Of {
@@ -198,6 +168,7 @@ fn derived(of: &Of) -> Option<(Address, u8)> {
             let seed = &key[1..=usize::from(key[0])];
             find(&[seed, wallet.as_ref()], program)
         }
+        Of::Two([program, one, other]) => find(&[one.as_ref(), other.as_ref()], program),
     }
 }
 
@@ -289,6 +260,7 @@ impl Atas {
         let (mut mixed, keys) = match of {
             Of::Ata(keys) => (0u64, keys),
             Of::Wallet(keys) => (1u64, keys),
+            Of::Two(keys) => (2u64, keys),
         };
         for key in keys {
             for word in key.to_bytes().as_chunks::<8>().0 {
@@ -409,29 +381,6 @@ mod tests {
         std::thread::spawn(|| assert_eq!(count::derived(), 0))
             .join()
             .unwrap();
-    }
-
-    /// **An address kept is the one derived**, asked once or again, and
-    /// derived once; seeds split elsewhere, or under another program, are
-    /// another question.
-    #[test]
-    fn an_address_kept_is_the_one_derived() {
-        let programs = [[7; 32], [9; 32]].map(Address::new_from_array);
-        let asked: [&[&[u8]]; 4] = [&[b"oracle"], &[b"ora", b"cle"], &[b"", b"oracle"], &[]];
-        for program in &programs {
-            for seeds in asked {
-                let derived = find(seeds, program);
-                assert!(derived.is_some());
-                assert_eq!(kept(seeds, program), derived);
-                #[cfg(feature = "count")]
-                let before = count::derived();
-                assert_eq!(kept(seeds, program), derived);
-                #[cfg(feature = "count")]
-                assert_eq!(count::derived(), before);
-            }
-            let of = [&programs[0], program, &programs[1]];
-            assert_eq!(kept_ata(of[0], of[1], of[2]), ata(of[0], of[1], of[2]));
-        }
     }
 
     use crate::address::{TOKEN_2022_PROGRAM, TOKEN_PROGRAM};
@@ -678,6 +627,32 @@ mod tests {
             want.map(|w| w.0)
         );
         assert_eq!(held(&passing), 0);
+    }
+
+    /// **An address of two addresses is the derivation's**, lent or not and
+    /// remembered in a memory lent; the two the other way round, or a token
+    /// account whose key has the same bytes, are another question.
+    #[test]
+    fn an_address_of_two_addresses_is_the_derivations() {
+        let mut state = 0x2ad0_c0de_u64;
+        let mut atas = Atas::default();
+        let (program, one, other) = (
+            address(&mut state),
+            address(&mut state),
+            address(&mut state),
+        );
+        for (one, other) in [(one, other), (other, one)] {
+            let seeds: [&[u8]; 2] = [one.as_ref(), other.as_ref()];
+            let want = Some(Address::find_program_address(&seeds, &program));
+            assert_eq!(of_two(&one, &other, &program), want);
+            for _ in 0..2 {
+                assert_eq!(atas.lent(|| of_two(&one, &other, &program)), want);
+            }
+            let same_bytes = atas.lent(|| ata_with_bump(&program, &one, &other));
+            assert_eq!(same_bytes, derived(&Of::ata(&program, &one, &other)));
+            assert_ne!(same_bytes, want);
+        }
+        assert_eq!(atas.places.iter().flatten().count(), 4);
     }
 
     /// **What a program keeps of a wallet is its seed and the wallet**, its

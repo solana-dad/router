@@ -321,20 +321,20 @@ fn a_task_declares_its_parts_and_a_build_its_own() {
 /// part of the ledger, charged whole from the start**: bounded and
 /// charged at a memory (`dad_token::pda::Atas::BYTES`) for each worker
 /// the service answers on (the cores less two, one at least) and each
-/// background worker, an entry each; on 16 cores 16, the 34,078,720
-/// bytes the metrics' and the settings' pages give.
+/// background worker, and one for the writer, an entry each; on 16 cores
+/// 17, the 36,208,640 bytes the metrics' and the settings' pages give.
 #[test]
 fn the_addresses_the_threads_keep_are_a_fixed_part_charged_from_the_start() {
     use crate::addresses::{threads, PART};
     use dad_token::pda::Atas;
-    for (cores, want) in [(1, 3), (2, 3), (3, 3), (4, 4), (8, 8), (16, 16)] {
+    for (cores, want) in [(1, 4), (2, 4), (3, 4), (4, 5), (8, 9), (16, 17)] {
         assert_eq!(threads(cores), want, "{cores} cores");
     }
-    assert_eq!(threads(16) * Atas::BYTES, 34_078_720);
+    assert_eq!(threads(16) * Atas::BYTES, 36_208_640);
     let docs = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs");
     for page in ["metrics.md", "settings.md"] {
         let text = std::fs::read_to_string(docs.join(page)).expect("the page");
-        assert!(text.contains("34,078,720"), "docs/{page}");
+        assert!(text.contains("36,208,640"), "docs/{page}");
     }
     let told = Arc::new(Told::default());
     let router = with(&told, Vec::new(), Extras::default(), crate::ready::EVERY).expect("starts");

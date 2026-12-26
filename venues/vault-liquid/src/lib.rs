@@ -163,10 +163,7 @@ impl Venue for VaultLiquid {
         let entry = entry(role, data)?;
         Some(Named {
             mints: [entry.mint, WRAPPED_SOL_MINT],
-            vaults: [
-                pda::kept_ata(&entry.pool, &TOKEN_PROGRAM, &entry.mint),
-                None,
-            ],
+            vaults: [pda::ata(&entry.pool, &TOKEN_PROGRAM, &entry.mint), None],
         })
     }
 

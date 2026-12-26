@@ -39,6 +39,7 @@ use dad_ingest::{
 };
 use dad_source::{Event, FeedError, Stop};
 use dad_store::Put;
+use dad_token::pda::Atas;
 
 use crate::ctx::Ctx;
 use crate::module::Tapped;
@@ -700,6 +701,10 @@ pub(crate) struct Following {
     pub index: IndexFollower,
     pub taps: Vec<(&'static dyn dad_venue::Venue, Arc<Tapped>)>,
     pub ctx: Arc<Ctx>,
+    /// The addresses the modules derived as the writer asked them what an
+    /// account names or opened a pool ([`crate::addresses`]): asked again
+    /// at every write of it, each is derived once.
+    pub atas: Atas,
 }
 
 impl Follower for Following {
@@ -716,7 +721,7 @@ impl Follower for Following {
                 tapped.tap.account(write);
             }
         }
-        self.index.written(w, put, write);
+        self.atas.lent(|| self.index.written(w, put, write));
         for task in self.ctx.tasks.each() {
             task.written(w, put, write);
         }
@@ -735,7 +740,7 @@ impl Follower for Following {
     }
 
     fn boundary(&mut self, w: &mut Writer<'_>) {
-        self.index.boundary(w);
+        self.atas.lent(|| self.index.boundary(w));
         for task in self.ctx.tasks.each() {
             task.boundary(w);
         }

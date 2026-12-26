@@ -1790,7 +1790,8 @@ fn an_account_many_pools_published_read_publishes_a_bounded_few_at_once() {
         held += 1 << 28;
         let vault = token_account(&s.quote, &spec(0).key, held, &TOKEN_PROGRAM);
         chain.put(s.quote_vault, vault);
-        feed(&mut w, &mut f, &chain, &[s.quote_vault], slot);
+        // Written four times before the boundary: no more for that.
+        feed(&mut w, &mut f, &chain, &[s.quote_vault; 4], slot);
         assert_eq!(states(), (MOST + A_SLOT) as u64, "slot {slot}");
         let pays = priced(&chain, spec(0).key, base, amount);
         for n in 0..POOLS as u32 {

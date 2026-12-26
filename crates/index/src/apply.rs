@@ -276,9 +276,9 @@ pub(crate) struct Graph {
     /// How long what pools pay is worked out for them a slot
     /// ([`IndexSettings::rates_time`](crate::IndexSettings::rates_time)).
     pub(crate) rates_time: std::time::Duration,
-    /// Where the last slot's time ran out: the book and the pool the next
-    /// goes on from.
-    pub(crate) rates_from: Option<(MintId, PoolId)>,
+    /// The book after the one the last time ran out in: the next slot's
+    /// first.
+    pub(crate) rates_from: Option<MintId>,
     /// The last slot some was worked out in, and how long it took.
     pub(crate) rates_spent: (u64, std::time::Duration),
     pub(crate) forgot_bound: usize,
@@ -551,6 +551,9 @@ impl Graph {
                 continue;
             };
             if entry.asleep || entry.marked {
+                // One marked takes its room: the account written again
+                // before the boundary marks no others.
+                room = room.saturating_sub(usize::from(entry.marked));
                 self.moved_under(id);
             } else if room > 0 {
                 room -= 1;
@@ -795,11 +798,12 @@ impl Graph {
 }
 
 /// **The most pools published again at once for one write** of an account
-/// that is not their own ([`Graph::all_moved_under`]): a pool takes ten to
+/// that is not their own: a pool takes ten to
 /// thirty microseconds, so a write a few milliseconds. The accounts mainnet
 /// writes at every slot are read by value by a hundred pools at most (a
 /// price book of a whole venue); a module whose account thousands read
-/// declares it shared ([`Pool::shared`](dad_venue::Pool::shared)).
+/// declares it shared ([`Pool::shared`](dad_venue::Pool::shared)). The rest
+/// are let go, and opened again a few a slot.
 pub const MOVED_MOST: usize = 256;
 
 /// **What each pair the writer counts the pools of is counted at**, in the

@@ -435,9 +435,12 @@ follow [semantic versioning](https://semver.org/).
   by whoever reaches them, and published again a few a slot. A pool that
   refuses at a state's clock is not asked at the later clocks its bound is
   read at.
-- An address a module names from an account's bytes alone is derived once a
-  thread (`dad_token::pda::kept`): Archer, Deriverse, Scale's AMM,
-  Stableswap and Vault Liquid derived one to nine at every write of a pool.
+- An address derived for a pool is not derived again at every write of it.
+  Archer and Deriverse keep theirs when a pool is opened again, and
+  Deriverse derives none to say what an account names; the writer lends the
+  modules a memory of addresses, as the threads that build do, and
+  `dad_token::pda::of_two` is remembered in it (Scale's AMM, Stableswap and
+  Vault Liquid name a pool's vaults by derivation).
 
 ### After an upgrade of a venue's program
 

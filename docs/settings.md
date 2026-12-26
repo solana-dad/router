@@ -98,7 +98,7 @@ allocator's count alike (`perf/tests/router_market.rs`). The assembler's
 hold the wallets' addresses a thread derived, 2,129,920 bytes once made
 ([the build](build.md)), and the ledger counts them: the fixed part
 `addresses.threads`, charged as the router starts for every thread that
-may answer, 34,078,720 bytes on 16 cores ([the
+may answer and for the writer, 36,208,640 bytes on 16 cores ([the
 metrics](metrics.md#the-memory)).
 
 The limit is held inside the process. **Do not set a cgroup soft limit
