@@ -505,6 +505,29 @@ fn the_trades_kept_are_the_newest_of_each_pool_and_side() {
     assert_eq!(kept, expected);
 }
 
+/// **A venue still out says what is missing**: the fills read of those
+/// asked for, then the swap of ours that fails, then the refusal.
+#[test]
+fn a_build_not_served_yet_says_what_is_missing() {
+    let mut c = case();
+    c.told(Some(trade(1, 9, true)), key(1), held());
+    let said = c.lacks();
+    assert!(
+        said.contains("1 buys and 0 sells priced, of 20 asked for and 5 of each side"),
+        "{said}"
+    );
+    priced(&mut c, 20, 3);
+    assert!(!c.proved());
+    c.tried(&trade(1, 9, true), 2, Did::Failed("0x1770".into()));
+    let said = c.lacks();
+    assert!(said.contains("its prices are shown"), "{said}");
+    assert!(said.contains("0 pools in"), "{said}");
+    assert!(said.contains("0x1770"), "{said}");
+    c.told(None, key(1), Price::Wrong("panicked on it".into()));
+    let said = c.lacks();
+    assert!(said.contains("refused it: panicked on it"), "{said}");
+}
+
 fn ran(err: Option<&str>, logs: &[&str]) -> Simulated {
     Simulated {
         slot: 1,

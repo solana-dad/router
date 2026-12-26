@@ -436,6 +436,9 @@ follow [semantic versioning](https://semver.org/).
   "not offered" to each one, whatever the node could do, so under
   `verify.own_proof` no pool of a venue held out was ever proved, and none
   came back by itself. A router that embeds its reader was not touched.
+- `held_out:<venue>` says in its detail what the router's own proof still
+  lacks: the fills priced of those asked for, the swap of ours that fails
+  and why, the node that simulates none, or why the build was refused.
 - A leg through a build no list names is declared a quarter and 5,000
   compute units more than its model says, under `verify.on_unverified =
   warn` too: an upgrade can cost more than the build the model was

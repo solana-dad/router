@@ -53,7 +53,9 @@
 //! once and forgets none of it.
 //!
 //! What cannot be shown (no fill the check can judge, a node that does not
-//! simulate) proves nothing: the venue stays out, as without this task.
+//! simulate) proves nothing: the venue stays out, as without this task, and
+//! the warning that holds it out (`held_out:<venue>`) says what is missing
+//! ([`Trial::lacks`]).
 //! The token programs and the `swap` program are not proved here.
 //!
 //! Nothing of it runs on the writer's thread: the fills are told on the
@@ -571,6 +573,27 @@ impl Case {
         self.priced && !self.shown.is_empty() && self.refused().is_none()
     }
 
+    /// **Why the build is not served yet**, for readiness: refused, or what
+    /// is still to be shown and what our swaps came to.
+    fn lacks(&self) -> String {
+        if let Some(why) = self.refused() {
+            return format!("this router's own proof refused it: {why}");
+        }
+        let (all, each) = self.asks();
+        let [sells, buys] = self.fills;
+        let prices = match (self.priced, self.unlike().filter(|_| self.enough())) {
+            (true, _) => "its prices are shown".to_string(),
+            (false, Some(why)) => format!("its prices do not show it: {why}"),
+            (false, None) => format!(
+                "{buys} buys and {sells} sells priced, of {all} asked for and {each} of each side"
+            ),
+        };
+        format!(
+            "this router's own proof is not done: {prices}; {}",
+            self.said()
+        )
+    }
+
     /// Where it stands, for readiness.
     fn said(&self) -> String {
         let failing: Vec<_> = (self.pools.iter())
@@ -647,6 +670,9 @@ pub(crate) struct Trial {
     /// fill loads.
     open: AtomicBool,
     cases: Mutex<Vec<Case>>,
+    /// Why the node ran no swap of ours when it was last asked; `None` once
+    /// it ran one.
+    node: Mutex<Option<ReadError>>,
     /// How each venue is priced on the builds a list names, by its place.
     listed: Mutex<Vec<Before>>,
     /// **What is served of the venues whose build no list names**: none
@@ -685,6 +711,7 @@ impl Trial {
             every: settings.selfcheck.sample,
             open: AtomicBool::new(false),
             cases: Mutex::new(Vec::new()),
+            node: Mutex::new(None),
             listed: Mutex::new(listed),
             own: Cell::new(None),
             proved: Mutex::new(proved),
@@ -779,6 +806,24 @@ impl Trial {
             self.take_back(ctx, case);
             self.unsaved.store(true, Ordering::Relaxed);
         }
+    }
+
+    /// **Why the venue at `place` is not back on this router's own proof**,
+    /// for the warning that holds it out; `None` where none is looked for.
+    pub fn lacks(&self, ctx: &Ctx, place: usize) -> Option<String> {
+        let lacks = (lock(&self.cases).iter())
+            .find(|c| c.place == place)
+            .map(Case::lacks)?;
+        let row = u16::try_from(place)
+            .is_ok_and(|at| ctx.tasks.deploy.view().state().rows().has(VenueIx(at)));
+        let node = lock(&self.node).as_ref().map(ReadError::to_string);
+        Some(match (row, node) {
+            (false, _) => {
+                format!("{lacks}; the deploy has no row for it, so none of our swaps is tried")
+            }
+            (true, Some(why)) => format!("{lacks}; the node ran none of our swaps: {why}"),
+            (true, None) => lacks,
+        })
     }
 
     /// The case of `runs`, from the file where that knows them, with how
@@ -887,8 +932,14 @@ impl Trial {
                 };
                 let did = match tried(ctx, &swap, slot).await {
                     Ok(did) => did,
-                    Err(e) => return Some(Err(e)),
+                    Err(e) => {
+                        *lock(&self.node) = Some(e.clone());
+                        return Some(Err(e));
+                    }
                 };
+                if matches!(did, Did::Ran | Did::Failed(_)) {
+                    *lock(&self.node) = None;
+                }
                 let failed = matches!(did, Did::Failed(_));
                 let mut cases = lock(&self.cases);
                 cases.iter_mut().find(|c| ours(c))?.tried(&trade, form, did);

@@ -17,7 +17,8 @@
 //!   one side of the trades or on some of them, stays out as well;
 //! - a build that wants one account more than our swap names, while the
 //!   trades of others that name it are priced as before, stays out the
-//!   same way.
+//!   same way;
+//! - while a venue stays out, the warning `held_out` says what is missing.
 //!
 //! The altered builds are made here from the one the case names.
 //! `DAD_OWN_PROOF_BUILDS` names more builds to upgrade to, by hash,
@@ -59,6 +60,8 @@ use solana_transaction::VersionedMessage;
 struct World {
     bench: Bench,
     slot: u64,
+    /// Whether the node runs what it is asked to simulate.
+    simulates: bool,
 }
 
 impl World {
@@ -126,6 +129,9 @@ impl Reader for Node {
     /// a route here.
     fn simulate<'a>(&'a self, transaction: &'a [u8]) -> Reading<'a, Simulated> {
         let world = self.0.lock().unwrap();
+        if !world.simulates {
+            return none();
+        }
         let said = simulated(&world, transaction).map_err(ReadError::Failed);
         Box::pin(async move { said })
     }
@@ -368,6 +374,7 @@ impl Run {
         let world = Arc::new(Mutex::new(World {
             bench: market.bench,
             slot,
+            simulates: true,
         }));
         let (feed, _) = channel();
         let mut run = Run {
@@ -1213,6 +1220,30 @@ fn a_gift_to_a_vault_takes_no_venue_out(venue: &Venue) {
     }
 }
 
+/// **A venue that stays out says why**: on a node that simulates nothing
+/// the warning that holds it out names the node, and the venue is back once
+/// the node simulates (red: the warning said the build alone, and the venue
+/// stayed out for hours with nothing to read).
+fn a_node_that_simulates_nothing_is_said(venue: &Venue) {
+    let mut run = Run::start(venue, "no-simulation");
+    run.served();
+    run.world.lock().unwrap().simulates = false;
+    let elf = same(&named(&run));
+    run.upgrade(&elf);
+    run.leaves();
+    run.until("the node named", |r| {
+        assert!(r.held_out(), "served with no swap of ours run");
+        r.warned(Warning::HeldOut)
+            .is_some_and(|said| said.contains("the node ran none of our swaps"))
+    });
+    let said = run.warned(Warning::HeldOut).unwrap();
+    println!("{}: {said}", venue.name);
+    assert!(said.contains(&hex(&sha256(&elf))), "{said}");
+    assert!(said.contains("does not offer this call"), "{said}");
+    run.world.lock().unwrap().simulates = true;
+    run.until("back", |r| !r.held_out());
+}
+
 fn a_build_that_wants_an_account_more(venue: &Venue) {
     let mut run = Run::start(venue, "wants");
     run.served();
@@ -1278,6 +1309,11 @@ fn dlmm_stays_out_on_a_dearer_build_traded_in_dust() {
 #[test]
 fn cpmm_stays_out_on_a_dearer_build_traded_ten_thousand_times_the_pool() {
     a_dearer_build_traded_so_that_it_hides(&CPMM, Hides::Flood, "flood");
+}
+
+#[test]
+fn cpmm_says_that_the_node_simulates_nothing() {
+    a_node_that_simulates_nothing_is_said(&CPMM);
 }
 
 #[test]
