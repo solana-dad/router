@@ -129,3 +129,8 @@ serde_json = "1"
 # runtime does.
 solana-transaction = { version = "~4.1.6", features = ["wincode"] }
 wincode = { version = "0.5", default-features = false, features = ["alloc"] }
+
+# The proofs run the modules and the programs millions of times: optimized,
+# with the debug build's checks (overflow, assertions) as they are.
+[profile.dev]
+opt-level = 1
