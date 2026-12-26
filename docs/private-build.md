@@ -102,7 +102,7 @@ adds, so that an extra added later changes no build:
 | Extra | What it does |
 |---|---|
 | `cold` | `dad_cold::ColdSource`s, asked for the pools of a coin never seen once derivation and the directory found none, after the provider's lookup, in their order; what they name is noted in the directory and read |
-| `observers` | `dad_router::Observer`s, told of each quote answered, off the threads that answer: a build's records, its billing |
+| `observers` | `dad_router::Observer`s, told off the threads that answer: `quoted` of each quote a request or a build was answered, `recorded` of the record of every quote (its id, its call, its slot, its time), a live one priced again too, `built` of every build, made or refused, `judged` of every trade the self-check looked at and what it said of the router's quote: a build's records, its billing |
 | `policy` | one `dad_router::Policy`, the one hook on a request's path: the fee of a request that names none |
 | `dialect` | one `dad_api::Dialect`: the label a venue is written with and the sentences answers and readiness are written in; the codes, the statuses and the words clients match do not change. A label that a request reads as another venue, or as no venue, stops the start (`StartError::Label`) |
 | `journal` | one `dad_router::Journal`, where the record of every quote is kept before it is answered. The service chains its log's ring with the one a build sets: the record is offered to the build's first and the line is written only once the build has taken it, each once. A quote that would be served is answered 503 `log_behind` if either journal cannot take the record. An already refused quote keeps its refusal, and an unrecorded refusal is counted. With no build journal, the log's ring is the journal alone. `log.quotes = none` turns off just the log's quote lines |
@@ -135,6 +135,9 @@ service uses when the build sets it:
   it does not call the log (it runs on the thread that frees the ring)
   and it does not panic. The record's fields are not formatted; use
   `log::json` or `log::text` with `log::Scrub` to write masked fields;
+- **its name** (`Parts::build`): a commit, a release, said in the table
+  `runs` of the events (`listen.events`), so that what a router said can be
+  told from what another build of it did;
 - **metric aliases** (`Parts::aliases`): a series written again under
   another name, the same value and the same labels, the repository's
   name beside the build's ([metrics](metrics.md)). An alias that is a

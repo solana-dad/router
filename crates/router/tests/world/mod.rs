@@ -558,6 +558,27 @@ pub fn world_journalled(
     )
 }
 
+/// [`world`], with an observer of what it answers.
+pub fn world_observed(
+    modules: Vec<Module>,
+    pools: Vec<VaultsSpec>,
+    observer: Box<dyn dad_router::Observer>,
+) -> World {
+    let rowed = modules.clone();
+    world_configured(
+        modules,
+        pools,
+        Vec::new(),
+        &Chain::new(),
+        settings(),
+        &rowed,
+        |_| {},
+        |extras| {
+            extras.observers.push(observer);
+        },
+    )
+}
+
 #[allow(clippy::too_many_arguments)]
 fn world_configured(
     modules: Vec<Module>,

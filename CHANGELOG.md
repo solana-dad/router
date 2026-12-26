@@ -621,6 +621,26 @@ follow [semantic versioning](https://semver.org/).
 
 ### What the router says of itself
 
+- `listen.events` (none by default): a port that streams what the router
+  did, one JSON object a line, for a program beside it that keeps or shows
+  it: each quote with its steps and the pools that did not price, each
+  build, each trade the self-check judged and what it said of the router's
+  quote, readiness, the holes of the feed once repaired, the venues, the
+  build each of their programs runs, the metrics that moved. The buffer
+  holds 8 MiB, a part of the ledger; a slow reader loses events and is told
+  which, and no quote waits for it. `Observer::recorded` tells a build of
+  the record of every quote, a live one's too, `Observer::built` of every
+  build and `Observer::judged` of every trade looked at; `Observer::quoted`
+  is told what it was. `Parts::build` names the build in what is streamed.
+- `memory_held_bytes`: what every part holds together, beside
+  `memory_state_bytes`, a part of it. `connections_refused_total` counts
+  the events' port too.
+- An optional dashboard (`dashboard/`), a program and a workspace of its
+  own that the router neither needs nor builds: it reads one router's
+  `listen.events` or several, keeps the rows in Parquet files, answers SQL
+  over them, and shows them live in the browser on boards anyone may change,
+  save and hand to others. Six come with it: monitoring, quotes and routes,
+  venues, trades, pools, memory and feed.
 - `bound_near:<part>` is warned only where the bound is a limit: the state
   tier's, and a fixed part's that holds work (a queue, the cold path's
   flights, the log's ring). A memo sits at its share by design, and so do

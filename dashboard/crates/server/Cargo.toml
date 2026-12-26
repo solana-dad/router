@@ -1,0 +1,36 @@
+[package]
+name = "dash-server"
+description = "The dashboard's program: the store behind HTTP and a WebSocket, the boards, and the browser's half served from inside the binary. A build of one's own is its Parts."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+dash-model = { workspace = true }
+dash-store = { workspace = true }
+arrow = { workspace = true, features = ["csv", "ipc", "json"] }
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio", "ws"] }
+# What hands an answer on in pieces.
+futures-util = { version = "0.3", default-features = false }
+# What `axum::serve` is made of, for its limits.
+hyper = { version = "1", features = ["http1", "server"] }
+hyper-util = { version = "0.1", default-features = false, features = ["service", "tokio"] }
+parquet = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+# The folder of a run that keeps nothing.
+tempfile = "3"
+tokio = { workspace = true, features = ["io-util", "macros", "net", "process", "rt-multi-thread", "signal", "sync", "time"] }
+
+[target.'cfg(unix)'.dependencies]
+# What a query's process is held to.
+rustix = { version = "1", features = ["process"] }
+
+[dev-dependencies]
+reqwest = { version = "0.12", default-features = false, features = ["json"] }

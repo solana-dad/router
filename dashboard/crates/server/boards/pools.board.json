@@ -1,0 +1,92 @@
+{
+ "format": 1,
+ "title": "Pools",
+ "about": "The pools the router met in this stretch of time: those its routes used, those that did not price, and those whose trades it looked at. The ones it holds and nobody asked are counted by venue, and not listed: a router of every pool holds many thousands.",
+ "range": {
+  "last_ms": 900000
+ },
+ "every_ms": 1000,
+ "variables": [
+  {
+   "name": "router",
+   "label": "Router",
+   "query": "select distinct router from runs order by 1",
+   "value": null
+  },
+  {
+   "name": "venue",
+   "label": "Venue",
+   "query": "select distinct venue from venues order by 1",
+   "value": null
+  }
+ ],
+ "panels": [
+  {
+   "id": "now",
+   "title": "",
+   "place": {
+    "x": 0,
+    "y": 0,
+    "w": 12,
+    "h": 2
+   },
+   "query": "select h.held as \"pools held\", u.used as \"routed through\", f.refused as \"did not price\", t.judged as \"with a trade judged\", t.breach as \"with one past its bars\" from (select sum(pools) as held from (select router, venue, last_value(pools order by at) as pools from venues where at between least($from, $to - interval '6 minutes') and $to and ($router is null or router = $router) and ($venue is null or venue = $venue) group by router, venue)) h cross join (select count(distinct pool) as used from steps where at between $from and $to and ($router is null or router = $router) and ($venue is null or venue = $venue)) u cross join (select count(distinct pool) as refused from refusals where at between $from and $to and ($router is null or router = $router) and ($venue is null or venue = $venue)) f cross join (select count(distinct pool) as judged, count(distinct pool) filter (where verdict = 'breach') as breach from trades where at between $from and $to and ($router is null or router = $router) and ($venue is null or venue = $venue) and verdict in ('exact', 'within', 'breach')) t",
+   "visual": "stat"
+  },
+  {
+   "id": "met",
+   "title": "The pools it met",
+   "place": {
+    "x": 0,
+    "y": 2,
+    "w": 12,
+    "h": 12
+   },
+   "query": "select p.pool, p.venue, x.one, x.other, p.quotes as \"quotes through it\", p.fee as \"fee\", p.refused as \"did not price\", p.why as \"last reason\", p.judged as \"trades judged\", 100.0 * p.exact / nullif(p.judged, 0) as \"to the atom\", p.last as \"last met\" from (select pool, max(venue) as venue, nullif(sum(quotes), 0) as quotes, avg(fee) as fee, nullif(sum(refused), 0) as refused, max(why) as why, nullif(sum(judged), 0) as judged, sum(exact) as exact, max(last) as last from ( select pool, venue, count(distinct quote_id) as quotes, avg(fee_bps) as fee, 0 as refused, null as why, 0 as judged, 0 as exact, max(at) as last from steps where at between $from and $to and ($router is null or router = $router) and ($venue is null or venue = $venue) group by pool, venue union all select pool, venue, 0, null, count(*), last_value(why order by at), 0, 0, max(at) from refusals where at between $from and $to and ($router is null or router = $router) and ($venue is null or venue = $venue) group by pool, venue union all select pool, venue, 0, null, 0, null, count(*) filter (where verdict in ('exact', 'within', 'breach')), count(*) filter (where verdict = 'exact'), max(at) from trades where at between $from and $to and ($router is null or router = $router) and ($venue is null or venue = $venue) group by pool, venue) group by pool) p left join (select pool, min(least(input, output)) as one, max(greatest(input, output)) as other from (select pool, input, output from steps where at between $from and $to and ($router is null or router = $router) union all select pool, input, output from trades where at between $from and $to and ($router is null or router = $router) and input is not null and output is not null) group by pool) x on x.pool = p.pool order by coalesce(p.quotes, 0) desc, p.last desc limit 500",
+   "empty": "No pool was routed through, refused or traded in this stretch of time.",
+   "visual": "table",
+   "units": {
+    "fee": "bps",
+    "one": "mint",
+    "other": "mint",
+    "to the atom": "%"
+   },
+   "options": {
+    "bar": "quotes through it",
+    "cards": true
+   }
+  },
+  {
+   "id": "held",
+   "title": "Pools held, by venue",
+   "place": {
+    "x": 0,
+    "y": 14,
+    "w": 5,
+    "h": 8
+   },
+   "query": "select venue, last_value(pools order by at) as \"pools held\", router from venues where at between least($from, $to - interval '6 minutes') and $to and ($router is null or router = $router) and ($venue is null or venue = $venue) group by router, venue order by 2 desc",
+   "visual": "table",
+   "options": {
+    "bar": "pools held",
+    "cards": true
+   }
+  },
+  {
+   "id": "refused",
+   "title": "Latest pools that did not price",
+   "place": {
+    "x": 5,
+    "y": 14,
+    "w": 7,
+    "h": 8
+   },
+   "query": "select at as time, venue, pool, why, code_means(why) as \"what it means\", quote_id from refusals where at between $from and $to and ($router is null or router = $router) and ($venue is null or venue = $venue) order by at desc limit 100",
+   "empty": "Every pool that a quote asked gave a price.",
+   "visual": "table",
+   "options": {
+    "cards": true
+   }
+  }
+ ]
+}

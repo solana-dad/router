@@ -1,0 +1,17 @@
+[package]
+name = "dash-seam-web"
+description = "The made-up build's browser half: a visual and a page of its own, beside the public ones."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+dash-ui = { workspace = true }
+dash-visual = { workspace = true }
+leptos = { version = "0.8", default-features = false, features = ["csr"] }

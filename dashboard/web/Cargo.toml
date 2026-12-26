@@ -1,0 +1,15 @@
+[package]
+name = "router-dashboard-web"
+description = "The public dashboard's browser half: the public visuals. Made with `cargo run --release -p dash-site`."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+dash-ui = { workspace = true }

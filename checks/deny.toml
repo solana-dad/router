@@ -15,3 +15,17 @@ allow = [
     "Unicode-3.0",
     "Zlib",
 ]
+
+# Three crates the dashboard's own dependencies bring (Leptos, Arrow), each
+# allowed by name: no other crate takes these licences by it.
+[[licenses.exceptions]]
+crate = "base16"
+allow = ["CC0-1.0"]
+
+[[licenses.exceptions]]
+crate = "tiny-keccak"
+allow = ["CC0-1.0"]
+
+[[licenses.exceptions]]
+crate = "xxhash-rust"
+allow = ["BSL-1.0"] # The Boost licence.

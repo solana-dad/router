@@ -1,0 +1,39 @@
+name: Dashboard
+
+# The dashboard is a workspace of its own, which the router's gate does not
+# build: its check runs where a pull request touches it, or the tables the
+# router announces to it.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - dashboard/**
+      - crates/service/src/events.rs
+      - crates/service/src/events/**
+      - .github/workflows/dashboard.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dashboard-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_DEBUG: 0
+  CARGO_PROFILE_TEST_DEBUG: 0
+
+jobs:
+  check:
+    name: Dashboard
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: The browser's target
+        run: rustup target add wasm32-unknown-unknown
+      - name: Format, lint, test
+        run: dashboard/check.sh

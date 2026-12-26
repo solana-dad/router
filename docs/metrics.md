@@ -32,7 +32,8 @@ The ledger of bytes, one series a part (`part`, its name: `store.rows`,
 | `dad_router_part_oldest_slots{part}` | gauge | The age in slots of the part's least fresh entry; -1: never said. |
 | `dad_router_memory_limit_bytes` | gauge | The limit set (`memory.max_gb`); 0: none. |
 | `dad_router_memory_budget_bytes` | gauge | The bytes the parts share. |
-| `dad_router_memory_state_bytes` | gauge | The bytes of the accounts and the pool states. |
+| `dad_router_memory_held_bytes` | gauge | The bytes every part holds together, of the budget. |
+| `dad_router_memory_state_bytes` | gauge | The bytes of the accounts and the pool states, a part of those. |
 
 A thread that quotes or builds keeps the wallets' addresses it derived,
 2,129,920 bytes once made (16,384 places of 130 bytes, [the
@@ -322,7 +323,7 @@ reads by its exact line keeps it: `dad_router_quotes_total` with no label,
 | `dad_router_builds_total` | counter | Builds answered with a transaction. |
 | `dad_router_requests_in_flight` | gauge | Requests of the request surface being answered. |
 | `dad_router_requests_overloaded_total` | counter | Requests answered 503 `overloaded`: `request.in_flight` were being answered. |
-| `dad_router_connections_refused_total` | counter | Connections closed at once, unread, by `port` (`api`, `metrics`): `listen.max_connections` were open on it. |
+| `dad_router_connections_refused_total` | counter | Connections closed at once, unread, by `port` (`api`, `events`, `metrics`): `listen.max_connections` were open on it. |
 | `dad_router_requests_deadline_total{path}` | counter | Quotes (`quote`) and builds (`build`) answered 503 `request_deadline`: not answered within `request.quote_ms` or `request.build_ms`. |
 | `dad_router_quote_latency_us` | histogram | The time of a `/quote` request, every answer, in microseconds (bounds 50 to 1,000,000). |
 | `dad_router_build_latency_us` | histogram | The time of a `/swap-instructions` or `/swap` request, every answer, in microseconds. |

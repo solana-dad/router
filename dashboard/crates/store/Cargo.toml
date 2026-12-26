@@ -1,0 +1,36 @@
+[package]
+name = "dash-store"
+description = "Collects the events of one or more routers, keeps them as Arrow tables and answers read-only SQL over them."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait = "0.1"
+# What a token's name is found and read with.
+base64 = "0.22"
+bs58 = "0.5"
+curve25519-dalek = { version = "4", default-features = false, features = ["alloc"] }
+sha2 = "0.10"
+dash-model = { workspace = true }
+# The query engine, on the same Arrow as the browser's half. What reads
+# compressed text or encrypted files is off.
+datafusion = { version = "56", default-features = false, features = ["datetime_expressions", "math_expressions", "nested_expressions", "parquet", "regex_expressions", "sql", "string_expressions", "unicode_expressions"] }
+futures-util = { version = "0.3", default-features = false }
+# A router's stream of events, read as it comes; a node, over TLS.
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+# What a query and a file being written do is after everybody else's work.
+thread-priority = "3"
+tokio = { workspace = true, features = ["rt-multi-thread", "sync", "time"] }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-thread"] }

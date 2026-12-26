@@ -1,0 +1,27 @@
+[package]
+name = "dash-render"
+description = "The visuals that are drawn: lines, dots, cells, depth, candles; on a canvas, and by the graphics card where there is one."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# The candles, their axes and what the pointer does to them.
+dad-chart = { git = "https://github.com/solana-dad/terminal", rev = "c9ff77f254eccd3b9f88fb0b6fe482f8331770ec" }
+dash-visual = { workspace = true }
+js-sys = "0.3"
+wasm-bindgen = { workspace = true }
+web-sys = { version = "0.3", features = ["CanvasRenderingContext2d", "CssStyleDeclaration", "Document", "DomRect", "Element", "EventTarget", "HtmlCanvasElement", "HtmlCollection", "HtmlElement", "ImageData", "MouseEvent", "Node", "Performance", "PointerEvent", "TextMetrics", "UiEvent", "WheelEvent", "Window"] }
+
+# The browser's own way to the graphics card and nothing else: no shader
+# compiler and no other backend is shipped.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+bytemuck = "1"
+wasm-bindgen-futures = "0.4"
+wgpu = { version = "31", default-features = false, features = ["std", "webgpu", "wgsl"] }

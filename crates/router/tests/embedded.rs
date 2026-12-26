@@ -6,9 +6,11 @@
 
 mod world;
 
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 
 use dad_assembler::Form;
+use dad_search::route::{Answer, Ask, NoAnswer};
 use dad_testkit::accounts::Chain;
 use dad_testkit::vaults::VaultsSpec;
 use dad_venue::Address;
@@ -928,6 +930,108 @@ fn a_route_that_declines_keeps_its_decline_with_no_blockhash() {
     assert_eq!(refused.code, dad_api::Code::NotHeld);
     assert_eq!(refused.named.and_then(|n| n.account), Some(needed(&WALLET)));
     w.router.stop();
+}
+
+/// Counts the quotes an observer is told of, and keeps their records.
+#[derive(Default)]
+struct Told {
+    quoted: AtomicU64,
+    records: Mutex<Vec<dad_router::Record>>,
+    builds: Mutex<Vec<dad_router::BuildRecord>>,
+}
+
+/// The observer a router is given: the test keeps the other end.
+struct Teller(Arc<Told>);
+
+impl dad_router::Observer for Teller {
+    fn quoted(&self, _: &Ask, _: Result<&Answer, &NoAnswer>) {
+        self.0.quoted.fetch_add(1, Ordering::SeqCst);
+    }
+
+    fn recorded(&self, record: &dad_router::Record) {
+        self.0.records.lock().unwrap().push(record.clone());
+    }
+
+    fn built(&self, build: &dad_router::BuildRecord) {
+        self.0.builds.lock().unwrap().push(build.clone());
+    }
+}
+
+/// **An observer is told of every build**: one made, by its quote, its size
+/// and the accounts it names; one refused, by its code.
+#[test]
+fn an_observer_is_told_of_every_build() {
+    let told = Arc::new(Told::default());
+    let one = coin_pool("one", [1_000 * E9, 1_000 * E9]);
+    let w = world_observed(kit(), vec![one], Box::new(Teller(told.clone())));
+    let ask = |amount: &str, serialize: bool| {
+        w.build_ask(json!({
+            "userPublicKey": WALLET.to_string(),
+            "inputMint": SOL.to_string(),
+            "outputMint": coin("one").to_string(),
+            "amount": amount,
+            "serialize": serialize,
+        }))
+        .expect("reads")
+    };
+    assert!(w.until(|w| w.router.blockhash().is_some()));
+    let made = block_on(w.router.build(&ask("1000000000", true))).expect("built");
+    // One atom buys nothing.
+    let refused = block_on(w.router.build(&ask("1", false))).expect_err("refused");
+    assert!(
+        w.until(|_| told.builds.lock().unwrap().len() == 2),
+        "not told of both"
+    );
+    let builds = told.builds.lock().unwrap().clone();
+    let of = |serialized: bool| builds.iter().find(|b| b.serialized == serialized);
+    let (one, none) = (
+        of(true).expect("the one made"),
+        of(false).expect("the refused"),
+    );
+    assert_eq!(one.quote_id, Some(made.stamp.quote_id));
+    let numbers = one.made.expect("made");
+    let bytes = made.built.transaction.as_ref().map(|t| t.len() as u64);
+    assert_eq!(numbers.bytes, bytes);
+    assert_eq!(numbers.compute_units, made.built.compute_units);
+    let named: std::collections::BTreeSet<Address> = (made.built.instructions.iter())
+        .flat_map(|ix| ix.accounts.iter().map(|a| a.pubkey).chain([ix.program_id]))
+        .collect();
+    assert_eq!(numbers.accounts, named.len() as u64);
+    assert_eq!((none.quote_id, none.made), (None, Err(refused.code)));
+}
+
+/// **An observer is told the record of every quote, a live one's too**:
+/// `recorded` for a request's quote and for a live one priced again,
+/// `quoted` for the request's alone, so that a build that counts its
+/// callers' quotes counts none it was not asked.
+#[test]
+fn an_observer_is_told_the_record_of_every_quote() {
+    let told = Arc::new(Told::default());
+    let one = coin_pool("one", [1_000 * E9, 1_000 * E9]);
+    let w = world_observed(kit(), vec![one], Box::new(Teller(told.clone())));
+    let asked = w.quote_ask(json!({
+        "inputMint": SOL.to_string(),
+        "outputMint": coin("one").to_string(),
+        "amount": "1000000000",
+    }));
+    let quoted = block_on(w.router.quote_request(&asked)).expect("served");
+    let live = block_on(w.router.reprice(&asked)).expect("priced");
+    assert!(
+        w.until(|_| told.records.lock().unwrap().len() == 2),
+        "not told of both"
+    );
+    let mut ids: Vec<u64> = told
+        .records
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|r| r.quote_id)
+        .collect();
+    ids.sort_unstable();
+    let mut answered = vec![quoted.quote_id, live.quote_id];
+    answered.sort_unstable();
+    assert_eq!(ids, answered);
+    assert_eq!(told.quoted.load(Ordering::SeqCst), 1);
 }
 
 /// **A live quote is never repriced through a venue held out**: under

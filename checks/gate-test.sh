@@ -1103,7 +1103,8 @@ expect "a crate of a path that is a member of no workspace" \
     own "$scratch/own-two-workspaces" "$scratch/own-two-workspaces/second/Cargo.toml"
 
 # No file git tracks names a macro: Rust or not, in a crate or in none,
-# in a comment; but the gate's own scripts, and a file git does not track.
+# in a comment; but the gate's own scripts, the dashboard's lock file, and a
+# file git does not track.
 while IFS='|' read -r name path text; do
     dir=$(workspace "own-the-words-$name" "")
     mkdir -p "$(dirname "$scratch/own-the-words-$name/$path")"
@@ -1118,11 +1119,13 @@ a-macro-of-another-kind|workspace/ours/src/old.rs|#![cfg_attr(never, feature(dec
 in-a-document|docs/notes.md|A `macro_rules!` here.\n
 CASES
 dir=$(workspace own-the-words-where-they-may-be "")
-mkdir -p "$scratch/own-the-words-where-they-may-be/target/x" "$scratch/own-the-words-where-they-may-be/checks"
+mkdir -p "$scratch/own-the-words-where-they-may-be/target/x" "$scratch/own-the-words-where-they-may-be/checks" \
+    "$scratch/own-the-words-where-they-may-be/dashboard"
 printf 'macro_rules! nothing {\n    () => {};\n}\n' >"$scratch/own-the-words-where-they-may-be/target/x/old.rs"
 printf '# macro_rules\n' >"$scratch/own-the-words-where-they-may-be/checks/gate.sh"
 printf '# macro_rules\n' >"$scratch/own-the-words-where-they-may-be/checks/gate-test.sh"
-expect pass "the words in build output git does not track, and in the gate's scripts" \
+printf 'name = "konst_macro_rules"\n' >"$scratch/own-the-words-where-they-may-be/dashboard/Cargo.lock"
+expect pass "the words in build output git does not track, in the gate's scripts and in the dashboard's lock file" \
     own "$scratch/own-the-words-where-they-may-be" "$dir/Cargo.toml"
 # The build output of a tree: a binary in the target folder of its
 # workspace, with the ignore files $2 (`path|text`, one a line), all of it

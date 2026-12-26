@@ -1,0 +1,18 @@
+[package]
+name = "router-dashboard"
+description = "The router's optional dashboard: the public boards and visuals, in one program. A build of one's own is a package like this one and like web/."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+dash-server = { workspace = true }
+
+[build-dependencies]
+dash-site = { path = "../site", default-features = false }

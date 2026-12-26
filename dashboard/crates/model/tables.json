@@ -1,0 +1,128 @@
+[
+ {"name":"quotes","about":"Every quote the router answered, served or refused.","columns":[
+  {"name":"quote_id","type":"text","unit":"id","about":"The quoteId of the answer."},
+  {"name":"kind","type":"text","unit":"","about":"quote: a request; build: the quote of a build; stream: a live quote priced again."},
+  {"name":"status","type":"u64","unit":"","about":"The HTTP status of the answer: 200 served."},
+  {"name":"code","type":"text","unit":"code","about":"Why it was refused; none where served."},
+  {"name":"input","type":"text","unit":"mint","about":"The mint the trader gives."},
+  {"name":"output","type":"text","unit":"mint","about":"The mint the trader receives."},
+  {"name":"input_decimals","type":"u64","unit":"","about":"The decimals of the input mint, where the router holds it."},
+  {"name":"output_decimals","type":"u64","unit":"","about":"The decimals of the output mint, where the router holds it."},
+  {"name":"mode","type":"text","unit":"","about":"ExactIn or ExactOut."},
+  {"name":"amount","type":"u64","unit":"atoms","about":"The amount asked."},
+  {"name":"slippage_bps","type":"u64","unit":"bps","about":"The slippage asked."},
+  {"name":"amount_in","type":"u64","unit":"atoms","about":"What the trader gives."},
+  {"name":"amount_out","type":"u64","unit":"atoms","about":"What the trader receives."},
+  {"name":"threshold","type":"u64","unit":"atoms","about":"The least output, or the most input, the slippage accepts."},
+  {"name":"fee_bps","type":"u64","unit":"bps","about":"The fees of the whole trade."},
+  {"name":"impact_bps","type":"u64","unit":"bps","about":"The price impact, where it was measured."},
+  {"name":"impact_against","type":"text","unit":"","about":"What the impact was measured against."},
+  {"name":"flags","type":"text","unit":"","about":"The words a client must acknowledge, by commas."},
+  {"name":"routes","type":"u64","unit":"","about":"The routes of the answer: more than one is a split."},
+  {"name":"steps","type":"u64","unit":"","about":"The steps of all its routes."},
+  {"name":"pool_quotes","type":"u64","unit":"","about":"The pool quotes the search spent."},
+  {"name":"memo","type":"bool","unit":"","about":"Whether a remembered route answered."},
+  {"name":"slot","type":"u64","unit":"slot","about":"The slot the answer was priced at, the one it says; where refused, the newest the router held."},
+  {"name":"micros","type":"u64","unit":"us","about":"The time the router took."}
+ ]},
+ {"name":"steps","about":"Every step of every route served, by its quote.","columns":[
+  {"name":"quote_id","type":"text","unit":"id","about":"The quote the step is of."},
+  {"name":"route","type":"u64","unit":"","about":"The route's place in the answer, from 0."},
+  {"name":"share_bps","type":"u64","unit":"bps","about":"The route's share of the input: 10,000 alone."},
+  {"name":"step","type":"u64","unit":"","about":"The step's place in its route, from 0."},
+  {"name":"venue","type":"text","unit":"venue","about":"The venue swapped on."},
+  {"name":"pool","type":"text","unit":"address","about":"The pool swapped on."},
+  {"name":"input","type":"text","unit":"mint","about":"The mint the step gives."},
+  {"name":"output","type":"text","unit":"mint","about":"The mint the step receives."},
+  {"name":"amount_in","type":"u64","unit":"atoms","about":"What the step gives."},
+  {"name":"amount_out","type":"u64","unit":"atoms","about":"What the step receives."},
+  {"name":"fee_bps","type":"u64","unit":"bps","about":"What the venue kept."},
+  {"name":"state_slot","type":"u64","unit":"slot","about":"The slot of the state the step was priced on."}
+ ]},
+ {"name":"refusals","about":"Every pool of the pair that did not price, by the quote that met it.","columns":[
+  {"name":"quote_id","type":"text","unit":"id","about":"The quote."},
+  {"name":"venue","type":"text","unit":"venue","about":"The pool's venue."},
+  {"name":"pool","type":"text","unit":"address","about":"The pool."},
+  {"name":"why","type":"text","unit":"","about":"The router's word for it."}
+ ]},
+ {"name":"builds","about":"Every build the router answered: made, or refused and why. One cut at its deadline is counted by metrics alone.","columns":[
+  {"name":"quote_id","type":"text","unit":"id","about":"The quote it was built from; none where it was refused."},
+  {"name":"serialized","type":"bool","unit":"","about":"Whether the transaction's bytes were asked for, not its instructions alone."},
+  {"name":"status","type":"u64","unit":"","about":"The HTTP status of the answer: 200 built."},
+  {"name":"code","type":"text","unit":"code","about":"Why it was not built; none where it was."},
+  {"name":"bytes","type":"u64","unit":"bytes","about":"The transaction's size, where its bytes were asked for."},
+  {"name":"accounts","type":"u64","unit":"","about":"The accounts it names, programs too, each once."},
+  {"name":"compute_units","type":"u64","unit":"","about":"The compute units it asks for."},
+  {"name":"slot","type":"u64","unit":"slot","about":"The newest slot the router held."},
+  {"name":"micros","type":"u64","unit":"us","about":"The time the router took."}
+ ]},
+ {"name":"trades","about":"Every trade of the chain the router's self-check looked at, and what it said of its own quote: a row a pool.","columns":[
+  {"name":"signature","type":"text","unit":"signature","about":"The transaction; the first bytes and an ellipsis where a provider gave the trade."},
+  {"name":"slot","type":"u64","unit":"slot","about":"Its slot."},
+  {"name":"venue","type":"text","unit":"venue","about":"The venue swapped on."},
+  {"name":"pool","type":"text","unit":"address","about":"The pool swapped on."},
+  {"name":"input","type":"text","unit":"mint","about":"The mint the trader gave, where one swap was read."},
+  {"name":"output","type":"text","unit":"mint","about":"The mint the trader received."},
+  {"name":"amount_in","type":"u64","unit":"atoms","about":"What the trader gave."},
+  {"name":"amount_out","type":"u64","unit":"atoms","about":"What the trader received."},
+  {"name":"mode","type":"text","unit":"","about":"The side judged as pinned: ExactIn or ExactOut."},
+  {"name":"quoted","type":"u64","unit":"atoms","about":"What the router quotes for the same trade: its output, or its input where the output is pinned."},
+  {"name":"bps","type":"i64","unit":"bps","about":"What the router promises over what the chain gave: more promised is positive."},
+  {"name":"verdict","type":"text","unit":"","about":"exact, within its venue's bar, breach, or why it was not judged."}
+ ]},
+ {"name":"runs","about":"The router that says the events: a row at its start, and again every five minutes.","columns":[
+  {"name":"version","type":"text","unit":"","about":"The version of the public router it is."},
+  {"name":"build","type":"text","unit":"","about":"What whoever built it calls the build; none where nothing was said."},
+  {"name":"venues","type":"u64","unit":"","about":"The venues it was started with."}
+ ]},
+ {"name":"readiness","about":"The router's verdict on itself, a row each time it changes, and again every five minutes.","columns":[
+  {"name":"ready","type":"bool","unit":"","about":"Whether it answers quotes."},
+  {"name":"codes","type":"text","unit":"","about":"What makes it red, by commas."},
+  {"name":"warnings","type":"text","unit":"","about":"What it warns of, by commas."}
+ ]},
+ {"name":"holes","about":"Every stretch of the chain the feed did not bring, once it is repaired. Holes met during a repair are one with it.","columns":[
+  {"name":"from_slot","type":"u64","unit":"slot","about":"The last whole slot before it."},
+  {"name":"to_slot","type":"u64","unit":"slot","about":"The first slot after it."},
+  {"name":"repair","type":"text","unit":"","about":"How it was repaired: blocks (what its blocks wrote, read again) or reread (all that is held)."},
+  {"name":"ms","type":"u64","unit":"ms","about":"The time from the hole to its repair."}
+ ]},
+ {"name":"programs","about":"The build each venue's program runs, a row each time it changes, and again every five minutes.","columns":[
+  {"name":"venue","type":"text","unit":"venue","about":"The venue."},
+  {"name":"program","type":"text","unit":"address","about":"Its program."},
+  {"name":"build","type":"text","unit":"","about":"The build's SHA-256; none until it is read."},
+  {"name":"slot","type":"u64","unit":"slot","about":"The slot of what the router read of it."},
+  {"name":"state","type":"text","unit":"","about":"proved: a build its module was proved on; other: another one; unread, hashing, unreadable or absent."}
+ ]},
+ {"name":"venues","about":"What the router knows of each venue, a row each time one changes, looked at every ten seconds, and again every five minutes.","columns":[
+  {"name":"venue","type":"text","unit":"venue","about":"The venue."},
+  {"name":"label","type":"text","unit":"","about":"Its name for people."},
+  {"name":"state","type":"text","unit":"","about":"served, or held_out of routes until its program is verified."},
+  {"name":"fills","type":"text","unit":"","about":"What the self-check says of its quotes: nodata, green, probation or red."},
+  {"name":"pools","type":"u64","unit":"","about":"The pools of it held."}
+ ]},
+ {"name":"metrics","about":"Every series of the router's /metrics whose value moved, every ten seconds, and all of them every five minutes: a new one shows up by itself.","columns":[
+  {"name":"name","type":"text","unit":"","about":"The series, with no prefix."},
+  {"name":"labels","type":"text","unit":"","about":"Its labels, `name=value` by commas, in order."},
+  {"name":"kind","type":"text","unit":"","about":"counter, gauge or histogram."},
+  {"name":"value","type":"f64","unit":"","about":"Its value. A histogram has a row a bucket, `le` among its labels."}
+ ]},
+ {"name":"pools","about":"The pools the router follows, a row each time one is opened, stops, or is let go.","columns":[
+  {"name":"pool","type":"text","unit":"address","about":"The pool."},
+  {"name":"venue","type":"text","unit":"venue","about":"Its venue."},
+  {"name":"base","type":"text","unit":"mint","about":"One of its mints."},
+  {"name":"quote","type":"text","unit":"mint","about":"The other."},
+  {"name":"state","type":"text","unit":"","about":"Whether it trades: the router's word."},
+  {"name":"state_slot","type":"u64","unit":"slot","about":"The slot of the state it was read at."}
+ ]},
+ {"name":"tokens","about":"The tokens the other tables name, read from the chain once each. The dashboard's own table.","columns":[
+  {"name":"mint","type":"text","unit":"mint","about":"The token's address."},
+  {"name":"symbol","type":"text","unit":"","about":"What its maker calls it, as SOL: anyone may take any. None where the chain has none."},
+  {"name":"name","type":"text","unit":"","about":"Its longer name, its maker's too."},
+  {"name":"decimals","type":"u64","unit":"","about":"Its decimals: an amount in atoms over 10 to this power is one in tokens."}
+ ]},
+ {"name":"losses","about":"The events a router let go before the dashboard read them. The dashboard's own table.","columns":[
+  {"name":"from_event","type":"u64","unit":"","about":"The first event lost."},
+  {"name":"to_event","type":"u64","unit":"","about":"The last."},
+  {"name":"events","type":"u64","unit":"","about":"How many."}
+ ]}
+]

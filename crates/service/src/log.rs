@@ -319,7 +319,8 @@ impl Scrub {
         for secret in secrets.into_iter().flatten() {
             scrub.add(secret.expose(), SCRUB_LEAST);
         }
-        for at in [settings.listen.api, settings.listen.metrics] {
+        let listen = &settings.listen;
+        for at in [listen.api, listen.metrics].iter().chain(&listen.events) {
             scrub.add(&at.ip().to_string(), SCRUB_LEAST);
         }
         scrub
@@ -393,7 +394,7 @@ pub fn settings_records(settings: &Settings) -> Vec<Record> {
         let shown = settings.shown(k);
         let value = match (k.section, k.key) {
             ("feed", "url") | ("feed", "standby_url") | ("rpc", "url") => scheme_only(&shown),
-            ("listen", "api") | ("listen", "metrics") => match shown.rsplit_once(':') {
+            ("listen", "api" | "metrics" | "events") => match shown.rsplit_once(':') {
                 Some((_, port)) => format!("***:{port}"),
                 None => "***".to_string(),
             },

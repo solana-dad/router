@@ -1,0 +1,178 @@
+{
+ "format": 1,
+ "title": "Quotes and routes",
+ "about": "What the router was asked, what it answered, where it routed, and the swaps it built.",
+ "range": {
+  "last_ms": 900000
+ },
+ "every_ms": 1000,
+ "variables": [
+  {
+   "name": "router",
+   "label": "Router",
+   "query": "select distinct router from quotes order by 1",
+   "value": null
+  }
+ ],
+ "panels": [
+  {
+   "id": "now",
+   "title": "",
+   "place": {
+    "x": 0,
+    "y": 0,
+    "w": 12,
+    "h": 2
+   },
+   "query": "select count(*) as \"quotes\", count(*) filter (where status = 200) as \"served\", count(*) filter (where status <> 200) as \"refused\", approx_percentile_cont(0.5) within group (order by micros) as \"median time\", approx_percentile_cont(0.99) within group (order by micros) as \"99% within\", round(avg(steps), 2) as \"steps a quote\" from quotes where at between $from and $to and ($router is null or router = $router)",
+   "units": {
+    "median time": "us",
+    "99% within": "us"
+   },
+   "visual": "stat"
+  },
+  {
+   "id": "rate",
+   "title": "Quotes a second",
+   "place": {
+    "x": 0,
+    "y": 2,
+    "w": 6,
+    "h": 6
+   },
+   "query": "select date_bin($step, at) as time, count(*) filter (where status = 200) / extract(epoch from $step) as served, count(*) filter (where status <> 200) / extract(epoch from $step) as refused from quotes where at >= $from and at < date_bin($step, $to) and ($router is null or router = $router) group by 1 order by 1",
+   "visual": "line",
+   "options": {
+    "fill": true,
+    "missing": "zero"
+   }
+  },
+  {
+   "id": "time",
+   "title": "Time to answer",
+   "place": {
+    "x": 6,
+    "y": 2,
+    "w": 6,
+    "h": 6
+   },
+   "query": "select date_bin($step, at) as time, approx_percentile_cont(0.5) within group (order by micros) filter (where kind <> 'stream') as \"asked, median\", approx_percentile_cont(0.99) within group (order by micros) filter (where kind <> 'stream') as \"asked, 99% within\", approx_percentile_cont(0.5) within group (order by micros) filter (where kind = 'stream') as \"live, median\" from quotes where at >= $from and at < date_bin($step, $to) and ($router is null or router = $router) group by 1 order by 1",
+   "units": {
+    "asked, median": "us",
+    "asked, 99% within": "us",
+    "live, median": "us"
+   },
+   "visual": "line",
+   "options": {
+    "missing": "break",
+    "scale": "log"
+   }
+  },
+  {
+   "id": "venues",
+   "title": "Venues routed through",
+   "place": {
+    "x": 0,
+    "y": 8,
+    "w": 5,
+    "h": 6
+   },
+   "query": "select venue, count(distinct quote_id) as quotes, count(distinct pool) as pools, avg(fee_bps) as \"mean fee\" from steps where at between $from and $to and ($router is null or router = $router) group by venue order by quotes desc",
+   "units": {
+    "mean fee": "bps"
+   },
+   "visual": "table",
+   "options": {
+    "bar": "quotes"
+   }
+  },
+  {
+   "id": "refused",
+   "title": "Why quotes were refused",
+   "place": {
+    "x": 5,
+    "y": 8,
+    "w": 7,
+    "h": 6
+   },
+   "query": "select code as reason, count(*) as quotes, code_means(code) as \"what it means\", code_next(code) as \"what to do\" from quotes where at between $from and $to and ($router is null or router = $router) and status <> 200 group by code order by quotes desc",
+   "visual": "table",
+   "options": {
+    "bar": "quotes",
+    "cards": true
+   }
+  },
+  {
+   "id": "builds",
+   "title": "What became of the builds asked",
+   "place": {
+    "x": 0,
+    "y": 14,
+    "w": 6,
+    "h": 6
+   },
+   "query": "select coalesce(code, 'built') as answer, count(*) as builds, code_means(code) as \"what it means\", code_next(code) as \"what to do\" from builds where at between $from and $to and ($router is null or router = $router) group by code order by builds desc",
+   "empty": "No swap was asked to be built: /swap-instructions, or a quote that names its wallet.",
+   "visual": "table",
+   "options": {
+    "bar": "builds",
+    "good": "built",
+    "cards": true
+   }
+  },
+  {
+   "id": "build-time",
+   "title": "Time to build",
+   "place": {
+    "x": 6,
+    "y": 14,
+    "w": 6,
+    "h": 6
+   },
+   "query": "select date_bin($step, at) as time, approx_percentile_cont(0.5) within group (order by micros) as \"median\", approx_percentile_cont(0.99) within group (order by micros) as \"99% within\" from builds where at >= $from and at < date_bin($step, $to) and ($router is null or router = $router) group by 1 order by 1",
+   "empty": "No swap was asked to be built.",
+   "visual": "line",
+   "units": {
+    "median": "us",
+    "99% within": "us"
+   },
+   "options": {
+    "scale": "log",
+    "missing": "break"
+   }
+  },
+  {
+   "id": "latest-builds",
+   "title": "Latest builds",
+   "place": {
+    "x": 0,
+    "y": 20,
+    "w": 12,
+    "h": 6
+   },
+   "query": "select at as time, coalesce(code, 'built') as answer, bytes as \"transaction\", accounts, compute_units as \"compute units\", micros as took, slot, quote_id from builds where at between $from and $to and ($router is null or router = $router) order by at desc limit 100",
+   "empty": "No swap was asked to be built.",
+   "visual": "table",
+   "options": {
+    "good": "built",
+    "cards": true
+   }
+  },
+  {
+   "id": "latest",
+   "title": "Latest quotes",
+   "place": {
+    "x": 0,
+    "y": 26,
+    "w": 12,
+    "h": 10
+   },
+   "query": "select q.at as time, q.kind, q.input as \"from\", coalesce(q.amount_in, case when q.mode = 'ExactIn' then q.amount end) / power(10, q.input_decimals) as gives, q.output as \"to\", coalesce(q.amount_out, case when q.mode = 'ExactOut' then q.amount end) / power(10, q.output_decimals) as receives, q.impact_bps as impact, q.fee_bps as fees, r.route, q.micros as took, coalesce(q.code, 'served') as answer, q.slot, q.quote_id from quotes q left join (select router, run, event, string_agg(hops, ' + ' order by route) as route from (select router, run, event, route, string_agg(coalesce(label, venue), ' → ' order by step) as hops from steps left join (select venue as v, max(label) as label from venues group by venue) on v = venue where at between $from and $to group by router, run, event, route) group by router, run, event) r on r.router = q.router and r.run = q.run and r.event = q.event where q.at between $from and $to and ($router is null or q.router = $router) order by q.at desc limit 100",
+   "visual": "table",
+   "options": {
+    "good": "served",
+    "cards": true
+   }
+  }
+ ]
+}

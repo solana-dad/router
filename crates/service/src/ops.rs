@@ -170,10 +170,22 @@ impl Ops {
             feed: OnceLock::new(),
             ready_checks: Counter::new(),
             ready_refused: Counter::new(),
-            connections_refused: Family::new("port", &["api", "metrics"], Counter::new)
-                .unwrap_or_else(|_| unreachable!("two values, a valid key")),
+            connections_refused: Family::new("port", &["api", "events", "metrics"], Counter::new)
+                .unwrap_or_else(|_| unreachable!("three values, a valid key")),
             aliases: OnceLock::new(),
         }
+    }
+
+    /// A connection to `port` closed at once.
+    pub(crate) fn refused(&self, port: &str) {
+        if let Some(refused) = self.connections_refused.get(port) {
+            refused.inc();
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn refused_on(&self, port: &str) -> Option<u64> {
+        self.connections_refused.get(port).map(Counter::get)
     }
 
     /// The build's aliases, told before the ports answer.
@@ -412,29 +424,32 @@ impl Ops {
         Answer::new(status, JSON, serde_json::to_vec(&body).unwrap_or_default())
     }
 
-    fn metrics(&self) -> Answer {
-        let mut text = Text::new(PREFIX);
+    /// **Every series of `/metrics`**, told to `out`: but the aliases,
+    /// which are the same ones again.
+    pub fn report(&self, out: &mut dyn dad_metrics::Report) {
         self.with(|router, _| match router {
-            Some(r) => r.report(&mut text),
-            None => dad_metrics::Report::gauge(&mut text, "ready", READY_HELP, &[], 0),
+            Some(r) => r.report(out),
+            None => out.gauge("ready", READY_HELP, &[], 0),
         });
-        self.log.report(&mut text);
-        self.surface.report(&mut text);
+        self.log.report(out);
+        self.surface.report(out);
         self.ready_checks
-            .report(&mut text, "ready_checks_total", "/ready probes");
-        self.ready_refused.report(
-            &mut text,
-            "ready_refused_total",
-            "/ready probes answered 503",
-        );
+            .report(out, "ready_checks_total", "/ready probes");
+        self.ready_refused
+            .report(out, "ready_refused_total", "/ready probes answered 503");
         self.connections_refused.report(
-            &mut text,
+            out,
             "connections_refused_total",
             "Connections closed at once, unread: listen.max_connections were open on the port.",
         );
         if let Some(feed) = self.feed.get() {
-            feed_report(&feed.report(), &mut text);
+            feed_report(&feed.report(), out);
         }
+    }
+
+    fn metrics(&self) -> Answer {
+        let mut text = Text::new(PREFIX);
+        self.report(&mut text);
         let aliases = self.aliases.get().map(Vec::as_slice).unwrap_or(&[]);
         match text.finish_with_aliases(aliases) {
             Ok(text) => Answer::new(200, METRICS, text.into_bytes()),
@@ -448,8 +463,7 @@ impl Ops {
 }
 
 /// The feed's subscription, as series.
-fn feed_report(r: &dad_source_yellowstone::Report, out: &mut Text) {
-    use dad_metrics::Report as _;
+fn feed_report(r: &dad_source_yellowstone::Report, out: &mut dyn dad_metrics::Report) {
     let n = |n: usize| i64::try_from(n).unwrap_or(i64::MAX);
     out.counter(
         "feed_sessions_total",
@@ -665,13 +679,10 @@ pub(crate) async fn serve_with(
             Some(Ok((stream, _))) => {
                 // Past the most open, closed at once: dropped unread.
                 let Ok(seat) = seats.clone().try_acquire_owned() else {
-                    let name = match port {
+                    ops.refused(match port {
                         Port::Api => "api",
                         Port::Metrics => "metrics",
-                    };
-                    if let Some(refused) = ops.connections_refused.get(name) {
-                        refused.inc();
-                    }
+                    });
                     continue;
                 };
                 let (ops, halt) = (ops.clone(), halt.clone());
@@ -1279,14 +1290,8 @@ mod tests {
         let third = ask(port, &[health], Duration::ZERO);
         assert_eq!(third, "", "the third is closed unread");
         assert!(begun.elapsed() < Duration::from_secs(2));
-        assert_eq!(
-            ops.connections_refused.get("api").map(Counter::get),
-            Some(1)
-        );
-        assert_eq!(
-            ops.connections_refused.get("metrics").map(Counter::get),
-            Some(0)
-        );
+        assert_eq!(ops.refused_on("api"), Some(1));
+        assert_eq!(ops.refused_on("metrics"), Some(0));
         drop(held.pop());
         let until = Instant::now() + Duration::from_secs(5);
         loop {

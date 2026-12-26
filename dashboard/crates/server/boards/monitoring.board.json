@@ -1,0 +1,159 @@
+{
+ "format": 1,
+ "title": "Monitoring",
+ "about": "Whether each router answers, how fast, and what it warns of.",
+ "range": {
+  "last_ms": 900000
+ },
+ "every_ms": 1000,
+ "variables": [
+  {
+   "name": "router",
+   "label": "Router",
+   "query": "select distinct router from runs order by 1",
+   "value": null
+  }
+ ],
+ "panels": [
+  {
+   "id": "routers",
+   "title": "Routers",
+   "place": {
+    "x": 0,
+    "y": 0,
+    "w": 12,
+    "h": 3
+   },
+   "query": "select r.router, case when m.at is null or m.at < $to - interval '1 minute' then 'silent' when d.ready then 'ready' else 'not ready' end as state, array_to_string(array_distinct(string_to_array(d.codes, ',')), ', ') as why, r.version, r.build, r.venues, r.started, m.at as \"last heard\" from (select router, last_value(version order by started) as version, last_value(build order by started) as build, last_value(venues order by started) as venues, max(started) as started from (select router, run, min(at) as started, last_value(version order by at) as version, last_value(build order by at) as build, last_value(venues order by at) as venues from runs where at <= $to and ($router is null or router = $router) group by router, run) group by router) r left join (select router, last_value(ready order by at) as ready, last_value(codes order by at) as codes from readiness where at between least($from, $to - interval '6 minutes') and $to group by router) d on d.router = r.router left join (select router, max(at) as at from metrics where at between least($from, $to - interval '6 minutes') and $to group by router) m on m.router = r.router order by 1",
+   "empty": "No router has said a word yet. The dot at the top says whether it is reached.",
+   "visual": "table",
+   "options": {
+    "good": "ready",
+    "cards": true
+   }
+  },
+  {
+   "id": "now",
+   "title": "",
+   "place": {
+    "x": 0,
+    "y": 3,
+    "w": 12,
+    "h": 2
+   },
+   "query": "select q.quotes, q.served, q.refused, q.median as \"median time\", q.slow as \"99% within\", b.builds, h.holes as \"holes in the feed\", coalesce(l.lost, 0) as \"events lost\" from (select count(*) as quotes, count(*) filter (where status = 200) as served, count(*) filter (where status <> 200) as refused, approx_percentile_cont(0.5) within group (order by micros) as median, approx_percentile_cont(0.99) within group (order by micros) as slow from quotes where at between $from and $to and ($router is null or router = $router)) q cross join (select count(*) as builds from builds where at between $from and $to and ($router is null or router = $router)) b cross join (select count(*) as holes from holes where from_slot > 0 and at between $from and $to and ($router is null or router = $router)) h cross join (select sum(events) as lost from losses where at between $from and $to and ($router is null or router = $router)) l",
+   "visual": "stat",
+   "units": {
+    "median time": "us",
+    "99% within": "us"
+   }
+  },
+  {
+   "id": "rate",
+   "title": "Quotes a second",
+   "place": {
+    "x": 0,
+    "y": 5,
+    "w": 6,
+    "h": 6
+   },
+   "query": "select date_bin($step, at) as time, count(*) filter (where status = 200) / extract(epoch from $step) as served, count(*) filter (where status <> 200) / extract(epoch from $step) as refused from quotes where at >= $from and at < date_bin($step, $to) and ($router is null or router = $router) group by 1 order by 1",
+   "visual": "line",
+   "options": {
+    "fill": true,
+    "missing": "zero"
+   }
+  },
+  {
+   "id": "time",
+   "title": "Time to answer",
+   "place": {
+    "x": 6,
+    "y": 5,
+    "w": 6,
+    "h": 6
+   },
+   "query": "select date_bin($step, at) as time, approx_percentile_cont(0.5) within group (order by micros) filter (where kind <> 'stream') as \"asked, median\", approx_percentile_cont(0.99) within group (order by micros) filter (where kind <> 'stream') as \"asked, 99% within\", approx_percentile_cont(0.5) within group (order by micros) filter (where kind = 'stream') as \"live, median\" from quotes where at >= $from and at < date_bin($step, $to) and ($router is null or router = $router) group by 1 order by 1",
+   "visual": "line",
+   "units": {
+    "asked, median": "us",
+    "asked, 99% within": "us",
+    "live, median": "us"
+   },
+   "options": {
+    "missing": "break",
+    "scale": "log"
+   }
+  },
+  {
+   "id": "feed",
+   "title": "Age of the newest slot",
+   "place": {
+    "x": 0,
+    "y": 11,
+    "w": 6,
+    "h": 5
+   },
+   "query": "select date_bin($step, at) as time, router, max(value) as age from metrics where at between $from and $to and ($router is null or router = $router) and name = 'feed_slot_age_ms' and value >= 0 group by 1, 2 order by 1",
+   "visual": "line",
+   "units": {
+    "age": "ms"
+   },
+   "options": {
+    "series": "router",
+    "scale": "log"
+   }
+  },
+  {
+   "id": "memory",
+   "title": "Memory held, of its budget",
+   "place": {
+    "x": 6,
+    "y": 11,
+    "w": 6,
+    "h": 5
+   },
+   "query": "select time, router, 100 * held / budget as share from (select date_bin($step, at) as time, router, max(value) filter (where name = 'memory_held_bytes') as held from metrics where at between $from and $to and ($router is null or router = $router) and name = 'memory_held_bytes' group by 1, 2) join (select router as r, last_value(value order by at) as budget from metrics where at between least($from, $to - interval '6 minutes') and $to and name = 'memory_budget_bytes' group by 1) on r = router where budget > 0 order by 1",
+   "visual": "line",
+   "options": {
+    "series": "router",
+    "missing": "hold"
+   },
+   "units": {
+    "share": "%"
+   }
+  },
+  {
+   "id": "warnings",
+   "title": "What it warns of now",
+   "place": {
+    "x": 0,
+    "y": 16,
+    "w": 12,
+    "h": 5
+   },
+   "query": "select split_part(w.code, ':', 1) as warning, string_agg(distinct coalesce(l.label, nullif(split_part(w.code, ':', 2), '')), ', ') as \"of\", code_means(split_part(w.code, ':', 1)) as \"what it means\", code_next(split_part(w.code, ':', 1)) as \"what to do\", string_agg(distinct w.router, ', ') as router from (select router, unnest(string_to_array(said, ',')) as code from (select router, concat_ws(',', nullif(last_value(codes order by at), ''), nullif(last_value(warnings order by at), '')) as said from readiness where at between $to - interval '6 minutes' and $to and ($router is null or router = $router) group by router)) w left join (select venue, max(label) as label from venues group by venue) l on l.venue = split_part(w.code, ':', 2) where w.code <> '' group by split_part(w.code, ':', 1) order by 1",
+   "empty": "Nothing: no router warns of anything.",
+   "visual": "table",
+   "options": {
+    "cards": true
+   }
+  },
+  {
+   "id": "changes",
+   "title": "When it was ready, and when not",
+   "place": {
+    "x": 0,
+    "y": 21,
+    "w": 12,
+    "h": 6
+   },
+   "query": "select at as time, router, case when ready then 'ready' else 'not ready' end as state, array_to_string(array_distinct(string_to_array(codes, ',')), ', ') as why from (select at, router, ready, codes, lag(ready) over (partition by router, run order by at) as before, lag(codes) over (partition by router, run order by at) as was from readiness where at between $from and $to and ($router is null or router = $router)) where before is null or before <> ready or coalesce(was, '') <> coalesce(codes, '') order by at desc limit 100",
+   "visual": "table",
+   "options": {
+    "good": "ready",
+    "cards": true
+   }
+  }
+ ]
+}

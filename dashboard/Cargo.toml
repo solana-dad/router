@@ -1,0 +1,57 @@
+# The router's optional dashboard: a program of its own, in a workspace of
+# its own, so that nothing the router links or checks grows with it. What
+# each crate is and who may change it: CONTRACT.md.
+[workspace]
+resolver = "2"
+members = [
+    "app",
+    "crates/model",
+    "crates/render",
+    "crates/server",
+    "crates/store",
+    "crates/ui",
+    "crates/visual",
+    "seam",
+    "seam/web",
+    "site",
+    "web",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.98"
+license = "Apache-2.0"
+repository = "https://github.com/solana-dad/router"
+publish = false
+
+[workspace.dependencies]
+dash-model = { path = "crates/model" }
+dash-render = { path = "crates/render" }
+dash-server = { path = "crates/server" }
+dash-store = { path = "crates/store" }
+dash-ui = { path = "crates/ui" }
+dash-visual = { path = "crates/visual" }
+# The one version DataFusion speaks.
+arrow = { version = "60.2", default-features = false }
+arrow-array = "60.2"
+arrow-ipc = "60.2"
+arrow-schema = "60.2"
+parquet = { version = "60.2", default-features = false, features = ["arrow", "zstd"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = "1"
+wasm-bindgen = "0.2.131"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[profile.dev]
+debug = "line-tables-only"
+
+# The browser's half, small to fetch.
+[profile.web]
+inherits = "release"
+opt-level = "s"
+codegen-units = 1
+lto = "thin"

@@ -80,7 +80,7 @@ const fn key(section: &'static str, key: &'static str, default: &'static str) ->
 
 /// **Every key there is**, in the order of `docs/settings.md` and of what
 /// the start prints.
-pub const KEYS: [Key; 68] = [
+pub const KEYS: [Key; 69] = [
     key("feed", "kind", "yellowstone"),
     key("feed", "url", DEFAULT_FEED),
     key("feed", "token", "none"),
@@ -112,6 +112,7 @@ pub const KEYS: [Key; 68] = [
     key("directory", "max_gb", "2"),
     key("listen", "api", "127.0.0.1:4700"),
     key("listen", "metrics", "127.0.0.1:9104"),
+    key("listen", "events", "none"),
     key("listen", "max_connections", "4096"),
     key(
         "swap",
@@ -369,6 +370,8 @@ pub struct Directory {
 pub struct Listen {
     pub api: SocketAddr,
     pub metrics: SocketAddr,
+    /// Where the service streams its events; `None`: it keeps none.
+    pub events: Option<SocketAddr>,
     /// The most connections open at once on each port: past it, one
     /// accepted is closed at once.
     pub max_connections: u32,
@@ -586,6 +589,7 @@ impl Default for Settings {
             listen: Listen {
                 api: SocketAddr::from(([127, 0, 0, 1], 4700)),
                 metrics: SocketAddr::from(([127, 0, 0, 1], 9104)),
+                events: None,
                 max_connections: 4_096,
             },
             swap: Swap {
@@ -1163,14 +1167,15 @@ impl Settings {
                 }
             }
             ("directory", "max_gb") => self.directory.max_bytes = gib(name, value)?.bytes(),
-            ("listen", "api") | ("listen", "metrics") => {
+            ("listen", "events") if unset(value) => self.listen.events = None,
+            ("listen", "api" | "metrics" | "events") => {
                 let at = value
                     .parse::<SocketAddr>()
                     .map_err(|_| "is not an address and a port (127.0.0.1:4700)".to_string())?;
-                if k.key == "api" {
-                    self.listen.api = at;
-                } else {
-                    self.listen.metrics = at;
+                match k.key {
+                    "api" => self.listen.api = at,
+                    "metrics" => self.listen.metrics = at,
+                    _ => self.listen.events = Some(at),
                 }
             }
             ("listen", "max_connections") => {
@@ -1373,6 +1378,7 @@ impl Settings {
             ("directory", "max_gb") => gib(self.directory.max_bytes),
             ("listen", "api") => self.listen.api.to_string(),
             ("listen", "metrics") => self.listen.metrics.to_string(),
+            ("listen", "events") => (self.listen.events).map_or("none".into(), |a| a.to_string()),
             ("listen", "max_connections") => self.listen.max_connections.to_string(),
             ("swap", "program") => self.swap.program.to_string(),
             ("swap", "accept_builds") => match &self.swap.accept_builds {
