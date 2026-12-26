@@ -3797,12 +3797,32 @@ mod stabble_stable {
 
     const CASES: &str = "stabble-stable-";
 
+    /// The ways of a pool of 13 to 53 dollars a token where a trade is on
+    /// the bend of the curve as soon as the atoms it rounds are nothing of
+    /// it: at 10 dollars two pairs of quotes point to one price, 132 to 226
+    /// millionths under the pool's. The smaller the trade, the nearer its
+    /// price to the answer.
+    const ON_THE_BEND: [(&str, &str); 3] = [
+        (
+            "stabble-stable-five-tokens",
+            "2u1tszSeqZ3qBWF3uNGPFc8TzMk2tdiwknnRMWGWjGWH",
+        ),
+        (
+            "stabble-stable-five-tokens",
+            "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo",
+        ),
+        (
+            "stabble-stable-five-tokens",
+            "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+        ),
+    ];
+
     /// The spot slope plus the bound of the invariant's settling covers
     /// the quote at every size the recorded pools fill, in both
     /// directions.
     #[test]
     fn no_swap_is_quoted_more_than_the_spot_answer() {
-        let found = ladders(CASES, &MODULE);
+        let found = ladders_but(CASES, &MODULE, &ON_THE_BEND);
         println!("COUNT {found:?}");
         assert_eq!(found, LADDERS);
     }
@@ -3819,7 +3839,11 @@ mod stabble_stable {
         let (mut swaps, mut shallow) = (0, 0);
         for opened in opened(CASES, &MODULE) {
             let chain = opened.bench.chain();
-            let typed = StabblePool::at(opened.pool.key(), &chain).unwrap();
+            let pair = opened.pool.pair();
+            let typed = (0..)
+                .map(|place| StabblePool::at(opened.pool.key(), place, &chain).unwrap())
+                .find(|typed| typed.pair() == pair)
+                .unwrap();
             for input in ways(&*opened.pool) {
                 let what = format!("{}: {input}", opened.name);
                 let token = if input == typed.state().a.mint {
@@ -3850,17 +3874,19 @@ mod stabble_stable {
                 // The output is paid in steps of its scale (an atom, or
                 // its factor where it is scaled down): the atom the
                 // program keeps, the fee's rounding and the new balance's
-                // rounding up each cost a step, and the answer's own
-                // rounding an atom.
+                // rounding up each cost a step, as does the product of
+                // the balances for each token past two, and the answer's
+                // own rounding an atom.
                 let other = if input == typed.state().a.mint {
                     typed.state().b
                 } else {
                     typed.state().a
                 };
                 let step = if other.up { 1 } else { other.factor };
+                let steps = typed.state().balances().len() as u64 + 1;
                 assert!(
                     quoted.amount <= most
-                        && most - quoted.amount <= worth / 1_000_000 + bound + 1 + 3 * step,
+                        && most - quoted.amount <= worth / 1_000_000 + bound + 1 + steps * step,
                     "{what}: {amount} quoted {} and worth {worth} and {bound}",
                     quoted.amount
                 );
@@ -3882,16 +3908,16 @@ mod stabble_stable {
     }
 
     const LADDERS: Ladders = Ladders {
-        ways: 12,
-        answered: 1176,
+        ways: 59,
+        answered: 5_782,
         refused: 0,
-        quoted: 952,
+        quoted: 4_778,
         pinned: 0,
-        within_10_ppm: 8,
-        within_100_ppm: 9,
-        told: 8,
+        within_10_ppm: 23,
+        within_100_ppm: 56,
+        told: 32,
     };
-    const SMALL: (usize, usize) = (6, 6);
+    const SMALL: (usize, usize) = (20, 42);
 }
 
 mod stabble_weighted {
@@ -4676,7 +4702,8 @@ mod guard {
     /// USDC in, the probe of a large trade moves the price itself and
     /// underreads by 13; and as much on stabble's pool of 1.3 million of a
     /// coin against 0.80 USDC, and by 11 on its pool of 0.22 SOL, SOL in,
-    /// where the probe of a 7 SOL trade is 3% of the pool's SOL. Crema's two pools of bSOL are as shallow; its pool
+    /// where the probe of a 7 SOL trade is 3% of the pool's SOL; on its pool
+    /// of four LSTs that holds 1.02 mSOL, mSOL in, by 13 to 14. Crema's two pools of bSOL are as shallow; its pool
     /// of stSOL has some thousand atoms of depth at its price and the next
     /// a hundredth below, and the probe is past them. On MemeFun's linear
     /// curves, SOL in, the largest buys cross the point where the drain
@@ -4690,7 +4717,7 @@ mod guard {
     /// the coin. On its pair of a coin that withholds 1 %, SOL in, the
     /// active bin takes 0.036 SOL and the next is a hundredth over it: the
     /// probe of 50 SOL is 27 under, and of 300 SOL 82.
-    const THIN: [(&str, &str); 32] = [
+    const THIN: [(&str, &str); 33] = [
         ("rise-deep", "So11111111111111111111111111111111111111112"),
         ("rise-floor", "So11111111111111111111111111111111111111112"),
         ("rise-ramp", "So11111111111111111111111111111111111111112"),
@@ -4800,6 +4827,10 @@ mod guard {
         (
             "stabble-stable-scaled-down",
             "So11111111111111111111111111111111111111112",
+        ),
+        (
+            "stabble-stable-four-lsts",
+            "mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So",
         ),
     ];
 
@@ -4921,7 +4952,7 @@ mod guard {
     ///   there the bound holds no answer against another. Where the
     ///   probe gives and is paid at least a million atoms, it underreads
     ///   by at most ten bps except on the ways in [`THIN`]. Where the
-    ///   probe falls under ten bps short of its own answer, six.
+    ///   probe falls under ten bps short of its own answer, seven.
     #[test]
     fn every_trade_has_its_impact_against_the_spot_answers() {
         let mut all = Measures::default();
@@ -5220,28 +5251,28 @@ mod guard {
         assert_eq!(
             all,
             Measures {
-                trades: 47_245,
-                measured: 46_890,
+                trades: 51_255,
+                measured: 50_900,
                 unmeasured: 355,
                 cut_across_a_mint_that_withholds: 277,
                 cut: 2_467,
                 cut_and_served_as_a_number: 128,
                 most_read_as_a_number: 4_890,
                 least_read_now: 6_238,
-                forward_alone: 517,
-                backward_less: 4_593,
+                forward_alone: 574,
+                backward_less: 4_658,
                 decided_otherwise_backward: 1,
-                by_the_probe: 37_011,
-                not_by_the_probe: 9_879,
-                served: 33_837,
+                by_the_probe: 40_227,
+                not_by_the_probe: 10_673,
+                served: 35_791,
                 over_the_fee: 897,
-                over_the_impact: 12_156,
+                over_the_impact: 14_212,
                 furthest_under: 8_292,
                 furthest_under_of_a_large_probe: 1_148,
-                over_ten_on_the_thin_ways: 360,
-                furthest_under_of_a_large_probe_that_moves_nothing: 6,
-                dust: 7_360,
-                dust_not_by_the_probe: 6_588,
+                over_ten_on_the_thin_ways: 370,
+                furthest_under_of_a_large_probe_that_moves_nothing: 7,
+                dust: 8_063,
+                dust_not_by_the_probe: 7_291,
                 beaten: 623,
                 probes_beaten: 1_549,
                 at_the_answer: 3_268,

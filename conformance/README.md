@@ -927,11 +927,11 @@ Not proved: a curve that has graduated and not moved yet, which no recorded curv
 
 ### Stabble Stable Swap
 
-`tests/stabble_stable.rs`, on six pools of two tokens: USDT against USDC, the amplification ramped from 4,000 to 5,500 and the ramp over; SOL against an LST, ramped down from 75 to 15; PYUSD of Token-2022 against USDC; a coin of six decimals against SOL scaled down by two, 0.22 SOL against 15.9 million of the coin and a fee of 0.35%; 0.80 USDC against 1.3 million of a coin of six decimals; and two stocks of Token-2022, of eight and six decimals.
+`tests/stabble_stable.rs`, on six pools of two tokens and every pair of four pools of three to five: USDT against USDC, the amplification ramped from 4,000 to 5,500 and the ramp over; SOL against an LST, ramped down from 75 to 15; PYUSD of Token-2022 against USDC; a coin of six decimals against SOL scaled down by two, 0.22 SOL against 15.9 million of the coin and a fee of 0.35%; 0.80 USDC against 1.3 million of a coin of six decimals; two stocks of Token-2022, of eight and six decimals; USDC, USDT and a third dollar; two pools of four, dollars and LSTs against SOL; and five dollars, 13 to 53 of each.
 
 Also proved: every account a swap reads and names; another wallet paid, another payer; the input written where the leg says; a paused pool and a paused mint, refused by both; the invariant and the new balance turn for turn as the program's Newton's method settles them, which the compute declared counts. The tokens sit in the vault program's shared accounts, and the swap's fee share leaves to the vault's beneficiary: both programs run.
 
-Not proved: a swap on the clock while an amplification ramps (no pool of two tokens ramped when the cases were recorded; the crate's tests hold the formula); pools of three to five tokens, which the module does not open; a mint that withholds a transfer fee (`unsupported`, none recorded). No exact output (the program pins only the input). No trade decoder.
+Not proved: a swap on the clock while an amplification ramps (no recorded pool was ramping; the crate's tests hold the formula); a mint that withholds a transfer fee (`unsupported`, none recorded). No exact output (the program pins only the input). No trade decoder.
 
 | Case | Slot | What it holds |
 |---|---:|---|
@@ -941,6 +941,10 @@ Not proved: a swap on the clock while an amplification ramps (no pool of two tok
 | `stabble-stable-scaled-down` | 484,288,109 | 15,865,708 of a coin against 0.22 SOL, SOL's amounts scaled down by two, a fee of 0.35% |
 | `stabble-stable-imbalanced` | 484,290,111 | 0.80 USDC against 1,335,187 of a coin of six decimals |
 | `stabble-stable-xstocks` | 484,290,208 | two stocks of Token-2022, 0.89 and 8.38, of eight and six decimals |
+| `stabble-stable-three-tokens` | 486,094,141 | three dollars: 418 of one of Token-2022, 423 USDC, 1,885 USDT, the ramp to 6,000 over |
+| `stabble-stable-four-tokens` | 486,094,331 | four dollars, 19.54 to 70.46 of each, one of Token-2022, an amplification of 4,000 |
+| `stabble-stable-four-lsts` | 486,094,516 | 1.71 jupSOL, 1.30 JitoSOL, 1.02 mSOL and 7.12 SOL, the ramp to 16 over |
+| `stabble-stable-five-tokens` | 486,094,700 | five dollars, 12.93 to 52.57 of each, two of Token-2022, the ramp to 5,000 over |
 
 | Program | Deployed at slot | SHA-256 of the executable |
 |---|---:|---|

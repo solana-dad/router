@@ -1,5 +1,5 @@
-//! The module, from the outside: a registry's view of it and a pool of
-//! two tokens written by hand, held to the contract's checks
+//! The module, from the outside: a registry's view of it and pools of two
+//! tokens and of four written by hand, held to the contract's checks
 //! (`dad_venue::check`); and an amplification that ramps, priced at the
 //! clock, which no recorded pool did.
 
@@ -267,6 +267,72 @@ fn the_ramp_prices_at_the_clock() {
     assert_eq!(paid(&ahead), flat(100));
     assert_ne!(flat(100), flat(150));
     assert_ne!(flat(150), flat(200));
+}
+
+/// **A pool of four trades each two of its tokens**: six pairs, each found
+/// by its mints, quoted both ways on the balances of all four, and opened
+/// again as itself.
+#[test]
+fn a_pool_of_four_is_a_pool_a_pair() {
+    // Not a whole unit of the balances: a trade that only swaps two of them
+    // pays one for one whatever the others are.
+    const TRADED: u64 = 700_000_000_000;
+    let mints = [MINT_A, MINT_B, key(7), key(8)];
+    let mut d = pool_bytes(true, 100, 100, 0, 0);
+    // A few bytes more than its tokens, as some pools have.
+    d.resize(PoolState::LEN + 2 * PoolState::TOKEN_LEN + 16, 0);
+    d[PoolState::TOKENS_AT] = 4;
+    for (place, (mint, balance)) in mints.iter().zip([1u64, 3, 2, 5]).enumerate() {
+        let at = PoolState::mint_at(place);
+        d.copy_within(
+            PoolState::MINT_A_AT + 32..PoolState::MINT_A_AT + 42,
+            at + 32,
+        );
+        d[at..at + 32].copy_from_slice(mint.as_ref());
+        d[at + 42..at + 50].copy_from_slice(&(balance * 1_000_000_000_000_000).to_le_bytes());
+    }
+    let chain = chain_of(d.clone(), true)
+        .with(mints[2], TOKEN_PROGRAM, mint_bytes())
+        .with(mints[3], TOKEN_PROGRAM, mint_bytes());
+    assert_eq!(MODULE.pairs(&d), 6);
+    assert!(MODULE.names_pair(Role::Pool, &d, 6).is_none());
+    for mint in &mints {
+        let found = MODULE.scan(mint);
+        assert!(found.iter().any(|scan| scan.matches(&PROGRAM, &d)));
+    }
+    check::bytes(&MODULE, &*opened(&chain), &chain, &CLOCK).unwrap();
+    let ladder = [1, 1_000, 100_000_000, 999_999_999_999];
+    // The same pool with less of its last token.
+    let mut less = d.clone();
+    let last = PoolState::mint_at(3) + 42;
+    less[last..last + 8].copy_from_slice(&1_000_000_000_000_000u64.to_le_bytes());
+    let other = chain.clone().with(POOL, PROGRAM, less);
+    for pair in 0..6 {
+        let at = Candidate {
+            pair,
+            ..Candidate::account(POOL)
+        };
+        let pool = MODULE.open(&at, &chain).unwrap();
+        let [first, second] = MODULE.names_pair(Role::Pool, &d, pair).unwrap().mints;
+        assert_eq!(
+            (pool.pair().base.mint, pool.pair().quote.mint),
+            (first, second)
+        );
+        let again = pool.reopen(&other).unwrap().unwrap();
+        assert_eq!(again.pair(), pool.pair());
+        for (input, output) in [(first, second), (second, first)] {
+            check::spot(&*pool, &input, &ladder, Walk::WIDEST, &chain, &CLOCK).unwrap();
+            let quoted = pool
+                .quote(&query(&chain, input, TRADED, Mode::ExactIn))
+                .unwrap();
+            assert_eq!(quoted.fee_mint, output);
+            let moved = again
+                .quote(&query(&other, input, TRADED, Mode::ExactIn))
+                .unwrap();
+            assert_ne!(moved.amount, quoted.amount, "{pair}: priced on all four");
+        }
+        check::worked_out(&*pool, &ladder, &chain, &CLOCK).unwrap();
+    }
 }
 
 /// **The vault is shared**, the pool and its mints are not: one paused

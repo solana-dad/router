@@ -4,7 +4,8 @@
 //! Every recorded pool (USDT against USDC at an amplification of 5,500,
 //! SOL against an LST, PYUSD of Token-2022 against USDC, a pool whose SOL
 //! is scaled down, one of 0.80 USDC against 1.3 million of another coin,
-//! and two stocks of Token-2022) is opened by the module from the bench's
+//! two stocks of Token-2022, and each two tokens of a pool of three, two of
+//! four and one of five) is opened by the module from the bench's
 //! accounts. The module quotes, builds, and the program runs what it built
 //! with a slippage of zero: a quote one atom above what the program pays
 //! reverts, one atom below fails the comparison.
@@ -12,6 +13,7 @@
 use std::sync::Arc;
 
 use dad_conformance::bench::{wallet, WALLETS};
+use dad_conformance::pairs::held_by;
 use dad_conformance::proof::{
     a_paused_mint_is_refused, holds, names, one_atom_short, quote, recorded, request, swap,
     unaccounted, with_input,
@@ -24,11 +26,11 @@ use dad_venue_stabble_stable::{program, MODULE};
 // COUNTS
 
 const SLIPPAGE_CODE: u32 = 6000;
-const READ_NAMED: (usize, usize) = (18, 2112);
-const RAN_REFUSED: (usize, usize) = (84, 12);
-const ANOTHER_WALLET: usize = 12;
-const WRITTEN: (usize, usize) = (12, 0);
-const IMAGES: usize = 30;
+const READ_NAMED: (usize, usize) = (94, 10_912);
+const RAN_REFUSED: (usize, usize) = (434, 62);
+const ANOTHER_WALLET: usize = 62;
+const WRITTEN: (usize, usize) = (62, 0);
+const IMAGES: usize = 50;
 
 const CASES: &str = "stabble-stable-";
 
@@ -63,7 +65,21 @@ fn pool_of(case: &Case) -> Address {
     pool
 }
 
-/// The case's pool, opened from the bench as it is now.
+/// Every pair of the pool of every case, opened from a bench of its own.
+fn pools() -> Vec<(String, Case, Bench, Arc<dyn Pool>)> {
+    let mut all = Vec::new();
+    for (name, case, fresh) in recorded(CASES) {
+        for candidate in held_by(&MODULE, &case, &pool_of(&case)) {
+            let pool = MODULE
+                .open(&candidate, &fresh.chain())
+                .unwrap_or_else(|refusal| panic!("{name}: {candidate:?}: {refusal}"));
+            all.push((name.clone(), case.clone(), fresh.clone(), pool));
+        }
+    }
+    all
+}
+
+/// The case's pool of two, opened from the bench as it is now.
 fn open(bench: &Bench, case: &Case) -> Arc<dyn Pool> {
     let key = pool_of(case);
     MODULE
@@ -78,8 +94,7 @@ fn open(bench: &Bench, case: &Case) -> Arc<dyn Pool> {
 #[test]
 fn a_case_accounts_for_every_account_a_swap_reads() {
     let (mut read, mut named) = (0, 0);
-    for (name, case, fresh) in recorded(CASES) {
-        let pool = open(&fresh, &case);
+    for (name, case, fresh, pool) in pools() {
         let pair = pool.pair();
         for input in [pair.quote.mint, pair.base.mint] {
             let what = format!("{name}: {input}");
@@ -118,8 +133,7 @@ fn a_swap_pays_what_the_module_quoted_to_the_atom() {
     // The swaps that burnt more than a fifth under what their leg
     // declares, and those that burnt more than it: none.
     let mut short = Vec::new();
-    for (name, case, fresh) in recorded(CASES) {
-        let pool = open(&fresh, &case);
+    for (name, case, fresh, pool) in pools() {
         let pair = pool.pair();
         for input in [pair.quote.mint, pair.base.mint] {
             for amount in LADDER {
@@ -211,8 +225,7 @@ fn priced(bench: &Bench, pool: &dyn Pool, input: &Address) -> Option<(u64, u64)>
 #[test]
 fn a_leg_for_another_wallet_pays_that_wallet() {
     let mut paid_all = 0;
-    for (name, case, fresh) in recorded(CASES) {
-        let pool = open(&fresh, &case);
+    for (name, case, fresh, pool) in pools() {
         let pair = pool.pair();
         for input in [pair.quote.mint, pair.base.mint] {
             assert!(
@@ -261,8 +274,7 @@ fn a_leg_for_another_wallet_pays_that_wallet() {
 #[test]
 fn a_swap_another_wallet_pays_for_costs_the_trader_its_amounts_only() {
     let mut ran_all = 0;
-    for (name, case, fresh) in recorded(CASES) {
-        let pool = open(&fresh, &case);
+    for (name, case, fresh, pool) in pools() {
         let pair = pool.pair();
         for input in [pair.quote.mint, pair.base.mint] {
             let Some((amount, pays)) = priced(&fresh, &*pool, &input) else {
@@ -297,8 +309,7 @@ fn a_swap_another_wallet_pays_for_costs_the_trader_its_amounts_only() {
 #[test]
 fn another_amount_written_where_the_leg_says_is_the_amount_traded() {
     let (mut ran_all, mut no_price) = (0, 0);
-    for (name, case, fresh) in recorded(CASES) {
-        let pool = open(&fresh, &case);
+    for (name, case, fresh, pool) in pools() {
         let pair = pool.pair();
         for (input, built_for, written) in [
             (pair.quote.mint, 10_000_000u64, 3_333_333u64),
@@ -352,15 +363,14 @@ fn another_amount_written_where_the_leg_says_is_the_amount_traded() {
 #[test]
 fn a_paused_pool_is_refused_by_both() {
     let mut refused = 0;
-    for (name, case, fresh) in recorded(CASES) {
-        let pool = open(&fresh, &case);
+    for (name, _, fresh, pool) in pools() {
         let pair = pool.pair();
         let mut paused = fresh.clone();
         let mut account = paused.account(&pool.key()).unwrap();
         account.data[PoolState::ACTIVE_AT] = 0;
         assert_eq!(MODULE.trading(Role::Pool, &account.data), Some(false));
         paused.svm.set_account(pool.key(), account).unwrap();
-        let stopped = open(&paused, &case);
+        let stopped = pool.reopen(&paused.chain()).unwrap().unwrap();
         for input in [pair.quote.mint, pair.base.mint] {
             let what = format!("{name}: paused, {input} in");
             assert!(

@@ -62,6 +62,8 @@ follow [semantic versioning](https://semver.org/).
   are posted every five.
 - `venues/perena` quotes the pools of three coins, each of their pairs a
   pool of its own: USDC, USDT and PYUSD.
+- `venues/stabble-stable` quotes the pools of three to five tokens too, each
+  of their pairs a pool of its own, priced on the balances of all of them.
 - A protocol module, experimental: `venues/m-swap`, the dollars backed by
   M0's M (Wrapped M, USDK, USDKY, USDSF and USD.infra), swapped one for
   another at what each is worth, with no fee. Exact in and exact out, both
