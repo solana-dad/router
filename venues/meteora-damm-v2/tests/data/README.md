@@ -28,8 +28,9 @@ bench's cases, copied as that bench recorded them.
 it when it was read (`BnC3GXLYsRT7K9TKrSQ3kpk1Czq22mAAh4XHdaN5cqwW`, slot
 486,296,000, its liquidity taken out by then): its liquidity, its price and
 the amounts it tracks (offsets 360, 456, 680 and 688) are those the pool's
-own events state before the swap of slot 486,233,525, which
-`crates/modules/tests/calls.rs` judges against the transaction recorded.
+own events state before the swap of slot 486,233,525. Its transaction names
+other modules, so it is in `conformance/transactions/meteora-damm-v2/`, and
+`crates/modules/tests/calls.rs` judges the one on the other.
 
 A mint is `mint-<its address>.bin`, once for every pool that has it.
 `cases.in` lists each pool with its mints and says which token program owns
