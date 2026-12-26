@@ -863,8 +863,9 @@ fn sets(guard: &Guard, venues: usize, tokens: &[Address], stop: bool) -> Guarded
 }
 
 impl Verify {
-    /// Its reds and warnings.
-    fn say(&self, view: &mut ReadyView) {
+    /// Its reds and warnings; `lacks` says why the venue at a place is not
+    /// back on this router's own proof, where one is looked for.
+    fn say(&self, view: &mut ReadyView, lacks: impl Fn(usize) -> Option<String>) {
         view.reds.extend(self.programs_unread());
         if let Some(why) = self.accept_file.as_ref().and_then(|f| f.unread()) {
             view.warnings.push(Said {
@@ -887,10 +888,11 @@ impl Verify {
             };
             let detail = said_of(&u, "the code");
             if held.held_out.has(ix) {
+                let lacks = lacks(at).map_or(String::new(), |why| format!("; {why}"));
                 view.warnings.push(Said {
                     code: Warning::HeldOut,
                     name: Some(name.to_string()),
-                    detail: format!("held out of routes: {detail}"),
+                    detail: format!("held out of routes: {detail}{lacks}"),
                 });
             }
             view.warnings.push(Said {
@@ -1003,8 +1005,8 @@ impl Task for Verify {
         self.follow.written(write, Origin::Feed);
     }
 
-    fn said(&self, _ctx: &Ctx, view: &mut ReadyView) {
-        self.say(view);
+    fn said(&self, ctx: &Ctx, view: &mut ReadyView) {
+        self.say(view, |place| ctx.tasks.trial.lacks(ctx, place));
     }
 
     fn report(&self, _ctx: &Ctx, out: &mut dyn Report) {
@@ -1449,7 +1451,7 @@ mod tests {
         assert_eq!(held.held_out, VenueSet::NONE);
         assert_eq!(held.unverified, VenueSet::NONE.with(KIT));
         let mut view = ReadyView::default();
-        task.say(&mut view);
+        task.say(&mut view, |_| None);
         assert!(view.ready());
         let warned: Vec<_> = view
             .warnings
@@ -1485,7 +1487,7 @@ mod tests {
         task.follow.hash_waiting();
         assert_eq!(task.held().held_out, VenueSet::NONE.with(KIT));
         let mut view = ReadyView::default();
-        task.say(&mut view);
+        task.say(&mut view, |_| None);
         assert!(view.ready());
         let warned: Vec<_> = view
             .warnings
@@ -1731,7 +1733,7 @@ mod tests {
             .unwrap();
         let said = |task: &Verify| {
             let mut view = ReadyView::default();
-            task.say(&mut view);
+            task.say(&mut view, |_| None);
             view
         };
         let red = |view: &ReadyView| {
@@ -1810,7 +1812,7 @@ mod tests {
 
     fn reds(task: &Verify) -> Vec<(Code, String)> {
         let mut view = ReadyView::default();
-        task.say(&mut view);
+        task.say(&mut view, |_| None);
         view.reds
             .iter()
             .map(|r| (r.code, r.detail.clone()))
@@ -1864,7 +1866,7 @@ mod tests {
         assert!(reds(&task).is_empty(), "{:?}", reds(&task));
         assert_eq!(task.guarded().held_tokens, vec![unread]);
         let mut view = ReadyView::default();
-        task.say(&mut view);
+        task.say(&mut view, |_| None);
         assert!(view.warnings.iter().any(|s| {
             s.code == Warning::HeldOut && s.name.as_deref() == Some(token_name(&unread))
         }));
@@ -1898,7 +1900,7 @@ mod tests {
         assert!(reds(&task).is_empty(), "{:?}", reds(&task));
         assert_eq!(task.guarded().held_tokens, vec![upgraded]);
         let mut view = ReadyView::default();
-        task.say(&mut view);
+        task.say(&mut view, |_| None);
         assert!(view.warnings.iter().any(|s| {
             s.code == Warning::Unverified && s.name.as_deref() == Some(token_name(&upgraded))
         }));

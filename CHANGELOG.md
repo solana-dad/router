@@ -67,6 +67,12 @@ follow [semantic versioning](https://semver.org/).
 - `venues/stabble-weighted` quotes the pools of three and four tokens too,
   each of their pairs a pool of its own, and the pools of two whose account
   is longer than the usual one.
+- The decoders of `venues/byreal` and `venues/pancakeswap` read the swaps of
+  a transaction that holds its logs. Their programs' events end at the tick,
+  with no fees after it, and the reading borrowed from Raydium CLMM wanted
+  those: every such swap was `layout`. `SwapEvent` holds `fees`, `None` where
+  the event states none, in the place of `fee_0` and `fee_1`. Byreal's
+  `swap_v3_dyn` is read too (`Decoder::with_swaps`).
 - A protocol module, experimental: `venues/m-swap`, the dollars backed by
   M0's M (Wrapped M, USDK, USDKY, USDSF and USD.infra), swapped one for
   another at what each is worth, with no fee. Exact in and exact out, both
@@ -430,6 +436,9 @@ follow [semantic versioning](https://semver.org/).
   "not offered" to each one, whatever the node could do, so under
   `verify.own_proof` no pool of a venue held out was ever proved, and none
   came back by itself. A router that embeds its reader was not touched.
+- `held_out:<venue>` says in its detail what the router's own proof still
+  lacks: the fills priced of those asked for, the swap of ours that fails
+  and why, the node that simulates none, or why the build was refused.
 - A leg through a build no list names is declared a quarter and 5,000
   compute units more than its model says, under `verify.on_unverified =
   warn` too: an upgrade can cost more than the build the model was

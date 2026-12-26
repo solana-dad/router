@@ -62,6 +62,7 @@ venues/sanctum-infinity/src/program.rs  # its calculators read the pools of the 
 venues/saros/Cargo.toml           # the module states the implementation it is built on
 venues/saros/src/lib.rs           # the shared implementation and an example deploy
 venues/saros-dlmm/              # its own name holds another module's
+venues/stabble-clmm/tests/data/tx/4956ed35be57900b9f233d7128c26396ecd595171b0ce317e49a004ce1166b6f.dadtx  # a recorded transaction: it names the programs it calls (a route through two venues)
 venues/stabble-stable/tests/data/tx/e7c979626cb3e4cc7295288bee7653759686a80bbf9f313d8f0f933866acda43.dadtx  # a recorded transaction: it names the programs it calls (a route through three venues)
 venues/stabble-weighted/tests/data/tx/f6c17308f3cd3598d3f6c0530758198603bfe6da256707cced66a4a2d8ac1c5c.dadtx  # a recorded transaction: it names the programs it calls (a route through two venues)
 venues/stepn/Cargo.toml           # the module states the implementation it is built on

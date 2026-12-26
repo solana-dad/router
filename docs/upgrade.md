@@ -171,7 +171,11 @@ knowing why. A pool nobody trades waits for its first trade. The rest of
 the venue waits for no one: pools come in as they are shown, until a list
 names the build and the venue is served whole.
 
-While it lasts, `/ready` warns `own_proof:<venue>` with the pools in, each
+Until it is back, `/ready` says in the detail of `held_out:<venue>` what is
+missing: the fills priced of those asked for, the swaps of ours that fail
+and why, the node where it simulates none.
+
+Once it is, `/ready` warns `own_proof:<venue>` with the pools in, each
 step through the venue says `unverified: true`, and each leg is declared a
 quarter and 5,000 compute units more than its model says, for the model
 was measured on the build before.

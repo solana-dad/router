@@ -69,8 +69,14 @@
 //! balance where the transaction lists one.
 //!
 //! The bytes are read as the program writes them, little-endian, field by
-//! field; an event the program has since made longer reads the same, and
-//! one shorter than today's [`SwapEvent`] does not read.
+//! field; an event the program has since made longer reads the same. The
+//! programs built from this one before a [`SwapEvent`] stated its fees
+//! write one that ends at its tick: it reads, with no fee said. One cut
+//! anywhere else does not.
+//!
+//! **A program built from this one** can have swaps of its own, of the
+//! accounts of `swap_v2`: its [`Decoder`] is told their first bytes
+//! ([`Decoder::with_swaps`]).
 
 use dad_decode::walk::{NATIVE_DECIMALS, NATIVE_MINT, TOKEN_2022_PROGRAM};
 use dad_decode::{
@@ -87,6 +93,8 @@ pub struct Decoder {
     identity: &'static Identity,
     /// The program its calls are of: the identity's first.
     program: Address,
+    /// The first bytes of its own swaps, of the accounts of `swap_v2`.
+    swaps: &'static [[u8; 8]],
 }
 
 impl Decoder {
@@ -95,6 +103,22 @@ impl Decoder {
         Decoder {
             identity,
             program: identity.programs[0],
+            swaps: &[],
+        }
+    }
+
+    /// The same, which reads as `swap_v2` the instructions that begin with
+    /// `swaps`: those a program built from this one added.
+    pub const fn with_swaps(self, swaps: &'static [[u8; 8]]) -> Decoder {
+        Decoder { swaps, ..self }
+    }
+
+    /// The layout of an instruction of its program.
+    fn layout(&self, data: &[u8]) -> Option<Layout> {
+        let own = |disc: &[u8; 8]| data.starts_with(disc);
+        match self.swaps.iter().any(own) {
+            true => Some(Layout::Swap { v2: true }),
+            false => Layout::of(data),
         }
     }
 }
@@ -218,7 +242,7 @@ impl Decode for Decoder {
     }
 
     fn decode(&self, call: CallAt, cx: &Cx<'_>, out: &mut Records) -> Result<(), Undecoded> {
-        match cx.data(call).and_then(Layout::of) {
+        match cx.data(call).and_then(|data| self.layout(data)) {
             None => Ok(()),
             Some(Layout::Swap { v2 }) => swap(self.program, call, cx, v2, out),
             Some(Layout::Router) => router(self.program, call, cx, out),
@@ -327,14 +351,16 @@ pub struct SwapEvent {
     pub liquidity: u128,
     pub tick: i32,
     /// The trade fee in atoms of token 0 and of token 1: one of the two is
-    /// none, the other in the mint the pool takes it in.
-    pub fee_0: u64,
-    pub fee_1: u64,
+    /// none, the other in the mint the pool takes it in. `None` where the
+    /// event does not state it, as those of the programs built from this
+    /// one before it did.
+    pub fees: Option<[u64; 2]>,
 }
 
 impl SwapEvent {
     /// The event's payload past its discriminator; `None` where it ends
-    /// before its last field, or its way is neither 0 nor 1.
+    /// before its tick, or between its tick and the end of its fees, or its
+    /// way is neither 0 nor 1.
     pub fn read(p: &[u8]) -> Option<SwapEvent> {
         let mut f = Fields { p, at: 0 };
         Some(SwapEvent {
@@ -350,8 +376,10 @@ impl SwapEvent {
             sqrt_price_x64: f.u128()?,
             liquidity: f.u128()?,
             tick: f.i32()?,
-            fee_0: f.u64()?,
-            fee_1: f.u64()?,
+            fees: match f.at == p.len() {
+                true => None,
+                false => Some([f.u64()?, f.u64()?]),
+            },
         })
     }
 
@@ -647,10 +675,12 @@ fn leg(
     Ok(())
 }
 
-/// A swap's fee: the trade fee, in the mint it was taken in.
+/// A swap's fee: the trade fee, in the mint it was taken in; none where the
+/// event states none.
 fn fees(e: &SwapEvent, [mint_0, mint_1]: [Address; 2]) -> FeeList {
     let mut list = FeeList::new();
-    for (mint, atoms) in [(mint_0, e.fee_0), (mint_1, e.fee_1)] {
+    let [fee_0, fee_1] = e.fees.unwrap_or_default();
+    for (mint, atoms) in [(mint_0, fee_0), (mint_1, fee_1)] {
         if atoms > 0 {
             // Two fit: a list holds four.
             let _ = list.push(Fee {

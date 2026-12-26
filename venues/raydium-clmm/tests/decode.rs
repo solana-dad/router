@@ -601,6 +601,33 @@ fn an_event_that_does_not_agree_with_its_call_is_refused() {
     let _ = program_calls(&buf);
 }
 
+/// **An event that ends at its tick is read, with no fee said**: what the
+/// programs built from this one before it stated its fees write. One that
+/// ends between the two is `layout`.
+#[test]
+fn an_event_that_states_no_fee_reads_without_one() {
+    let buf = read(tx::SWAP_V2);
+    let legs = |buf: &TxBuf| {
+        let mut out = Vec::new();
+        decoded(buf, |d, _| out = d.legs().to_vec());
+        out
+    };
+    let [whole] = legs(&buf)[..] else {
+        panic!("one leg");
+    };
+    assert!(!whole.fees.is_empty());
+    let shorter = |by: usize| edit_event(&buf, 0, |p| p.truncate(205 + 16 - by));
+    let [short] = legs(&shorter(16))[..] else {
+        panic!("one leg");
+    };
+    assert!(short.fees.is_empty());
+    let fees = whole.fees;
+    assert_eq!(dad_decode::Leg { fees, ..short }, whole);
+    for by in [1, 8, 15, 17] {
+        assert_eq!(refusals(&shorter(by)), [Undecoded::Layout], "{by}");
+    }
+}
+
 /// `buf` with the amount of the `n`-th token transfer under the program's
 /// swap calls (counted from 0) changed by `by`.
 fn edit_transfer(buf: &TxBuf, n: usize, by: i64) -> TxBuf {
