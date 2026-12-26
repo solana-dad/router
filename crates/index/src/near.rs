@@ -648,7 +648,8 @@ impl Graph {
             let at = ids.partition_point(|id| *id < from);
             ids.rotate_left(at);
         }
-        let mut ran_out = false;
+        // Where the slot's time was out before, the turn is given already.
+        let mut ran_out = before >= most;
         let mut republished: BTreeSet<MintId> = BTreeSet::new();
         for id in ids {
             let Some(mut book) = self.books.remove(&id) else {
