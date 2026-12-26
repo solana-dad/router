@@ -106,6 +106,8 @@ jobs:
         if: matrix.part == 'programs' && runner.environment == 'github-hosted'
         env:
           DAD_CONFORMANCE_RPC: https://api.mainnet-beta.solana.com
+          # It waits for the network: optimizing it takes longer than it runs.
+          CARGO_PROFILE_DEV_OPT_LEVEL: 0
         run: cargo run --locked --manifest-path conformance/Cargo.toml --bin fetch
 
       # The proofs do not wait for the chain: they run on the builds the
