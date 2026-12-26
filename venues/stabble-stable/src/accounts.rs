@@ -4,8 +4,8 @@
 //! A stabble stable-swap pool (Anchor account `Pool`) keeps its tokens'
 //! balances itself, scaled to nine decimals: the tokens sit in the token
 //! accounts of a vault many pools share, and a swap is priced on the
-//! pool's own numbers. The module prices pools of two tokens; a pool of
-//! three to five is not opened.
+//! pool's own numbers. A pool of three to five tokens trades each two of
+//! them, on the balances of all: each two is a pair of the pool.
 //!
 //! The vault (Anchor account `Vault`, of stabble's vault program) names
 //! the address the pool program withdraws as, the bump of the address the
@@ -89,8 +89,14 @@ pub struct PoolState {
     pub amp: Amp,
     /// The swap fee, in billionths of what the curve pays.
     pub fee: u64,
+    /// The pair's two tokens, and their places in the pool's list.
     pub a: Token,
     pub b: Token,
+    pub places: [u8; 2],
+    /// What the pool has of every token of its list, scaled, in its
+    /// order; zero past the last.
+    all: [u64; PoolState::MOST],
+    count: u8,
 }
 
 impl PoolState {
@@ -107,11 +113,24 @@ impl PoolState {
     pub const TOKEN_LEN: usize = 50;
     pub const MINT_A_AT: usize = PoolState::TOKENS_AT + 4;
     pub const MINT_B_AT: usize = PoolState::MINT_A_AT + PoolState::TOKEN_LEN;
+    /// The most tokens a pool has.
+    pub const MOST: usize = 5;
     /// The account of a pool of two tokens: what the program allocates
-    /// for its list, its pending owner and its supply cap.
+    /// for its list, its pending owner and its supply cap. One of more is
+    /// longer by each token, and some by a few bytes that say nothing.
     pub const LEN: usize = 288;
     /// The program's amplification is a factor times this.
     pub const AMP_PRECISION: u64 = 1_000;
+
+    /// Where the mint of the token at `place` sits.
+    pub const fn mint_at(place: usize) -> usize {
+        PoolState::MINT_A_AT + PoolState::TOKEN_LEN * place
+    }
+
+    /// What the pool has of every token, scaled, in its order.
+    pub fn balances(&self) -> &[u64] {
+        &self.all[..usize::from(self.count)]
+    }
 
     fn token(d: &[u8], at: usize) -> Option<Token> {
         Some(Token {
@@ -123,15 +142,37 @@ impl PoolState {
         })
     }
 
-    /// The pool of two tokens in `d`, or `None` where the bytes are not
-    /// one: another discriminator or length, a list of another count, a
-    /// flag that is not one, a factor of zero.
-    pub fn decode(d: &[u8]) -> Option<PoolState> {
-        if d.len() != PoolState::LEN || d.get(..8)? != PREFIX {
+    /// How many tokens the pool of `d` has, two to five. `None` where the
+    /// bytes are not one: another discriminator, a list of another count,
+    /// an account too short for it.
+    fn count(d: &[u8]) -> Option<usize> {
+        if d.get(..8)? != PREFIX {
             return None;
         }
-        if u32_at(d, PoolState::TOKENS_AT)? != 2 {
-            return None;
+        let count = usize::try_from(u32_at(d, PoolState::TOKENS_AT)?).ok()?;
+        let least = PoolState::LEN + PoolState::TOKEN_LEN * count.checked_sub(2)?;
+        (count <= PoolState::MOST && d.len() >= least).then_some(count)
+    }
+
+    /// How many pairs the tokens make: one of two, ten of five. `None`
+    /// where the bytes are no pool.
+    pub fn pairs(d: &[u8]) -> Option<u16> {
+        PoolState::count(d).map(|n| (n * (n - 1) / 2) as u16)
+    }
+
+    /// The pool in `d` on one of its pairs: the first token with each
+    /// after it, then the second with each after it, and so on. `None`
+    /// where the bytes are no pool, or it has no such pair, a flag is not
+    /// one or a factor is zero.
+    pub fn decode(d: &[u8], pair: u16) -> Option<PoolState> {
+        let count = PoolState::count(d)?;
+        let places = (0..count)
+            .flat_map(|a| (a + 1..count).map(move |b| [a, b]))
+            .nth(usize::from(pair))?;
+        let token = |place| PoolState::token(d, PoolState::mint_at(place));
+        let mut all = [0; PoolState::MOST];
+        for (place, balance) in all.iter_mut().enumerate().take(count) {
+            *balance = token(place)?.balance;
         }
         let amp = |at| u16_at(d, at).map(|f| u64::from(f) * PoolState::AMP_PRECISION);
         let state = PoolState {
@@ -144,8 +185,11 @@ impl PoolState {
                 stop: i64_at(d, PoolState::RAMP_STOP_AT)?,
             },
             fee: u64_at(d, PoolState::FEE_AT)?,
-            a: PoolState::token(d, PoolState::MINT_A_AT)?,
-            b: PoolState::token(d, PoolState::MINT_B_AT)?,
+            a: token(places[0])?,
+            b: token(places[1])?,
+            places: places.map(|place| place as u8),
+            all,
+            count: count as u8,
         };
         (state.a.factor != 0 && state.b.factor != 0).then_some(state)
     }
@@ -216,7 +260,10 @@ mod tests {
     /// The fields sit where the IDL's Borsh layout puts them.
     #[test]
     fn a_pool_of_two_reads_its_fields() {
-        let state = PoolState::decode(&pool()).unwrap();
+        let state = PoolState::decode(&pool(), 0).unwrap();
+        assert_eq!(state.balances(), [7, 8]);
+        assert_eq!(PoolState::pairs(&pool()), Some(1));
+        assert_eq!(PoolState::decode(&pool(), 1), None);
         assert_eq!(state.vault, Address::new_from_array([9; 32]));
         assert!(state.active);
         assert_eq!((state.amp.initial, state.amp.target), (50_000, 60_000));
@@ -229,23 +276,60 @@ mod tests {
         );
     }
 
-    /// Another count of tokens, length, discriminator, flag or a factor of
-    /// zero is no pool.
+    /// A pool of four reads each two of its tokens as a pair, in its
+    /// list's order, with the balances of all four.
     #[test]
-    fn what_is_not_a_pool_of_two_is_not_opened() {
+    fn a_pool_of_four_reads_each_of_its_pairs() {
+        let mut d = pool();
+        d.resize(PoolState::LEN + 2 * PoolState::TOKEN_LEN + 16, 0);
+        d[PoolState::TOKENS_AT] = 4;
+        for place in 0..4usize {
+            let at = PoolState::mint_at(place);
+            d.copy_within(
+                PoolState::MINT_A_AT + 32..PoolState::MINT_A_AT + 42,
+                at + 32,
+            );
+            d[at..at + 32].fill(place as u8 + 1);
+            d[at + 42..at + 50].copy_from_slice(&(place as u64 + 7).to_le_bytes());
+        }
+        assert_eq!(PoolState::pairs(&d), Some(6));
+        let places = [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]];
+        for (pair, places) in places.into_iter().enumerate() {
+            let state = PoolState::decode(&d, pair as u16).unwrap();
+            assert_eq!(state.places, places);
+            assert_eq!(state.balances(), [7, 8, 9, 10]);
+            for (token, place) in [state.a, state.b].iter().zip(places) {
+                assert_eq!(token.mint, Address::new_from_array([place + 1; 32]));
+                assert_eq!(token.balance, u64::from(place) + 7);
+            }
+        }
+        assert_eq!(PoolState::decode(&d, 6), None);
+    }
+
+    /// Another count of tokens, an account too short for them, another
+    /// discriminator, a flag that is not one or a factor of zero is no
+    /// pool.
+    #[test]
+    fn what_is_not_a_pool_is_not_opened() {
+        let mut long = pool();
+        long.resize(1_000, 0);
+        for count in [0, 1, 6] {
+            long[PoolState::TOKENS_AT] = count;
+            assert_eq!(PoolState::decode(&long, 0), None, "{count}");
+        }
         let mut three = pool();
         three[PoolState::TOKENS_AT] = 3;
-        assert_eq!(PoolState::decode(&three), None);
-        assert_eq!(PoolState::decode(&pool()[..PoolState::LEN - 1]), None);
+        assert_eq!(PoolState::decode(&three, 0), None);
+        assert_eq!(PoolState::decode(&pool()[..PoolState::LEN - 1], 0), None);
         let mut other = pool();
         other[0] ^= 1;
-        assert_eq!(PoolState::decode(&other), None);
+        assert_eq!(PoolState::decode(&other, 0), None);
         let mut flag = pool();
         flag[PoolState::ACTIVE_AT] = 2;
-        assert_eq!(PoolState::decode(&flag), None);
+        assert_eq!(PoolState::decode(&flag, 0), None);
         let mut zero = pool();
         zero[PoolState::MINT_B_AT + 34..PoolState::MINT_B_AT + 42].fill(0);
-        assert_eq!(PoolState::decode(&zero), None);
+        assert_eq!(PoolState::decode(&zero, 0), None);
     }
 
     /// The vault's fields, past its admin.

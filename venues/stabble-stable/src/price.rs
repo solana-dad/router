@@ -11,7 +11,7 @@
 
 use dad_num::U256;
 
-use crate::accounts::{Amp, Token};
+use crate::accounts::{Amp, PoolState, Token};
 
 /// The most turns each of Newton's loops takes; the program fails where
 /// one has not settled by then.
@@ -24,9 +24,6 @@ const AMP_PRECISION: u64 = 1_000;
 const INVARIANT_SETTLED: u64 = 100;
 /// How far apart two turns of a balance may be and have settled.
 const BALANCE_SETTLED: u64 = 1;
-/// The tokens of the pools the module prices.
-const N: u64 = 2;
-
 /// **The amplification at `now`** (`get_amplification`): `initial` up to
 /// the ramp's start, `target` from its stop on, and between, `initial`
 /// moved towards `target` by the share of the ramp's time gone in whole
@@ -120,33 +117,34 @@ pub struct Invariant {
 }
 
 /// **The invariant `D` of `balances` at amplification `amp`**
-/// (`calc_invariant`): from their sum `S`, `P = ⌊⌊D · D / 2b₀⌋ · D /
-/// 2b₁⌋` and `D ← ⌊(⌊2amp · S / 1000⌋ + 2P) · D / (⌊(2amp − 1000) · D /
-/// 1000⌋ + 3P)⌋`, until it moves by a hundred at most. The order of the
+/// (`calc_invariant`): of `n` tokens, from their sum `S`, `P` is `D`
+/// times `D / n·b` for each balance `b`, each step rounded down, and `D ←
+/// ⌊(⌊n·amp · S / 1000⌋ + n·P) · D / (⌊(n·amp − 1000) · D / 1000⌋ + (n +
+/// 1)·P)⌋`, until it moves by a hundred at most. The order of the
 /// balances matters: the program floors each division in the pool's
 /// order. `None` where the program fails: no settling in [`TURNS`]
 /// turns, a turn past a u64, or its arithmetic past its bounds.
-pub fn invariant(amp: u64, balances: [u64; 2]) -> Option<Invariant> {
-    let sum = balances[0].checked_add(balances[1])?;
+pub fn invariant(amp: u64, balances: &[u64]) -> Option<Invariant> {
+    let n = u64::try_from(balances.len()).ok()?;
+    let sum = (balances.iter()).try_fold(0u64, |sum, b| sum.checked_add(*b))?;
     if sum == 0 {
         return Some(Invariant { d: 0, turns: 0 });
     }
-    let ann = amp.checked_mul(N)?;
-    let times = [balances[0].checked_mul(N)?, balances[1].checked_mul(N)?];
+    let ann = amp.checked_mul(n)?;
     let precision = wide(AMP_PRECISION);
     let leverage = mul_div(wide(ann), wide(sum), precision, false)?;
     let less_one = wide(ann.checked_sub(AMP_PRECISION)?);
     let mut d = wide(sum);
     for turn in 1..=TURNS {
         let mut p = d;
-        for t in times {
-            p = mul_div(p, d, wide(t), false)?;
+        for b in balances {
+            p = mul_div(p, d, wide(b.checked_mul(n)?), false)?;
         }
         let before = d;
-        let numerator = add(leverage, mul(p, wide(N))?)?;
+        let numerator = add(leverage, mul(p, wide(n))?)?;
         let denominator = add(
             mul_div(less_one, d, precision, false)?,
-            mul(wide(N + 1), p)?,
+            mul(wide(n + 1), p)?,
         )?;
         d = mul_div(numerator, d, denominator, false)?;
         let (now, before) = (word(d)?, word(before)?);
@@ -162,19 +160,23 @@ pub fn invariant(amp: u64, balances: [u64; 2]) -> Option<Invariant> {
 
 /// **The balance of the token at `at` that keeps `d` with the others at
 /// `balances`** (`get_token_balance_given_invariant_n_all_other_balances`):
-/// `P` the product of every balance times two over `d` (that one's
-/// included), `c = ⌈d² · 1000 / (2amp · P)⌉ · balances[at]`, `b = ⌊d ·
-/// 1000 / 2amp⌋ + S − balances[at]`, and from `⌈(d² + c) / (d + b)⌉`, `y
+/// of `n` tokens, `P` the product of every balance times `n` over `d`
+/// (that one's included), `c = ⌈d² · 1000 / (n·amp · P)⌉ · balances[at]`,
+/// `b = ⌊d · 1000 / n·amp⌋ + S − balances[at]`, and from `⌈(d² + c) / (d + b)⌉`, `y
 /// ← ⌈(y² + c) / (2y + b − d)⌉` until it moves by one at most. With the
 /// turns. `None` where the program fails.
-pub fn balance(amp: u64, balances: [u64; 2], d: u64, at: usize) -> Option<(u64, u16)> {
+pub fn balance(amp: u64, balances: &[u64], d: u64, at: usize) -> Option<(u64, u16)> {
+    let n = u64::try_from(balances.len()).ok()?;
     let own = *balances.get(at)?;
-    let ann = wide(amp.checked_mul(N)?);
+    let ann = wide(amp.checked_mul(n)?);
     let dd = wide(d);
-    let mut sum = balances[0];
-    let mut p = wide(balances[0].checked_mul(N)?);
-    p = mul_div(p, wide(balances[1].checked_mul(N)?), dd, false)?;
-    sum = sum.checked_add(balances[1])?;
+    let (first, others) = balances.split_first()?;
+    let mut sum = *first;
+    let mut p = wide(first.checked_mul(n)?);
+    for b in others {
+        p = mul_div(p, wide(b.checked_mul(n)?), dd, false)?;
+        sum = sum.checked_add(*b)?;
+    }
     let sum = wide(sum.saturating_sub(own));
     let precision = wide(AMP_PRECISION);
     let d2 = mul(dd, dd)?;
@@ -235,23 +237,15 @@ pub struct Swapped {
     pub y_turns: u16,
 }
 
-/// **The sides of a swap**: the pool's two tokens, which one goes in, and
-/// the balances the program prices on.
+/// **The sides of a swap**: the token that goes in and the one that comes
+/// out, their places in the pool's list, and what the pool has of every
+/// token, which the program prices on.
 #[derive(Debug, Clone, Copy)]
 pub struct Sides<'a> {
-    pub tokens: [&'a Token; 2],
-    /// The place of the input in the pool's list.
-    pub input: usize,
-}
-
-impl Sides<'_> {
-    pub fn balances(&self) -> [u64; 2] {
-        [self.tokens[0].balance, self.tokens[1].balance]
-    }
-
-    fn output(&self) -> usize {
-        1 - self.input
-    }
+    pub gives: &'a Token,
+    pub receives: &'a Token,
+    pub places: [usize; 2],
+    pub balances: &'a [u64],
 }
 
 /// **What `amount` in pays** (`get_swap_result`), on the invariant `d`
@@ -266,18 +260,21 @@ pub fn exact_in(
     d: &Invariant,
     fee: u64,
 ) -> Option<Swapped> {
-    let (i, o) = (sides.input, sides.output());
-    let wrapped = wrap(amount, sides.tokens[i])?;
-    let mut balances = sides.balances();
-    let own = balances[o];
-    balances[i] = balances[i].checked_add(wrapped)?;
-    let (y, turns) = balance(amp, balances, d.d, o)?;
+    let [i, o] = sides.places;
+    let wrapped = wrap(amount, sides.gives)?;
+    let mut after = [0; PoolState::MOST];
+    let after = after.get_mut(..sides.balances.len())?;
+    after.copy_from_slice(sides.balances);
+    let own = *after.get(o)?;
+    let paid_in = after.get_mut(i)?;
+    *paid_in = paid_in.checked_add(wrapped)?;
+    let (y, turns) = balance(amp, after, d.d, o)?;
     let fall = own.checked_sub(y)?.checked_sub(1)?;
     let paid = mul_down(fall, ONE.saturating_sub(fee))?;
     let kept = fall.checked_sub(paid)?;
     Some(Swapped {
-        out: unwrap(paid, sides.tokens[o])?,
-        fee: unwrap(kept, sides.tokens[o])?,
+        out: unwrap(paid, sides.receives)?,
+        fee: unwrap(kept, sides.receives)?,
         d_turns: d.turns,
         y_turns: turns,
     })
@@ -286,24 +283,27 @@ pub fn exact_in(
 /// **The curve's slope where it stands**, in the pool's nine decimals,
 /// as a fraction over 2⁶⁴ rounded up: of the output's balance `y` an
 /// atom of the input's `x` takes `(q + y) / (q + x)` as an amount goes
-/// to nothing, `q = 4 · ann · (x · y)² / d³` with `ann = 2amp / 1000`.
-/// `q` in 64 fractional bits, rounded up in the numerator and down in
-/// the denominator, so that the fraction is never under the slope.
-fn slope_q64(amp: u64, x: u64, y: u64, d: u64) -> Option<U256> {
+/// to nothing, `q = ann · x · y / d` times `n·b / d` for each balance `b`
+/// of the `n`, with `ann = n·amp / 1000`. `q` in 64 fractional bits,
+/// rounded up in the numerator and down in the denominator, so that the
+/// fraction is never under the slope.
+fn slope_q64(amp: u64, x: u64, y: u64, balances: &[u64], d: u64) -> Option<U256> {
     if d == 0 {
         return None;
     }
-    let ann4 = u128::from(amp).checked_mul(8)?;
-    let t = u128::from(x).checked_mul(u128::from(y))?;
-    let t2 = U256::mul(t, t);
+    let n = balances.len() as u128;
+    let ann = u128::from(amp).checked_mul(n)?;
+    let xy = U256::from(u128::from(x).checked_mul(u128::from(y))?).scale(ann)?;
     let (dd, d_thousand) = (
         wide(d),
         U256::from(u128::from(d) * u128::from(AMP_PRECISION)),
     );
     let q = |up: bool| -> Option<U256> {
-        let a = t2.div_round(&dd, up)?.scale(ann4)?;
-        let b = a.div_round(&dd, up)?.checked_shl64()?;
-        b.div_round(&d_thousand, up)
+        let mut q = xy;
+        for b in balances {
+            q = q.scale(u128::from(*b) * n)?.div_round(&dd, up)?;
+        }
+        q.checked_shl64()?.div_round(&d_thousand, up)
     };
     let numerator = q(true)?.checked_add(&wide(y).checked_shl64()?)?;
     let denominator = q(false)?.checked_add(&wide(x).checked_shl64()?)?;
@@ -328,15 +328,13 @@ pub fn at_spot(
     fee: u64,
     exact_in: bool,
 ) -> Option<u64> {
-    let (i, o) = (sides.input, sides.output());
-    let balances = sides.balances();
-    let (x, y) = (balances[i], balances[o]);
+    let (tin, tout) = (sides.gives, sides.receives);
+    let (x, y) = (tin.balance, tout.balance);
     if x == 0 || y == 0 || fee >= ONE {
         return None;
     }
     let left = u128::from(ONE - fee);
-    let slope = slope_q64(amp, x, y, d)?;
-    let (tin, tout) = (sides.tokens[i], sides.tokens[o]);
+    let slope = slope_q64(amp, x, y, sides.balances, d)?;
     // The rate in the tokens' own atoms: `w_in / w_out`, as a multiplier
     // and a divisor.
     let factor = |t: &Token| u128::from(t.factor);
@@ -416,25 +414,54 @@ mod tests {
     /// sixty million in nine decimals.
     #[test]
     fn the_invariant_is_the_librarys() {
-        let d = invariant(5_000_000, [40_000_000_000_000_000, 60_000_000_000_000_000]).unwrap();
+        let d = invariant(5_000_000, &[40_000_000_000_000_000, 60_000_000_000_000_000]).unwrap();
         assert_eq!(d.d, 99_999_583_421_855_646);
     }
 
-    /// A balanced pool pays about one for one less the fee.
+    /// A balanced pool pays about one for one less the fee, of two tokens
+    /// or of five.
     #[test]
     fn a_balanced_pool_pays_about_one_for_one() {
-        let (a, b) = (token(1_000_000_000_000_000), token(1_000_000_000_000_000));
-        let sides = Sides {
-            tokens: [&a, &b],
-            input: 0,
-        };
-        let d = invariant(100_000, sides.balances()).unwrap();
-        let swapped = exact_in(100_000, 1_000_000, &sides, &d, 40_000).unwrap();
-        assert!(
-            swapped.out <= 1_000_000 && swapped.out > 999_000,
-            "{swapped:?}"
-        );
-        let spot = at_spot(100_000, 1_000_000, &sides, d.d, 40_000, true).unwrap();
-        assert!(spot >= swapped.out, "{spot} {swapped:?}");
+        let one = token(1_000_000_000_000_000);
+        for n in 2..=PoolState::MOST {
+            let sides = Sides {
+                gives: &one,
+                receives: &one,
+                places: [n - 1, 0],
+                balances: &[one.balance; PoolState::MOST][..n],
+            };
+            let d = invariant(100_000, sides.balances).unwrap();
+            assert_eq!(d.d, one.balance * n as u64);
+            let swapped = exact_in(100_000, 1_000_000, &sides, &d, 40_000).unwrap();
+            assert!(
+                swapped.out <= 1_000_000 && swapped.out > 999_000,
+                "{n}: {swapped:?}"
+            );
+            let spot = at_spot(100_000, 1_000_000, &sides, d.d, 40_000, true).unwrap();
+            assert!(spot >= swapped.out, "{n}: {spot} {swapped:?}");
+        }
+    }
+
+    /// The slope of a pool of four that stands off its balance is what a
+    /// small swap is paid, to a hundred-thousandth, on every pair.
+    #[test]
+    fn the_slope_of_a_pool_of_four_is_a_small_swaps() {
+        let tokens = [9, 40, 3, 100].map(|m| token(m * 1_000_000_000_000_000));
+        let balances = tokens.map(|t| t.balance);
+        let d = invariant(200_000, &balances).unwrap();
+        for i in 0..4 {
+            for o in (0..4).filter(|o| *o != i) {
+                let sides = Sides {
+                    gives: &tokens[i],
+                    receives: &tokens[o],
+                    places: [i, o],
+                    balances: &balances,
+                };
+                let amount = 10_000_000;
+                let paid = exact_in(200_000, amount, &sides, &d, 0).unwrap().out;
+                let spot = at_spot(200_000, amount, &sides, d.d, 0, true).unwrap();
+                assert!(spot.abs_diff(paid) <= 100, "{i} {o}: {spot} {paid}");
+            }
+        }
     }
 }

@@ -15,7 +15,7 @@ use dad_venue::{
     Side, TokenAccount, Walk, Worked,
 };
 
-use crate::accounts::{PoolState, Token, VaultState};
+use crate::accounts::{PoolState, VaultState};
 use crate::price::{self, Invariant, Sides, Swapped};
 use crate::program::{self, PROGRAM, VAULT_PROGRAM};
 use crate::trade;
@@ -29,10 +29,13 @@ use crate::INFO;
 /// swaps on six pools burnt 66,274 to 215,153 units (two to fifteen turns
 /// of the invariant, two to eleven of the balance), and were declared 1.20
 /// to 1.52 times that. Both loops' every turn is 1,090,000: a transaction
-/// holds it.
+/// holds it. Each token past two costs the swap a step more, and each turn
+/// of the invariant's loop another.
 const BASE_COMPUTE_UNITS: u32 = 66_000;
 const D_TURN_COMPUTE_UNITS: u32 = 13_500;
 const Y_TURN_COMPUTE_UNITS: u32 = 2_500;
+const TOKEN_COMPUTE_UNITS: u32 = 8_000;
+const D_TURN_TOKEN_COMPUTE_UNITS: u32 = 5_000;
 /// Where the turns are not known: both loops' every turn.
 const MOST_COMPUTE_UNITS: u32 = BASE_COMPUTE_UNITS
     + D_TURN_COMPUTE_UNITS * price::TURNS as u32
@@ -61,6 +64,8 @@ struct Read {
 #[derive(Debug, Clone)]
 pub struct StabblePool {
     key: Address,
+    /// Which of the pool's pairs this is, where it has more than one.
+    place: u16,
     state: PoolState,
     a: Side,
     b: Side,
@@ -74,25 +79,26 @@ pub struct StabblePool {
 }
 
 impl StabblePool {
-    /// **The pool at `key`, from what `accounts` hold of it**: its own
-    /// account and its two mints. What [`dad_venue::Venue::open`] opens,
+    /// **The pool at `key` on its pair at `place`, from what `accounts`
+    /// hold of it**: its own account and the pair's two mints. What [`dad_venue::Venue::open`] opens,
     /// as its own type.
-    pub fn at(key: Address, accounts: &dyn Accounts) -> Result<StabblePool, Refusal> {
-        StabblePool::open(key, accounts, None)
+    pub fn at(key: Address, place: u16, accounts: &dyn Accounts) -> Result<StabblePool, Refusal> {
+        StabblePool::open(key, place, accounts, None)
     }
 
     fn open(
         key: Address,
+        place: u16,
         accounts: &dyn Accounts,
         kept: Option<&StabblePool>,
     ) -> Result<StabblePool, Refusal> {
         // Only an account the venue's program owns is opened.
         let account = accounts.owned(&key, &PROGRAM)?;
-        let state = PoolState::decode(&account.data).ok_or(Refusal::Degenerate(
-            "the account is not a pool of two tokens",
+        let state = PoolState::decode(&account.data, place).ok_or(Refusal::Degenerate(
+            "the account is not a pool of two to five tokens, or has no such pair",
         ))?;
         if state.a.mint == state.b.mint {
-            return Err(Refusal::Degenerate("the pool's two mints are one"));
+            return Err(Refusal::Degenerate("the pair's two mints are one"));
         }
         let side = |mint: Address, kept: Option<&Side>| -> Result<Side, Refusal> {
             let token_program = match kept.filter(|kept| kept.mint == mint) {
@@ -111,7 +117,8 @@ impl StabblePool {
         let b = side(state.b.mint, kept.map(|k| &k.b))?;
         Ok(StabblePool {
             key,
-            target: price::invariant(state.amp.target, [state.a.balance, state.b.balance]),
+            place,
+            target: price::invariant(state.amp.target, state.balances()),
             state,
             a,
             b,
@@ -154,29 +161,33 @@ impl StabblePool {
         }
     }
 
-    /// The place in the pool's list of the mint that goes in.
-    fn place(&self, input: &Address) -> Result<usize, Refusal> {
-        if *input == self.a.mint {
-            Ok(0)
-        } else if *input == self.b.mint {
-            Ok(1)
+    /// The sides of a swap that gives `input`.
+    fn sides(&self, input: &Address) -> Result<Sides<'_>, Refusal> {
+        let (a, b) = (&self.state.a, &self.state.b);
+        let [first, second] = self.state.places.map(usize::from);
+        let (gives, receives, places) = if *input == a.mint {
+            (a, b, [first, second])
+        } else if *input == b.mint {
+            (b, a, [second, first])
         } else {
-            Err(Refusal::NotThePool)
-        }
-    }
-
-    fn tokens(&self) -> [&Token; 2] {
-        [&self.state.a, &self.state.b]
+            return Err(Refusal::NotThePool);
+        };
+        Ok(Sides {
+            gives,
+            receives,
+            places,
+            balances: self.state.balances(),
+        })
     }
 
     /// **What a swap of `q` meets**, in the contract's order: zero, the
     /// mint, the pause, the vault and its pause, the mints, the
     /// amplification at the clock; with the invariant there.
-    fn meet(&self, q: &Query<'_>) -> Result<(usize, u64, Option<Invariant>), Refusal> {
+    fn meet(&self, q: &Query<'_>) -> Result<(Sides<'_>, u64, Option<Invariant>), Refusal> {
         if q.amount == 0 {
             return Err(Refusal::Degenerate("zero amount"));
         }
-        let input = self.place(&q.input)?;
+        let sides = self.sides(&q.input)?;
         if !self.state.active {
             return Err(Refusal::Inactive(PAUSED));
         }
@@ -199,27 +210,25 @@ impl StabblePool {
         let d = if amp == self.state.amp.target {
             self.target
         } else {
-            price::invariant(amp, [self.state.a.balance, self.state.b.balance])
+            price::invariant(amp, self.state.balances())
         };
-        Ok((input, amp, d))
+        Ok((sides, amp, d))
     }
 
     /// **The swap of `q`, priced whole**, or why there is none.
     pub fn swapped(&self, q: &Query<'_>) -> Result<Swapped, Refusal> {
-        let (input, amp, d) = self.meet(q)?;
+        let (sides, amp, d) = self.meet(q)?;
         let d = d.ok_or(Refusal::NoDepth)?;
-        let sides = Sides {
-            tokens: self.tokens(),
-            input,
-        };
         price::exact_in(amp, q.amount, &sides, &d, self.state.fee).ok_or(Refusal::NoDepth)
     }
 
     /// **The compute a swap is declared at**, by the turns its two loops
-    /// take.
-    pub fn compute_units(swapped: &Swapped) -> u32 {
-        BASE_COMPUTE_UNITS
-            .saturating_add(D_TURN_COMPUTE_UNITS.saturating_mul(u32::from(swapped.d_turns)))
+    /// take and the pool's tokens.
+    pub fn compute_units(&self, swapped: &Swapped) -> u32 {
+        let more = (self.state.balances().len() as u32).saturating_sub(2);
+        let d_turn = D_TURN_COMPUTE_UNITS + D_TURN_TOKEN_COMPUTE_UNITS * more;
+        (BASE_COMPUTE_UNITS + TOKEN_COMPUTE_UNITS * more)
+            .saturating_add(d_turn.saturating_mul(u32::from(swapped.d_turns)))
             .saturating_add(Y_TURN_COMPUTE_UNITS.saturating_mul(u32::from(swapped.y_turns)))
     }
 }
@@ -283,12 +292,8 @@ impl Pool for StabblePool {
     /// Refused as a quote is for the pool's state, never for the amount or
     /// the mode.
     fn at_spot(&self, q: &Query<'_>) -> Result<u64, Refusal> {
-        let (input, amp, d) = self.meet(q)?;
+        let (sides, amp, d) = self.meet(q)?;
         let d = d.ok_or(Refusal::NoDepth)?;
-        let sides = Sides {
-            tokens: self.tokens(),
-            input,
-        };
         price::at_spot(
             amp,
             q.amount,
@@ -311,15 +316,13 @@ impl Pool for StabblePool {
         if q.mode == Mode::ExactOut {
             return 0;
         }
-        let Ok((input, amp, Some(d))) = self.meet(q) else {
+        let Ok((sides, amp, Some(d))) = self.meet(q) else {
             return 0;
         };
-        let output = 1 - input;
-        let balances = [self.state.a.balance, self.state.b.balance];
-        let token = self.tokens()[output];
-        match price::balance(amp, balances, d.d, output) {
+        let token = sides.receives;
+        match price::balance(amp, sides.balances, d.d, sides.places[1]) {
             Some((y0, _)) => {
-                let over = balances[output].saturating_sub(y0).saturating_add(1);
+                let over = token.balance.saturating_sub(y0).saturating_add(1);
                 if token.up {
                     over.div_ceil(token.factor)
                 } else {
@@ -332,7 +335,7 @@ impl Pool for StabblePool {
 
     fn reopen(&self, accounts: &dyn Accounts) -> Option<Result<Arc<dyn Pool>, Refusal>> {
         Some(
-            StabblePool::open(self.key, accounts, Some(self))
+            StabblePool::open(self.key, self.place, accounts, Some(self))
                 .map(|pool| Arc::new(pool) as Arc<dyn Pool>),
         )
     }
@@ -373,7 +376,7 @@ impl Pool for StabblePool {
             walk: Walk::WIDEST,
         });
         let compute_units = match swapped {
-            Ok(swapped) => StabblePool::compute_units(&swapped),
+            Ok(swapped) => self.compute_units(&swapped),
             Err(_) => MOST_COMPUTE_UNITS,
         };
         let no_address = || Decline::Layout("an address of the swap cannot be derived");

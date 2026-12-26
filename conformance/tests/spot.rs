@@ -3819,7 +3819,11 @@ mod stabble_stable {
         let (mut swaps, mut shallow) = (0, 0);
         for opened in opened(CASES, &MODULE) {
             let chain = opened.bench.chain();
-            let typed = StabblePool::at(opened.pool.key(), &chain).unwrap();
+            let pair = opened.pool.pair();
+            let typed = (0..)
+                .map(|place| StabblePool::at(opened.pool.key(), place, &chain).unwrap())
+                .find(|typed| typed.pair() == pair)
+                .unwrap();
             for input in ways(&*opened.pool) {
                 let what = format!("{}: {input}", opened.name);
                 let token = if input == typed.state().a.mint {
