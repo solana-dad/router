@@ -12,6 +12,3 @@ publish = false
 dad-decode = { path = "../../crates/decode" }
 dad-venue = { path = "../../crates/venue" }
 dad-venue-bonkswap = { path = "../bonkswap" }
-
-[dev-dependencies]
-dad-token = { path = "../../crates/token" }

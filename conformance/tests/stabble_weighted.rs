@@ -489,9 +489,8 @@ fn the_module_names_the_builds_and_the_images_the_cases_ran() {
 /// the binary fixed point, root by root; USDC in, to three.
 #[test]
 fn a_pool_of_a_quarter_and_three_quarters_pays_its_quote() {
-    let (_, case, fresh) = recorded("stabble-weighted-25-75").remove(0);
+    let (_, case, mut written) = recorded("stabble-weighted-25-75").remove(0);
     let key = pool_of(&case);
-    let mut written = fresh.clone();
     let mut account = written.account(&key).unwrap();
     let state = PoolState::decode(&account.data).unwrap();
     let sol: Address = "So11111111111111111111111111111111111111112"

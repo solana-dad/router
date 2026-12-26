@@ -804,7 +804,7 @@ fn a_stabble_weighted_swap_then_a_stable_swap_pay_the_two_quotes() {
 
     let weighted = pool_of(&first, &bench, venues[0]);
     let stable = pool_of(&second, &bench, venues[1]);
-    let sol = dad_token::address::WRAPPED_SOL_MINT;
+    let sol = WRAPPED_SOL_MINT;
     let usdc = weighted.pair().other(&sol).unwrap().mint;
     let lst = stable.pair().other(&sol).unwrap();
     let amount = 1_000_000;
