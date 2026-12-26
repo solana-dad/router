@@ -274,6 +274,9 @@ fn the_ramp_prices_at_the_clock() {
 /// again as itself.
 #[test]
 fn a_pool_of_four_is_a_pool_a_pair() {
+    // Not a whole unit of the balances: a trade that only swaps two of them
+    // pays one for one whatever the others are.
+    const TRADED: u64 = 700_000_000_000;
     let mints = [MINT_A, MINT_B, key(7), key(8)];
     let mut d = pool_bytes(true, 100, 100, 0, 0);
     // A few bytes more than its tokens, as some pools have.
@@ -320,11 +323,11 @@ fn a_pool_of_four_is_a_pool_a_pair() {
         for (input, output) in [(first, second), (second, first)] {
             check::spot(&*pool, &input, &ladder, Walk::WIDEST, &chain, &CLOCK).unwrap();
             let quoted = pool
-                .quote(&query(&chain, input, 1_000_000_000_000, Mode::ExactIn))
+                .quote(&query(&chain, input, TRADED, Mode::ExactIn))
                 .unwrap();
             assert_eq!(quoted.fee_mint, output);
             let moved = again
-                .quote(&query(&other, input, 1_000_000_000_000, Mode::ExactIn))
+                .quote(&query(&other, input, TRADED, Mode::ExactIn))
                 .unwrap();
             assert_ne!(moved.amount, quoted.amount, "{pair}: priced on all four");
         }
