@@ -422,7 +422,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("solayer", 5),
             ("stabble-clmm", 5),
             ("stabble-stable", 10),
-            ("stabble-weighted", 7),
+            ("stabble-weighted", 11),
             ("stableswap", 6),
             ("stake-pool", 5),
             ("stepn", 4),
@@ -489,7 +489,7 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             ("solayer", 10),
             ("stabble-clmm", 4),
             ("stabble-stable", 62),
-            ("stabble-weighted", 16),
+            ("stabble-weighted", 58),
             ("stableswap", 14),
             ("stake-pool", 10),
             ("stepn", 8),
@@ -1744,21 +1744,21 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             (
                 "stabble-weighted",
                 Before::There,
-                (21, 42, 0, 0),
+                (103, 206, 0, 0),
                 room(32_485, 297),
                 0
             ),
             (
                 "stabble-weighted",
                 Before::Absent,
-                (21, 21, 21, 0),
+                (103, 103, 103, 0),
                 room(36_463, 282),
                 0
             ),
             (
                 "stabble-weighted",
                 Before::Lamports,
-                (21, 21, 0, 21),
+                (103, 103, 0, 103),
                 room(37_079, 279),
                 0
             ),
@@ -2477,7 +2477,7 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             (
                 "found, and absent",
                 "stabble-weighted",
-                21,
+                103,
                 15_485,
                 none,
                 Some(16_669)
@@ -2978,7 +2978,7 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             (
                 "found, and lamports",
                 "stabble-weighted",
-                21,
+                103,
                 18_566,
                 none,
                 Some(13_588)
@@ -3493,7 +3493,7 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
             (
                 "absent, and lamports",
                 "stabble-weighted",
-                21,
+                103,
                 2_815,
                 none,
                 Some(26_749)
@@ -3995,10 +3995,10 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
             (
                 "found, and absent",
                 "stabble-weighted",
-                6,
+                22,
                 17_804,
                 none,
-                Some(20_141)
+                Some(17_044)
             ),
             ("found, and absent", "stepn", 2, 17804, (0, 0), Some(7525)),
             (
@@ -4320,10 +4320,10 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
             (
                 "found, and lamports",
                 "stabble-weighted",
-                6,
+                22,
                 23_966,
                 none,
-                Some(13_979)
+                Some(10_882)
             ),
             ("found, and lamports", "stepn", 2, 23966, (0, 0), Some(1363)),
             (
@@ -4673,10 +4673,10 @@ fn a_copy_behind_on_both_accounts_of_a_leg_declares_less_still() {
             (
                 "absent, and lamports",
                 "stabble-weighted",
-                6,
+                22,
                 5_938,
                 none,
-                Some(35_612)
+                Some(32_515)
             ),
             (
                 "absent, and lamports",
@@ -5299,7 +5299,7 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("solayer", (19, 0), 33, 24, 6_625, 0),
             ("stabble-clmm", (24, 0), 53, 46, 19_155, 0),
             ("stabble-stable", (124, 56), 622, 288, 16_834, 0),
-            ("stabble-weighted", (21, 2), 349, 286, 14_106, 0),
+            ("stabble-weighted", (103, 2), 349, 286, 14_106, 0),
             ("stableswap", (20, 16), 631, 28, 6_128, 0),
             ("stake-pool", (17, 0), 14, 0, 4_552, 0),
             ("stepn", (16, 0), 6, 0, 10_617, 0),

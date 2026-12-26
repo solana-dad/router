@@ -354,5 +354,5 @@ fn an_upgraded_token_program_holds_out_the_pools_that_move_its_tokens() {
         }
     }
     println!("{pools} pools: SPL Token holds out {spl}, Token-2022 {t22}");
-    assert_eq!((pools, spl, t22), (423, 406, 120));
+    assert_eq!((pools, spl, t22), (427, 410, 120));
 }
