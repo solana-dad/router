@@ -13,7 +13,8 @@ use dad_decode::{Decoders, Scratch, TxBuf};
 use dad_selfcheck::accuracy::Source;
 use dad_selfcheck::{accuracy, Abstain, Fill};
 use dad_source::{BalanceWrite, IxSeen, TxSeen};
-use dad_venue::{Address, Mode, Side, Venue};
+use dad_testkit::accounts::{account, Chain};
+use dad_venue::{Address, Candidate, Clock, Mode, Side, Venue};
 use dad_venue_pumpfun::program::MAYHEM_PROGRAM;
 
 /// **The transaction recorded as `name` in the tests of the module of
@@ -934,6 +935,72 @@ fn a_swap_that_ended_early_is_told_so() {
         ),
         (80_030_000, 6_558_430, false)
     );
+}
+
+/// **A partial fill that emptied its pool is not a wrong quote**: a `swap2`
+/// that may fill in part named 323,120,840 atoms and took 317,998,014, the
+/// last of them for the 5,070 of USDC left. The module's price of those
+/// 5,070 is 317,906,836, since an atom of USDC costs more than the
+/// difference: held to that, the fill read as 2 basis points over.
+#[test]
+fn a_partial_fill_that_empties_its_pool_is_not_judged() {
+    let at = Address::from_str_const;
+    let pool = at("BnC3GXLYsRT7K9TKrSQ3kpk1Czq22mAAh4XHdaN5cqwW");
+    let (fills, _) = fills(
+        "meteora-damm-v2",
+        "710a55bc5f70f8405c0c397afd0018a38b35180028ae8582251d5370e0f34003",
+    );
+    let (_, fill) = (fills.iter())
+        .find(|(_, fill)| fill.pool == pool)
+        .expect("its fill");
+    assert_eq!((fill.amount_in, fill.amount_out), (317_998_014, 5_070));
+    assert_eq!((fill.side, fill.may_stop), (Some(Mode::ExactIn), true));
+    assert_eq!(fill.unquoted, None);
+
+    let data = |name: &str| {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let file = root
+            .join("../../venues/meteora-damm-v2/tests/data")
+            .join(name);
+        std::fs::read(file).expect("a recorded account")
+    };
+    let mut chain = Chain::new();
+    for (key, owner, name) in [
+        (
+            pool,
+            dad_venue_meteora_damm_v2::MODULE.info().program,
+            "pool-partial-fill.bin".into(),
+        ),
+        (
+            fill.input,
+            at("TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"),
+            format!("mint-{}.bin", fill.input),
+        ),
+        (
+            fill.output,
+            at("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"),
+            format!("mint-{}.bin", fill.output),
+        ),
+    ] {
+        chain.put(key, account(owner, data(&name), 1_000_000_000));
+    }
+    let opened = dad_venue_meteora_damm_v2::MODULE
+        .open(&Candidate::account(pool), &chain)
+        .expect("opens");
+    let clock = Clock {
+        slot: 486_233_525,
+        unix_timestamp: 1_798_295_982,
+        epoch: 1_125,
+    };
+    let judged = |fill: &Fill| accuracy::judge(&*opened, &chain, &clock, fill);
+    assert_eq!(judged(fill), Err(Abstain::Short));
+    // On either side, as a mode of no side was judged.
+    let either = Fill {
+        side: None,
+        ..*fill
+    };
+    let off = judged(&either).expect("judged");
+    assert_eq!((off.module, off.bps()), (317_906_836, Some(2)));
 }
 
 /// **A swap that pays another referrer than the trader is not judged**

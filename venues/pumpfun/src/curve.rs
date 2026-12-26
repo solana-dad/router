@@ -11,8 +11,8 @@ use dad_token::rent::NoRate;
 use dad_token::{account as token_account, compute, mint as token_mint, pda, rent};
 use dad_venue::{
     Account, Accounts, Address, After, Candidate, Clock, Decline, Held, Info, JitCurve, JitRead,
-    JitReads, Leg, LegReq, Mode, Pair, Pool, Query, Quoted, Reading, Refusal, Side, TokenAccount,
-    Walk, Worked,
+    JitReads, Kept, Leg, LegReq, Mode, Pair, Pool, Query, Quoted, Reading, Refusal, Side,
+    TokenAccount, Walk, Worked,
 };
 
 use crate::accounts::{BondingCurve, FeeClass, FeeConfig, Fees, Global};
@@ -1186,7 +1186,11 @@ impl Curve {
             .ok_or(Refusal::Degenerate("the Global account does not read"))
     }
 
-    fn priced(&self, q: &Query<'_>, trader: Option<&Address>) -> Result<Priced, Refusal> {
+    /// **A trade priced whole** ([`Priced`]): what it pays, the atom it may
+    /// leave, and how it moves the curve, for whoever carries the curve from
+    /// one trade to the next. `trader` as in [`Self::quote_for`]; `None` is
+    /// a wallet nobody knows.
+    pub fn priced(&self, q: &Query<'_>, trader: Option<&Address>) -> Result<Priced, Refusal> {
         if q.amount == 0 {
             return Err(Refusal::Degenerate("zero amount"));
         }
@@ -1555,6 +1559,18 @@ impl Pool for Curve {
 
     fn quote(&self, q: &Query<'_>) -> Result<Quoted, Refusal> {
         self.priced(q, None).map(|priced| self.quoted(&priced))
+    }
+
+    /// The atom a buy's net and fees may round away from its spend
+    /// ([`price::Priced::left`]); of a buy with no answer, dust too.
+    fn keeps_input(&self, q: &Query<'_>) -> Kept {
+        if q.input != self.quote.mint {
+            return Kept::Nothing;
+        }
+        match self.priced(q, None) {
+            Ok(priced) if priced.left == 0 => Kept::Nothing,
+            _ => Kept::Dust,
+        }
     }
 
     /// Whether the quote's mint moves whole, the fees, the creation-slot

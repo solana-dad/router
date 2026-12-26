@@ -2432,6 +2432,7 @@ fn a_fill_read_from_balances_is_judged_on_the_side_its_calls_byte_says() {
         at: 1,
         exact_in: 1,
         exact_out: 0,
+        partial: None,
     }];
     const ONE_PINS_OUTPUT: &[crate::SideByte] = &[crate::SideByte {
         exact_in: 0,

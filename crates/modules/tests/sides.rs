@@ -347,7 +347,7 @@ fn the_swaps_that_say_their_side_in_a_byte_are_judged_on_it() {
             max_in: 9,
         });
         assert_eq!(said(program, &exact_in), (Some(sell), None), "dbc in");
-        assert_eq!(said(program, &partial), (None, None), "dbc partial");
+        assert_eq!(said(program, &partial), (Some(sell), None), "dbc partial");
         assert_eq!(said(program, &exact_out), (Some(buy), None), "dbc out");
     }
     {

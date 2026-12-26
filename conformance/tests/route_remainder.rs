@@ -13,6 +13,9 @@
 //! - another mint the wallet has an account of: lands, and the dust stays
 //!   in that account.
 //!
+//! A buy on a launch curve leaves at most the atom its fees round away, on
+//! some spends only: the same three hold, and in SOL it is the wallet's.
+//!
 //! At the start of a route the dust stays with the trader, inside the
 //! claim on its source.
 
@@ -295,4 +298,124 @@ fn a_route_that_starts_with_the_leg_gives_the_dust_back() {
         with_dust += u32::from(took < amount);
     }
     assert_eq!((landed, with_dust), (4, 4), "landed, left dust");
+}
+
+/// The first amount from `from` on that, fed to the first of `pools`, has
+/// the last of them leave dust (`kept`) of what it is fed.
+fn fed(market: &Market, pools: &[&dyn Pool], input: Address, from: u64, kept: Kept) -> u64 {
+    (from..from + 50_000)
+        .find(|amount| {
+            let steps = chain(&market.bench, pools, input, *amount);
+            let last = steps.last().unwrap();
+            keeps(market, *pools.last().unwrap(), last.input, last.amount_in) == kept
+        })
+        .unwrap_or_else(|| panic!("nothing past {from} leaves {kept:?}"))
+}
+
+/// **A buy that leaves an atom, through the `swap` program**: SOL into the
+/// coin of a launch curve, alone and behind USDC into SOL. The step names
+/// the whole amount, the route pays its quote, and the lamport is the
+/// wallet's.
+#[test]
+fn a_launch_curves_buy_in_a_route_leaves_the_wallet_its_atom() {
+    let mut market = Market::of(&["pumpfun-sol-206", "raydium-cpmm-sol-usdc"]);
+    let venues: [&dyn Venue; 2] = [&dad_venue_raydium_cpmm::MODULE, &dad_venue_pumpfun::MODULE];
+    let deploy = market.deploy(&venues);
+    let (cpmm, curve) = (market.pool(venues[0]), market.pool(venues[1]));
+    let usdc = cpmm.pair().other(&WRAPPED_SOL_MINT).unwrap().mint;
+    fund(&mut market, &*cpmm, &usdc, 1_000_000_000);
+    let trader = market.bench.trader;
+    let volume = dad_venue_pumpfun::program::user_volume_accumulator(&trader).unwrap();
+    let whole: [&dyn Pool; 2] = [&*cpmm, &*curve];
+    for (pools, input, from) in [
+        (&whole[1..], WRAPPED_SOL_MINT, 50_001_301),
+        (&whole[1..], WRAPPED_SOL_MINT, 1_234_567_890),
+        (&whole[..], usdc, 5_000_001),
+        (&whole[..], usdc, 123_456_789),
+    ] {
+        let amount = fed(&market, pools, input, from, Kept::Dust);
+        let what = format!("{amount} of {input}");
+        let steps = chain(&market.bench, pools, input, amount);
+        let route: Vec<_> = pools.iter().copied().zip(steps.iter().copied()).collect();
+        let built = market
+            .build(
+                &deploy,
+                &[(&route, 10_000)],
+                &Ask::EXACT_IN,
+                &market.bench.chain(),
+            )
+            .unwrap_or_else(|why| panic!("{what}: {why}"));
+        assert_eq!(built.swaps.len(), 1, "{what}: one `swap`");
+        let mut bench = market.bench.clone();
+        let ran = bench
+            .send(&with_loaded_limit(&built.instructions, built.loaded_bytes))
+            .unwrap_or_else(|why| panic!("{what}: {why}"));
+        let last = steps.last().unwrap();
+        let received = account_of(&market, &*curve, &last.output);
+        assert_eq!(
+            ran.token_delta(&received),
+            i128::from(last.amount_out),
+            "{what}: pays its quote"
+        );
+        // SOL the first step brought is not the wallet's to pay.
+        let own = if pools.len() == 1 { last.amount_in } else { 0 };
+        assert_eq!(
+            ran.lamport_delta(&trader),
+            1 - i128::from(own)
+                - i128::from(ran.fee)
+                - i128::from(rent_of(&bench, &received))
+                - i128::from(rent_of(&bench, &volume)),
+            "{what}: the wallet keeps the atom"
+        );
+    }
+}
+
+/// **The same of a curve quoted in USDC, behind SOL into USDC**: declined
+/// where the route would have to make the wallet's USDC account and the
+/// buy leaves an atom there, built where it leaves none, and with an
+/// account of the wallet's own the atom stays in it.
+#[test]
+fn a_launch_curve_quoted_in_a_token_leaves_its_atom_in_the_wallets_account() {
+    let mut market = Market::of(&["raydium-cpmm-sol-usdc", "pumpfun-usdc-mayhem"]);
+    let venues: [&dyn Venue; 2] = [&dad_venue_raydium_cpmm::MODULE, &dad_venue_pumpfun::MODULE];
+    let deploy = market.deploy(&venues);
+    let (cpmm, curve) = (market.pool(venues[0]), market.pool(venues[1]));
+    let usdc = cpmm.pair().other(&WRAPPED_SOL_MINT).unwrap().mint;
+    let pools: [&dyn Pool; 2] = [&*cpmm, &*curve];
+    let middle = account_of(&market, &*cpmm, &usdc);
+    let with = fed(&market, &pools, WRAPPED_SOL_MINT, 50_000_001, Kept::Dust);
+    let without = fed(&market, &pools, WRAPPED_SOL_MINT, 50_000_001, Kept::Nothing);
+    let built = |market: &Market, amount: u64| {
+        let steps = chain(&market.bench, &pools, WRAPPED_SOL_MINT, amount);
+        let route = [(pools[0], steps[0]), (pools[1], steps[1])];
+        let built = market.build(
+            &deploy,
+            &[(&route, 10_000)],
+            &Ask::EXACT_IN,
+            &market.bench.chain(),
+        );
+        (built, steps[1])
+    };
+    let lands = |market: &Market, amount: u64, stays: i128| {
+        let (built, last) = built(market, amount);
+        let built = built.unwrap_or_else(|why| panic!("{amount}: {why}"));
+        let mut bench = market.bench.clone();
+        let ran = bench
+            .send(&with_loaded_limit(&built.instructions, built.loaded_bytes))
+            .unwrap_or_else(|why| panic!("{amount}: {why}"));
+        let received = account_of(market, &*curve, &last.output);
+        assert_eq!(ran.token_delta(&received), i128::from(last.amount_out));
+        assert_eq!(ran.token_delta(&middle), stays, "{amount}");
+        bench
+    };
+    let homeless = built(&market, with).0;
+    assert!(
+        matches!(&homeless, Err(Declined::Unbuildable(why)) if why.contains("dust")),
+        "{:?}",
+        homeless.err()
+    );
+    assert!(lands(&market, without, 0).holds_no_account(&middle));
+    fund(&mut market, &*cpmm, &usdc, 77);
+    lands(&market, with, 1);
+    lands(&market, without, 0);
 }

@@ -23,8 +23,8 @@ use dad_token::address::{
 use dad_token::compute;
 use dad_token::rent::NoRate;
 use dad_venue::{
-    check, Accounts, Address, Decline, Held, Leg, LegReq, Mode, Pool, Query, Refusal, Role, Side,
-    Venue, Walk,
+    check, Accounts, Address, Decline, Held, Kept, Leg, LegReq, Mode, Pool, Query, Refusal, Role,
+    Side, Venue, Walk,
 };
 use dad_venue_pumpfun::accounts::{BondingCurve, Global};
 use dad_venue_pumpfun::frame::{Closure, State};
@@ -233,6 +233,20 @@ fn trading() -> Vec<(String, Case, Bench)> {
         .collect()
 }
 
+/// What a buy of `spend` leaves with the trader, as the module says: the
+/// atom its fees round away, or nothing.
+fn left_of(bench: &Bench, pool: &dyn Pool, spend: u64) -> u64 {
+    let kept = pool.keeps_input(&Query {
+        accounts: &bench.chain(),
+        clock: &bench.clock(),
+        input: pool.pair().quote.mint,
+        amount: spend,
+        mode: Mode::ExactIn,
+        walk: Walk::WIDEST,
+    });
+    u64::from(kept == Kept::Dust)
+}
+
 /// A buy of `spend` of the curve's quote, at zero slippage, held to the
 /// quote and to what every swap is held to. What the trader received.
 fn buy(name: &str, case: &Case, bench: &mut Bench, spend: u64) -> (LegReq, Ran) {
@@ -261,18 +275,19 @@ fn buy(name: &str, case: &Case, bench: &mut Bench, spend: u64) -> (LegReq, Ran) 
     one_atom_short(bench, &*pool, &req, TOO_FEW_TOKENS)
         .unwrap_or_else(|why| panic!("{what}: one atom more: {why}"));
     let reserve = state(bench, &*pool).real_quote_reserves;
+    let takes = spend - left_of(bench, &*pool, spend);
     let ran = swap(bench, &*pool, &req)
         .unwrap_or_else(|decline| panic!("{what}: {decline}"))
         .ran()
         .unwrap_or_else(|why| panic!("{what}: quoted {}: {why}", quoted.amount));
-    holds(bench, case, &*pool, &req, &ran, (spend, quoted.amount))
+    holds(bench, case, &*pool, &req, &ran, (takes, quoted.amount))
         .unwrap_or_else(|why| panic!("{what}: {why}"));
     // The fee the quote states is what the trader spent less what the
     // curve's reserve got.
     assert_eq!(quoted.fee_mint, pair.quote.mint, "{what}");
     assert_eq!(
         i128::from(quoted.fee_amount),
-        i128::from(spend)
+        i128::from(takes)
             - (i128::from(state(bench, &*pool).real_quote_reserves) - i128::from(reserve)),
         "{what}: the fee the quote states"
     );
@@ -285,14 +300,14 @@ fn buy(name: &str, case: &Case, bench: &mut Bench, spend: u64) -> (LegReq, Ran) 
         // The bench holds every account that decides the rent: what the
         // leg declared is what the venue took, to the lamport.
         assert_eq!(
-            lamports_beyond(bench, &*pool, &req, &ran, (spend, quoted.amount)),
+            lamports_beyond(bench, &*pool, &req, &ran, (takes, quoted.amount)),
             i128::from(ran.leg.payer_rent),
             "{what}: the rent the venue took against what the leg declared"
         );
     } else {
         assert_eq!(
             -ran.outcome.token_delta(&ran.leg.source),
-            i128::from(spend),
+            i128::from(takes),
             "{what}: the quote tokens the trader paid"
         );
     }
@@ -481,6 +496,76 @@ fn a_buy_pays_what_the_module_quoted_to_the_atom() {
     // The cases' own numbers: a case recorded again changes them, and so
     // does a module that answers otherwise.
     assert_eq!((ran_all, over), (55, 0), "ran, over");
+}
+
+/// **A buy whose net and fees come to an atom less than its spend is
+/// quoted, and the program fills it**: the leg names the whole spend, the
+/// trader receives the quote and keeps the atom ([`buy`] holds each to
+/// that), and the buy of an atom less is the same buy. On every curve that
+/// trades, the first such spends past each of four sizes; and past the
+/// curve's last token, where its second part leaves the atom.
+#[test]
+fn a_buy_leaves_the_atom_its_fees_round_away() {
+    let (mut on_the_curve, mut past_it) = (0, 0);
+    for (name, case, fresh) in trading() {
+        let pool = open(&fresh, &case);
+        let input = pool.pair().quote.mint;
+        let priced = |spend| quote(&fresh, &*pool, &input, spend, Mode::ExactIn, Walk::WIDEST);
+        let next = |from: u64| {
+            (from..from + 50_000)
+                .find(|spend| priced(*spend).is_ok() && left_of(&fresh, &*pool, *spend) == 1)
+                .unwrap_or_else(|| panic!("{name}: no spend past {from} leaves an atom"))
+        };
+        for from in [1_000_003, 10_000_019, 50_001_301, 1_000_000_007] {
+            let spend = next(from);
+            assert_eq!(priced(spend), priced(spend - 1), "{name}: {spend}");
+            buy(&name, &case, &mut fresh.clone(), spend);
+            on_the_curve += 1;
+        }
+        let left = state(&fresh, &*pool).real_token_reserves;
+        let Some(from) = (9..=14)
+            .map(|exponent| 2 * 10u64.pow(exponent))
+            .find(|spend| priced(*spend).is_ok_and(|quoted| quoted.amount > left))
+        else {
+            continue;
+        };
+        let spend = next(from);
+        let what = format!("{name}: a buy of {spend} past the curve");
+        let quoted = priced(spend).unwrap();
+        assert_eq!(Ok(quoted), priced(spend - 1), "{what}");
+        let mut bench = fresh.clone();
+        let req = request(&bench, &*pool, &input, spend, quoted.amount, Mode::ExactIn);
+        one_atom_short(&bench, &*pool, &req, TOO_FEW_TOKENS)
+            .unwrap_or_else(|why| panic!("{what}: one atom more: {why}"));
+        let ran = swap(&mut bench, &*pool, &req)
+            .unwrap_or_else(|decline| panic!("{what}: {decline}"))
+            .ran()
+            .unwrap_or_else(|why| panic!("{what}: quoted {}: {why}", quoted.amount));
+        let amounts = (spend - 1, quoted.amount);
+        holds(&bench, &case, &*pool, &req, &ran, amounts)
+            .unwrap_or_else(|why| panic!("{what}: {why}"));
+        assert_eq!(
+            ran.outcome.token_delta(&ran.leg.destination),
+            i128::from(quoted.amount),
+            "{what}: the tokens received against the quote"
+        );
+        if pool.pair().quote.native {
+            assert_eq!(
+                lamports_beyond(&bench, &*pool, &req, &ran, amounts),
+                i128::from(ran.leg.payer_rent),
+                "{what}: the atom stays with the trader"
+            );
+        } else {
+            assert_eq!(
+                -ran.outcome.token_delta(&ran.leg.source),
+                i128::from(spend - 1),
+                "{what}: the atom stays with the trader"
+            );
+        }
+        past_it += 1;
+    }
+    println!("{on_the_curve} on a curve, {past_it} past its last token");
+    assert_eq!((on_the_curve, past_it), (44, 7), "on a curve, past it");
 }
 
 /// **A sale pays what the module quoted, to the atom.** A buy first: the
@@ -8206,9 +8291,10 @@ fn a_trade_whose_reserve_update_overflows_has_no_quote() {
 }
 
 /// Both buy families can leave one atom of the requested spend with
-/// the payer. An ExactIn quote cannot express that smaller input.
+/// the payer: the quote is that of the spend an atom under it, and the
+/// module says that the atom may stay.
 #[test]
-fn a_buy_that_leaves_an_atom_unspent_has_no_exact_in_quote() {
+fn a_buy_that_leaves_an_atom_unspent_is_quoted_at_what_the_program_takes() {
     for (name, cashback, written, [vt, vq, supply, spend]) in [
         (
             "pumpfun-sol",
@@ -8305,14 +8391,19 @@ fn a_buy_that_leaves_an_atom_unspent_has_no_exact_in_quote() {
         assert_eq!(spend - 1 - net, exact.fee_amount, "{what}");
         assert_eq!(
             quote(&bench, &*pool, &input, spend, Mode::ExactIn, Walk::WIDEST),
-            Err(Refusal::NoDepth),
+            Ok(exact),
+            "{what}"
+        );
+        assert_eq!(
+            [spend - 1, spend].map(|spend| left_of(&bench, &*pool, spend)),
+            [0, 1],
             "{what}"
         );
     }
 }
 
 #[test]
-fn a_buy_that_migrates_must_spend_its_remaining_budget_too() {
+fn a_buy_that_migrates_leaves_the_atom_of_its_second_part() {
     let (case, mut bench, mint, _, _, quote_side) =
         written_for_the_grid("pumpfun-sol-late", "", false, false, &mut 0x7ad2);
     let pool = MODULE
@@ -8335,7 +8426,8 @@ fn a_buy_that_migrates_must_spend_its_remaining_budget_too() {
         Mode::ExactIn,
         Walk::WIDEST,
     );
+    let left = [spent, spent + 1].map(|spend| left_of(&bench, &*pool, spend));
     let ran = with_input(&mut bench, &*pool, &req, spent + 1).unwrap();
     proof::holds(&bench, &case, &*pool, &req, &ran, (spent, exact.amount)).unwrap();
-    assert_eq!(short, Err(Refusal::NoDepth));
+    assert_eq!((short, left), (Ok(exact), [0, 1]));
 }

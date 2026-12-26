@@ -379,8 +379,8 @@ pub enum Kept {
     /// Nothing: the leg takes its input whole.
     #[default]
     Nothing,
-    /// Less than what one atom of the output costs: the program takes back
-    /// what buys no other atom. A route closes a wrapped SOL account in the
+    /// Less than what one atom of the output costs, or an atom its fees
+    /// round away: the program takes back what buys no other atom. A route closes a wrapped SOL account in the
     /// middle over it, which gives it back as SOL; it takes any other such
     /// account only where the wallet has it already, since one it made
     /// would stay open, its rent worth more than what the route gains.
