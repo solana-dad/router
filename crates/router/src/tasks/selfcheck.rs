@@ -71,7 +71,7 @@ use std::future::Future;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::pin::pin;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 use std::task::{Context, Poll, Wake, Waker};
 use std::time::{Duration, Instant};
 
@@ -99,6 +99,7 @@ use dad_venue::{Accounts, Address, Clock, Mode, Query, Refusal, Registry, Role, 
 use crate::ctx::{Ctx, Task};
 use crate::extras::TradeRecord;
 use crate::module::Module;
+use crate::profile::Following;
 use crate::settings::Settings;
 use crate::start::StartError;
 use crate::threads::Threads;
@@ -159,6 +160,9 @@ pub(crate) struct SelfCheck {
     jobs: OnceLock<Arc<Jobs>>,
     ledger: OnceLock<Ledger>,
     index: OnceLock<Arc<dad_index::Index>>,
+    /// Under the light profile, the router: what the feed follows is
+    /// asked of its profile at each trade.
+    light: OnceLock<Weak<Ctx>>,
     /// The `swap` program's deploy: its transactions are counted landed.
     swap_program: Address,
     /// Looks handed to the writer for a pool kept that a coin of its
@@ -247,6 +251,7 @@ impl SelfCheck {
             jobs: OnceLock::new(),
             ledger: OnceLock::new(),
             index: OnceLock::new(),
+            light: OnceLock::new(),
             swap_program: settings.swap.program,
             opened: AtomicU64::new(0),
             pending: Mutex::new(Vec::new()),
@@ -316,12 +321,18 @@ impl SelfCheck {
         ledger.authored(id, Authored { legs, slot: head });
     }
 
+    /// What the feed follows now; `None` where it brings every pool.
+    fn following(&self) -> Option<Following> {
+        let ctx = self.light.get()?.upgrade()?;
+        ctx.tasks.profile.following(&ctx)
+    }
+
     /// **A trade a provider decoded**, handed to the check.
     pub fn provided(&self, p: Provided) {
         let (Some(jobs), Some(place)) = (self.jobs.get(), self.place(p.venue)) else {
             return;
         };
-        jobs.offer(Job::Provided(place, p));
+        jobs.offer(Job::Provided(place, p, self.following()));
     }
 
     /// **What the fills say of the venue at `place`**, as `/venues`
@@ -472,6 +483,9 @@ impl Task for SelfCheck {
             part_of(&ledger::LEDGER)?,
         ))));
         let _ = self.index.set(ctx.index.clone());
+        if ctx.tasks.profile.is_light() {
+            let _ = self.light.set(Arc::downgrade(ctx));
+        }
         ctx.index.keep_befores(self.every);
         let task = ctx.clone();
         let thread = threads
@@ -521,6 +535,7 @@ impl Task for SelfCheck {
             tx: Arc::new(tx.clone()),
             pools,
             authored,
+            following: self.following(),
         });
     }
 
@@ -738,8 +753,16 @@ impl SelfCheck {
                 tx,
                 pools,
                 authored,
-            } => fills::look_tx(ctx, &self.accuracy, tx, pools, authored.as_ref()),
-            Job::Provided(place, p) => fills::look_provided(ctx, *place, p).into_iter().collect(),
+                following,
+            } => {
+                let following = following.as_ref();
+                fills::look_tx(ctx, &self.accuracy, tx, pools, authored.as_ref(), following)
+            }
+            Job::Provided(place, p, following) => {
+                fills::look_provided(ctx, *place, p, following.as_ref())
+                    .into_iter()
+                    .collect()
+            }
         };
         for l in &looked {
             let verdict = self.accuracy.told(ctx, l);

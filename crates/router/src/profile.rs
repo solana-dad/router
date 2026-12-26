@@ -947,12 +947,36 @@ impl Profile {
         self.light.as_ref().map(|light| light.view(ctx))
     }
 
+    /// **What the feed follows now**, for the self-check to hold a trade
+    /// to once it is looked at; `None` under the full profile, whose feed
+    /// brings every pool.
+    pub(crate) fn following(&self, ctx: &Ctx) -> Option<Following> {
+        let light = self.light.as_ref()?;
+        let (keys, word) = light.word(ctx);
+        Some(Following { keys, word })
+    }
+
     /// A key came to the store: what is asked of the feed is worked out
     /// again.
     fn came(&self, put: &Put) {
         if let (Some(light), Put::New(_)) = (&self.light, put) {
             light.dirty.store(true, Ordering::Release);
         }
+    }
+}
+
+/// **What the feed followed at a moment** ([`Profile::following`]).
+#[derive(Clone)]
+pub(crate) struct Following {
+    keys: Option<Arc<Keys>>,
+    word: Option<Arc<Took>>,
+}
+
+impl Following {
+    /// Whether each account of `reads` was followed: a state of them
+    /// lacks no write the chain had made.
+    pub(crate) fn all(&self, reads: impl Iterator<Item = Address>) -> bool {
+        serves(u64::MAX, reads, self.keys.as_deref(), self.word.as_deref())
     }
 }
 
@@ -1753,16 +1777,22 @@ impl Light {
         (self.known).with(|known| known.is_some_and(|known| known.touch(coin, Instant::now())))
     }
 
-    /// The index as this profile serves it now.
-    fn view<'a>(&self, ctx: &'a Ctx) -> View<'a> {
-        // The keys first, then the number of the feed's word: a word said
-        // between the two is seen.
+    /// The keys followed, and the feed's present word where it is not
+    /// theirs. The keys first, then the number of the word: a word said
+    /// between the two is seen.
+    fn word(&self, ctx: &Ctx) -> (Option<Arc<Keys>>, Option<Arc<Took>>) {
         let keys = self.keys.load();
         let said = ctx.want.said();
         let word = keys
             .as_ref()
             .filter(|keys| keys.said != said)
             .map(|_| ctx.want.took());
+        (keys, word)
+    }
+
+    /// The index as this profile serves it now.
+    fn view<'a>(&self, ctx: &'a Ctx) -> View<'a> {
+        let (keys, word) = self.word(ctx);
         View {
             index: &ctx.index,
             keys,

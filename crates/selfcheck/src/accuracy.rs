@@ -377,6 +377,11 @@ pub enum Abstain {
     Twice,
     /// The state before is not proven: the router's word for why.
     Before(&'static str),
+    /// The state before reads an account the feed did not follow when the
+    /// transaction came (a light profile's: the pool of a coin not
+    /// chosen, a key the provider did not take): a write of it that never
+    /// came is told by nothing, and the state may be older than the trade.
+    Unfollowed,
     /// No clock held at the fill's boundary.
     NoClock,
     /// The module answered no number on the state before, either way.
@@ -422,9 +427,10 @@ pub enum Abstain {
 
 impl Abstain {
     /// Every label but those of the state before, which the router gives.
-    pub const LABELS: [&'static str; 20] = [
+    pub const LABELS: [&'static str; 21] = [
         "no_fill",
         "twice",
+        "unfollowed",
         "no_clock",
         "refused:not_held",
         "refused:absent",
@@ -470,6 +476,7 @@ impl Abstain {
             Abstain::NoFill => "no_fill",
             Abstain::Twice => "twice",
             Abstain::Before(why) => why,
+            Abstain::Unfollowed => "unfollowed",
             Abstain::NoClock => "no_clock",
             Abstain::Refused(why) => match why.as_bytes() {
                 b"not_held" => "refused:not_held",

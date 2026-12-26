@@ -20,9 +20,9 @@ use dad_router::{Extras, Module, Router, Settings};
 use dad_search::market::{Looked, Market};
 use dad_search::route::{Answer, Ask, NoAnswer, Scratch, VenueSet};
 use dad_source::{
-    Abilities, AccountWrite, BalanceWrite, Event, Feed, FeedError, Gap, GapCause, Heard, PoolNote,
-    Pushed, Read, SessionOpened, Sink, SlotSeen, SlotStatus, Stop, Took, TxSeen, Want, WantCell,
-    Why, WriteOrder,
+    Abilities, AccountWrite, BalanceWrite, Event, Feed, FeedError, Gap, GapCause, Heard, IxSeen,
+    PoolNote, Pushed, Read, SessionOpened, Sink, SlotSeen, SlotStatus, Stop, Took, TxSeen, Want,
+    WantCell, Why, WriteOrder,
 };
 use dad_source_yellowstone::request::fit;
 use dad_store::Got;
@@ -31,9 +31,10 @@ use dad_testkit::curve::CurveSpec;
 use dad_testkit::vaults::{VaultsSpec, KIT_VAULTS};
 use dad_testkit::walk::{array_of, ArrayState, Bin, WalkSpec, PROGRAM};
 use dad_testkit::KIT_WALK;
-use dad_token::address::{CLOCK_SYSVAR, RENT_SYSVAR};
+use dad_token::address::{CLOCK_SYSVAR, RENT_SYSVAR, TOKEN_PROGRAM};
 use dad_venue::{
-    Account, Accounts, Address, Candidate, Held, Info, Mode, Named, Pool, Refusal, Role, Row, Venue,
+    Account, Accounts, Address, Candidate, Held, Info, Mode, Named, Pool, Query, Refusal, Role,
+    Row, Venue, Walk,
 };
 use world::*;
 
@@ -115,6 +116,11 @@ impl Live {
     }
 
     fn write(&self, key: Address, account: &Account, slot: u64) {
+        self.write_by(key, account, slot, None);
+    }
+
+    /// [`Live::write`], named by the transaction `cause`.
+    fn write_by(&self, key: Address, account: &Account, slot: u64, cause: Option<[u8; 8]>) {
         self.push(Event::Account(AccountWrite {
             key,
             owner: account.owner,
@@ -122,7 +128,7 @@ impl Live {
             data: account.data.clone(),
             slot,
             order: WriteOrder::UNKNOWN,
-            cause: None,
+            cause,
         }));
     }
 
@@ -334,6 +340,17 @@ fn lit_on(
     abilities: Abilities,
     set: impl FnOnce(&Live, &[VaultsSpec]),
 ) -> Lit {
+    lit_set(coins, chosen, abilities, "", set)
+}
+
+/// [`lit_on`], with the lines `more` in its settings.
+fn lit_set(
+    coins: &[&str],
+    chosen: &[&str],
+    abilities: Abilities,
+    more: &str,
+    set: impl FnOnce(&Live, &[VaultsSpec]),
+) -> Lit {
     let mut chain = Chain::new();
     chain.put(SOL, Mint::spl(9).account());
     let pools: Vec<VaultsSpec> = coins
@@ -349,7 +366,10 @@ fn lit_on(
     let modules = kit();
     let node = Node::new(chain, &modules);
     let mints: Vec<String> = chosen.iter().map(|name| coin(name).to_string()).collect();
-    let text = format!("[profile]\nkind = light\nmints = {}", mints.join(","));
+    let text = format!(
+        "[profile]\nkind = light\nmints = {}\n{more}",
+        mints.join(",")
+    );
     let mut settings = Settings::read(&text, Vec::<(String, String)>::new()).expect("settings");
     settings.swap = world::settings().swap;
     // The kit's venues, unverified for good, quoted under `warn`.
@@ -930,6 +950,161 @@ fn a_vault_write_that_never_came_is_brought_by_its_transaction() {
     pass(&lit, slot);
     let moved = lit.until(|l| memory(l).is_ok_and(|q| q.amount_out != first.amount_out));
     assert!(moved, "{:?}", memory(&lit));
+    lit.router.stop();
+}
+
+/// **The chain trades on `pool`**, `amount` of its base for what the
+/// kit's vaults pay: the pool after it, and the transaction as a feed
+/// tells it, the `n`th of `slot`, with the vaults' balances around it.
+fn swapped(pool: &VaultsSpec, amount: u64, n: u8, slot: u64) -> (VaultsSpec, TxSeen) {
+    let [base, quote] = pool.reserves;
+    let mut chain = Chain::new();
+    chain.put(SOL, Mint::spl(9).account());
+    pool.put(&mut chain);
+    let opened = KIT_VAULTS.open(&pool.candidate(), &chain).expect("opens");
+    let asked = Query {
+        accounts: &chain,
+        clock: &dad_testkit::CLOCK,
+        input: pool.state.base,
+        amount,
+        mode: Mode::ExactIn,
+        walk: Walk::WIDEST,
+    };
+    let out = opened.quote(&asked).expect("a price").amount;
+    let mut after = *pool;
+    after.reserves = [base + amount, quote - out];
+    let side = |account, mint, before, amount| BalanceWrite {
+        account,
+        mint,
+        wallet: pool.key,
+        token_program: TOKEN_PROGRAM,
+        amount,
+        before: Some(before),
+        slot,
+        tx_index: u32::from(n),
+    };
+    let trader = address("a trader");
+    let [paid, got] = ["trader pays", "trader gets"].map(address);
+    let tx = TxSeen {
+        signature: [n; 64],
+        slot,
+        index: u32::from(n),
+        ok: true,
+        keys: vec![
+            trader,
+            KIT_VAULTS.info().program,
+            pool.key,
+            pool.state.base_vault,
+            pool.state.quote_vault,
+            paid,
+            got,
+        ],
+        writable: vec![true, false, true, true, true, true, true],
+        signers: None,
+        instructions: vec![IxSeen {
+            program: 1,
+            accounts: vec![0, 2, 3, 4],
+            data: vec![0, 1, 0, 0, 0, 0, 0, 0, 0],
+            outer: 0,
+            inner: None,
+            stack_height: Some(1),
+        }],
+        balances: vec![
+            side(pool.state.base_vault, pool.state.base, base, base + amount),
+            side(pool.state.quote_vault, pool.state.quote, quote, quote - out),
+            BalanceWrite {
+                wallet: trader,
+                ..side(paid, pool.state.base, amount, 0)
+            },
+            BalanceWrite {
+                wallet: trader,
+                ..side(got, pool.state.quote, 0, out)
+            },
+        ],
+    };
+    (after, tx)
+}
+
+/// The chain moves on to `slot`, the child of the one before, and
+/// confirms it.
+fn lands(lit: &Lit, slot: u64) {
+    pass(lit, slot);
+    lit.live.push(Event::Slot(SlotSeen {
+        slot,
+        parent: Some(slot - 1),
+        status: SlotStatus::Confirmed,
+    }));
+}
+
+/// The self-check's fills of the kit's vaults counted as `outcome`.
+fn fills(lit: &Lit, outcome: &str) -> i64 {
+    let text = scrape(lit);
+    let labels = [KIT_VAULTS.info().name, outcome].map(|label| format!("\"{label}\""));
+    text.lines()
+        .filter(|line| line.contains("selfcheck_fills_total{"))
+        .filter(|line| labels.iter().all(|label| line.contains(label)))
+        .filter_map(|line| line.rsplit(' ').next()?.parse::<i64>().ok())
+        .sum()
+}
+
+/// **A trade on a pool the feed does not follow is not judged.** Two
+/// chosen coins, the vaults of the second's pool not taken by the
+/// provider: its transactions bring what they moved, and of three trades
+/// on it the second is told by nobody. The state held at the third is the
+/// one after the first, published by a transaction as any other, and the
+/// third is no fault of the module: it is counted `unfollowed`, the venue
+/// keeps its verdict and its place in routes. The same trades on the
+/// pool the feed follows are judged, to the atom.
+#[test]
+fn a_trade_on_a_pool_the_feed_does_not_follow_is_not_judged() {
+    let streams = Abilities {
+        transactions: true,
+        ..Abilities::baseline()
+    };
+    let lit = lit_set(
+        &["one", "two"],
+        &["one", "two"],
+        streams,
+        "[selfcheck]\nsample = 1",
+        |live, pools| {
+            let state = &pools[1].state;
+            *live.refuses.lock().unwrap() = vec![state.base_vault, state.quote_vault];
+        },
+    );
+    assert!(lit.until(|l| memory(l).is_ok()), "served on its first read");
+    assert!(followed(&lit), "{:?}", memory(&lit));
+    let repaired = |l: &Lit| !l.router.store().coverage().repairing();
+    assert!(lit.until(repaired), "the hole of the start");
+    let mut slot = NODE_SLOT + 20;
+    let mut n = 0;
+    for (at, told) in [(1, [true, false, true]), (0, [true; 3])] {
+        let mut pool = lit.pools[at];
+        assert!(lit.until(|l| held(l, &pool.key)));
+        for told in told {
+            n += 1;
+            slot += 1;
+            let (after, tx) = swapped(&pool, 50 * E9, n, slot);
+            pool = after;
+            if told {
+                let cause = Some([n; 8]);
+                for (key, account) in accounts_of(&pool) {
+                    if key == pool.state.base_vault || key == pool.state.quote_vault {
+                        lit.live.write_by(key, &account, slot, cause);
+                    }
+                }
+                lit.live.push(Event::Transaction(tx));
+            }
+            lands(&lit, slot);
+        }
+    }
+    for _ in 0..8 {
+        slot += 1;
+        lands(&lit, slot);
+    }
+    assert!(lit.until(|l| fills(l, "exact") == 2), "the pool followed");
+    let read = ["breach", "within", "unfollowed"].map(|outcome| fills(&lit, outcome));
+    assert_eq!(read, [0, 0, 1]);
+    assert!(lit.quote(SOL, coin("one")).is_some(), "held out");
     lit.router.stop();
 }
 

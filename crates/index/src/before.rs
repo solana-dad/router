@@ -1105,6 +1105,14 @@ impl Before {
         self.state.venue
     }
 
+    /// Every account the state reads, as [`crate::IndexPin::keys`] says
+    /// them, and its pair's two mints.
+    pub fn reads(&self) -> impl Iterator<Item = Address> + '_ {
+        let pair = self.state.pool.pair();
+        let mints = [pair.base.mint, pair.quote.mint];
+        self.state.bound.iter().map(|b| b.key).chain(mints)
+    }
+
     /// The oldest slot of the accounts that move, as the state was
     /// published.
     pub fn state_slot(&self) -> u64 {

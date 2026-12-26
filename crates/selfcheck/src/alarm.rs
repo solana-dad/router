@@ -65,17 +65,19 @@ pub const FILL_WINDOW: usize = 1_000;
 /// **Fills not judged for what the chain did, not for what the check
 /// lacks**: another writer of the pool in the slot, a trade with no fill,
 /// the pool traded twice in the transaction, the slot not confirmed, no
-/// state kept (a pool the router does not keep there), another call on the
+/// state kept (a pool the router does not keep there), a pool the feed
+/// does not follow, another call on the
 /// pool beside the swap, a swap the module does not price by design, a
 /// swap the program stopped short of the amount it named. Kept
 /// out of a venue's [`FILL_WINDOW`]: a busy venue whose pools its maker
 /// writes every slot is not blind for them.
-pub const STRUCTURAL: [&str; 9] = [
+pub const STRUCTURAL: [&str; 10] = [
     "other_writer",
     "no_fill",
     "twice",
     "unconfirmed",
     "not_kept",
+    "unfollowed",
     "other_call",
     "unquoted_call",
     "unquoted_route",
