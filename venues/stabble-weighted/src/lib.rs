@@ -1,5 +1,5 @@
 //! Stabble Weighted Swap as a protocol module: stabble's weighted pools of
-//! two tokens, whose balances and weights the pool's account keeps and
+//! two to four tokens, whose balances and weights the pool's account keeps and
 //! whose tokens sit in a vault many pools share.
 //!
 //! Modules: [`program`] (the address; the vault program and the
@@ -17,8 +17,10 @@
 //!   and both token programs, of the same accounts as the stable pools'.
 //! - It pays into the token account the instruction names, so a leg can pay
 //!   another wallet.
-//! - Pools of two tokens. The program's pools hold two to four; one of
-//!   three or more is not opened.
+//! - Pools of two to four tokens, all the program makes. One of more than
+//!   two trades each two of them: each is a pair of the pool
+//!   ([`dad_venue::Venue::pairs`]), priced on the balances and the weights
+//!   of its two tokens alone.
 //!
 //! # Pricing
 //!
@@ -48,8 +50,8 @@
 //!
 //! # Limits
 //!
-//! - Not opened: wrong program or shape, a pool of other than two tokens,
-//!   a pool of one mint, a mint of neither token program.
+//! - Not opened: wrong program or shape, a pair of one mint, a mint of
+//!   neither token program.
 //! - `inactive`: a paused pool or vault, a Token-2022 mint its issuer has
 //!   paused.
 //! - `unsupported`: a Token-2022 mint that withholds a fee on transfers,
@@ -109,7 +111,8 @@ static INFO: Info = Info {
             owner: PROGRAM,
             role: Role::Pool,
             prefix: &accounts::PREFIX,
-            len: Some(PoolState::LEN),
+            // Longer by each token past two.
+            len: None,
         },
         Watch {
             owner: VAULT_PROGRAM,
@@ -152,9 +155,10 @@ static RULES: [FloorRule; 1] = [FloorRule {
     min_off: trade::MIN_OUT_AT,
 }];
 
-/// A pool's account as `open` reads its bytes, with no other account.
-fn pool_state(role: Role, data: &[u8]) -> Option<PoolState> {
-    let state = PoolState::decode(data).filter(|_| role == Role::Pool)?;
+/// A pool's account as `open` reads its bytes on one of its pairs, with no
+/// other account.
+fn pool_state(role: Role, data: &[u8], pair: u16) -> Option<PoolState> {
+    let state = PoolState::decode(data, pair).filter(|_| role == Role::Pool)?;
     (state.a.mint != state.b.mint).then_some(state)
 }
 
@@ -168,11 +172,19 @@ impl Venue for StabbleWeighted {
         &[&instruction::SWAP_V2, &instruction::SWAP]
     }
 
-    /// The account names both mints; their tokens sit in the token
+    /// The account names the mints; their tokens sit in the token
     /// accounts of a vault other pools share, which say nothing of this
     /// pool's balances.
     fn names(&self, role: Role, data: &[u8]) -> Option<Named> {
-        let state = pool_state(role, data)?;
+        self.names_pair(role, data, 0)
+    }
+
+    fn pairs(&self, data: &[u8]) -> u16 {
+        PoolState::pairs(data).unwrap_or(1)
+    }
+
+    fn names_pair(&self, role: Role, data: &[u8], pair: u16) -> Option<Named> {
+        let state = pool_state(role, data, pair)?;
         Some(Named {
             mints: [state.a.mint, state.b.mint],
             vaults: [None, None],
@@ -181,19 +193,19 @@ impl Venue for StabbleWeighted {
 
     /// A paused pool does not trade until its account is written again.
     fn trading(&self, role: Role, data: &[u8]) -> Option<bool> {
-        pool_state(role, data).map(|state| state.active)
+        pool_state(role, data, 0).map(|state| state.active)
     }
 
-    /// No pool is derived from a mint: a mint is found as a pool's first
-    /// token or its second.
+    /// No pool is derived from a mint: a mint is found at any place of a
+    /// pool's list.
     fn scan(&self, mint: &Address) -> Vec<Scan> {
-        [PoolState::MINT_A_AT, PoolState::MINT_B_AT]
-            .map(|at| Scan {
+        (0..PoolState::MOST)
+            .map(|place| Scan {
                 program: PROGRAM,
-                len: Some(PoolState::LEN as u32),
-                at: (at as u16, mint.to_bytes()),
+                len: None,
+                at: (PoolState::mint_at(place) as u16, mint.to_bytes()),
             })
-            .to_vec()
+            .collect()
     }
 
     /// Under six hundred pools, most trading seldom: listed at the
@@ -203,7 +215,7 @@ impl Venue for StabbleWeighted {
     }
 
     fn open(&self, at: &Candidate, accounts: &dyn Accounts) -> Result<Arc<dyn Pool>, Refusal> {
-        WeightedPool::at(at.pool, accounts).map(|pool| Arc::new(pool) as Arc<dyn Pool>)
+        WeightedPool::at(at.pool, at.pair, accounts).map(|pool| Arc::new(pool) as Arc<dyn Pool>)
     }
 
     /// The row is the venue's on chain (`docs/deploy.md`); a maintainer

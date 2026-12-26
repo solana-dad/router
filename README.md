@@ -70,7 +70,7 @@ reference](docs/reference/http.md) and [the settings](docs/settings.md).
 | `venues/solayer` | Solayer: vaults that mint a token of their own for the token they hold and give it back for it, one for one |
 | `venues/stabble-clmm` | Stabble CLMM: concentrated liquidity on a build of Raydium's program, a fixed fee taken from the input |
 | `venues/stabble-stable` | Stabble Stable Swap: stable-swap pools of two to five tokens whose balances the pool keeps, the amplification's ramp, the swap fee on the output, in a vault the pools share |
-| `venues/stabble-weighted` | Stabble Weighted Swap: weighted pools of two tokens whose balances the pool keeps, the power of their weights in the program's fixed point, the swap fee on the output, in a vault the pools share |
+| `venues/stabble-weighted` | Stabble Weighted Swap: weighted pools of two to four tokens whose balances the pool keeps, the power of their weights in the program's fixed point, the swap fee on the output, in a vault the pools share |
 | `venues/stableswap` | Stableswap: pairs of stablecoins that trade one for one, less a fee that is the pair's each way, out of vaults the pairs share |
 | `venues/stake-pool` | SPL Stake Pool: SOL for a stake pool's token and back out of the pool's reserve, at what the pool counts its stake to be worth, less its fee each way |
 | `venues/stepn` | StepN: constant-product pools on a deploy of SPL Token Swap |

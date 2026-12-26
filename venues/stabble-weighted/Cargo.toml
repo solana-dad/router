@@ -1,8 +1,8 @@
-# dad-venue-stabble-weighted: stabble's weighted-swap pools of two tokens,
-# the balances and weights in the pool's account and one shared vault.
+# dad-venue-stabble-weighted: stabble's weighted-swap pools of two to four
+# tokens, the balances and weights in the pool's account and one shared vault.
 [package]
 name = "dad-venue-stabble-weighted"
-description = "The Stabble Weighted Swap module: stabble's weighted pools of two tokens, the power of their weights in the program's fixed point, the swap fee on the output and the vault the pools share."
+description = "The Stabble Weighted Swap module: stabble's weighted pools of two to four tokens, the power of their weights in the program's fixed point, the swap fee on the output and the vault the pools share."
 version = "0.1.0"
 edition.workspace = true
 rust-version = "1.98"

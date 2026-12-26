@@ -3948,7 +3948,11 @@ mod stabble_weighted {
         let (mut swaps, mut shallow) = (0, 0);
         for opened in opened(CASES, &MODULE) {
             let chain = opened.bench.chain();
-            let typed = WeightedPool::at(opened.pool.key(), &chain).unwrap();
+            let pair = opened.pool.pair();
+            let typed = (0..)
+                .map(|place| WeightedPool::at(opened.pool.key(), place, &chain).unwrap())
+                .find(|typed| typed.pair() == pair)
+                .unwrap();
             for input in ways(&*opened.pool) {
                 let what = format!("{}: {input}", opened.name);
                 let token = if input == typed.state().a.mint {
@@ -4014,16 +4018,16 @@ mod stabble_weighted {
     }
 
     const LADDERS: Ladders = Ladders {
-        ways: 14,
-        answered: 1176,
+        ways: 56,
+        answered: 5292,
         refused: 192,
-        quoted: 441,
+        quoted: 2051,
         pinned: 0,
-        within_10_ppm: 3,
-        within_100_ppm: 8,
-        told: 6,
+        within_10_ppm: 11,
+        within_100_ppm: 31,
+        told: 38,
     };
-    const SMALL: (usize, usize) = (7, 7);
+    const SMALL: (usize, usize) = (22, 34);
 }
 
 mod bankineco {

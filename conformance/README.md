@@ -953,11 +953,11 @@ Not proved: a swap on the clock while an amplification ramps (no recorded pool w
 
 ### Stabble Weighted Swap
 
-`tests/stabble_weighted.rs`, on seven pools of two tokens: JUP against a coin of nine decimals at 80/20 and a fee of 2%; USDC against SOL at 80/20, 50/50 and 20/80, a fee of 1%; a coin of nine decimals against JUP at 50/50 and a fee of 0.01%; a stock of Token-2022 against USDC at 80/20; and an empty pool of SOL against USDC at 25/75, run with balances the test writes.
+`tests/stabble_weighted.rs`, on seven pools of two tokens and every pair of four pools of three and four: JUP against a coin of nine decimals at 80/20 and a fee of 2%; USDC against SOL at 80/20, 50/50 and 20/80, a fee of 1%; a coin of nine decimals against JUP at 50/50 and a fee of 0.01%; a stock of Token-2022 against USDC at 80/20; an empty pool of SOL against USDC at 25/75, run with balances the test writes; a wrapped bitcoin, SOL and USDC at 60/20/20; a dollar, ORCA, JUP and USDC at 40/25/15/20; three coins and SOL at a quarter each; and the same weights where one coin is scaled by half of what its decimals ask.
 
 Also proved: every account a swap reads and names; another wallet paid, another payer; the input written where the leg says; more than 30% of a balance, a paused pool and a paused mint, refused by both. The power of the weights is the program's own 34.30 fixed point, its products truncated: a sale too small for it is worth nothing, and the module says so. The tokens sit in the vault program's shared accounts, and the swap's fee share leaves to the vault's beneficiary: both programs run.
 
-Not proved: a pool of more than two tokens, which the module does not open; a mint that withholds a transfer fee (`unsupported`, none recorded). No exact output (the program pins only the input). No trade decoder.
+Not proved: a mint that withholds a transfer fee (`unsupported`, none recorded). No exact output (the program pins only the input). No trade decoder.
 
 | Case | Slot | What it holds |
 |---|---:|---|
@@ -968,6 +968,10 @@ Not proved: a pool of more than two tokens, which the module does not open; a mi
 | `stabble-weighted-low-fee` | 484,348,424 | 3,156.01 of a coin against 0.90 JUP, a fee of 0.01% |
 | `stabble-weighted-xstock` | 484,348,508 | 0.01 of a stock of Token-2022 at 80 against 1.81 USDC at 20, a fee of 2% |
 | `stabble-weighted-25-75` | 484,348,591 | an empty pool of SOL at 25 against USDC at 75, a fee of 0.2% |
+| `stabble-weighted-three-tokens` | 486,157,009 | 0.0020 of a wrapped bitcoin at 60, 0.53 SOL at 20 and 32.09 USDC at 20, a fee of 1% |
+| `stabble-weighted-four-tokens` | 486,157,200 | 240.72 of a dollar at 40, 461.85 ORCA at 25, 1,535.94 JUP at 15 and 401.48 USDC at 20, a fee of 2% |
+| `stabble-weighted-four-coins` | 486,157,391 | 428, 1,047 and 140,525 of three coins of six decimals and 0.48 SOL, 25 each, a fee of 1% |
+| `stabble-weighted-four-scales` | 486,157,580 | 65.66, 324.30 and 1,139.46 of three coins and 0.12 SOL, 25 each, the third scaled by 500 at six decimals, a fee of 1% |
 
 | Program | Deployed at slot | SHA-256 of the executable |
 |---|---:|---|

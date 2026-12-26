@@ -240,7 +240,7 @@ fn the_token_programs_builds_are_the_ones_every_case_runs() {
             "{name}"
         );
     }
-    assert_eq!((held, all.len()), (418, 419), "the cases that run them");
+    assert_eq!((held, all.len()), (422, 423), "the cases that run them");
     assert!(TOKEN_BUILDS.iter().all(|b| b.program != ata));
 }
 

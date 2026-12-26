@@ -1,5 +1,5 @@
-//! The module, from the outside: a registry's view of it and a pool of
-//! two tokens written by hand, held to the contract's checks
+//! The module, from the outside: a registry's view of it and pools of two
+//! tokens and of three written by hand, held to the contract's checks
 //! (`dad_venue::check`), whose power takes roots one way and none the
 //! other.
 
@@ -244,6 +244,73 @@ fn each_refusal_says_why() {
         pool.quote(&query(&thin, MINT_A, 1_000, Mode::ExactIn)),
         Err(Refusal::NotHeld(VAULT))
     );
+}
+
+/// **A pool of three trades each two of its tokens**: three pairs, each
+/// found by its mints, quoted both ways on its own two tokens whatever the
+/// third has, and opened again as itself.
+#[test]
+fn a_pool_of_three_is_a_pool_a_pair() {
+    const TRADED: u64 = 700_000_000;
+    let mints = [MINT_A, MINT_B, key(7)];
+    let of = |balances: [u64; 3]| {
+        let mut d = pool_bytes(true);
+        // A few bytes more than its tokens, as some pools have.
+        d.resize(PoolState::LEN + PoolState::TOKEN_LEN + 16, 0);
+        d[PoolState::TOKENS_AT] = 3;
+        let weights = [600_000_000u64, 150_000_000, 250_000_000];
+        for (place, ((mint, balance), weight)) in
+            mints.iter().zip(balances).zip(weights).enumerate()
+        {
+            let at = PoolState::mint_at(place);
+            let first = PoolState::MINT_A_AT;
+            d.copy_within(first + 32..first + 42, at + 32);
+            d[at..at + 32].copy_from_slice(mint.as_ref());
+            d[at + 42..at + 50].copy_from_slice(&(balance * 1_000_000_000_000).to_le_bytes());
+            d[at + 50..at + 58].copy_from_slice(&weight.to_le_bytes());
+        }
+        d
+    };
+    let d = of([100, 300, 200]);
+    let chain = chain_of(d.clone(), true).with(mints[2], TOKEN_PROGRAM, mint_bytes());
+    assert_eq!(MODULE.pairs(&d), 3);
+    assert!(MODULE.names_pair(Role::Pool, &d, 3).is_none());
+    for mint in &mints {
+        let found = MODULE.scan(mint);
+        assert!(found.iter().any(|scan| scan.matches(&PROGRAM, &d)));
+    }
+    check::bytes(&MODULE, &*opened(&chain), &chain, &CLOCK).unwrap();
+    let ladder = [1, 1_000, 10_049, 100_000_000, 999_999_999, u64::MAX];
+    for (pair, third) in [2, 1, 0].into_iter().enumerate() {
+        let at = Candidate {
+            pair: pair as u16,
+            ..Candidate::account(POOL)
+        };
+        let pool = MODULE.open(&at, &chain).unwrap();
+        let [first, second] = MODULE.names_pair(Role::Pool, &d, at.pair).unwrap().mints;
+        assert_eq!(
+            (pool.pair().base.mint, pool.pair().quote.mint),
+            (first, second)
+        );
+        // The same pool with less of the token the pair does not trade.
+        let mut balances = [100, 300, 200];
+        balances[third] = 10;
+        let other = chain.clone().with(POOL, PROGRAM, of(balances));
+        let again = pool.reopen(&other).unwrap().unwrap();
+        assert_eq!(again.pair(), pool.pair());
+        for (input, output) in [(first, second), (second, first)] {
+            check::spot(&*pool, &input, &ladder, Walk::WIDEST, &chain, &CLOCK).unwrap();
+            let quoted = pool
+                .quote(&query(&chain, input, TRADED, Mode::ExactIn))
+                .unwrap();
+            assert_eq!(quoted.fee_mint, output);
+            let moved = again
+                .quote(&query(&other, input, TRADED, Mode::ExactIn))
+                .unwrap();
+            assert_eq!(moved.amount, quoted.amount, "{pair}: priced on its two");
+        }
+        check::worked_out(&*pool, &ladder, &chain, &CLOCK).unwrap();
+    }
 }
 
 /// **The vault is shared**, the pool and its mints are not: one paused

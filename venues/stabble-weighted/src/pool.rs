@@ -26,9 +26,10 @@ use crate::INFO;
 /// measured on the venue's program on every recorded case, both ways: a
 /// base, and a cost for each root and each product of the power where it
 /// is raised in the binary fixed point. Swaps whose power took no root
-/// burnt 30,408 to 43,194 units (a mint of Token-2022 the most), two roots
-/// 51,318 to 67,601, the thirty roots of a third 335,433; each is declared
-/// 1.2 to 1.9 times that.
+/// burnt 30,408 to 43,194 units (a mint of Token-2022 the most), one root
+/// or two 48,251 to 67,601, the thirty of a weight over another that is no
+/// binary fraction, as a third, 319,775 to 347,349; each is declared 1.2 to
+/// 1.9 times that.
 const BASE_COMPUTE_UNITS: u32 = 58_000;
 const ROOT_COMPUTE_UNITS: u32 = 12_000;
 const PRODUCT_COMPUTE_UNITS: u32 = 200;
@@ -59,6 +60,8 @@ struct Read {
 #[derive(Debug, Clone)]
 pub struct WeightedPool {
     key: Address,
+    /// Which of the pool's pairs this is, where it has more than one.
+    place: u16,
     state: PoolState,
     a: Side,
     b: Side,
@@ -67,25 +70,26 @@ pub struct WeightedPool {
 }
 
 impl WeightedPool {
-    /// **The pool at `key`, from what `accounts` hold of it**: its own
-    /// account and its two mints. What [`dad_venue::Venue::open`] opens,
-    /// as its own type.
-    pub fn at(key: Address, accounts: &dyn Accounts) -> Result<WeightedPool, Refusal> {
-        WeightedPool::open(key, accounts, None)
+    /// **The pool at `key` on its pair at `place`, from what `accounts`
+    /// hold of it**: its own account and the pair's two mints. What
+    /// [`dad_venue::Venue::open`] opens, as its own type.
+    pub fn at(key: Address, place: u16, accounts: &dyn Accounts) -> Result<WeightedPool, Refusal> {
+        WeightedPool::open(key, place, accounts, None)
     }
 
     fn open(
         key: Address,
+        place: u16,
         accounts: &dyn Accounts,
         kept: Option<&WeightedPool>,
     ) -> Result<WeightedPool, Refusal> {
         // Only an account the venue's program owns is opened.
         let account = accounts.owned(&key, &PROGRAM)?;
-        let state = PoolState::decode(&account.data).ok_or(Refusal::Degenerate(
-            "the account is not a pool of two tokens",
+        let state = PoolState::decode(&account.data, place).ok_or(Refusal::Degenerate(
+            "the account is not a pool of two to four tokens, or has no such pair",
         ))?;
         if state.a.mint == state.b.mint {
-            return Err(Refusal::Degenerate("the pool's two mints are one"));
+            return Err(Refusal::Degenerate("the pair's two mints are one"));
         }
         let side = |mint: Address, kept: Option<&Side>| -> Result<Side, Refusal> {
             let token_program = match kept.filter(|kept| kept.mint == mint) {
@@ -102,6 +106,7 @@ impl WeightedPool {
         };
         Ok(WeightedPool {
             key,
+            place,
             a: side(state.a.mint, kept.map(|k| &k.a))?,
             b: side(state.b.mint, kept.map(|k| &k.b))?,
             state,
@@ -272,7 +277,7 @@ impl Pool for WeightedPool {
 
     fn reopen(&self, accounts: &dyn Accounts) -> Option<Result<Arc<dyn Pool>, Refusal>> {
         Some(
-            WeightedPool::open(self.key, accounts, Some(self))
+            WeightedPool::open(self.key, self.place, accounts, Some(self))
                 .map(|pool| Arc::new(pool) as Arc<dyn Pool>),
         )
     }
