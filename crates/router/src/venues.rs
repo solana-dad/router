@@ -11,7 +11,7 @@ use dad_api::shapes::Oracle;
 use dad_api::venues::Facts;
 use dad_search::market::VenueIx;
 use dad_venue::{Info, Venue};
-use dad_verify::{Status, Why};
+use dad_verify::{Running, Status, Why};
 
 use crate::Router;
 
@@ -228,5 +228,56 @@ impl Router {
         let mut venues = self.venues();
         venues.sort_by_key(|v| v.info.id.0);
         venues.iter().map(|v| (v.info, v.facts())).collect()
+    }
+}
+
+/// **A program of a venue, and what it runs**, in words.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct ProgramState {
+    /// The venue's name ([`Info::name`]).
+    pub venue: &'static str,
+    pub program: dad_venue::Address,
+    /// The SHA-256 of the build it runs, and the slot of what was read of
+    /// it, once it was.
+    pub build: Option<[u8; 32]>,
+    pub slot: Option<u64>,
+    /// `proved`: a build its module was proved on; `other`: another one;
+    /// `unread`, `hashing`, `unreadable` or `absent`: none known.
+    pub state: &'static str,
+}
+
+impl Router {
+    /// **Every program of every venue**, in the order the modules were
+    /// given.
+    pub fn programs(&self) -> Vec<ProgramState> {
+        let venues = self.ctx.modules.iter().enumerate();
+        venues
+            .flat_map(|(at, m)| {
+                let venue = m.venue().info().name;
+                let at = VenueIx(u16::try_from(at).unwrap_or(u16::MAX));
+                let builds = self.venue_builds(at).programs;
+                builds.into_iter().map(move |(program, proved, running)| {
+                    let (build, state) = match running {
+                        Running::Build { executable, .. } => {
+                            let proved = proved.contains(&executable.sha256);
+                            let state = if proved { "proved" } else { "other" };
+                            (Some(executable.sha256), state)
+                        }
+                        Running::Unread => (None, "unread"),
+                        Running::Hashing { .. } => (None, "hashing"),
+                        Running::Unreadable { .. } => (None, "unreadable"),
+                        Running::Absent { .. } => (None, "absent"),
+                    };
+                    ProgramState {
+                        venue,
+                        program,
+                        build,
+                        slot: Some(running.slot()).filter(|slot| *slot != 0),
+                        state,
+                    }
+                })
+            })
+            .collect()
     }
 }

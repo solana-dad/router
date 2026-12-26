@@ -48,7 +48,7 @@ use std::time::{Duration, Instant};
 use dad_source::{Gap, GapCause, Lane, Read, ReadError, Stop};
 use dad_store::{Address, Got, Store, Writer};
 
-use crate::api::{Ask, How, Report};
+use crate::api::{Ask, How, Repaired, Report};
 use crate::inbox::Poster;
 use crate::journal::Fate;
 use crate::lost::Lost;
@@ -334,6 +334,7 @@ impl Drop for Job {
 /// A hole being repaired.
 #[derive(Debug)]
 struct Hole {
+    begun: Instant,
     /// The hole's end: `covered_since` when last moved.
     end: u64,
     /// The lowest last whole slot of its holes.
@@ -432,6 +433,7 @@ impl Plan {
         match &mut self.hole {
             None => {
                 let mut hole = Hole {
+                    begun: Instant::now(),
                     end,
                     low,
                     how: if blocks { How::Blocks } else { How::Reread },
@@ -669,6 +671,12 @@ impl Plan {
                     How::Blocks => self.report.repaired_by_blocks += 1,
                     How::Reread => self.report.repaired_by_reread += 1,
                 }
+                self.report.last_repaired = Some(Repaired {
+                    last: hole.low,
+                    end: hole.end,
+                    how: hole.how,
+                    took: hole.begun.elapsed(),
+                });
                 self.progress_at = Some(Instant::now());
             }
         }

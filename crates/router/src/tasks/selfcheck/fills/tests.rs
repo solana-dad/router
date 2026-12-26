@@ -77,6 +77,17 @@ fn router_with(
     more: &Chain,
     set: impl FnOnce(&mut Settings),
 ) -> Router {
+    router_told(modules, spec, more, Extras::default(), set)
+}
+
+/// [`router_with`], with the extras of a build.
+fn router_told(
+    modules: Vec<Module>,
+    spec: &VaultsSpec,
+    more: &Chain,
+    extras: Extras,
+    set: impl FnOnce(&mut Settings),
+) -> Router {
     let mut settings = Settings::default();
     settings.selfcheck.sample = 1;
     // The kit's modules name no build of their programs: unverified
@@ -95,7 +106,7 @@ fn router_with(
         Vec::new(),
         node,
         None,
-        Extras::default(),
+        extras,
         Inside::default(),
     )
     .expect("starts");
@@ -424,6 +435,50 @@ fn a_fill_is_judged_on_the_state_its_transaction_found() {
     // The writer remembers the one pool's last publish; no build queued.
     assert_eq!(total(&router, "selfcheck_befores_tracked"), 1);
     assert_eq!(total(&router, "ledger_queued"), 0);
+    router.stop();
+}
+
+/// Keeps the trades an observer is told of.
+#[derive(Clone, Default)]
+struct Told(Arc<std::sync::Mutex<Vec<crate::TradeRecord>>>);
+
+impl crate::Observer for Told {
+    fn judged(&self, trade: &crate::TradeRecord) {
+        lock(&self.0).push(trade.clone());
+    }
+}
+
+/// **An observer is told of every trade looked at**, with what the chain
+/// did, what the router quotes for it, and the word it is counted under;
+/// of one not judged, why, and no quote.
+#[test]
+fn an_observer_is_told_of_each_trade_looked_at() {
+    let mut spec = spec(30);
+    let told = Told::default();
+    let mut extras = Extras::default();
+    extras.observers.push(Box::new(told.clone()));
+    let router = router_told(kit(), &spec, &Chain::new(), extras, |_| {});
+    warm(&router, &mut spec);
+    let amount = 50_000_000;
+    let out = trade(&router, &mut spec, 1, 30, amount, |q| q, true);
+    slots(&router, 24, 33);
+    assert!(wait(&router, |_| lock(&told.0).len() == 2));
+    let mut trades = lock(&told.0).clone();
+    trades.sort_by_key(|t| t.slot);
+    let [first, second] = trades.as_slice() else {
+        panic!("{trades:?}");
+    };
+    assert_eq!((first.slot, first.verdict), (20, "unproven"));
+    assert_eq!((first.quoted, first.bps), (None, None));
+    assert_eq!((second.slot, second.verdict), (30, "exact"));
+    assert_eq!(second.pool, spec.key);
+    assert_eq!(second.venue, KIT_VAULTS.info().name);
+    assert_eq!(
+        second.fill,
+        Some([(coin(), amount), (WRAPPED_SOL_MINT, out)])
+    );
+    assert_eq!(second.quoted, Some((Mode::ExactIn, out)));
+    assert_eq!(second.bps, Some(0));
     router.stop();
 }
 

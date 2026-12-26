@@ -319,6 +319,15 @@ impl Task for Repair {
     }
 }
 
+impl crate::Router {
+    /// **The last hole of the feed repaired**, and how many were.
+    pub fn last_repaired(&self) -> Option<(u64, dad_ingest::Repaired)> {
+        let report = self.ctx.repairs.report();
+        let done = report.repaired_by_blocks + report.repaired_by_reread;
+        report.last_repaired.map(|last| (done, last))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::time::Duration;

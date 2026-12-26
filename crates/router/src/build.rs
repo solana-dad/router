@@ -101,6 +101,7 @@ use dad_source::{Blockhash, Lane};
 use dad_tx::wire::Version;
 use dad_venue::{Accounts, Address, Decline, Mode};
 
+use crate::extras::{BuildRecord, Made};
 use crate::quote::{Asked, Facts, Kind, Quoted};
 use crate::tasks::cold::within;
 use crate::wallet::{self, Over};
@@ -199,6 +200,48 @@ impl Router {
     /// red; the plan's own refusals; the assembler's declines, by their
     /// codes.
     pub async fn build(&self, ask: &BuildAsk) -> Result<Building, Refused> {
+        if self.ctx.extras.observers.is_empty() {
+            return self.making(ask).await;
+        }
+        let begun = Instant::now();
+        let made = self.making(ask).await;
+        self.tell_built(ask, &made, begun.elapsed());
+        made
+    }
+
+    /// Tells the build's observers of a build, off the thread that answers.
+    fn tell_built(&self, ask: &BuildAsk, made: &Result<Building, Refused>, took: Duration) {
+        let (quote_id, made) = match made {
+            Ok(m) => {
+                let built = &m.built;
+                let bytes = built.transaction.as_ref().map(|t| t.len() as u64);
+                let made = (built.instructions.clone(), bytes, built.compute_units);
+                (Some(m.stamp.quote_id), Ok(made))
+            }
+            Err(refused) => (None, Err(refused.code)),
+        };
+        let (ctx, serialized) = (self.ctx.clone(), ask.serialize);
+        let (head, micros) = (ctx.store.head(), took.as_micros());
+        self.ctx.threads.task(async move {
+            let build = BuildRecord {
+                quote_id,
+                serialized,
+                made: made.map(|(instructions, bytes, compute_units)| Made {
+                    bytes,
+                    accounts: accounts_of(&instructions),
+                    compute_units,
+                }),
+                head,
+                micros: u64::try_from(micros).unwrap_or(u64::MAX),
+            };
+            for observer in &ctx.extras.observers {
+                observer.built(&build);
+            }
+        });
+    }
+
+    /// [`Router::build`], told to no one.
+    async fn making(&self, ask: &BuildAsk) -> Result<Building, Refused> {
         if let Err(refused) = self.serving() {
             if self.ctx.store.rent().is_err() {
                 self.ctx
@@ -700,6 +743,17 @@ fn recipient_is_a_wallet(read: Option<&wallet::Read>, recipient: &Address) -> Re
         Some(Some(account)) if !is_a_wallet(account) => Err(dad_api::build::bad_recipient()),
         Some(_) => Ok(()),
     }
+}
+
+/// The accounts `instructions` name, programs too, each once.
+fn accounts_of(instructions: &[dad_venue::Instruction]) -> u64 {
+    let mut named: Vec<Address> = instructions
+        .iter()
+        .flat_map(|ix| ix.accounts.iter().map(|a| a.pubkey).chain([ix.program_id]))
+        .collect();
+    named.sort_unstable();
+    named.dedup();
+    named.len() as u64
 }
 
 /// **Whether an account on chain can be a wallet**: not one of a token

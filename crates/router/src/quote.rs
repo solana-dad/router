@@ -650,6 +650,7 @@ impl Router {
         self.kept(&record)
             .await
             .map_err(|Behind| behind(quote_id))?;
+        self.observed(&record);
         let answer = record.answer;
         calls.served.fetch_add(1, Ordering::Relaxed);
         // A ticket for a quote a client is answered; a build's quote is
@@ -658,7 +659,6 @@ impl Router {
             Ok(found) if kind != Kind::Build => self.ticket(found, asked, quote_id),
             _ => None,
         };
-        self.observed(&asked.ask, &answer);
         Ok(Quoted {
             asked: *asked,
             answer,
@@ -770,15 +770,18 @@ impl Router {
     }
 
     /// Tells the build's observers of a quote, off the thread that
-    /// answers.
-    fn observed(&self, ask: &Ask, answer: &Result<Answer, NoAnswer>) {
+    /// answers: a live quote by its record alone.
+    pub(crate) fn observed(&self, record: &Record) {
         if self.ctx.extras.observers.is_empty() {
             return;
         }
-        let (ctx, ask, answer) = (self.ctx.clone(), *ask, answer.clone());
+        let (ctx, record) = (self.ctx.clone(), record.clone());
         self.ctx.threads.task(async move {
             for observer in &ctx.extras.observers {
-                observer.quoted(&ask, answer.as_ref());
+                if record.kind != Kind::Stream {
+                    observer.quoted(&record.ask, record.answer.as_ref());
+                }
+                observer.recorded(&record);
             }
         });
     }

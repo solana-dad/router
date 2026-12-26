@@ -97,6 +97,7 @@ use dad_venue::info::VenueId;
 use dad_venue::{Accounts, Address, Clock, Mode, Query, Refusal, Registry, Role, Walk};
 
 use crate::ctx::{Ctx, Task};
+use crate::extras::TradeRecord;
 use crate::module::Module;
 use crate::settings::Settings;
 use crate::start::StartError;
@@ -731,7 +732,7 @@ impl Task for SelfCheck {
 impl SelfCheck {
     /// **A job looked at**: each of its pools told to the verdicts and
     /// counted.
-    fn judge(&self, ctx: &Ctx, job: &Job) {
+    fn judge(&self, ctx: &Arc<Ctx>, job: &Job) {
         let looked = match job {
             Job::Tx {
                 tx,
@@ -741,8 +742,39 @@ impl SelfCheck {
             Job::Provided(place, p) => fills::look_provided(ctx, *place, p).into_iter().collect(),
         };
         for l in &looked {
-            self.accuracy.told(ctx, l);
+            let verdict = self.accuracy.told(ctx, l);
+            if let (false, Some(verdict)) = (ctx.extras.observers.is_empty(), verdict) {
+                Self::tell(ctx, l, verdict);
+            }
         }
+    }
+
+    /// Tells the build's observers of a trade looked at, off the check's
+    /// thread.
+    fn tell(ctx: &Arc<Ctx>, l: &fills::Looked, verdict: &'static str) {
+        let judged = l.model.and_then(Result::ok);
+        let trade = TradeRecord {
+            signature: l.signature.said(),
+            slot: l.slot,
+            venue: ctx
+                .registry
+                .venues()
+                .get(l.place)
+                .map_or("", |v| v.info().name),
+            pool: l.pool,
+            fill: l
+                .fill
+                .map(|f| [(f.input, f.amount_in), (f.output, f.amount_out)]),
+            quoted: judged.map(|j| (j.mode, j.module)),
+            bps: judged.and_then(|j| j.bps()),
+            verdict,
+        };
+        let told = ctx.clone();
+        ctx.threads.task(async move {
+            for observer in &told.extras.observers {
+                observer.judged(&trade);
+            }
+        });
     }
 
     /// The name a venue is said by: the build's dialect's.

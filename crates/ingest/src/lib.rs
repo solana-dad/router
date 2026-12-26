@@ -65,7 +65,7 @@ mod run;
 mod standby;
 mod supply;
 
-pub use api::{Ask, Follower, How, Report, Stopped, Work, SWEEP_ROWS};
+pub use api::{Ask, Follower, How, Repaired, Report, Stopped, Work, SWEEP_ROWS};
 pub use boundary::{FEED_FIRST_MOST, INBOX_SLICE, REREAD_EVERY, REREAD_SLICE};
 pub use inbox::{inbox, Inbox, Poster};
 pub use queue::{queue, Queue, QueueSink, CUT_AFTER, QUEUE_BYTES};

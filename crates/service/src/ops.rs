@@ -412,29 +412,32 @@ impl Ops {
         Answer::new(status, JSON, serde_json::to_vec(&body).unwrap_or_default())
     }
 
-    fn metrics(&self) -> Answer {
-        let mut text = Text::new(PREFIX);
+    /// **Every series of `/metrics`**, told to `out`: but the aliases,
+    /// which are the same ones again.
+    pub fn report(&self, out: &mut dyn dad_metrics::Report) {
         self.with(|router, _| match router {
-            Some(r) => r.report(&mut text),
-            None => dad_metrics::Report::gauge(&mut text, "ready", READY_HELP, &[], 0),
+            Some(r) => r.report(out),
+            None => out.gauge("ready", READY_HELP, &[], 0),
         });
-        self.log.report(&mut text);
-        self.surface.report(&mut text);
+        self.log.report(out);
+        self.surface.report(out);
         self.ready_checks
-            .report(&mut text, "ready_checks_total", "/ready probes");
-        self.ready_refused.report(
-            &mut text,
-            "ready_refused_total",
-            "/ready probes answered 503",
-        );
+            .report(out, "ready_checks_total", "/ready probes");
+        self.ready_refused
+            .report(out, "ready_refused_total", "/ready probes answered 503");
         self.connections_refused.report(
-            &mut text,
+            out,
             "connections_refused_total",
             "Connections closed at once, unread: listen.max_connections were open on the port.",
         );
         if let Some(feed) = self.feed.get() {
-            feed_report(&feed.report(), &mut text);
+            feed_report(&feed.report(), out);
         }
+    }
+
+    fn metrics(&self) -> Answer {
+        let mut text = Text::new(PREFIX);
+        self.report(&mut text);
         let aliases = self.aliases.get().map(Vec::as_slice).unwrap_or(&[]);
         match text.finish_with_aliases(aliases) {
             Ok(text) => Answer::new(200, METRICS, text.into_bytes()),
@@ -448,8 +451,7 @@ impl Ops {
 }
 
 /// The feed's subscription, as series.
-fn feed_report(r: &dad_source_yellowstone::Report, out: &mut Text) {
-    use dad_metrics::Report as _;
+fn feed_report(r: &dad_source_yellowstone::Report, out: &mut dyn dad_metrics::Report) {
     let n = |n: usize| i64::try_from(n).unwrap_or(i64::MAX);
     out.counter(
         "feed_sessions_total",

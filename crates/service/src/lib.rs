@@ -10,7 +10,8 @@
 //! 2. **the serve runtime**: one thread per core less two (at least one);
 //! 3. **the two ports** ([`ops`]), `listen.api` and `listen.metrics`, bound
 //!    before anything else, so `/health` answers at once and `/ready` stays
-//!    red until the router has started;
+//!    red until the router has started; and, where `listen.events` names
+//!    it, the port of the events ([`events`]);
 //! 4. **the signals** ([`signals`]): `SIGTERM` or `SIGINT` stops the service;
 //! 5. **the sources** the settings name ([`sources`]): the node reader, the
 //!    feed and an optional standby feed, retried until they answer;
@@ -26,12 +27,13 @@
 //! - A port that cannot be bound, or a router that does not start, stops the
 //!   start with its name.
 //! - Nothing is reported anywhere: the only outgoing connections are to the
-//!   provider addresses in the settings, and it listens on its two ports only.
+//!   provider addresses in the settings, and it listens on its ports only.
 //! - No log line and no exported series names a host or a key.
 
 #![forbid(unsafe_code)]
 #![doc(test(attr(forbid(unsafe_code))))]
 
+pub mod events;
 pub mod journal;
 pub mod limits;
 pub mod log;
@@ -58,6 +60,7 @@ use std::time::Duration;
 
 use dad_router::settings::{Place, SettingsError, KEYS};
 use dad_router::{Extras, Module, Router, Settings, StartError};
+use dad_search::market::Market as _;
 use tokio::net::TcpListener;
 use tokio::runtime::Runtime;
 
@@ -79,6 +82,9 @@ pub struct Parts {
     /// Series written again under another name, the repository's name
     /// beside it. Empty: the scrape is the repository's names alone.
     pub aliases: Vec<Alias>,
+    /// What whoever built it calls the build (a commit, a release): said
+    /// with its events, where `listen.events` is set. `None`: nothing.
+    pub build: Option<String>,
 }
 
 impl Parts {
@@ -94,6 +100,7 @@ impl Parts {
             extras,
             layer: None,
             aliases: Vec::new(),
+            build: None,
         }
     }
 
@@ -101,6 +108,13 @@ impl Parts {
     #[must_use]
     pub fn layer(mut self, layer: Box<dyn log::Layer>) -> Parts {
         self.layer = Some(layer);
+        self
+    }
+
+    /// What whoever built it calls the build.
+    #[must_use]
+    pub fn build(mut self, name: impl Into<String>) -> Parts {
+        self.build = Some(name.into());
         self
     }
 
@@ -417,12 +431,18 @@ fn serving(
     let rt = runtime().map_err(|e| Fatal::Thread(e.to_string()))?;
     let api = bind(&rt, settings.listen.api, "listen.api")?;
     let metrics = bind(&rt, settings.listen.metrics, "listen.metrics")?;
+    let events = match settings.listen.events {
+        Some(at) => Some(bind(&rt, at, "listen.events")?),
+        None => None,
+    };
     let ports = (port(&api), port(&metrics));
-    log.event(
-        Record::new(Level::Info, "listening")
-            .u64("api_port", u64::from(ports.0))
-            .u64("metrics_port", u64::from(ports.1)),
-    );
+    let listening = Record::new(Level::Info, "listening")
+        .u64("api_port", u64::from(ports.0))
+        .u64("metrics_port", u64::from(ports.1));
+    log.event(match &events {
+        Some(events) => listening.u64("events_port", u64::from(port(events))),
+        None => listening,
+    });
     if let Some(bound) = &given.bound {
         let _ = bound.send(ports);
     }
@@ -443,7 +463,23 @@ fn serving(
             most,
         )),
     ];
+    let events = events.map(|listener| {
+        let venues = dad_router::chosen_names(&parts.modules, &settings.profile);
+        let events = events::Events::new(venues, parts.build.take());
+        parts.extras.parts.push(events::PART);
+        parts.extras.observers.push(Box::new(events.clone()));
+        rt.spawn(events::serve(listener, events.clone(), halt.clone(), most));
+        rt.spawn(events::watch(ops.clone(), events.clone(), halt.clone()));
+        events
+    });
     let started = start(parts, settings, log, halt, given.sources, &rt, &ops);
+    if let (Some(events), Some(router)) = (events, ops.router()) {
+        let index = router.index().clone();
+        events.started(router.ledger(), move |mint| {
+            let known = index.mint(mint).map(|mint| index.mint_info(mint));
+            known.and_then(|info| info.mint.ok()).map(|m| m.decimals)
+        });
+    }
     if let Ok(true) = started {
         rt.spawn(ops::watch_ready(ops.clone(), halt.clone()));
         halt.wait();

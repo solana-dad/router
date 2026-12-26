@@ -393,6 +393,8 @@ pub(crate) struct Looked {
     pub model: Option<Result<Judged, Abstain>>,
     pub source: Option<&'static str>,
     pub measured: Measured,
+    /// The one fill read of it, for the build's observers.
+    pub fill: Option<Fill>,
     /// The trade itself, where one fill was read of a transaction: what
     /// the proof of a build trades back ([`crate::tasks::trial`]).
     pub trade: Option<Trade>,
@@ -460,8 +462,9 @@ impl Accuracy {
         }
     }
 
-    /// **Tells the verdicts and the counts** what a pool of a job came to.
-    pub fn told(&self, ctx: &Ctx, looked: &Looked) {
+    /// **Tells the verdicts and the counts** what a pool of a job came to:
+    /// the word it is counted under, where its model's axis was looked at.
+    pub fn told(&self, ctx: &Ctx, looked: &Looked) -> Option<&'static str> {
         let place = looked.place;
         let mut breaches = Vec::new();
         {
@@ -531,6 +534,7 @@ impl Accuracy {
             let judged = matches!(looked.model, Some(Ok(_)));
             ctx.tasks.selfcheck.filled(place, judged);
         }
+        outcome
     }
 }
 
@@ -855,6 +859,7 @@ pub(crate) fn look_tx(
                 model: Some(Err(Abstain::Panicked)),
                 source: None,
                 measured: Measured::default(),
+                fill: None,
                 trade: None,
             });
             continue;
@@ -872,6 +877,10 @@ pub(crate) fn look_tx(
             model,
             source: fills.first().map(|f| f.source.label()),
             measured,
+            fill: match fills.as_slice() {
+                [fill] => Some(*fill),
+                _ => None,
+            },
             trade: match (fills.as_slice(), pair, tx.keys.first()) {
                 ([fill], Some([(base, _), _]), Some(wallet)) => Some(Trade {
                     wallet: *wallet,
@@ -1115,6 +1124,7 @@ pub(crate) fn look_provided(ctx: &Ctx, place: usize, p: &Provided) -> Option<Loo
         },
         model: Some(model),
         source: Some(p.fill.source.label()),
+        fill: Some(p.fill),
         trade: None,
     })
 }

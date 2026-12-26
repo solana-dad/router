@@ -96,6 +96,27 @@ pub enum How {
     Reread,
 }
 
+/// **A hole repaired**: between which slots, how, and in how long.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Repaired {
+    /// The last whole slot before it, and the first after it.
+    pub last: u64,
+    pub end: u64,
+    pub how: How,
+    /// From the hole to the end of its repair.
+    pub took: Duration,
+}
+
+impl Repaired {
+    /// How, as `repairs_total` says it.
+    pub const fn word(&self) -> &'static str {
+        match self.how {
+            How::Blocks => "blocks",
+            How::Reread => "reread",
+        }
+    }
+}
+
 /// **What the loop counted**, for the router's series and readiness
 /// ([`crate::Repairs::report`]). Counts only grow.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -106,6 +127,9 @@ pub struct Report {
     /// Repairs done, by blocks and by reading again.
     pub repaired_by_blocks: u64,
     pub repaired_by_reread: u64,
+    /// The last of them. Holes met during a repair are repaired with it,
+    /// and are one here.
+    pub last_repaired: Option<Repaired>,
     /// Repairs by blocks that read again instead: a block the node failed
     /// to give [`crate::repair::BLOCK_TRIES`] times, or a second hole that
     /// made the whole too long.

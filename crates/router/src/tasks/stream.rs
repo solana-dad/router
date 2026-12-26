@@ -477,16 +477,19 @@ impl Router {
         let answer = crate::quote::no_losing_cycle(answer, asked);
         let quote_id = self.ctx.calls.next_id();
         let micros = u64::try_from(begun.elapsed().as_micros()).unwrap_or(u64::MAX);
-        self.kept(&Record {
+        let record = Record {
             kind: Kind::Stream,
             quote_id,
             ask: asked.ask,
-            answer: answer.clone(),
+            answer,
             head: self.ctx.store.head(),
             micros,
-        })
-        .await
-        .map_err(|_| crate::quote::behind(quote_id))?;
+        };
+        self.kept(&record)
+            .await
+            .map_err(|_| crate::quote::behind(quote_id))?;
+        self.observed(&record);
+        let answer = record.answer;
         self.ctx.calls.served.fetch_add(1, Ordering::Relaxed);
         let ticket = answer
             .as_ref()
