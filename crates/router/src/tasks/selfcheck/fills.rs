@@ -42,6 +42,7 @@ use dad_venue::info::VenueId;
 use dad_venue::{Address, Mode, Query, Registry, Role, Walk};
 
 use crate::ctx::Ctx;
+use crate::profile::Following;
 use crate::tasks::trial::{Price, Read, Trade};
 use crate::venues::VIOLATIONS_KEPT;
 
@@ -59,21 +60,24 @@ pub const BPS_BOUNDS: [u64; 11] = [0, 1, 2, 5, 10, 25, 50, 100, 250, 1_000, 10_0
 /// **What the check's thread is handed**.
 pub(crate) enum Job {
     /// A transaction, the pools of it whose states before are kept (each
-    /// with its venue's place), and the build it joined.
+    /// with its venue's place), the build it joined, and what the feed
+    /// followed when it came.
     Tx {
         tx: Arc<TxSeen>,
         pools: Vec<(usize, Address)>,
         authored: Option<Authored>,
+        following: Option<Following>,
     },
-    /// A trade a provider decoded, of the venue at its place.
-    Provided(usize, Provided),
+    /// A trade a provider decoded, of the venue at its place, and what
+    /// the feed followed when it came.
+    Provided(usize, Provided, Option<Following>),
 }
 
 impl Job {
     fn slot(&self) -> u64 {
         match self {
             Job::Tx { tx, .. } => tx.slot,
-            Job::Provided(_, p) => p.slot,
+            Job::Provided(_, p, _) => p.slot,
         }
     }
 
@@ -84,6 +88,7 @@ impl Job {
                 tx,
                 pools,
                 authored,
+                ..
             } => {
                 let calls: usize = tx
                     .instructions
@@ -693,6 +698,20 @@ fn before_shown(
         .map_err(|why| Abstain::Before(why.label()))
 }
 
+/// **The state before, where the feed followed all it reads** when the
+/// trade came (`following`; `None`: a feed that brings every pool). Under
+/// the light profile a transaction tells the balances of the vaults of
+/// any pool it names, and publishes the pool so; what the pool's own
+/// account says, and the trades of transactions the feed was not asked
+/// for, never came. No quote is served on such a state once old
+/// ([`crate::profile`]), and no fill is judged on it.
+fn followed(before: Before, following: Option<&Following>) -> Result<Before, Abstain> {
+    match following {
+        Some(following) if !following.all(before.reads()) => Err(Abstain::Unfollowed),
+        _ => Ok(before),
+    }
+}
+
 /// **The model's axis on `fill`** at `slot`: the module's quote on the
 /// state the transaction found, where both are of the chain the cluster
 /// kept ([`Marks::kept`]). A module that panics on the state is counted
@@ -757,6 +776,7 @@ pub(crate) fn look_tx(
     tx: &TxSeen,
     pools: &[(usize, Address)],
     authored: Option<&Authored>,
+    following: Option<&Following>,
 ) -> Vec<Looked> {
     let mut signature = [0u8; 8];
     signature.copy_from_slice(&tx.signature[..8]);
@@ -773,7 +793,10 @@ pub(crate) fn look_tx(
         let leg = authored.and_then(|a| a.legs.iter().find(|l| l.pool == pool));
         // The state before first: without it no fill is judged, and its
         // pair is what the balances are read on.
-        let before = kept.then(|| before_shown(ctx, acc, &panicked, place, &pool, tx, signature));
+        let before = kept.then(|| {
+            before_shown(ctx, acc, &panicked, place, &pool, tx, signature)
+                .and_then(|before| followed(before, following))
+        });
         let pair = match &before {
             Some(Ok(b)) => guarded(&panicked, || {
                 let pair = b.pool().pair();
@@ -1094,7 +1117,12 @@ fn vaults_of(
 }
 
 /// **A trade a provider decoded**, looked at as a transaction's pool is.
-pub(crate) fn look_provided(ctx: &Ctx, place: usize, p: &Provided) -> Option<Looked> {
+pub(crate) fn look_provided(
+    ctx: &Ctx,
+    place: usize,
+    p: &Provided,
+    following: Option<&Following>,
+) -> Option<Looked> {
     if !ctx.index.keeps_before(&p.fill.pool) {
         return None;
     }
@@ -1105,7 +1133,9 @@ pub(crate) fn look_provided(ctx: &Ctx, place: usize, p: &Provided) -> Option<Loo
             .before_shown(&p.fill.pool, p.slot, p.signature, &[], &traded, &|_, _| {
                 None
             });
-    let before = before.map_err(|why| Abstain::Before(why.label()));
+    let before = before
+        .map_err(|why| Abstain::Before(why.label()))
+        .and_then(|before| followed(before, following));
     let model = before.and_then(|before| {
         if p.legs_on_pool > 1 {
             Err(Abstain::Twice)

@@ -446,6 +446,11 @@ follow [semantic versioning](https://semver.org/).
 
 ### Self-check
 
+- Under the light profile, a trade on a pool the feed does not follow is
+  not judged (`unfollowed` in `selfcheck_fills_total`). A transaction
+  tells the balances of the vaults of any pool it names, so such a pool
+  was judged on a state that lacked what nobody had streamed, and a venue
+  whose module was right left every route.
 - A swap of a venue whose module has no decoder is judged wherever it runs:
   its fill is read from what the swap's own call moved, the transfers,
   mints, burns and lamports made under it, at whatever depth
