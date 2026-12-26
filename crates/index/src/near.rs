@@ -26,6 +26,7 @@ use std::cmp::{Ordering, Reverse};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::ops::Bound;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use dad_search::market::{text_order, Ladder, Middles, MintId, PoolId, Rate, Spot, Status, BUSY};
 use dad_venue::Address;
@@ -42,6 +43,12 @@ pub const NEAR_SLOTS: u64 = 4;
 /// the venue at once, and a vault many pools share moves at each swap of
 /// any of them.
 const RATES_AGAIN: usize = 64;
+
+/// **How long a router's writer works out what pools pay, a slot**
+/// ([`IndexSettings::rates_time`](crate::IndexSettings::rates_time)): under
+/// a fifth of a slot, and several times what mainnet asks of it (4 to 7 ms
+/// a slot).
+pub const RATES_TIME: Duration = Duration::from_millis(40);
 
 /// **The live accounts that moved, in the order they did**, whose pools
 /// have their rates read again with no state of theirs published: a few
@@ -592,6 +599,14 @@ impl Graph {
     /// has its turn in the [`Line`]. A mint's
     /// book is made by [`Graph::keep_near`]; until then it has none.
     ///
+    /// **Bounded in time**: what a pool pays is its module's to work out,
+    /// at several clocks, and a venue run as its program can take
+    /// milliseconds a pool. Past [`IndexSettings::rates_time`] a slot, the
+    /// pools left are counted as paying anything (a search reads them
+    /// itself) and looked at first the next slot, so that the writer keeps
+    /// up with the chain whatever a module costs.
+    ///
+    /// [`IndexSettings::rates_time`]: crate::IndexSettings::rates_time
     /// [`Market::rates`]: dad_search::market::Market::rates
     pub(crate) fn keep_rates(&mut self, index: &Index, head: u64, settle: bool) {
         if !self.rates {
@@ -601,7 +616,7 @@ impl Graph {
         // A book is looked at once a slot, at its first boundary, which
         // publishes what it finds: a pool written at every boundary of a
         // slot is read once, with what its last write left.
-        let ids: Vec<MintId> = self
+        let mut ids: Vec<MintId> = self
             .books
             .iter()
             .filter(|(_, book)| {
@@ -612,6 +627,24 @@ impl Graph {
             })
             .map(|(id, _)| *id)
             .collect();
+        if self.rates_spent.0 != head {
+            self.rates_spent = (head, Duration::ZERO);
+        }
+        let (since, before) = (Instant::now(), self.rates_spent.1);
+        let most = if settle {
+            Duration::MAX
+        } else {
+            self.rates_time
+        };
+        // From where the time ran out last.
+        if (self.rates_from).is_some_and(|(book, _)| !self.books.contains_key(&book)) {
+            self.rates_from = None;
+        }
+        let from = (self.rates_from).take_if(|(book, _)| ids.contains(book));
+        if let Some((book, _)) = from {
+            let at = ids.partition_point(|id| *id < book);
+            ids.rotate_left(at);
+        }
         let mut republished: BTreeSet<MintId> = BTreeSet::new();
         for id in ids {
             let Some(mut book) = self.books.remove(&id) else {
@@ -625,7 +658,15 @@ impl Graph {
             let mut moved: BTreeSet<MintId> = BTreeSet::new();
             let pending = std::mem::take(&mut book.rate_pending);
             RatesCounters::add(&index.rates_work.pools, pending.len() as u64);
-            for pool in pending {
+            let first = from
+                .filter(|(book, _)| *book == id)
+                .map_or(PoolId(0), |(_, pool)| pool);
+            for &pool in pending.range(first..).chain(pending.range(..first)) {
+                let late = before.saturating_add(since.elapsed()) >= most;
+                if late {
+                    self.rates_from.get_or_insert((id, pool));
+                    book.rate_pending.insert(pool);
+                }
                 // Asleep and to be opened again: counted as paying anything
                 // where it is, unless its mints changed since. Thousands can wait for one account.
                 let waits = index.pools.get(pool.0).is_some_and(|cell| {
@@ -658,13 +699,17 @@ impl Graph {
                         cell.asleep
                             .with(|a| a.is_some_and(|a| a.moved(&index.reads)))
                     });
-                    if moved_asleep {
+                    if moved_asleep && !late {
                         index.spot_asleep(pool);
                     }
                     let (out, back, deep_other, refused, ladders) = index.pools.get(pool.0).map_or(
                         (Spot::NONE, Spot::NONE, 0, false, None),
                         |cell| {
                             let life = cell.life.load(std::sync::atomic::Ordering::Relaxed);
+                            if late {
+                                let deep = cell.depth_of(other, life);
+                                return (Spot::NONE, Spot::NONE, deep, false, None);
+                            }
                             let (mut out, mut back) = (
                                 cell.spot_of(id, life, &index.reads),
                                 cell.spot_of(other, life, &index.reads),
@@ -770,6 +815,7 @@ impl Graph {
             }
             self.books.insert(id, book);
         }
+        self.rates_spent.1 = before.saturating_add(since.elapsed());
         self.keep_middles(index, &republished);
     }
 

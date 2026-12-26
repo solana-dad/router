@@ -124,6 +124,12 @@ impl Entry {
         }
     }
 
+    /// Whether it has no state, waits to be opened again and is not marked
+    /// yet ([`crate::forget::Stale`]).
+    pub(crate) fn waits(&self) -> bool {
+        self.stale && !self.marked && self.bytes.is_none()
+    }
+
     /// **What the entry holds past its layout**, as allocated: its lists
     /// at their capacities (an account 32 bytes, a live cell 4, an account
     /// wanted with its class 33), and its text with the two counts of its
@@ -255,11 +261,26 @@ pub(crate) struct Graph {
     pub(crate) unclocked: Vec<PoolId>,
     /// The pools asleep an account moved under ([`crate::forget::Stale`]).
     pub(crate) stale: crate::forget::Stale,
+    /// The pools past [`Graph::moved_most`] an account moved under since
+    /// the last boundary: let go at the next, to be opened again in their
+    /// turn.
+    pub(crate) over: Vec<PoolId>,
+    /// The most pools published again at once for one write of an account
+    /// that is not their own.
+    pub(crate) moved_most: usize,
     /// The middles of each two busy mints, as last published
     /// ([`Graph::keep_middles`](crate::near)).
     pub(crate) middles: crate::near::MiddleBooks,
     /// Whether each busy mint keeps its rates ([`Graph::keep_rates`]).
     pub(crate) rates: bool,
+    /// How long what pools pay is worked out for them a slot
+    /// ([`IndexSettings::rates_time`](crate::IndexSettings::rates_time)).
+    pub(crate) rates_time: std::time::Duration,
+    /// Where the last slot's time ran out: the book and the pool the next
+    /// goes on from.
+    pub(crate) rates_from: Option<(MintId, PoolId)>,
+    /// The last slot some was worked out in, and how long it took.
+    pub(crate) rates_spent: (u64, std::time::Duration),
     pub(crate) forgot_bound: usize,
     /// How many pools each pair lists, the smaller number first; the pairs
     /// of at least `RANKED`, and whether that map changed
@@ -300,8 +321,13 @@ impl Graph {
             pairs: Pairs::default(),
             unclocked: Vec::new(),
             stale: crate::forget::Stale::default(),
+            over: Vec::new(),
+            moved_most: MOVED_MOST,
             middles: crate::near::MiddleBooks::new(),
             rates: false,
+            rates_time: std::time::Duration::MAX,
+            rates_from: None,
+            rates_spent: (0, std::time::Duration::ZERO),
             near: BTreeSet::new(),
             books: BTreeMap::new(),
             line: crate::near::Line::default(),
@@ -495,14 +521,43 @@ impl Graph {
     /// went**: marked, but asleep, only in the line of those to open again
     /// ([`crate::forget::Stale`]).
     pub(crate) fn moved_under(&mut self, id: PoolId) {
-        match self.pools.get_mut(id.0 as usize) {
-            Some(entry) if entry.asleep => {
-                if !entry.marked && !entry.stale {
-                    entry.stale = true;
-                    self.stale.now.push(id);
-                }
-            }
+        match self.pools.get(id.0 as usize) {
+            Some(entry) if entry.asleep => self.open_later(id),
             _ => self.mark(id),
+        }
+    }
+
+    /// The pool `id`, with no state, in the line of those to open again,
+    /// unless it is marked.
+    pub(crate) fn open_later(&mut self, id: PoolId) {
+        if let Some(entry) = self.pools.get_mut(id.0 as usize) {
+            if !entry.marked && !entry.stale {
+                entry.stale = true;
+                self.stale.now.push(id);
+            }
+        }
+    }
+
+    /// **One account moved under `pools`** ([`Graph::moved_under`]), and no
+    /// more than [`Graph::moved_most`] of them are published again for it at
+    /// the next boundary: the writer's work for one write is bounded,
+    /// whatever reads the account. The rest are let go there
+    /// ([`Graph::let_over_go`]), as what they answer is of the account
+    /// before.
+    pub(crate) fn all_moved_under(&mut self, pools: Vec<PoolId>) {
+        let mut room = self.moved_most;
+        for id in pools {
+            let Some(entry) = self.pools.get(id.0 as usize) else {
+                continue;
+            };
+            if entry.asleep || entry.marked {
+                self.moved_under(id);
+            } else if room > 0 {
+                room -= 1;
+                self.mark(id);
+            } else {
+                self.over.push(id);
+            }
         }
     }
 
@@ -514,9 +569,7 @@ impl Graph {
             .range((*key, PoolId(0))..=(*key, PoolId(u32::MAX)))
             .map(|(_, pool)| *pool)
             .collect();
-        for pool in readers {
-            self.moved_under(pool);
-        }
+        self.all_moved_under(readers);
     }
 
     /// **What the pool `id` wants of the store for `key`**, as `class`,
@@ -740,6 +793,14 @@ impl Graph {
         self.mark(id);
     }
 }
+
+/// **The most pools published again at once for one write** of an account
+/// that is not their own ([`Graph::all_moved_under`]): a pool takes ten to
+/// thirty microseconds, so a write a few milliseconds. The accounts mainnet
+/// writes at every slot are read by value by a hundred pools at most (a
+/// price book of a whole venue); a module whose account thousands read
+/// declares it shared ([`Pool::shared`](dad_venue::Pool::shared)).
+pub const MOVED_MOST: usize = 256;
 
 /// **What each pair the writer counts the pools of is counted at**, in the
 /// part of the pools: its key and count, twice, what a map's node holds of

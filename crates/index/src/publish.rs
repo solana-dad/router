@@ -188,6 +188,8 @@ impl Graph {
                         ))));
                 }
                 if came_or_went {
+                    // All of them at once: none of its pools is priced
+                    // without it, and a mint comes once.
                     for pool in self.mints[mint.0 as usize].members.clone() {
                         self.mark(pool);
                     }
@@ -200,10 +202,7 @@ impl Graph {
                 if self.shared.declared.contains(&id) {
                     index.befores.lose_shared(index.reads.live(id).slot);
                 }
-                let binders: Vec<PoolId> = self.shared.binders_of(id).collect();
-                for pool in binders {
-                    self.moved_under(pool);
-                }
+                self.all_moved_under(self.shared.binders_of(id).collect());
             }
             if pays && !came_or_went && self.rates {
                 // What its pools pay changed with no state of theirs
@@ -224,6 +223,7 @@ impl Graph {
             }
         }
         self.wakes = wakes;
+        self.let_over_go(index);
         self.open_stale(index, moment.0);
         let mut dirty = std::mem::take(&mut self.dirty);
         dirty.sort_unstable_by_key(|(id, _)| *id);

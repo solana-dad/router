@@ -9,7 +9,9 @@
 //!
 //! A derivation costs a few hashes and a curve test: tens of microseconds,
 //! which is tens of quotes. A module keeps the addresses it derived for a
-//! pool, so that the quotes of a pool it follows derive none. A wallet's
+//! pool, so that the quotes of a pool it follows derive none; what it names
+//! from an account's bytes alone, with nothing opened, is derived once a
+//! thread ([`kept`]). A wallet's
 //! accounts, which a leg names and no pool keeps (its token accounts, and
 //! what a program keeps of it at an address of its own, [`of_wallet`]),
 //! are remembered by whoever builds legs and lent to the modules that
@@ -18,6 +20,7 @@
 //! that.
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 
 use dad_venue::Address;
 use dad_wire::pda;
@@ -37,6 +40,50 @@ pub fn find(seeds: &[&[u8]], program: &Address) -> Option<(Address, u8)> {
     count::one();
     pda::find_program_address(seeds, program.as_array())
         .map(|(key, bump)| (Address::new_from_array(key), bump))
+}
+
+/// The most addresses a thread keeps ([`kept`]): past it, all are let go.
+const KEPT_MOST: usize = 4_096;
+
+/// The addresses kept, by their seeds, each after its length, and the
+/// program; and the bytes a question is written in.
+type Kept = (HashMap<Box<[u8]>, Option<(Address, u8)>>, Vec<u8>);
+
+thread_local! {
+    static KEPT: RefCell<Kept> = RefCell::new((HashMap::new(), Vec::new()));
+}
+
+/// **[`find`], derived once a thread**: for the addresses a module names
+/// from an account's bytes alone (its vaults, the accounts of its book),
+/// where nothing opened keeps them between two writes. The writer asks
+/// what an account names at every write of it, and the same seeds under
+/// the same program always give the same address. A thread keeps 4,096 of
+/// them, under a megabyte.
+pub fn kept(seeds: &[&[u8]], program: &Address) -> Option<(Address, u8)> {
+    KEPT.with_borrow_mut(|(kept, asked)| {
+        asked.clear();
+        for seed in seeds {
+            asked.extend((seed.len() as u64).to_le_bytes());
+            asked.extend(*seed);
+        }
+        asked.extend(program.as_ref());
+        if let Some(found) = kept.get(asked.as_slice()) {
+            return *found;
+        }
+        let found = find(seeds, program);
+        if kept.len() >= KEPT_MOST {
+            kept.clear();
+        }
+        kept.insert(asked.as_slice().into(), found);
+        found
+    })
+}
+
+/// [`ata`], derived once a thread ([`kept`]): a pool's own token account,
+/// which its account does not name.
+pub fn kept_ata(owner: &Address, token_program: &Address, mint: &Address) -> Option<Address> {
+    let seeds: [&[u8]; 3] = [owner.as_ref(), token_program.as_ref(), mint.as_ref()];
+    kept(&seeds, &ASSOCIATED_TOKEN_PROGRAM).map(|(address, _)| address)
 }
 
 /// The address `seeds` derive under `program` when they already carry the
@@ -362,6 +409,29 @@ mod tests {
         std::thread::spawn(|| assert_eq!(count::derived(), 0))
             .join()
             .unwrap();
+    }
+
+    /// **An address kept is the one derived**, asked once or again, and
+    /// derived once; seeds split elsewhere, or under another program, are
+    /// another question.
+    #[test]
+    fn an_address_kept_is_the_one_derived() {
+        let programs = [[7; 32], [9; 32]].map(Address::new_from_array);
+        let asked: [&[&[u8]]; 4] = [&[b"oracle"], &[b"ora", b"cle"], &[b"", b"oracle"], &[]];
+        for program in &programs {
+            for seeds in asked {
+                let derived = find(seeds, program);
+                assert!(derived.is_some());
+                assert_eq!(kept(seeds, program), derived);
+                #[cfg(feature = "count")]
+                let before = count::derived();
+                assert_eq!(kept(seeds, program), derived);
+                #[cfg(feature = "count")]
+                assert_eq!(count::derived(), before);
+            }
+            let of = [&programs[0], program, &programs[1]];
+            assert_eq!(kept_ata(of[0], of[1], of[2]), ata(of[0], of[1], of[2]));
+        }
     }
 
     use crate::address::{TOKEN_2022_PROGRAM, TOKEN_PROGRAM};

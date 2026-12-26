@@ -250,6 +250,8 @@ pub(crate) fn make(
             stopped_slots: settings.guard.stopped_slots,
             forgot,
             rates: settings.route.between_busy,
+            rates_time: dad_index::RATES_TIME,
+            ..IndexSettings::default()
         },
     );
     if let Some(name) = ledger.undeclared().into_iter().next() {

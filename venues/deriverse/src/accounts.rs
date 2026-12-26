@@ -164,7 +164,7 @@ impl State {
 }
 
 fn authority() -> Option<Address> {
-    pda::find(&[b"ndxnt"], &PROGRAM).map(|(address, _)| address)
+    pda::kept(&[b"ndxnt"], &PROGRAM).map(|(address, _)| address)
 }
 
 fn spot(tag: u32, asset: u32, crncy: u32, auth: &Address) -> Option<Address> {
@@ -173,7 +173,7 @@ fn spot(tag: u32, asset: u32, crncy: u32, auth: &Address) -> Option<Address> {
     seed[4..8].copy_from_slice(&tag.to_le_bytes());
     seed[8..12].copy_from_slice(&asset.to_le_bytes());
     seed[12..16].copy_from_slice(&crncy.to_le_bytes());
-    pda::find(&[&seed, auth.as_ref()], &PROGRAM).map(|(address, _)| address)
+    pda::kept(&[&seed, auth.as_ref()], &PROGRAM).map(|(address, _)| address)
 }
 
 fn token_state(mint: &Address, auth: &Address) -> Option<Address> {
@@ -181,7 +181,7 @@ fn token_state(mint: &Address, auth: &Address) -> Option<Address> {
     let bytes = mint.as_ref();
     seed[..28].copy_from_slice(&bytes[..28]);
     seed[28..32].copy_from_slice(&VERSION.to_le_bytes());
-    pda::find(&[&seed, auth.as_ref()], &PROGRAM).map(|(address, _)| address)
+    pda::kept(&[&seed, auth.as_ref()], &PROGRAM).map(|(address, _)| address)
 }
 
 /// The token account a token-state account names, at the field the program stores.

@@ -98,7 +98,7 @@ impl ArcherPool {
         let header = accounts.owned(&key, &PROGRAM)?;
         let market = Market::decode(&header.data)
             .ok_or(Refusal::Degenerate("the account is not an Archer market"))?;
-        let (registry, _) = pda::find(&[REGISTRY_SEED, key.as_array()], &PROGRAM)
+        let (registry, _) = pda::kept(&[REGISTRY_SEED, key.as_array()], &PROGRAM)
             .ok_or(Refusal::Degenerate("the maker registry cannot be derived"))?;
         let reg = accounts.owned(&registry, &PROGRAM)?;
         let (books, n_books) = accounts::registry_books(&reg.data).ok_or(Refusal::Degenerate(

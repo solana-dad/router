@@ -466,6 +466,15 @@ impl Spot {
                 walk: dad_venue::Walk::WIDEST,
             })
         };
+        // Refused at the state's own clock: not known, and no later clock is
+        // read, as nothing it says would be kept (a pool of a venue that
+        // refuses an old price is asked so at every slot). A pool reads its
+        // mints, its venue's config and the sysvars live, with no new
+        // state, and a refusal for one of them (a mint not held yet) may
+        // be lifted while this state stands.
+        let Ok(now) = read(clock, Spot::PROBE) else {
+            return Spot::NONE;
+        };
         // The latest clock the pool answers at, of ten years on, a day, an
         // hour and a minute (a curve past its end answers no later): a fee
         // that falls with time is taken there.
@@ -482,8 +491,8 @@ impl Spot {
             unix_timestamp: clock.unix_timestamp.saturating_add(NEXT.1),
             epoch: clock.epoch,
         };
-        let at = |shift: u8| -> Option<(u64, bool)> {
-            let now = read(clock, shift).ok()?;
+        // With what it answers now, the most of it then.
+        let at = |now: u64, shift: u8| -> Option<(u64, bool)> {
             let mut then = read(&next, shift).unwrap_or(0);
             if let Some(later) = &later {
                 then = then.max(read(later, shift).ok()?);
@@ -493,11 +502,7 @@ impl Spot {
             let moves = u128::from(then) * 10_000 > u128::from(now) * 10_001;
             Some((now.max(then), moves))
         };
-        // Refused at the state's own clock: not known. A pool reads its
-        // mints, its venue's config and the sysvars live, with no new
-        // state, and a refusal for one of them (a mint not held yet) may
-        // be lifted while this state stands.
-        let Some((probe, _)) = at(Spot::PROBE) else {
+        let Some((probe, _)) = at(now, Spot::PROBE) else {
             return Spot::NONE;
         };
         // The largest shift whose answer the probe says is under 2^63: a
@@ -505,7 +510,8 @@ impl Spot {
         let bits = 64 - probe.leading_zeros() as u8;
         let mut shift = (62 + Spot::PROBE).saturating_sub(bits).min(62);
         loop {
-            let Some((worth, moves)) = at(shift) else {
+            let now = read(clock, shift).ok();
+            let Some((worth, moves)) = now.and_then(|now| at(now, shift)) else {
                 return Spot::NONE;
             };
             if worth < Spot::MOST {

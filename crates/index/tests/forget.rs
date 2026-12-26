@@ -1748,6 +1748,125 @@ fn an_account_many_pools_asleep_read_opens_a_few_again_a_slot() {
     assert_eq!(part(&ledger, "index.states").0, 0, "asleep");
 }
 
+/// **An account many pools published are priced from publishes a bounded few
+/// of them again for one write**: 300 pools with their states hold the same
+/// two vaults, one written alone, with 40 to be published again at once at
+/// most. The write leaves 40 states at its boundary, and the 64 of the line
+/// a slot opens; every pool answers a reader on the vault as written, a
+/// state or none, none is ever said to pay less than it does, and once the
+/// vault rests all have their states again (red: the write published all
+/// 300 at its boundary).
+#[test]
+fn an_account_many_pools_published_read_publishes_a_bounded_few_at_once() {
+    const POOLS: usize = 300;
+    const MOST: usize = 40;
+    const A_SLOT: usize = 64;
+    let settings = IndexSettings {
+        moved_most: MOST,
+        ..IndexSettings::default()
+    };
+    let (store, index, _, ledger) = parts_of(64 << 20, 1 << 20, 4, &settings);
+    let mut w = store.writer().unwrap();
+    let mut f = index.follower().unwrap();
+    let mut chain = Chain::new();
+    let (base, other) = (mint(1), mint(2));
+    let spec = |n: usize| {
+        let key = address(&format!("published on one vault {n}"));
+        VaultsSpec::new(key, base, other, [1 << 30, 1 << 30])
+    };
+    let s = spec(0).state;
+    let mut keys = keys_of(&spec(0));
+    for n in 0..POOLS {
+        let pool = spec(n).vaults(s.base_vault, s.quote_vault);
+        keys.push(pool.put(&mut chain));
+    }
+    timed(&mut w, &mut f, &mut chain, &keys, 100);
+    let states = || part(&ledger, "index.states").0;
+    assert_eq!(states(), POOLS as u64, "each its state");
+    let from = index.mint(&base).unwrap();
+    let amount = 10_000;
+    let mut held = 1u64 << 30;
+    for slot in 101..104 {
+        held += 1 << 28;
+        let vault = token_account(&s.quote, &spec(0).key, held, &TOKEN_PROGRAM);
+        chain.put(s.quote_vault, vault);
+        feed(&mut w, &mut f, &chain, &[s.quote_vault], slot);
+        assert_eq!(states(), (MOST + A_SLOT) as u64, "slot {slot}");
+        let pays = priced(&chain, spec(0).key, base, amount);
+        for n in 0..POOLS as u32 {
+            let most = Market::spot(&*index, PoolId(n), from).ceiling(amount);
+            assert!(most.is_none_or(|most| most >= pays), "slot {slot}, {n}");
+        }
+        // One that kept its state, and one let go, opened as it is asked.
+        if slot == 103 {
+            for at in [0, POOLS as u32 - 1].map(PoolId) {
+                let quoted = quote(&index, at, base, amount).unwrap();
+                assert_eq!(quoted.amount, pays, "{at:?}");
+            }
+        }
+    }
+    for slot in 104..104 + POOLS.div_ceil(A_SLOT) as u64 {
+        feed(&mut w, &mut f, &chain, &[], slot);
+    }
+    assert_eq!(states(), POOLS as u64, "each had its turn");
+}
+
+/// **What pools pay is worked out for a busy mint's rates no longer than
+/// the time a slot gives it**: with none, the pools of a busy mint written
+/// have none of their spots worked out by the writer, slot after slot, and
+/// each rate bounds what its pool pays, whatever that is; asked to settle,
+/// the writer works them all out, and the rates are those of an index with
+/// no bound.
+#[test]
+fn a_busy_mints_rates_take_no_longer_than_their_time_and_bound_what_is_left() {
+    let made = |rates_time| {
+        let settings = IndexSettings {
+            rates: true,
+            rates_time,
+            ..IndexSettings::default()
+        };
+        let (store, index, _, _) = parts_of(64 << 20, 1 << 20, 4, &settings);
+        let mut f = index.follower().unwrap();
+        let busy = mint(9_700);
+        let mut chain = Chain::new();
+        let specs: Vec<VaultsSpec> = (0..=dad_search::market::BUSY)
+            .map(|n| {
+                let key = address(&format!("late rate pool {n}"));
+                VaultsSpec::new(key, busy, mint(6_500 + n), [1 << 40, 1 << 40])
+            })
+            .collect();
+        let mut keys = Vec::new();
+        for spec in &specs {
+            spec.put(&mut chain);
+            keys.extend(keys_of(spec));
+        }
+        let mut w = store.writer().unwrap();
+        for (slot, keys) in [(10, &keys[..]), (11, &[]), (12, &[])] {
+            timed(&mut w, &mut f, &mut chain, keys, slot);
+        }
+        let ib = index.mint(&busy).unwrap();
+        let late = (index.rates_work().spots, index.rates(ib).unwrap());
+        index.settle();
+        timed(&mut w, &mut f, &mut chain, &[], 13);
+        let settled = (index.rates_work().spots, index.rates(ib).unwrap());
+        (late, settled)
+    };
+    let ((none, late), (some, settled)) = made(std::time::Duration::ZERO);
+    let ((all, whole), _) = made(std::time::Duration::MAX);
+    let amount = 1_000_000;
+    let bounds = |rates: &dad_search::market::Rates| -> Vec<u64> {
+        let both =
+            |r: &dad_search::market::Rate| [r.leg_bound(true, amount), r.leg_bound(false, amount)];
+        rates.rates.iter().flat_map(both).collect()
+    };
+    assert_eq!(none, 0, "none worked out with no time");
+    assert!(some >= dad_search::market::BUSY as u64 && all >= some);
+    assert_eq!(late.ids, whole.ids, "every neighbour has its rate");
+    let (late, whole) = (bounds(&late), bounds(&whole));
+    assert!(late.iter().zip(&whole).all(|(late, whole)| late > whole));
+    assert_eq!(bounds(&settled), whole);
+}
+
 /// **A pool asleep priced from accounts another pool wanted first is told
 /// their writes once the store forgot that pool**: it wants them itself, as
 /// a pool published does; held by value or read live, the other forgotten

@@ -32,7 +32,7 @@ pub struct Token {
 impl Token {
     /// Both addresses, derived. `None` where a seed gives none.
     pub fn of(mint: &Address) -> Option<Token> {
-        let at = |seed: &[u8]| pda::find(&[seed, mint.as_ref()], &PROGRAM).map(|(key, _)| key);
+        let at = |seed: &[u8]| pda::kept(&[seed, mint.as_ref()], &PROGRAM).map(|(key, _)| key);
         Some(Token {
             state: at(b"token_state")?,
             vault: at(b"token_vault")?,

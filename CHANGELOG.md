@@ -426,6 +426,19 @@ follow [semantic versioning](https://semver.org/).
   into in its own quote. The allowlist answered the trait's defaults for
   the three, and such pools were missed until a trade wrote them.
 
+- The writer's work is bounded whatever a venue's pools cost it. What pools
+  pay is worked out for the busy mints' rates no longer than 40 ms a slot
+  (`IndexSettings::rates_time`): the pools left are counted as paying
+  anything, which a search reads itself, and come first the next slot. One
+  write of an account that is not a pool's own publishes at most 256 pools
+  again at once (`IndexSettings::moved_most`): the others are let go, opened
+  by whoever reaches them, and published again a few a slot. A pool that
+  refuses at a state's clock is not asked at the later clocks its bound is
+  read at.
+- An address a module names from an account's bytes alone is derived once a
+  thread (`dad_token::pda::kept`): Archer, Deriverse, Scale's AMM,
+  Stableswap and Vault Liquid derived one to nine at every write of a pool.
+
 ### After an upgrade of a venue's program
 
 - A venue held out for a build no list names comes back by itself, pool by

@@ -23,7 +23,7 @@ pub fn pool(owner: &Address, mints: [&Address; 2], bump: u8) -> Option<Address> 
 
 /// The vault of `mint` in `pool`, and its bump.
 pub fn vault(pool: &Address, mint: &Address) -> Option<(Address, u8)> {
-    pda::find(&[pool.as_ref(), mint.as_ref()], &PROGRAM)
+    pda::kept(&[pool.as_ref(), mint.as_ref()], &PROGRAM)
 }
 
 /// The discriminators of its accounts: `sha256("account:<name>")[..8]`.
