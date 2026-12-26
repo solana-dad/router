@@ -2637,7 +2637,7 @@ fn a_trade_of_a_pools_second_pair_is_judged_on_it() {
                 mint: other_coin(),
                 amount: 7,
                 before: Some(7),
-                ..tx.balances[0].clone()
+                ..tx.balances[0]
             };
             tx.balances.push(other);
             let first = tx.keys.len() as u8;

@@ -363,7 +363,7 @@ fn another_amount_written_where_the_leg_says_is_the_amount_traded() {
 #[test]
 fn a_paused_pool_is_refused_by_both() {
     let mut refused = 0;
-    for (name, case, fresh, pool) in pools() {
+    for (name, _, fresh, pool) in pools() {
         let pair = pool.pair();
         let mut paused = fresh.clone();
         let mut account = paused.account(&pool.key()).unwrap();
