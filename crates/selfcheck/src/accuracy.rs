@@ -217,6 +217,21 @@ pub struct Stop {
 }
 
 impl SwapCalls {
+    /// No swap stated: what a module's own list is filled up with.
+    pub const NONE: SwapCalls = SwapCalls {
+        exact_in: &[],
+        exact_out: &[],
+        by_byte: &[],
+        named: &[],
+        stops: &[],
+        unquoted: &[],
+        surcharged: &[],
+        unquoted_routes: &[],
+        partner: None,
+        shared: &[],
+        waived: &[],
+    };
+
     /// Whether a call of `data` that took `amount_in` may have ended
     /// before the amount it names ([`Stop`]). Data too short to say, no.
     pub fn may_stop(&self, data: &[u8], amount_in: u64) -> bool {
