@@ -179,14 +179,17 @@ pub struct Partner {
 /// **A swap that says its side in one byte of its data**, past its first
 /// ones (a mode, or a flag of which amount is the input): the call whose
 /// data starts with `call`, the byte at `at`, and the values that pin its
-/// input and its output. Any other value (a mode that pins neither, as a
-/// partial fill), or data too short to hold the byte, states no side.
+/// input and its output. A mode that fills what it can of its input
+/// (`partial`) is judged on the input it took: what came out is no more
+/// than that buys, and may cost less. Any other value, or data too short
+/// to hold the byte, states no side.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SideByte {
     pub call: &'static [u8],
     pub at: usize,
     pub exact_in: u8,
     pub exact_out: u8,
+    pub partial: Option<u8>,
 }
 
 /// **A swap that names the amount it pins**: the call whose data starts
@@ -281,6 +284,7 @@ impl SwapCalls {
         match data.get(by.at).copied()? {
             v if v == by.exact_in => Some(Mode::ExactIn),
             v if v == by.exact_out => Some(Mode::ExactOut),
+            v if Some(v) == by.partial => Some(Mode::ExactIn),
             _ => None,
         }
     }
@@ -644,7 +648,12 @@ pub fn judge_called(
     // The side the instruction pinned, where it is known: that side alone.
     match fill.side {
         Some(Mode::ExactIn) => {
-            let judged = exact_in().map_err(|r| Abstain::Refused(r.label()))?;
+            let judged = exact_in().map_err(|r| match r {
+                // It took the input to the end of what the pool sells,
+                // rounded up: past it for the module.
+                Refusal::NoDepth if fill.may_stop => Abstain::Short,
+                r => Abstain::Refused(r.label()),
+            })?;
             let off = judged.module.abs_diff(judged.program);
             if fill.may_stop && off > FLOOR_UNITS {
                 // What the input's last atom buys.
@@ -2794,6 +2803,7 @@ mod tests {
                 at: 2,
                 exact_in: 1,
                 exact_out: 0,
+                partial: None,
             }],
             ..SwapCalls::default()
         };
@@ -2803,6 +2813,18 @@ mod tests {
         assert_eq!(calls.side(&[4, 9]), None, "short of the byte");
         assert_eq!(calls.side(&[5, 9, 1]), None, "another call");
         assert_eq!(calls.side(&[4, 4, 1]), Some(Mode::ExactOut));
+        let fills = SwapCalls {
+            by_byte: &[SideByte {
+                call: &[4],
+                at: 2,
+                exact_in: 1,
+                exact_out: 0,
+                partial: Some(2),
+            }],
+            ..SwapCalls::default()
+        };
+        assert_eq!(fills.side(&[4, 9, 2]), Some(Mode::ExactIn));
+        assert_eq!(fills.side(&[4, 9, 3]), None);
         assert!(calls.names(&[4, 9]));
         let ix = |data: Vec<u8>, inner: Option<u16>, height: u32| IxSeen {
             program: 1,
@@ -2849,6 +2871,7 @@ mod tests {
                 at: 9,
                 exact_in: 1,
                 exact_out: 0,
+                partial: None,
             }],
             named: &[Named { call: &[4], at: 1 }],
             ..SwapCalls::default()

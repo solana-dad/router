@@ -288,6 +288,7 @@ const SIDE_AND_TYPE: SwapCalls = SwapCalls {
         at: dad_venue_gavel::trade::MODE_AT as usize,
         exact_in: dad_venue_gavel::trade::EXACT_IN,
         exact_out: dad_venue_gavel::trade::EXACT_OUT,
+        partial: None,
     }],
     ..NONE
 };
@@ -303,6 +304,7 @@ const AMOUNT_SIDE: SwapCalls = {
             at: trade::MODE_AT as usize,
             exact_in: trade::MODE_EXACT_IN,
             exact_out: trade::MODE_EXACT_OUT,
+            partial: None,
         }],
         ..NONE
     }
@@ -319,6 +321,7 @@ const BOOK_SIDE: SwapCalls = {
             at: trade::MODE_AT as usize,
             exact_in: trade::MODE_EXACT_IN,
             exact_out: trade::MODE_EXACT_OUT,
+            partial: None,
         }],
         ..NONE
     }
@@ -700,9 +703,9 @@ const ONE_BYTE_SWAPS: SwapCalls = {
 
 /// **The two venues whose `swap` pins its input**, and whose `swap2`
 /// says its side in its mode, the byte past its two amounts: 0 pins the
-/// input, 2 the output; a partial fill (1) pins neither, and is judged on
-/// the side its fill matches. The curves' `swap2_with_transfer_hook` is
-/// judged so too: its mode is not read.
+/// input, 2 the output, 1 what the pool can fill of the input, which may
+/// end before the amount it names. The curves' `swap2_with_transfer_hook`
+/// is judged on the side its fill matches: its mode is not read.
 const SWAP_THEN_SWAP2: [SwapCalls; 2] = [
     SwapCalls {
         exact_in: &[&dad_venue_meteora_damm_v2::program::instruction::SWAP],
@@ -711,6 +714,12 @@ const SWAP_THEN_SWAP2: [SwapCalls; 2] = [
             at: 24,
             exact_in: 0,
             exact_out: 2,
+            partial: Some(1),
+        }],
+        stops: &[Stop {
+            call: &dad_venue_meteora_damm_v2::program::instruction::SWAP2,
+            amount: 8,
+            limit: None,
         }],
         ..NONE
     },
@@ -721,6 +730,12 @@ const SWAP_THEN_SWAP2: [SwapCalls; 2] = [
             at: 24,
             exact_in: 0,
             exact_out: 2,
+            partial: Some(1),
+        }],
+        stops: &[Stop {
+            call: &dad_venue_meteora_dbc::program::instruction::SWAP2,
+            amount: 8,
+            limit: None,
         }],
         ..NONE
     },
@@ -737,6 +752,7 @@ const fn sides_by_byte(swap: &'static [u8], swap_v2: &'static [u8]) -> [SideByte
             at: 40,
             exact_in: 1,
             exact_out: 0,
+            partial: None,
         }
     }
     [side(swap), side(swap_v2)]

@@ -254,6 +254,12 @@ follow [semantic versioning](https://semver.org/).
 
 ### Quotes and builds
 
+- Pump.fun's curve quotes every spend it can fill. Where a buy's net and
+  fees, each rounded, come to an atom less than the spend, the program takes
+  that much; the module refused it as `no_depth`, one spend in 1,900 at the
+  usual fees and one in 51 at 195 basis points with no creator's share. The
+  leg names the whole spend, and the atom stays with the trader
+  (`Pool::keeps_input`). `price::Priced` has a new field, `left`.
 - A leg whose program may leave atoms of its input with the trader
   (FluxBeam, the token-swap deploys, Aldrin) joins routes and splits. The
   source may keep the atoms; a wrapped SOL account in the middle closes
@@ -446,6 +452,11 @@ follow [semantic versioning](https://semver.org/).
 
 ### Self-check
 
+- A `swap2` of Meteora DAMM v2 or DBC that may fill in part is judged on the
+  input it took, and not at all where it emptied the pool before the amount
+  it named (`short`). Held to the least input that pays what came out, a
+  right quote read as a wrong one and put the venue in probation. `SideByte`
+  has a new field, `partial`.
 - Under the light profile, a trade on a pool the feed does not follow is
   not judged (`unfollowed` in `selfcheck_fills_total`). A transaction
   tells the balances of the vaults of any pool it names, so such a pool

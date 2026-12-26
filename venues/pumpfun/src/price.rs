@@ -7,8 +7,10 @@
 //! - **A buy that spends an exact amount.** The program takes
 //!   `net₀ = ⌊spend · 10⁴ / (10⁴ + bps)⌋`, charges each fee on it, and
 //!   gives the curve the smaller of `net₀` and `spend − fees`. The curve
-//!   pays `⌊vt · (net − 1) / (vq + net − 1)⌋`, priced on one atom less. If
-//!   the net and fees do not add up to the spend, there is no exact-in quote.
+//!   pays `⌊vt · (net − 1) / (vq + net − 1)⌋`, priced on one atom less. On
+//!   some spends the net and the fees, each rounded, come to an atom less
+//!   than the spend: the program takes that much, and the atom stays with
+//!   the trader ([`Priced::left`]).
 //! - **A buy of an exact number of tokens `t`.** The curve takes
 //!   `⌊vq · t / (vt − t)⌋ + 1`, and the trader pays it and its fees.
 //! - **A sale of `t` tokens.** The curve pays `⌊vq · t / (vt + t)⌋`, and
@@ -62,6 +64,9 @@ pub struct Priced {
     pub amount: u64,
     /// The fees charged, in the quote.
     pub fee: u64,
+    /// [`Trade::BuyExactIn`]: what of the spend the program does not take,
+    /// an atom at most. Nothing on the other trades.
+    pub left: u64,
     pub moved: Moved,
 }
 
@@ -133,14 +138,6 @@ fn split_spend(fees: Fees, spend: u64) -> Option<(u64, u64)> {
     Some((net.min(spend.saturating_sub(fee)), fee))
 }
 
-fn require_exact_spend(spend: u64, net: u64, fee: u64) -> Result<(), Refusal> {
-    if net.checked_add(fee) != Some(spend) {
-        // ExactIn cannot express a smaller debit than the requested spend.
-        return Err(Refusal::NoDepth);
-    }
-    Ok(())
-}
-
 /// `⌊vq · t / (vt − t)⌋ + 1`: what the curve takes for `t` tokens. `None`
 /// when `t` is all the virtual tokens or more, or past a u64.
 fn cost_of(t: u64, vt: u64, vq: u64) -> Option<u64> {
@@ -201,7 +198,6 @@ pub fn price(
                     .checked_sub(cost.checked_add(fee).ok_or(WIDE)?)
                     .ok_or(Refusal::NoDepth)?;
                 let (net, pool_fee) = split_spend(fees, left).ok_or(WIDE)?;
-                require_exact_spend(left, net, pool_fee)?;
                 let more = bought_with(net, pool_tokens, pool_quote);
                 // A leftover that buys nothing would stay with the trader:
                 // a spend short of the one asked.
@@ -212,6 +208,7 @@ pub fn price(
                 Priced {
                     amount: all,
                     fee: fee.checked_add(pool_fee).ok_or(WIDE)?,
+                    left: left.saturating_sub(net).saturating_sub(pool_fee),
                     moved: Moved {
                         buy: true,
                         tokens: rt,
@@ -220,10 +217,10 @@ pub fn price(
                     },
                 }
             } else {
-                require_exact_spend(spend, net, curve_fee)?;
                 Priced {
                     amount: tokens,
                     fee: curve_fee,
+                    left: spend.saturating_sub(net).saturating_sub(curve_fee),
                     moved: Moved {
                         buy: true,
                         tokens,
@@ -252,6 +249,7 @@ pub fn price(
             Priced {
                 amount: total,
                 fee: fee.checked_add(pool_fee).ok_or(WIDE)?,
+                left: 0,
                 moved: Moved {
                     buy: true,
                     tokens: rt,
@@ -266,6 +264,7 @@ pub fn price(
             Priced {
                 amount: cost.checked_add(fee).ok_or(Refusal::NoDepth)?,
                 fee,
+                left: 0,
                 moved: Moved {
                     buy: true,
                     tokens,
@@ -285,6 +284,7 @@ pub fn price(
             Priced {
                 amount: gross.checked_sub(fee).ok_or(Refusal::NoDepth)?,
                 fee,
+                left: 0,
                 moved: Moved {
                     buy: false,
                     tokens,
@@ -547,6 +547,51 @@ mod tests {
         let f = fees(95, 30);
         assert_eq!(amount(&r, f, Trade::BuyExactOut(32_077_617)), 28);
         assert_eq!(amount(&r, f, Trade::BuyExactIn(28)), 31_944_650);
+    }
+
+    /// **No spend is refused for a rounding**: of 200,000 at each pair of
+    /// rates, a buy that leaves an atom is the buy of an atom less, and none
+    /// leaves more. 50,001,301 at 95 + 30 is a net of 49,384,000 and
+    /// 617,300 of fees.
+    #[test]
+    fn a_spend_that_does_not_split_whole_leaves_an_atom() {
+        let r = curve(
+            1_073_000_000_000_000,
+            30_000_000_000,
+            793_100_000_000_000,
+            0,
+        );
+        let left = |f, spend| {
+            let buy = |spend| price(&r, f, Trade::BuyExactIn(spend), &NothingAfter);
+            let p = buy(spend).unwrap_or_else(|e| panic!("{spend}: {e}"));
+            assert_eq!(p.moved.quote + p.fee + p.left, spend, "{spend}");
+            if p.left > 0 {
+                let less = buy(spend - 1).unwrap();
+                assert_eq!((p.left, less.left), (1, 0), "{spend}");
+                assert_eq!((p.amount, p.fee), (less.amount, less.fee), "{spend}");
+                assert_eq!(p.moved, less.moved, "{spend}");
+            }
+            p.left
+        };
+        assert_eq!(left(fees(95, 30), 50_001_301), 1);
+        for (protocol, creator, one_in) in
+            [(95, 30, 1_900), (195, 30, 730), (95, 0, 108), (195, 0, 51)]
+        {
+            let mut seed = 0x9E37_79B9_7F4A_7C15_u64;
+            let atoms: u64 = (0..200_000)
+                .map(|_| {
+                    seed ^= seed << 13;
+                    seed ^= seed >> 7;
+                    seed ^= seed << 17;
+                    left(fees(protocol, creator), 1_000_000 + seed % 4_999_000_000)
+                })
+                .sum();
+            let usual = 200_000 / one_in;
+            assert!(
+                (usual / 2..usual * 2).contains(&atoms),
+                "{protocol} + {creator}: {atoms}"
+            );
+        }
     }
 
     /// The net of a spend is the program's `net₀` capped by `spend − fees`,

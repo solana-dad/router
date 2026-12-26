@@ -24,6 +24,13 @@ bench's cases, copied as that bench recorded them.
 | `pool-schedule-linear-time.bin` | `5HfWRGpS3327gCmNqi5m7babEGuVWfSBkqLZKAB27XWE` | 469,233,256 | a linear schedule counted in seconds, no dynamic fee |
 | `pool-transfer-fee.bin` | `EMUTNztd1PoLLGksyS54fJ7K3cLe1pZpQxWTjpnsmidV` | 469,232,956 | token a is a mint that withholds a transfer fee |
 
+`pool-partial-fill.bin` is a pool as one swap found it, not as mainnet held
+it when it was read (`BnC3GXLYsRT7K9TKrSQ3kpk1Czq22mAAh4XHdaN5cqwW`, slot
+486,296,000, its liquidity taken out by then): its liquidity, its price and
+the amounts it tracks (offsets 360, 456, 680 and 688) are those the pool's
+own events state before the swap of slot 486,233,525, which
+`crates/modules/tests/calls.rs` judges against the transaction recorded.
+
 A mint is `mint-<its address>.bin`, once for every pool that has it.
 `cases.in` lists each pool with its mints and says which token program owns
 each.

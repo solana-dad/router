@@ -38,6 +38,9 @@
 //!   5,080 a byte). A leg declares both ([`dad_venue::Leg::payer_rent`]); when
 //!   another wallet pays, the leg sends the curve's shortfall ahead of the
 //!   trade, computed from the caller's copy of the curve and of `Rent`.
+//! - An exact-in buy names its whole spend. On some spends its net and its
+//!   fees, each rounded, come to an atom less: the program takes that much,
+//!   and the atom stays with the trader ([`dad_venue::Pool::keeps_input`]).
 //!
 //! # Guarantees
 //!
