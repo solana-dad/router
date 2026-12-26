@@ -19,7 +19,7 @@ use dad_token::address::TOKEN_PROGRAM;
 use dad_venue::{
     check, Address, Candidate, Decline, LegReq, Mode, Pool, Refusal, Role, Venue, Walk,
 };
-use dad_venue_crema::program::{self, PROGRAM};
+use dad_venue_crema::program::PROGRAM;
 use dad_venue_crema::{trade, MODULE};
 
 const CASES: &str = "crema-";
