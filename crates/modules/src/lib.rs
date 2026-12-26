@@ -253,19 +253,7 @@ pub fn public() -> Vec<Module> {
 }
 
 /// No swap stated: what each list is not given.
-const NONE: SwapCalls = SwapCalls {
-    exact_in: &[],
-    exact_out: &[],
-    by_byte: &[],
-    named: &[],
-    stops: &[],
-    unquoted: &[],
-    surcharged: &[],
-    unquoted_routes: &[],
-    partner: None,
-    shared: &[],
-    waived: &[],
-};
+const NONE: SwapCalls = SwapCalls::NONE;
 
 /// **A launch curve's `buy_token` and `sell_token`**: each pins its
 /// input. The program has no exact-out shape.

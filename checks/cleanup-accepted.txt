@@ -24,6 +24,9 @@ unused venues/pumpfun/src/frame.rs pub fn of_create: only tests name it  # the c
 unused venues/pumpfun/src/lib.rs pub fn open_curve: only tests name it  # the crate's public interface, held by its tests
 unused venues/raydium-launchlab/src/pool.rs pub fn quote_with_budget: only tests name it  # the crate's public interface, held by its tests
 unused venues/raydium-launchlab/src/program.rs pub const AMM_V4_PROGRAM: named nowhere else  # the program a migrated curve's pool may be on, named beside the other
+unused venues/crema/src/trade.rs pub const USER_A_AT: only tests name it  # the account's place in the program's instruction, read by its conformance proofs
+unused venues/crema/src/trade.rs pub const USER_B_AT: only tests name it  # the account's place in the program's instruction, read by its conformance proofs
+unused venues/virtuals/src/accounts.rs pub const INITIALIZED: only tests name it  # a state of the program, listed beside the others
 dupe crates/router/src/tasks/cold.rs = crates/router/src/tasks/cold.rs (15 lines)  # the same awaited call at two points of the fetch loop, each with its own `break`
 dupe conformance/src/case.rs = perf/src/chain.rs (14 lines)  # two workspaces that do not depend on each other read the same manifest format
 dupe crates/index/src/several.rs = perf/src/router/build.rs (11 lines)  # an ask spelled out in full, in two workspaces
@@ -45,12 +48,15 @@ dupe crates/testkit/src/walk.rs = perf/src/router/index.rs (10 lines)  # perf bu
 dupe crates/testkit/src/walk.rs = seam/src/thirteen.rs (10 lines)  # the seam workspace builds its own pools without the test kit
 dupe perf/src/route.rs = perf/src/router/build.rs (10 lines)  # measurement set-up, each file stands alone
 dupe venues/orca-whirlpool/src/pool.rs = venues/orca-whirlpool/src/pool.rs (10 lines)  # the two directions of the tick walk
+dupe crates/router/src/tasks/trial/served.rs = perf/src/router/search.rs (14 lines)  # two markets that pass each question on, in two workspaces
+dupe venues/boop-fun/src/trade.rs = venues/boop-fun/src/trade.rs (10 lines)  # the accounts of the two instructions, each in the program's order
 dupe-test crates/index/tests/derive.rs = crates/index/tests/migrate.rs (43 lines)  # each test file sets up its world in full
 dupe-test crates/router/tests/light.rs = crates/router/tests/light.rs (36 lines)  # each test spells out its case
 dupe-test crates/index/tests/derive.rs = crates/index/tests/migrate.rs (31 lines)  # each test file sets up its world in full
 dupe-test crates/ingest/tests/flood.rs = crates/ingest/tests/flood.rs (31 lines)  # each test spells out its flood
 dupe-test conformance/tests/compute.rs = conformance/tests/compute.rs (30 lines)  # each test spells out its case
 dupe-test crates/router/tests/light.rs = crates/router/tests/light.rs (30 lines)  # each test spells out its case
+dupe-test conformance/tests/compute.rs = conformance/tests/compute.rs (32 lines)  # each test spells out its case
 slop crates/ingest/tests/common/mod.rs silenced: dead_code  # a helper module each test binary compiles and uses a part of
 slop crates/router/tests/world/mod.rs silenced: dead_code  # a helper module each test binary compiles and uses a part of
 slop crates/service/tests/world/mod.rs silenced: dead_code  # a helper module each test binary compiles and uses a part of
@@ -60,6 +66,8 @@ slop conformance/tests/spot.rs doc paragraph repeated at conformance/tests/spot.
 slop conformance/tests/spot.rs doc paragraph repeated at conformance/tests/spot.rs: **No swap on a recorded curve is quoted more than its amount is worth   # the same rule held in each place it is held
 slop crates/router/src/tests.rs doc paragraph repeated at crates/router/tests/start.rs, crates/service/src/lib.rs: A node that holds the reference deploy of the `swap` program, the kit'  # the same rule held in each place it is held
 slop venues/deriverse/src/price.rs silenced: unused_assignments  # the matching loop follows the program's step for step, the pool's last update before it stops included
+slop conformance/tests/spot.rs doc paragraph repeated at conformance/tests/spot.rs: **No trade on a recorded curve is quoted more than its amount is worth  # the same rule held in each place it is held
+slop conformance/tests/spot.rs doc paragraph repeated at conformance/tests/spot.rs, conformance/tests/spot.rs, conformance/tests/spot.rs, conformance/tests/spot.rs, conformance/tests/spot.rs, conformance/tests/spot.rs: **No swap on a recorded pool is quoted more than its amount is worth a  # the same rule held in each place it is held
 lint bin/router/tests/binary.rs clippy::collection_is_never_read: collection is never read  # the test's server holds its streams open until it ends
 lint crates/service/src/sources.rs clippy::collection_is_never_read: collection is never read  # the test's server holds its streams open until it ends
 lint crates/cold/src/discover.rs clippy::collection_is_never_read: collection is never read  # the leads are held so their slots stay taken
