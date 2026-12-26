@@ -58,6 +58,46 @@ fn address_at(data: &[u8], at: usize) -> Option<Address> {
     Some(Address::new_from_array(bytes))
 }
 
+/// **What an instrument's account names**, with no address derived: its
+/// mints, their numbers, and whether it trades.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct Header {
+    pub instr_id: u32,
+    pub asset_id: u32,
+    pub crncy_id: u32,
+    pub asset_mint: Address,
+    pub crncy_mint: Address,
+    pub maps: Address,
+    pub trading: bool,
+}
+
+impl Header {
+    pub fn decode(data: &[u8]) -> Option<Self> {
+        if data.len() < HEADER_LEN {
+            return None;
+        }
+        Some(Self {
+            instr_id: u32_at(data, INSTR_ID)?,
+            asset_id: u32_at(data, ASSET_ID)?,
+            crncy_id: u32_at(data, CRNCY_ID)?,
+            asset_mint: address_at(data, ASSET_MINT)?,
+            crncy_mint: address_at(data, CRNCY_MINT)?,
+            maps: address_at(data, MAPS)?,
+            trading: u32_at(data, MASK)? & (SUSPENDED | EXPANDABLE) == 0,
+        })
+    }
+
+    /// What the derived addresses are of: the two mints and their numbers.
+    fn seeds(&self) -> (u32, u32, Address, Address) {
+        (
+            self.asset_id,
+            self.crncy_id,
+            self.asset_mint,
+            self.crncy_mint,
+        )
+    }
+}
+
 /// What a quote reads off an instrument, and the accounts a swap names.
 #[derive(Clone, Copy)]
 pub struct Instrument {
@@ -80,31 +120,53 @@ pub struct Instrument {
 
 impl Instrument {
     pub fn decode(data: &[u8]) -> Option<Self> {
-        if data.len() < HEADER_LEN {
-            return None;
-        }
-        let asset_id = u32_at(data, ASSET_ID)?;
-        let crncy_id = u32_at(data, CRNCY_ID)?;
-        let asset_mint = address_at(data, ASSET_MINT)?;
-        let crncy_mint = address_at(data, CRNCY_MINT)?;
+        Header::decode(data).and_then(Self::derived)
+    }
+
+    /// The instrument of `header`, its eight addresses derived.
+    fn derived(header: Header) -> Option<Self> {
+        let (asset_id, crncy_id) = (header.asset_id, header.crncy_id);
         let auth = authority()?;
-        let mask = u32_at(data, MASK)?;
+        let at = |tag| spot(tag, asset_id, crncy_id, &auth);
         Some(Self {
-            instr_id: u32_at(data, INSTR_ID)?,
+            instr_id: header.instr_id,
             asset_id,
             crncy_id,
-            asset_mint,
-            crncy_mint,
-            maps: address_at(data, MAPS)?,
-            lines: spot(tag::LINES, asset_id, crncy_id, &auth)?,
-            bid_orders: spot(tag::BID_ORDERS, asset_id, crncy_id, &auth)?,
-            ask_orders: spot(tag::ASK_ORDERS, asset_id, crncy_id, &auth)?,
-            bids_tree: spot(tag::BIDS_TREE, asset_id, crncy_id, &auth)?,
-            asks_tree: spot(tag::ASKS_TREE, asset_id, crncy_id, &auth)?,
-            clients: spot(tag::CLIENTS, asset_id, crncy_id, &auth)?,
-            asset_state: token_state(&asset_mint, &auth)?,
-            crncy_state: token_state(&crncy_mint, &auth)?,
-            trading: mask & (SUSPENDED | EXPANDABLE) == 0,
+            asset_mint: header.asset_mint,
+            crncy_mint: header.crncy_mint,
+            maps: header.maps,
+            lines: at(tag::LINES)?,
+            bid_orders: at(tag::BID_ORDERS)?,
+            ask_orders: at(tag::ASK_ORDERS)?,
+            bids_tree: at(tag::BIDS_TREE)?,
+            asks_tree: at(tag::ASKS_TREE)?,
+            clients: at(tag::CLIENTS)?,
+            asset_state: token_state(&header.asset_mint, &auth)?,
+            crncy_state: token_state(&header.crncy_mint, &auth)?,
+            trading: header.trading,
+        })
+    }
+
+    /// **The instrument again**, from what its account holds now: the
+    /// addresses derived before are kept while they are of the same mints
+    /// and numbers.
+    pub fn again(&self, data: &[u8]) -> Option<Self> {
+        let now = Header::decode(data)?;
+        if now.seeds()
+            != (
+                self.asset_id,
+                self.crncy_id,
+                self.asset_mint,
+                self.crncy_mint,
+            )
+        {
+            return Self::derived(now);
+        }
+        Some(Self {
+            instr_id: now.instr_id,
+            maps: now.maps,
+            trading: now.trading,
+            ..*self
         })
     }
 }

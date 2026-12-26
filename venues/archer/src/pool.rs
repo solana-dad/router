@@ -95,10 +95,21 @@ pub struct ArcherPool {
 impl ArcherPool {
     /// The market at `key`, from what `accounts` holds of it.
     pub fn open(key: Address, accounts: &dyn Accounts) -> Result<ArcherPool, Refusal> {
+        ArcherPool::opened(key, None, accounts)
+    }
+
+    /// The same, its maker registry's address derived before where it is
+    /// given: of the market's address alone.
+    fn opened(
+        key: Address,
+        registry: Option<Address>,
+        accounts: &dyn Accounts,
+    ) -> Result<ArcherPool, Refusal> {
         let header = accounts.owned(&key, &PROGRAM)?;
         let market = Market::decode(&header.data)
             .ok_or(Refusal::Degenerate("the account is not an Archer market"))?;
-        let (registry, _) = pda::find(&[REGISTRY_SEED, key.as_array()], &PROGRAM)
+        let derived = || pda::find(&[REGISTRY_SEED, key.as_array()], &PROGRAM).map(|(at, _)| at);
+        let registry = (registry.or_else(derived))
             .ok_or(Refusal::Degenerate("the maker registry cannot be derived"))?;
         let reg = accounts.owned(&registry, &PROGRAM)?;
         let (books, n_books) = accounts::registry_books(&reg.data).ok_or(Refusal::Degenerate(
@@ -402,7 +413,8 @@ impl Pool for ArcherPool {
     }
 
     fn reopen(&self, accounts: &dyn Accounts) -> Option<Result<Arc<dyn Pool>, Refusal>> {
-        Some(ArcherPool::open(self.key, accounts).map(|pool| Arc::new(pool) as Arc<dyn Pool>))
+        let again = ArcherPool::opened(self.key, Some(self.registry), accounts);
+        Some(again.map(|pool| Arc::new(pool) as Arc<dyn Pool>))
     }
 
     fn work_out(&mut self, accounts: &dyn Accounts) {

@@ -39,9 +39,10 @@ A thread that quotes or builds keeps the wallets' addresses it derived,
 2,129,920 bytes once made (16,384 places of 130 bytes, [the
 build](build.md)): the fixed part `addresses.threads`, a memory for each
 worker of the serve runtime (the machine's cores less two, one at least)
-and for each of the router's two background workers, whose tasks quote.
+and for each of the router's two background workers, whose tasks quote,
+and one for the writer, which opens the pools again.
 It is charged whole as the router starts, an entry a thread, whether the
-thread answered yet or not: on 16 cores, 16 entries, 34,078,720 bytes.
+thread answered yet or not: on 16 cores, 17 entries, 36,208,640 bytes.
 
 ## The places of the pools
 

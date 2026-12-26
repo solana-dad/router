@@ -3,6 +3,7 @@
 
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use dad_budget::{Bound as Bytes, Ledger, PartId, PartSpec, Tier};
 use dad_cells::{Cell, Lent, Slab};
@@ -135,6 +136,16 @@ pub struct IndexSettings {
     /// ([`Market::rates`](dad_search::market::Market::rates)); off by
     /// default, and a search then tries the hubs between two busy mints.
     pub rates: bool,
+    /// The most pools published again at once for one write of an account
+    /// that is not their own; [`MOVED_MOST`](crate::MOVED_MOST) by default,
+    /// a test's own lower.
+    pub moved_most: usize,
+    /// How long the writer works out what pools pay, a slot, for the busy
+    /// mints' rates: past it the rest is left for the next slot, each
+    /// counted as paying anything until then. No bound by default, so that
+    /// what a slot leaves is the same on any machine; a router sets one
+    /// ([`RATES_TIME`](crate::RATES_TIME)).
+    pub rates_time: Duration,
 }
 
 impl Default for IndexSettings {
@@ -144,6 +155,8 @@ impl Default for IndexSettings {
             stopped_slots: STOPPED_SLOTS,
             forgot: crate::listed::FORGOT,
             rates: false,
+            moved_most: crate::apply::MOVED_MOST,
+            rates_time: Duration::MAX,
         }
     }
 }
@@ -337,6 +350,8 @@ impl Index {
         let mut graph = Graph::new(&index, &store, &s.hubs, memos);
         graph.forgot_bound = s.forgot;
         graph.rates = s.rates;
+        graph.moved_most = s.moved_most;
+        graph.rates_time = s.rates_time;
         // Said from the start, not from the first pool forgotten.
         index.forgot_bound(s.forgot);
         index.hubs = (0..s.hubs.len() as u32).map(MintId).collect();

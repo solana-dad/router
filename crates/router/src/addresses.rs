@@ -46,9 +46,10 @@ pub(crate) const PART: &str = "addresses.threads";
 /// those that call [`with`], a quote's ([`crate::quote`]) and a build's
 /// ([`crate::build`]): each worker the service answers on
 /// ([`serve_workers`]), and each of the router's background workers
-/// ([`WORKERS`]), whose tasks quote.
+/// ([`WORKERS`]), whose tasks quote; and the writer, which lends its own to
+/// the modules it opens pools with ([`crate::threads::Following`]).
 pub(crate) fn threads(cores: usize) -> usize {
-    serve_workers(cores) + WORKERS
+    serve_workers(cores) + WORKERS + 1
 }
 
 /// **The part the threads' addresses are**, on this machine: a fixed one,

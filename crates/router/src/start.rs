@@ -250,6 +250,8 @@ pub(crate) fn make(
             stopped_slots: settings.guard.stopped_slots,
             forgot,
             rates: settings.route.between_busy,
+            rates_time: dad_index::RATES_TIME,
+            ..IndexSettings::default()
         },
     );
     if let Some(name) = ledger.undeclared().into_iter().next() {
@@ -512,6 +514,7 @@ pub(crate) fn begin(
     let following = Following {
         index: follower,
         taps,
+        atas: dad_token::pda::Atas::default(),
         ctx: ctx.clone(),
     };
     let (store, stop) = (ctx.store.clone(), ctx.stop.clone());
@@ -531,6 +534,9 @@ pub(crate) fn begin(
                 }
                 drop(loaded);
                 let mut following = following;
+                // The rates of every busy mint are worked out whole here,
+                // where no slot waits for the writer yet.
+                following.ctx.index.settle();
                 told_what_was_loaded(&mut writer, &mut following.index, &stop);
                 drop((ctx, told));
                 dad_ingest::run(queue, inbox, writer, following, stop)

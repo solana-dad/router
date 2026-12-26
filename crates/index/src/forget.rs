@@ -470,6 +470,12 @@ impl Graph {
     /// **Lets the state of the pool `id` go**, now: the pool stays listed,
     /// asleep. The bytes freed: its state's, less what is kept.
     pub(crate) fn sleep(&mut self, index: &Index, id: PoolId) -> u64 {
+        self.sleep_paying(index, id, true)
+    }
+
+    /// The same; what it pays is not worked out where it is not `known`: an
+    /// account it was priced from was written since.
+    fn sleep_paying(&mut self, index: &Index, id: PoolId, known: bool) -> u64 {
         let Some(cell) = index.pools.get(id.0) else {
             return 0;
         };
@@ -492,8 +498,12 @@ impl Graph {
         // A state built before the clock was held has no spot: worked out
         // now, while the state is here, so that what is kept bounds the
         // pool asleep.
-        let mut spot = state.spots();
+        let mut spot = match known {
+            true => state.spots(),
+            false => [dad_search::market::Spot::NONE; 2],
+        };
         match dad_search::market::Market::clock(index) {
+            _ if !known => {}
             Some(clock) => {
                 for side in 0..2 {
                     if !spot[side].known() {
@@ -621,13 +631,33 @@ impl Graph {
         true
     }
 
+    /// **The pools past the bound of one account's write**
+    /// ([`Graph::all_moved_under`]), at the boundary that follows it: the
+    /// state of each is let go, for what it answers is of the account
+    /// before, and it is in the line of those to open again; a reader that
+    /// reaches it before opens it on its own thread, as any pool asleep.
+    /// One marked since is published at this boundary, and keeps it.
+    pub(crate) fn let_over_go(&mut self, index: &Index) {
+        for id in std::mem::take(&mut self.over) {
+            let entry = &self.pools[id.0 as usize];
+            if entry.marked || !entry.known {
+                continue;
+            }
+            if entry.bytes.is_some() {
+                self.sleep_paying(index, id, false);
+                self.states.push((UnitId(id.0), 0));
+            }
+            self.open_later(id);
+        }
+    }
+
     /// **The pools asleep an account moved under, dealt with** at a boundary
     /// of the slot `head` ([`Stale`]): what each pays is not known, and the
     /// next few of the line are marked, to be opened again.
     pub(crate) fn open_stale(&mut self, index: &Index, head: u64) {
         for id in std::mem::take(&mut self.stale.now) {
             let entry = &mut self.pools[id.0 as usize];
-            if !(entry.asleep && entry.stale) || entry.marked {
+            if !entry.waits() {
                 continue;
             }
             if let Some(cell) = index.pools.get(id.0) {
@@ -655,7 +685,7 @@ impl Graph {
             };
             let entry = &mut self.pools[id.0 as usize];
             entry.queued = false;
-            if entry.asleep && entry.stale && !entry.marked {
+            if entry.waits() {
                 self.stale.at.1 += 1;
                 self.mark(id);
             }

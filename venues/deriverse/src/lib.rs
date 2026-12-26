@@ -26,7 +26,7 @@ use dad_venue::{
     ProgramBuild, Refusal, Role, Row, Scan, SignerBound, Venue, VenueId, Watch,
 };
 
-use crate::accounts::Instrument;
+use crate::accounts::Header;
 use crate::pool::DeriversePool;
 use crate::program::{instruction, PROGRAM};
 
@@ -128,17 +128,17 @@ impl Venue for Deriverse {
     }
 
     fn names(&self, role: Role, data: &[u8]) -> Option<Named> {
-        let instrument = Instrument::decode(data).filter(|_| role == Role::Pool)?;
+        let header = Header::decode(data).filter(|_| role == Role::Pool)?;
         Some(Named {
-            mints: [instrument.asset_mint, instrument.crncy_mint],
+            mints: [header.asset_mint, header.crncy_mint],
             vaults: [None, None],
         })
     }
 
     fn trading(&self, role: Role, data: &[u8]) -> Option<bool> {
-        Instrument::decode(data)
+        Header::decode(data)
             .filter(|_| role == Role::Pool)
-            .map(|instrument| instrument.trading)
+            .map(|header| header.trading)
     }
 
     fn scan(&self, mint: &Address) -> Vec<Scan> {

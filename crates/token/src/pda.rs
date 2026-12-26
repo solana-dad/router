@@ -108,14 +108,31 @@ pub fn of_wallet(seed: &[u8], wallet: &Address, program: &Address) -> Option<(Ad
     })
 }
 
+/// **The address `program` derives from two addresses**, `one` and then
+/// `other`, with its bump: a pool's vault of a mint, say, which the pool's
+/// account does not name.
+///
+/// Read from the accounts lent to this thread ([`Atas::lent`]), where some
+/// are: whoever follows a pool asks its module what its account names at
+/// every write of it. `None` as [`find`].
+pub fn of_two(one: &Address, other: &Address, program: &Address) -> Option<(Address, u8)> {
+    let of = Of::Two([*program, *one, *other]);
+    LENT.with_borrow_mut(|lent| match lent {
+        Some(atas) => atas.remembered(&of),
+        None => derived(&of),
+    })
+}
+
 /// What a remembered address is of: a wallet's associated token account,
-/// by owner, token program and mint; or what a program keeps of a wallet,
+/// by owner, token program and mint; what a program keeps of a wallet,
 /// by program, wallet and seed, the seed's length in its first byte and
-/// its bytes after it. The two are kept apart whatever their bytes.
+/// its bytes after it; or what a program derives from two addresses, by
+/// program and the two. They are kept apart whatever their bytes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Of {
     Ata([Address; 3]),
     Wallet([Address; 3]),
+    Two([Address; 3]),
 }
 
 impl Of {
@@ -151,6 +168,7 @@ fn derived(of: &Of) -> Option<(Address, u8)> {
             let seed = &key[1..=usize::from(key[0])];
             find(&[seed, wallet.as_ref()], program)
         }
+        Of::Two([program, one, other]) => find(&[one.as_ref(), other.as_ref()], program),
     }
 }
 
@@ -242,6 +260,7 @@ impl Atas {
         let (mut mixed, keys) = match of {
             Of::Ata(keys) => (0u64, keys),
             Of::Wallet(keys) => (1u64, keys),
+            Of::Two(keys) => (2u64, keys),
         };
         for key in keys {
             for word in key.to_bytes().as_chunks::<8>().0 {
@@ -608,6 +627,32 @@ mod tests {
             want.map(|w| w.0)
         );
         assert_eq!(held(&passing), 0);
+    }
+
+    /// **An address of two addresses is the derivation's**, lent or not and
+    /// remembered in a memory lent; the two the other way round, or a token
+    /// account whose key has the same bytes, are another question.
+    #[test]
+    fn an_address_of_two_addresses_is_the_derivations() {
+        let mut state = 0x2ad0_c0de_u64;
+        let mut atas = Atas::default();
+        let (program, one, other) = (
+            address(&mut state),
+            address(&mut state),
+            address(&mut state),
+        );
+        for (one, other) in [(one, other), (other, one)] {
+            let seeds: [&[u8]; 2] = [one.as_ref(), other.as_ref()];
+            let want = Some(Address::find_program_address(&seeds, &program));
+            assert_eq!(of_two(&one, &other, &program), want);
+            for _ in 0..2 {
+                assert_eq!(atas.lent(|| of_two(&one, &other, &program)), want);
+            }
+            let same_bytes = atas.lent(|| ata_with_bump(&program, &one, &other));
+            assert_eq!(same_bytes, derived(&Of::ata(&program, &one, &other)));
+            assert_ne!(same_bytes, want);
+        }
+        assert_eq!(atas.places.iter().flatten().count(), 4);
     }
 
     /// **What a program keeps of a wallet is its seed and the wallet**, its

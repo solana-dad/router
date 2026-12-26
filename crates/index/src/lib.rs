@@ -106,7 +106,7 @@ pub use api::{
     Index, IndexFollower, IndexPin, IndexSettings, BOUND_BYTES, PARTS, POOLS, POOL_BYTES, STATES,
     STATE_BYTES, STOPPED_SLOTS, WRITE_TO_QUOTE_US,
 };
-pub use apply::{FORGOT_BYTES, PAIR_BYTES, POOL_ID_BYTES, RANKED_BYTES};
+pub use apply::{FORGOT_BYTES, MOVED_MOST, PAIR_BYTES, POOL_ID_BYTES, RANKED_BYTES};
 pub use before::{Before, BeforeStats, NoBefore, BEFORE, BEFORE_SLOTS, BEFORE_WAITS};
 pub use cell::POOL_PLACE_BITS;
 pub use census::{fingerprint, Census, MintCensus, PoolCensus, VenuePools, AMOUNT};
@@ -118,7 +118,7 @@ pub use grace::Asks;
 pub use listed::{Forgot, FORGOT, FORGOT_LEAST, FORGOT_SHARE};
 pub use memo::{CAND_BYTES, COIN_BYTES, DERIVED};
 pub use mints::{ReadAsk, ASKED};
-pub use near::{RatesWork, NEAR_SLOTS};
+pub use near::{RatesWork, NEAR_SLOTS, RATES_TIME};
 pub use open::{Waiting, ALONE};
 pub use ranker::Ranker;
 pub use ranks::{RANKS, RANKS_BYTES, RANK_CHECK_SLOTS, RANK_EVERY};
