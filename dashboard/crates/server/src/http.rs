@@ -5,12 +5,12 @@ use std::convert::Infallible;
 use std::sync::Arc;
 use std::time::Duration;
 
-use axum::body::{Body, Bytes};
-use axum::extract::{DefaultBodyLimit, Path, Query, Request, State};
+use axum::body::{to_bytes, Body, Bytes};
+use axum::extract::{Path, Query, Request, State};
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
+use axum::routing::{get, put};
 use axum::{Json, Router};
 use dash_model::board::Range;
 use dash_model::query::{rows, Ask, Status, Storage};
@@ -18,7 +18,8 @@ use dash_model::table::Table;
 use dash_store::Store;
 use futures_util::stream;
 use serde::Deserialize;
-use tokio::sync::{mpsc, Semaphore};
+use serde_json::Value;
+use tokio::sync::{mpsc, OwnedSemaphorePermit, Semaphore};
 use tokio::time::timeout;
 
 use crate::boards::{Boards, Listed};
@@ -33,6 +34,16 @@ pub(crate) const SENT: usize = 256 << 10;
 /// The bytes of an answer handed on at once.
 const PIECE: usize = 64 << 10;
 
+/// The requests with a body, or a query in their address, held at once: one
+/// waits for the queries before it, with what it sent in memory.
+const WAIT: usize = 64;
+
+/// The most variables of a query.
+const VARIABLES: usize = 100;
+
+/// The pages open at once: one is a socket, and may be sending [`SENT`].
+const PAGES: usize = 256;
+
 #[derive(Clone)]
 pub(crate) struct App(Arc<Held>);
 
@@ -46,6 +57,12 @@ struct Held {
     /// The queries asked one by one are one viewer: nothing says whose each
     /// is.
     one: Semaphore,
+    /// [`WAIT`], and [`PAGES`].
+    places: Semaphore,
+    pages: Arc<Semaphore>,
+    /// The KiB of the queries that open pages keep, a sixteenth of the
+    /// memory.
+    kept: Arc<Semaphore>,
 }
 
 impl App {
@@ -57,11 +74,25 @@ impl App {
             public: settings.public.clone(),
             workers: Workers::new(settings),
             one: Semaphore::new(1),
+            places: Semaphore::new(WAIT),
+            pages: Arc::new(Semaphore::new(PAGES)),
+            kept: Arc::new(Semaphore::new(settings.memory >> 14)),
         }))
     }
 
     pub fn store(&self) -> &Store {
         &self.0.store
+    }
+
+    /// A page's place, if one is free.
+    pub fn page(&self) -> Option<OwnedSemaphorePermit> {
+        self.0.pages.clone().try_acquire_owned().ok()
+    }
+
+    /// The place in memory of a query of `bytes` that a page keeps.
+    pub fn keeps(&self, bytes: usize) -> Option<OwnedSemaphorePermit> {
+        let kib = (bytes >> 10) as u32 + 1;
+        self.0.kept.clone().try_acquire_many_owned(kib).ok()
     }
 
     /// Runs `ask` for the viewer whose turn `one` is, its answer written
@@ -79,6 +110,24 @@ impl App {
     }
 }
 
+/// An ask has a few variables: they are counted as the text they came in,
+/// and take many times that once read.
+pub(crate) fn few(ask: &Ask) -> Result<(), String> {
+    let one = |v: &Value| !v.is_array() && !v.is_object();
+    let count = |v: &Value| match v {
+        Value::Array(words) => words.iter().all(one).then(|| words.len().max(1)),
+        v => one(v).then_some(1),
+    };
+    let all: Option<usize> = ask.variables.values().map(count).sum();
+    if all.is_none_or(|all| all > VARIABLES) {
+        return Err(format!(
+            "a query has {VARIABLES} variables at most, each word of a list counted, and a list \
+             has no other in it"
+        ));
+    }
+    Ok(())
+}
+
 /// The time an answer of `bytes` has to be read: a reader that stops, or
 /// reads less than 256 KB in a second, does not keep its memory from the
 /// others.
@@ -87,19 +136,37 @@ pub(crate) fn to_read(bytes: usize) -> Duration {
 }
 
 pub(crate) fn paths(app: App) -> Router {
+    let placed = middleware::from_fn_with_state(app.clone(), placed);
     Router::new()
+        .route("/api/boards/{name}", put(save))
+        .route("/api/query", get(address).post(query))
+        .route_layer(placed)
+        .route("/api/boards/{name}", get(board).delete(delete))
         .route("/api/status", get(status))
         .route("/api/storage", get(storage))
         .route("/api/tables", get(tables))
         .route("/api/boards", get(boards))
-        .route("/api/boards/{name}", get(board).put(save).delete(delete))
-        .route("/api/query", get(address).post(query))
         .route("/api/live", get(crate::live::open))
         .route("/api/{*other}", get(StatusCode::NOT_FOUND))
         .fallback(get(site))
-        .layer(DefaultBodyLimit::max(SENT))
         .layer(middleware::from_fn_with_state(app.clone(), known))
         .with_state(app)
+}
+
+/// One of the [`WAIT`] places, taken before a body is read and kept until
+/// the answer begins.
+async fn placed(State(app): State<App>, request: Request, next: Next) -> Response {
+    let Ok(_place) = app.0.places.try_acquire() else {
+        let why = "too many requests wait here: ask again in a while\n";
+        return (StatusCode::SERVICE_UNAVAILABLE, why).into_response();
+    };
+    let (head, body) = request.into_parts();
+    // One that sends slowly does not keep its place from the others.
+    match timeout(to_read(0), to_bytes(body, SENT)).await {
+        Ok(Ok(body)) => next.run(Request::from_parts(head, body.into())).await,
+        Ok(Err(_)) => StatusCode::PAYLOAD_TOO_LARGE.into_response(),
+        Err(_) => StatusCode::REQUEST_TIMEOUT.into_response(),
+    }
 }
 
 /// **A request names this machine**, or the public address the dashboard
@@ -221,7 +288,11 @@ async fn address(State(app): State<App>, Query(asked): Query<Address>) -> Respon
 }
 
 async fn answered(app: &App, ask: &Ask, format: Format) -> Response {
-    let written = match app.answer(&app.0.one, ask, format, Vec::new()).await {
+    let written = match few(ask) {
+        Ok(()) => app.answer(&app.0.one, ask, format, Vec::new()).await,
+        Err(why) => Err(why),
+    };
+    let written = match written {
         Ok(written) => written,
         Err(why) => return (StatusCode::BAD_REQUEST, why).into_response(),
     };

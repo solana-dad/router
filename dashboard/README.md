@@ -6,7 +6,8 @@ runs the same without it, and never waits for it.
 
 ## Start it
 
-1. Give the router a port for its events, in its settings, and start it:
+1. Give the router ([its quick start](../docs/quick-start.md)) a port for its
+   events, in its file of settings, and start it:
 
    ```text
    [listen]
@@ -29,9 +30,11 @@ once: any that answers `getMultipleAccounts`. Without it tokens show as
 addresses, and the trades of the chain without their amounts. Where its
 address holds a key, give it in `ROUTER_DASHBOARD_RPC` instead.
 
-It needs Rust and nothing else: no JavaScript toolchain, no database. The
-first build is long, as it compiles the query engine; where memory is
-short, `-j 4` asks for less of it. For more than one router, name each:
+It needs what the router is built with, Rust and a C compiler (on Debian,
+`apt install gcc libc6-dev`), and nothing else: no JavaScript toolchain, no
+database. The first build compiles the query engine: some 20 minutes on four
+cores, and 2.5 GB of disk. Where memory is short, `-j 4` asks for less of
+it. For more than one router, name each:
 `--router a=http://… --router b=http://…`.
 
 ## Open it from another machine
@@ -68,6 +71,10 @@ every row, asks any query and saves boards.
 
 ## The boards that come with it
 
+![Monitoring: each router's state, its quotes a second, the time to answer, its feed and its memory](pictures/monitoring.png)
+
+![Quotes and routes: the venues routed through, why quotes were refused, the time to answer](pictures/quotes.png)
+
 | Board | It says |
 |---|---|
 | Monitoring | whether each router answers, how fast, and what it warns of |
@@ -98,8 +105,8 @@ dashboard started again goes on from them.
 
 Each query runs in a process of its own, which the system holds to its memory
 and which is ended after 15 seconds: one that asks for too much fails, in
-words, and nothing else does. A viewer's queries run one after another, so
-that one who asks a lot leaves a place to the others. Where the machine's
+words, and nothing else does. An open page's queries run one after another, so
+that a board that asks a lot leaves a place to the others. Where the machine's
 memory ends, the kernel ends a query first, then the dashboard, and the
 router beside it last.
 

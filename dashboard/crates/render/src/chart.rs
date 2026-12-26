@@ -442,7 +442,7 @@ impl Held {
         let first = self.shown().next().map(|(_, s)| &s.unit);
         let unit = drawing.grid.as_ref().map(|g| &g.up_unit).or(first);
         let unit = unit.map_or("", String::as_str);
-        for v in room.y.ticks(28.0) {
+        for v in room.y.ticks(28.0, unit) {
             let at = room.down(v as f32).round() + 0.5;
             c.begin_path();
             c.move_to(LEFT, at);
@@ -457,9 +457,9 @@ impl Held {
             most: drawing.across.from + room.x.most,
             ..room.x
         };
-        let named = match drawing.across.unit {
+        let named = match &drawing.across.unit {
             None => across.moments(80.0),
-            Some(_) => across.ticks(80.0),
+            Some(unit) => across.ticks(80.0, unit),
         };
         for v in named {
             let at = LEFT + across.at(v);

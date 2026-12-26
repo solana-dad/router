@@ -471,6 +471,12 @@ impl Router {
             gauge(m.budget),
         );
         out.gauge(
+            "memory_held_bytes",
+            "The bytes every part holds together.",
+            &[],
+            gauge(report.parts.iter().map(|p| p.bytes).sum()),
+        );
+        out.gauge(
             "memory_state_bytes",
             "The bytes of the accounts and pool states.",
             &[],

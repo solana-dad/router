@@ -422,8 +422,8 @@ fn Times(range: RwSignal<Range>, own: Signal<Range>) -> impl IntoView {
 #[component]
 fn Choice(variable: Variable, here: Here) -> impl IntoView {
     let choices = RwSignal::new(variable.choices.clone());
-    // Tokens, chosen by their symbols.
-    let mints = RwSignal::new(false);
+    // What they are: tokens and venues are chosen by their names.
+    let unit = RwSignal::new(String::new());
     let open = StoredValue::new_local(None::<Open>);
     if !variable.query.is_empty() {
         let query = variable.query.clone();
@@ -437,9 +437,13 @@ fn Choice(variable: Variable, here: Here) -> impl IntoView {
             };
             let told = move |result: Result<Frame, String>| {
                 if let Ok(frame) = result {
-                    let are_mints = frame.columns() > 0 && frame.unit(0) == "mint";
-                    if mints.get_untracked() != are_mints {
-                        mints.set(are_mints);
+                    let now = if frame.columns() > 0 {
+                        frame.unit(0)
+                    } else {
+                        ""
+                    };
+                    if unit.with_untracked(|u| u != now) {
+                        unit.set(now.to_string());
                     }
                     let rows = (0..frame.rows()).map(|r| frame.plain(0, r));
                     let now: Vec<Value> = rows.filter(|w| !w.is_empty()).map(Value::from).collect();
@@ -483,8 +487,12 @@ fn Choice(variable: Variable, here: Here) -> impl IntoView {
                     }
                     here.named.track();
                     let one = |c: String| {
-                        let (chosen, words) = (c == now, mints.get().then(|| names::mint(&c)));
-                        let words = words.unwrap_or_else(|| c.clone());
+                        let chosen = c == now;
+                        let words = unit.with(|u| match u.as_str() {
+                            "mint" => names::mint(&c),
+                            "venue" => names::venue(&c),
+                            _ => c.clone(),
+                        });
                         view! { <option value=c selected=chosen>{words}</option> }
                     };
                     words.into_iter().map(one).collect_view()

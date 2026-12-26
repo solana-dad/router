@@ -468,8 +468,9 @@ fn serving(
         let events = events::Events::new(venues, parts.build.take());
         parts.extras.parts.push(events::PART);
         parts.extras.observers.push(Box::new(events.clone()));
-        rt.spawn(events::serve(listener, events.clone(), halt.clone(), most));
+        let (ops, halt) = (ops.clone(), halt.clone());
         rt.spawn(events::watch(ops.clone(), events.clone(), halt.clone()));
+        rt.spawn(events::serve(listener, events.clone(), ops, halt, most));
         events
     });
     let started = start(parts, settings, log, halt, given.sources, &rt, &ops);

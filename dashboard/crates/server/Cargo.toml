@@ -18,6 +18,9 @@ arrow = { workspace = true, features = ["csv", "ipc", "json"] }
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio", "ws"] }
 # What hands an answer on in pieces.
 futures-util = { version = "0.3", default-features = false }
+# What `axum::serve` is made of, for its limits.
+hyper = { version = "1", features = ["http1", "server"] }
+hyper-util = { version = "0.1", default-features = false, features = ["service", "tokio"] }
 parquet = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

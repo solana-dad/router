@@ -1,6 +1,7 @@
 //! **How a value is written**, the same in every visual.
 
-/// A number by its unit: `bps`, `us`, `ms`, `bytes`, `slot`, `id`, or none.
+/// A number by its unit: `bps`, `%`, `us`, `ms`, `bytes`, `slot`, `id`, or
+/// none.
 /// A whole number is grouped by thousands and never rounded where it has
 /// no unit; a time and a size are brought to the unit they read best in.
 pub fn number(plain: &str, unit: &str) -> String {
@@ -11,48 +12,60 @@ pub fn number(plain: &str, unit: &str) -> String {
         "bytes" => bytes(value),
         "slot" | "id" => plain.to_string(),
         "bps" => format!("{} bps", group(plain)),
+        "%" => format!("{}%", group(plain)),
         _ => group(plain),
     }
 }
 
 /// The same, for a value with a fraction (an amount, a mean, an axis): six
-/// digits that say something, two decimals where it has a unit. The value
-/// whole is [`crate::Frame::plain`]'s.
+/// digits that say something, three of a share, two decimals where it has
+/// another unit. The value whole is [`crate::Frame::plain`]'s.
 pub fn round(value: f64, unit: &str) -> String {
-    let decimals = match (unit, value.abs()) {
-        ("us" | "ms" | "bytes", _) => return number(&value.to_string(), unit),
-        ("", v) if v > 0.0 => (5.0 - v.log10().floor()).clamp(0.0, 12.0) as usize,
-        _ => 2,
+    let plain = match (unit, value.abs()) {
+        ("us" | "ms" | "bytes", _) => value.to_string(),
+        ("", v) if v > 0.0 => digits(value, 6),
+        ("%", v) if v > 0.0 => digits(value, 3),
+        _ => decimals(value, 2),
     };
-    let plain = format!("{value:.decimals$}");
-    let plain = match plain.contains('.') {
-        true => plain.trim_end_matches('0').trim_end_matches('.'),
-        false => &plain,
-    };
-    number(plain, unit)
+    number(&plain, unit)
+}
+
+/// `value` to its first `count` digits that say something.
+fn digits(value: f64, count: i32) -> String {
+    let past = count - 1 - value.abs().log10().floor() as i32;
+    decimals(value, past.clamp(0, 12) as usize)
+}
+
+/// `value` to `count` decimals, and none that says nothing.
+fn decimals(value: f64, count: usize) -> String {
+    let plain = format!("{value:.count$}");
+    match plain.contains('.') {
+        true => plain
+            .trim_end_matches('0')
+            .trim_end_matches('.')
+            .to_string(),
+        false => plain,
+    }
 }
 
 /// The same, where there is room for a few letters alone: an axis.
 pub fn brief(value: f64, unit: &str) -> String {
-    let (by, letter) = match value.abs() {
-        v if !matches!(unit, "" | "atoms" | "bps") || v < 1e6 => (1.0, ""),
-        v if v < 1e9 => (1e6, "M"),
-        v if v < 1e12 => (1e9, "B"),
-        _ => (1e12, "T"),
+    let (by, after) = match (unit, value.abs()) {
+        // What is round here is round in its own unit.
+        ("bytes", v) if v > 0.0 => {
+            let (by, unit) = size(v);
+            return format!("{} {unit}", digits(value / by, 4));
+        }
+        ("" | "atoms" | "bps", v) if v >= 1e12 => (1e12, "T"),
+        ("" | "atoms" | "bps", v) if v >= 1e9 => (1e9, "B"),
+        ("" | "atoms" | "bps", v) if v >= 1e6 => (1e6, "M"),
+        ("us" | "ms", _) => {
+            let said = round(value, unit);
+            return said.replace(".00 ", " ").replace(".0 ", " ");
+        }
+        _ => return round(value, unit),
     };
-    if unit == "bytes" {
-        // A round size in bytes is seldom one in KiB: no part of it is said.
-        let whole = bytes(value);
-        let (n, unit) = whole.split_once(' ').unwrap_or((&whole, ""));
-        return match n.parse::<f64>() {
-            Ok(n) if n >= 10.0 => format!("{n:.0} {unit}"),
-            _ => whole,
-        };
-    }
-    if by == 1.0 {
-        return round(value, unit);
-    }
-    round(value / by, "") + letter
+    round(value / by, "") + after
 }
 
 fn duration(us: f64) -> String {
@@ -67,11 +80,22 @@ fn duration(us: f64) -> String {
 }
 
 fn bytes(n: f64) -> String {
+    let (by, unit) = size(n);
+    let decimals = match unit {
+        "B" => 0,
+        "GiB" => 2,
+        _ => 1,
+    };
+    format!("{:.decimals$} {unit}", n / by)
+}
+
+/// The unit a size reads best in, and its bytes.
+fn size(n: f64) -> (f64, &'static str) {
     match n.abs() {
-        v if v < 1024.0 => format!("{n:.0} B"),
-        v if v < 1048576.0 => format!("{:.1} KiB", n / 1024.0),
-        v if v < 1073741824.0 => format!("{:.1} MiB", n / 1048576.0),
-        _ => format!("{:.2} GiB", n / 1073741824.0),
+        v if v < 1024.0 => (1.0, "B"),
+        v if v < 1048576.0 => (1024.0, "KiB"),
+        v if v < 1073741824.0 => (1048576.0, "MiB"),
+        _ => (1073741824.0, "GiB"),
     }
 }
 
@@ -155,9 +179,14 @@ mod tests {
         assert_eq!(brief(15_000_000.0, ""), "15M");
         assert_eq!(brief(2_500_000_000.0, "atoms"), "2.5B");
         assert_eq!(brief(250_000.0, ""), "250,000");
-        assert_eq!(brief(2_000_000.0, "us"), "2.0 s");
-        assert_eq!(brief(1_000_000.0, "bytes"), "977 KiB");
-        assert_eq!(brief(2_097_152.0, "bytes"), "2.0 MiB");
+        assert_eq!(brief(2_000_000.0, "us"), "2 s");
+        assert_eq!(brief(102_400.0, "bytes"), "100 KiB");
+        assert_eq!(brief(1_310_720.0, "bytes"), "1.25 MiB");
+        assert_eq!(brief(0.0, "bytes"), "0 B");
+        assert_eq!(round(0.127116, "%"), "0.127%");
+        assert_eq!(round(99.7, "%"), "99.7%");
+        assert_eq!(round(100.0, "%"), "100%");
+        assert_eq!(brief(0.05, "%"), "0.05%");
         assert_eq!(short("11111111111111111111111111111111"), "1111…1111");
         assert_eq!(time(1_766_666_666_123.0, true), "2025-12-25 12:44:26.123");
         assert_eq!(time(1_709_164_800_000.0, true), "2024-02-29 00:00:00.000");

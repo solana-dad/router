@@ -30,11 +30,12 @@
     "w": 12,
     "h": 2
    },
-   "query": "select max(v) filter (where name = 'memory_state_bytes') as \"held\", max(v) filter (where name = 'memory_budget_bytes') as \"budget\", max(v) filter (where name = 'memory_limit_bytes') as \"limit of the process\", max(v) filter (where name = 'feed_keys') as \"accounts followed\", max(v) filter (where name = 'feed_slot_age_ms' and v >= 0) as \"newest slot's age\", max(v) filter (where name = 'feed_sessions_total') as \"sessions of the feed\" from (select router, name, last_value(value order by at) as v from metrics where at between least($from, $to - interval '6 minutes') and $to and ($router is null or router = $router) and name in ('memory_state_bytes', 'memory_budget_bytes', 'memory_limit_bytes', 'feed_keys', 'feed_slot_age_ms', 'feed_sessions_total') group by router, name, labels)",
+   "query": "select max(v) filter (where name = 'memory_held_bytes') as \"held by its parts\", max(v) filter (where name = 'memory_state_bytes') as \"of it, accounts and pools\", max(v) filter (where name = 'memory_budget_bytes') as \"budget they share\", max(v) filter (where name = 'memory_limit_bytes') as \"limit of the process\", max(v) filter (where name = 'feed_keys') as \"accounts followed\", max(v) filter (where name = 'feed_slot_age_ms' and v >= 0) as \"newest slot's age\", max(v) filter (where name = 'feed_sessions_total') as \"sessions of the feed\" from (select router, name, last_value(value order by at) as v from metrics where at between least($from, $to - interval '6 minutes') and $to and ($router is null or router = $router) and name in ('memory_held_bytes', 'memory_state_bytes', 'memory_budget_bytes', 'memory_limit_bytes', 'feed_keys', 'feed_slot_age_ms', 'feed_sessions_total') group by router, name, labels)",
    "visual": "stat",
    "units": {
-    "held": "bytes",
-    "budget": "bytes",
+    "held by its parts": "bytes",
+    "budget they share": "bytes",
+    "of it, accounts and pools": "bytes",
     "limit of the process": "bytes",
     "newest slot's age": "ms"
    }
@@ -68,11 +69,12 @@
     "w": 5,
     "h": 7
    },
-   "query": "select split_part(labels, 'part=', 2) as part, max(v) filter (where name = 'part_bytes') as held, nullif(max(v) filter (where name = 'part_bound_bytes'), -1) as bound, round(100 * max(v) filter (where name = 'part_bytes') / nullif(greatest(max(v) filter (where name = 'part_bound_bytes'), 0), 0), 1) as \"full, %\", max(v) filter (where name = 'part_evicted_total') as \"let go\", router from (select router, name, labels, last_value(value order by at) as v from metrics where at between least($from, $to - interval '6 minutes') and $to and ($router is null or router = $router) and name in ('part_bytes', 'part_bound_bytes', 'part_evicted_total') group by router, name, labels) group by router, labels order by held desc",
+   "query": "select split_part(labels, 'part=', 2) as part, max(v) filter (where name = 'part_bytes') as held, nullif(max(v) filter (where name = 'part_bound_bytes'), -1) as bound, 100 * max(v) filter (where name = 'part_bytes') / nullif(greatest(max(v) filter (where name = 'part_bound_bytes'), 0), 0) as full, max(v) filter (where name = 'part_evicted_total') as \"let go\", router from (select router, name, labels, last_value(value order by at) as v from metrics where at between least($from, $to - interval '6 minutes') and $to and ($router is null or router = $router) and name in ('part_bytes', 'part_bound_bytes', 'part_evicted_total') group by router, name, labels) group by router, labels order by held desc",
    "visual": "table",
    "units": {
     "held": "bytes",
-    "bound": "bytes"
+    "bound": "bytes",
+    "full": "%"
    },
    "options": {
     "bar": "held",
@@ -107,7 +109,7 @@
     "w": 6,
     "h": 6
    },
-   "query": "select time, outcome, sum(more) / max(seconds) as calls from (select time, split_part(labels, 'outcome=', 2) as outcome, greatest(value - lag(value) over w, 0) as more, extract(epoch from time - lag(time) over w) as seconds from (select date_bin($step, at) as time, router, run, labels, max(value) as value from metrics where at between $from and $to and ($router is null or router = $router) and name = 'reader_calls_total' and labels in (select labels from metrics where at between $from and $to and ($router is null or router = $router) and name = 'reader_calls_total' group by labels having max(value) > 0) group by 1, 2, 3, 4) window w as (partition by router, run, labels order by time)) where seconds > 0 group by time, outcome order by 1",
+   "query": "select time, outcome, sum(more) / max(seconds) as calls from (select time, replace(split_part(labels, 'outcome=', 2), '_', ' ') as outcome, greatest(value - lag(value) over w, 0) as more, extract(epoch from time - lag(time) over w) as seconds from (select date_bin($step, at) as time, router, run, labels, max(value) as value from metrics where at between $from and $to and ($router is null or router = $router) and name = 'reader_calls_total' and labels in (select labels from metrics where at between $from and $to and ($router is null or router = $router) and name = 'reader_calls_total' group by labels having max(value) > 0) group by 1, 2, 3, 4) window w as (partition by router, run, labels order by time)) where seconds > 0 group by time, outcome order by 1",
    "visual": "line",
    "options": {
     "series": "outcome",
@@ -121,9 +123,9 @@
     "x": 0,
     "y": 15,
     "w": 6,
-    "h": 7
+    "h": 5
    },
-   "query": "select at as time, router, case when from_slot > 0 then to_slot - from_slot - 1 end as slots, case when from_slot > 0 then repair else 'its start' end as \"repaired by\", ms as took, from_slot, to_slot from holes where at between $from and $to and ($router is null or router = $router) order by at desc limit 100",
+   "query": "select at as time, router, case when from_slot > 0 then to_slot - from_slot - 1 end as slots, case when from_slot > 0 then case repair when 'blocks' then 'reading its blocks' when 'reread' then 'reading again all it holds' else repair end else 'its start' end as \"repaired by\", ms as took, from_slot, to_slot from holes where at between $from and $to and ($router is null or router = $router) order by at desc limit 100",
    "empty": "The feed brought every slot.",
    "visual": "table",
    "units": {
@@ -141,7 +143,7 @@
     "x": 6,
     "y": 15,
     "w": 6,
-    "h": 7
+    "h": 5
    },
    "query": "select date_bin($step, at) as time, case when labels = '' or labels is null then router else concat(router, ' ', labels) end as series, last_value(value order by at) as value from metrics where at between $from and $to and ($router is null or router = $router) and name = $series group by 1, 2 order by 1",
    "empty": "No row of the series chosen: one that does not move is said every five minutes.",

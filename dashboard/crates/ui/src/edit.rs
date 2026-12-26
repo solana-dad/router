@@ -17,15 +17,17 @@ use crate::panel::{Column, Says};
 use crate::shell::ask;
 
 /// The units a column may be read in.
-const UNITS: [(&str, &str); 12] = [
+const UNITS: [(&str, &str); 14] = [
     ("", "none"),
     ("bps", "basis points"),
+    ("%", "hundredths"),
     ("us", "microseconds"),
     ("ms", "milliseconds"),
     ("bytes", "bytes"),
     ("atoms", "atoms of a token"),
     ("slot", "slot"),
     ("mint", "token, by its symbol"),
+    ("venue", "venue, by its name"),
     ("address", "address"),
     ("signature", "signature"),
     ("code", "refusal code"),

@@ -95,9 +95,10 @@ and may be asked: a board can be written before its rows exist.
   integrator's own is not in them.
 - Types: `text`, `u64`, `i64`, `f64`, `bool`, `time` (Unix microseconds). A
   type a reader does not know is kept as its JSON text.
-- Units: `atoms`, `bps`, `us`, `ms`, `bytes`, `slot`, `mint` (a token's
-  address, read as its symbol), `address`, `signature`, `code` (one of the
-  router's codes), `id`, or none. The unit goes with the column through a query,
+- Units: `atoms`, `bps`, `%`, `us`, `ms`, `bytes`, `slot`, `mint` (a token's
+  address, read as its symbol), `venue` (the router's word for one, read as the
+  `label` of its table), `address`, `signature`, `code` (one of the router's
+  codes), `id`, or none. The unit goes with the column through a query,
   under another name too; a column the query works out has none, and the
   panel says it (`units`).
 - An amount is in atoms, with the mint's decimals beside it where the
@@ -140,7 +141,12 @@ are the contract; the rest is its own.
 | a query's process: its memory | three eighths of `--memory`, 384 MiB | the query ends, and says so |
 | a query's time | 15 s | its process is ended, and it says so |
 | a query's cores | `--cpu`, 1 | it takes longer |
-| the queries at once | two, and one of a viewer's | they wait their turn |
+| the queries at once | two: one of each open page, and one of those sent alone | they wait their turn |
+| the queries that open pages keep, together | a sixteenth of `--memory`, 64 MiB of text | the next is refused, and says so |
+| the pages open | 256, of 100 queries each | the next is answered 503 |
+| a query's variables | 100, each word of a list counted | it is refused, and says so |
+| the connections open | 512, each asking something within 30 s, its head 128 KiB at most | the next is closed at once |
+| the queries sent alone, and the boards sent | 64 that wait, of 256 KiB each, sent in 30 s | the next is answered 503 |
 | an answer's rows | 100,000, or what the ask's `rows` says | it is cut, and says so (`cut`) |
 | an answer's bytes | a sixteenth of `--memory`, 64 MiB | it is refused, and says so |
 | the answers not read yet, together | an eighth of `--memory`, 128 MiB | the next is refused, and says so |

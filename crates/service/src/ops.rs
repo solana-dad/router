@@ -170,10 +170,22 @@ impl Ops {
             feed: OnceLock::new(),
             ready_checks: Counter::new(),
             ready_refused: Counter::new(),
-            connections_refused: Family::new("port", &["api", "metrics"], Counter::new)
-                .unwrap_or_else(|_| unreachable!("two values, a valid key")),
+            connections_refused: Family::new("port", &["api", "events", "metrics"], Counter::new)
+                .unwrap_or_else(|_| unreachable!("three values, a valid key")),
             aliases: OnceLock::new(),
         }
+    }
+
+    /// A connection to `port` closed at once.
+    pub(crate) fn refused(&self, port: &str) {
+        if let Some(refused) = self.connections_refused.get(port) {
+            refused.inc();
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn refused_on(&self, port: &str) -> Option<u64> {
+        self.connections_refused.get(port).map(Counter::get)
     }
 
     /// The build's aliases, told before the ports answer.
@@ -667,13 +679,10 @@ pub(crate) async fn serve_with(
             Some(Ok((stream, _))) => {
                 // Past the most open, closed at once: dropped unread.
                 let Ok(seat) = seats.clone().try_acquire_owned() else {
-                    let name = match port {
+                    ops.refused(match port {
                         Port::Api => "api",
                         Port::Metrics => "metrics",
-                    };
-                    if let Some(refused) = ops.connections_refused.get(name) {
-                        refused.inc();
-                    }
+                    });
                     continue;
                 };
                 let (ops, halt) = (ops.clone(), halt.clone());
@@ -1281,14 +1290,8 @@ mod tests {
         let third = ask(port, &[health], Duration::ZERO);
         assert_eq!(third, "", "the third is closed unread");
         assert!(begun.elapsed() < Duration::from_secs(2));
-        assert_eq!(
-            ops.connections_refused.get("api").map(Counter::get),
-            Some(1)
-        );
-        assert_eq!(
-            ops.connections_refused.get("metrics").map(Counter::get),
-            Some(0)
-        );
+        assert_eq!(ops.refused_on("api"), Some(1));
+        assert_eq!(ops.refused_on("metrics"), Some(0));
         drop(held.pop());
         let until = Instant::now() + Duration::from_secs(5);
         loop {

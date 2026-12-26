@@ -948,6 +948,8 @@ dependencies = [
  "dash-model",
  "dash-store",
  "futures-util",
+ "hyper",
+ "hyper-util",
  "parquet",
  "reqwest",
  "rustix",

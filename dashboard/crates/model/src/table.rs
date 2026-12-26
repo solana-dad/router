@@ -20,8 +20,9 @@ pub struct Column {
     pub name: String,
     #[serde(rename = "type")]
     pub kind: Kind,
-    /// How a number or a word is read: `bps`, `us`, `ms`, `bytes`, `slot`,
-    /// `atoms`, `address`, `signature`, `id`; empty for none. It goes with
+    /// How a number or a word is read: `bps`, `%`, `us`, `ms`, `bytes`,
+    /// `slot`, `atoms`, `mint`, `venue`, `address`, `signature`, `code`,
+    /// `id`; empty for none. It goes with
     /// the column through a query (the field's metadata `unit`), and a unit
     /// no visual knows is shown as none.
     #[serde(default)]

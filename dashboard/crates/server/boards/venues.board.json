@@ -36,10 +36,11 @@
     "w": 12,
     "h": 11
    },
-   "query": "select v.label as venue, v.state, v.pools as \"pools held\", s.quotes as \"quotes through it\", s.fee as \"mean fee\", f.pools as \"pools that did not price\", t.judged as \"trades judged\", t.exact as \"to the atom, %\", t.breach as \"past its bars\", v.fills as \"its trades say\", p.state as program, v.router from (select router, venue, last_value(label order by at) as label, last_value(state order by at) as state, last_value(fills order by at) as fills, last_value(pools order by at) as pools from venues where at between least($from, $to - interval '6 minutes') and $to and ($router is null or router = $router) group by router, venue) v left join (select router, venue, count(distinct quote_id) as quotes, avg(fee_bps) as fee from steps where at between $from and $to and ($router is null or router = $router) group by router, venue) s on s.router = v.router and s.venue = v.venue left join (select router, venue, count(distinct pool) as pools from refusals where at between $from and $to and ($router is null or router = $router) group by router, venue) f on f.router = v.router and f.venue = v.venue left join (select router, venue, count(*) as judged, round(100.0 * count(*) filter (where verdict = 'exact') / count(*), 1) as exact, count(*) filter (where verdict = 'breach') as breach from trades where at between $from and $to and ($router is null or router = $router) and verdict in ('exact', 'within', 'breach') group by router, venue) t on t.router = v.router and t.venue = v.venue left join (select router, venue, coalesce(string_agg(distinct last, ', ') filter (where last <> 'proved'), 'proved') as state from (select router, venue, program, last_value(state order by at) as last from programs where at between least($from, $to - interval '6 minutes') and $to group by router, venue, program) group by router, venue) p on p.router = v.router and p.venue = v.venue order by coalesce(s.quotes, 0) desc, v.pools desc, v.label",
+   "query": "select v.venue, replace(v.state, '_', ' ') as state, v.pools as \"pools held\", s.quotes as \"quotes through it\", s.fee as \"mean fee\", f.pools as \"pools that did not price\", t.judged as \"trades judged\", t.exact as \"to the atom\", t.breach as \"past its bars\", case v.fills when 'nodata' then 'none judged' when 'green' then 'within its bars' when 'probation' then 'on trial again' when 'red' then 'past its bars' else v.fills end as \"its trades say\", p.state as program, v.router from (select router, venue, last_value(state order by at) as state, last_value(fills order by at) as fills, last_value(pools order by at) as pools from venues where at between least($from, $to - interval '6 minutes') and $to and ($router is null or router = $router) group by router, venue) v left join (select router, venue, count(distinct quote_id) as quotes, avg(fee_bps) as fee from steps where at between $from and $to and ($router is null or router = $router) group by router, venue) s on s.router = v.router and s.venue = v.venue left join (select router, venue, count(distinct pool) as pools from refusals where at between $from and $to and ($router is null or router = $router) group by router, venue) f on f.router = v.router and f.venue = v.venue left join (select router, venue, count(*) as judged, 100.0 * count(*) filter (where verdict = 'exact') / count(*) as exact, count(*) filter (where verdict = 'breach') as breach from trades where at between $from and $to and ($router is null or router = $router) and verdict in ('exact', 'within', 'breach') group by router, venue) t on t.router = v.router and t.venue = v.venue left join (select router, venue, coalesce(string_agg(distinct last, ', ') filter (where last <> 'proved'), 'proved') as state from (select router, venue, program, last_value(case state when 'other' then 'not proved' when 'unread' then 'not read yet' when 'hashing' then 'being read' when 'unreadable' then 'not readable' when 'absent' then 'not on the chain' else state end order by at) as last from programs where at between least($from, $to - interval '6 minutes') and $to group by router, venue, program) group by router, venue) p on p.router = v.router and p.venue = v.venue order by coalesce(s.quotes, 0) desc, v.pools desc, v.venue",
    "visual": "table",
    "units": {
-    "mean fee": "bps"
+    "mean fee": "bps",
+    "to the atom": "%"
    },
    "options": {
     "bar": "quotes through it",
@@ -71,7 +72,7 @@
     "x": 0,
     "y": 19,
     "w": 12,
-    "h": 7
+    "h": 5
    },
    "query": "select venue, why, count(*) as times, count(distinct pool) as pools, code_means(why) as \"what it means\", code_next(why) as \"what to do\" from refusals where at between $from and $to and ($router is null or router = $router) group by venue, why order by times desc limit 100",
    "empty": "Every pool that a quote asked gave a price.",
@@ -86,11 +87,11 @@
    "title": "The programs",
    "place": {
     "x": 0,
-    "y": 26,
+    "y": 24,
     "w": 12,
     "h": 8
    },
-   "query": "select venue, program, state, slot as \"read at slot\", build as \"build, SHA-256\", router from (select router, venue, program, last_value(state order by at) as state, last_value(slot order by at) as slot, last_value(build order by at) as build from programs where at between least($from, $to - interval '6 minutes') and $to and ($router is null or router = $router) group by router, venue, program) order by state = 'proved', venue",
+   "query": "select venue, program, state, slot as \"read at slot\", build as \"build, SHA-256\", router from (select router, venue, program, last_value(case state when 'other' then 'not proved' when 'unread' then 'not read yet' when 'hashing' then 'being read' when 'unreadable' then 'not readable' when 'absent' then 'not on the chain' else state end order by at) as state, last_value(slot order by at) as slot, last_value(build order by at) as build from programs where at between least($from, $to - interval '6 minutes') and $to and ($router is null or router = $router) group by router, venue, program) order by state = 'proved', venue",
    "visual": "table",
    "options": {
     "good": "proved",

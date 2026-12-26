@@ -1,5 +1,5 @@
-//! **What a token is called**: the names the page read from the table
-//! `tokens`, for every visual.
+//! **What a token and a venue are called**: the names the page read from
+//! the tables `tokens` and `venues`, for every visual.
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -13,7 +13,7 @@ const COINS: [(&str, &str); 3] = [
     ("Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB", "USDT"),
 ];
 
-/// A token's symbol and its longer name.
+/// A token's symbol and its longer name, or a venue's name alone.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Name {
     pub symbol: String,
@@ -24,12 +24,21 @@ thread_local! {
     static NAMES: RefCell<BTreeMap<String, Name>> = RefCell::default();
 }
 
-/// Takes the names there are, by mint; whether any changed.
+/// Takes the names there are, by mint and by the router's word for a venue;
+/// whether any changed.
 pub fn set(names: BTreeMap<String, Name>) -> bool {
     NAMES.with_borrow_mut(|held| {
         let changed = *held != names;
         *held = names;
         changed
+    })
+}
+
+/// A venue, as people call it: else the router's word.
+pub fn venue(word: &str) -> String {
+    NAMES.with_borrow(|names| {
+        let name = names.get(word).filter(|n| !n.symbol.is_empty());
+        name.map_or(word, |n| &n.symbol).to_string()
     })
 }
 
@@ -94,5 +103,8 @@ mod tests {
         assert_eq!(mint(&like), "USD\u{ad}C (eeee…eeee)");
         set([(one.clone(), name("ONE"))].into());
         assert_eq!(whole(&one), format!("A token\n{one}"));
+        assert_eq!(venue("TideAmm"), "TideAmm", "not read yet");
+        set([("TideAmm".to_string(), name("Tide AMM"))].into());
+        assert_eq!(venue("TideAmm"), "Tide AMM");
     }
 }

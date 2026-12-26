@@ -44,6 +44,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{Notify, Semaphore};
 
 use crate::limits::{HEAD_IN, HEAD_MOST};
+use crate::ops::Ops;
 use crate::signals::Halt;
 
 mod tables;
@@ -526,7 +527,13 @@ impl Row {
 /// **Serves the events on `listener`** until halted: a task a connection,
 /// `connections` open at once at most (`listen.max_connections`), and
 /// [`READERS`] of them read.
-pub async fn serve(listener: TcpListener, events: Events, halt: Halt, connections: usize) {
+pub async fn serve(
+    listener: TcpListener,
+    events: Events,
+    ops: Arc<Ops>,
+    halt: Halt,
+    connections: usize,
+) {
     let open = Arc::new(Semaphore::new(connections));
     loop {
         match halt.unless(listener.accept()).await {
@@ -534,6 +541,7 @@ pub async fn serve(listener: TcpListener, events: Events, halt: Halt, connection
             Some(Ok((stream, _))) => {
                 // Past the most open, closed at once.
                 let Ok(seat) = open.clone().try_acquire_owned() else {
+                    ops.refused("events");
                     continue;
                 };
                 let (events, halt) = (events.clone(), halt.clone());
@@ -717,7 +725,7 @@ mod tests {
     /// it, in order, or said lost.
     #[test]
     fn a_stopped_reader_holds_nothing_up_and_is_told_what_it_lost() {
-        use std::io::{BufRead as _, BufReader, Write as _};
+        use std::io::{BufRead as _, BufReader, Read as _, Write as _};
         const PUT: u64 = 60;
         let rt = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
@@ -729,15 +737,25 @@ mod tests {
             .block_on(TcpListener::bind(("127.0.0.1", 0)))
             .expect("binds");
         let at = listener.local_addr().expect("an address");
-        rt.spawn(serve(listener, e.clone(), halt.clone()));
+        let log = crate::log::Log::start(&Default::default(), Box::new(std::io::sink()));
+        let ops = Arc::new(Ops::new(log.expect("the log")));
+        rt.spawn(serve(listener, e.clone(), ops.clone(), halt.clone(), 2));
 
         let mut stream = std::net::TcpStream::connect(at).expect("connects");
         stream
             .set_read_timeout(Some(Duration::from_secs(30)))
             .expect("a timeout");
-        write!(stream, "GET /events HTTP/1.1\r\n\r\n").expect("asks");
+        write!(stream, "GET /events HTTP/1.1\r\nhost: router\r\n\r\n").expect("asks");
         let mut lines = BufReader::new(stream).lines().map(|l| l.expect("a line"));
         assert!(lines.any(|l| l.starts_with("{\"hello\"")));
+
+        // Past the most connections, one more is closed at once.
+        let _idle = std::net::TcpStream::connect(at).expect("connects");
+        let mut more = std::net::TcpStream::connect(at).expect("connects");
+        more.set_read_timeout(Some(Duration::from_secs(30)))
+            .expect("a timeout");
+        assert!(matches!(more.read(&mut [0]), Ok(0)), "it stays open");
+        assert_eq!(ops.refused_on("events"), Some(1));
 
         // It reads no more, and far more is put than the ring and the
         // socket hold.

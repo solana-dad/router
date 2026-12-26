@@ -30,9 +30,12 @@
     "w": 12,
     "h": 2
    },
-   "query": "select count(*) as \"trades looked at\", count(*) filter (where verdict in ('exact', 'within', 'breach')) as judged, round(100.0 * count(*) filter (where verdict = 'exact') / nullif(count(*) filter (where verdict in ('exact', 'within', 'breach')), 0), 2) as \"to the atom, %\", count(*) filter (where verdict = 'within') as \"within their bars\", count(*) filter (where verdict = 'breach') as \"past their bars\", count(distinct pool) filter (where verdict in ('exact', 'within', 'breach')) as \"pools judged\" from trades where at between $from and $to and ($router is null or router = $router) and ($venue is null or venue = $venue)",
+   "query": "select count(*) as \"trades looked at\", count(*) filter (where verdict in ('exact', 'within', 'breach')) as judged, 100.0 * count(*) filter (where verdict = 'exact') / nullif(count(*) filter (where verdict in ('exact', 'within', 'breach')), 0) as \"to the atom\", count(*) filter (where verdict = 'within') as \"within their bars\", count(*) filter (where verdict = 'breach') as \"past their bars\", count(distinct pool) filter (where verdict in ('exact', 'within', 'breach')) as \"pools judged\" from trades where at between $from and $to and ($router is null or router = $router) and ($venue is null or venue = $venue)",
    "empty": "No trade was looked at. The router checks its quotes against the trades of the chain where its feed streams transactions (feed.transactions), on the share of them selfcheck.sample says: one in 16 unless it is set.",
-   "visual": "stat"
+   "visual": "stat",
+   "units": {
+    "to the atom": "%"
+   }
   },
   {
    "id": "over-time",
@@ -43,7 +46,7 @@
     "w": 12,
     "h": 6
    },
-   "query": "select date_bin($step, at) as time, case when verdict in ('exact', 'within', 'breach') then verdict else 'not judged' end as said, 60 * count(*) / extract(epoch from $step) as trades from trades where at >= $from and at < date_bin($step, $to) and ($router is null or router = $router) and ($venue is null or venue = $venue) group by 1, 2 order by 1",
+   "query": "select date_bin($step, at) as time, case verdict when 'exact' then 'to the atom' when 'within' then 'within its bar' when 'breach' then 'past its bar' else 'not judged' end as said, 60 * count(*) / extract(epoch from $step) as trades from trades where at >= $from and at < date_bin($step, $to) and ($router is null or router = $router) and ($venue is null or venue = $venue) group by 1, 2 order by 1",
    "empty": "No trade was looked at. The router checks its quotes against the trades of the chain where its feed streams transactions (feed.transactions), on the share of them selfcheck.sample says: one in 16 unless it is set.",
    "visual": "line",
    "options": {
@@ -58,12 +61,13 @@
     "x": 0,
     "y": 8,
     "w": 6,
-    "h": 8
+    "h": 6
    },
-   "query": "select venue, count(*) as trades, count(*) filter (where verdict in ('exact', 'within', 'breach')) as judged, round(100.0 * count(*) filter (where verdict = 'exact') / nullif(count(*) filter (where verdict in ('exact', 'within', 'breach')), 0), 1) as \"to the atom, %\", count(*) filter (where verdict = 'breach') as \"past its bars\", max(abs(bps)) as \"furthest\" from trades where at between $from and $to and ($router is null or router = $router) and ($venue is null or venue = $venue) group by venue order by trades desc",
+   "query": "select venue, count(*) as trades, count(*) filter (where verdict in ('exact', 'within', 'breach')) as judged, 100.0 * count(*) filter (where verdict = 'exact') / nullif(count(*) filter (where verdict in ('exact', 'within', 'breach')), 0) as \"to the atom\", count(*) filter (where verdict = 'breach') as \"past its bars\", max(abs(bps)) as \"furthest\" from trades where at between $from and $to and ($router is null or router = $router) and ($venue is null or venue = $venue) group by venue order by trades desc",
    "visual": "table",
    "units": {
-    "furthest": "bps"
+    "furthest": "bps",
+    "to the atom": "%"
    },
    "options": {
     "bar": "trades",
@@ -77,9 +81,9 @@
     "x": 6,
     "y": 8,
     "w": 6,
-    "h": 8
+    "h": 6
    },
-   "query": "select coalesce(code_means('trade_' || verdict), verdict) as why, count(*) as trades, count(distinct venue) as venues, verdict as word from trades where at between $from and $to and ($router is null or router = $router) and ($venue is null or venue = $venue) and not (verdict in ('exact', 'within', 'breach')) group by verdict order by trades desc",
+   "query": "select coalesce(code_means('trade_' || split_part(verdict, ':', 1)), verdict) as why, count(*) as trades, count(distinct venue) as venues, replace(replace(verdict, '_', ' '), ':', ': ') as word from trades where at between $from and $to and ($router is null or router = $router) and ($venue is null or venue = $venue) and not (verdict in ('exact', 'within', 'breach')) group by verdict order by trades desc",
    "empty": "Every trade it looked at was judged.",
    "visual": "table",
    "options": {
@@ -92,11 +96,11 @@
    "title": "The furthest from the chain",
    "place": {
     "x": 0,
-    "y": 16,
+    "y": 14,
     "w": 12,
-    "h": 7
+    "h": 5
    },
-   "query": "select t.at as time, t.venue, t.pool, t.input as \"from\", t.output as \"to\", t.bps as \"promised over the chain\", t.verdict, t.signature from trades t where at between $from and $to and ($router is null or t.router = $router) and ($venue is null or t.venue = $venue) and t.verdict in ('exact', 'within', 'breach') and t.bps <> 0 order by abs(t.bps) desc limit 50",
+   "query": "select t.at as time, t.venue, t.pool, t.input as \"from\", t.output as \"to\", t.bps as \"promised over the chain\", case t.verdict when 'exact' then 'to the atom' when 'within' then 'within its bar' when 'breach' then 'past its bar' else replace(replace(t.verdict, '_', ' '), ':', ': ') end as verdict, t.signature from trades t where at between $from and $to and ($router is null or t.router = $router) and ($venue is null or t.venue = $venue) and t.verdict in ('exact', 'within', 'breach') and t.bps <> 0 order by abs(t.bps) desc limit 50",
    "empty": "Every trade that was judged is what the router quotes, to the atom.",
    "visual": "table",
    "options": {
@@ -108,11 +112,11 @@
    "title": "Latest trades",
    "place": {
     "x": 0,
-    "y": 23,
+    "y": 19,
     "w": 12,
     "h": 10
    },
-   "query": "select t.at as time, t.venue, t.input as \"from\", t.amount_in / power(10, i.decimals) as gave, t.output as \"to\", t.amount_out / power(10, o.decimals) as received, case when t.mode = 'ExactOut' then t.quoted / power(10, i.decimals) else t.quoted / power(10, o.decimals) end as \"the router quotes\", t.bps as \"promised over the chain\", t.verdict, t.pool, t.slot, t.signature from trades t left join (select mint, max(decimals) as decimals from tokens group by mint) i on i.mint = t.input left join (select mint, max(decimals) as decimals from tokens group by mint) o on o.mint = t.output where at between $from and $to and ($router is null or t.router = $router) and ($venue is null or t.venue = $venue) order by t.at desc limit 100",
+   "query": "select t.at as time, t.venue, t.input as \"from\", t.amount_in / power(10, i.decimals) as gave, t.output as \"to\", t.amount_out / power(10, o.decimals) as received, case when t.mode = 'ExactOut' then t.quoted / power(10, i.decimals) else t.quoted / power(10, o.decimals) end as \"the router quotes\", t.bps as \"promised over the chain\", case t.verdict when 'exact' then 'to the atom' when 'within' then 'within its bar' when 'breach' then 'past its bar' else replace(replace(t.verdict, '_', ' '), ':', ': ') end as verdict, t.pool, t.slot, t.signature from trades t left join (select mint, max(decimals) as decimals from tokens group by mint) i on i.mint = t.input left join (select mint, max(decimals) as decimals from tokens group by mint) o on o.mint = t.output where at between $from and $to and ($router is null or t.router = $router) and ($venue is null or t.venue = $venue) order by t.at desc limit 100",
    "empty": "No trade was looked at. The router checks its quotes against the trades of the chain where its feed streams transactions (feed.transactions), on the share of them selfcheck.sample says: one in 16 unless it is set.",
    "visual": "table",
    "options": {

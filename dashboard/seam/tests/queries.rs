@@ -1,12 +1,14 @@
 //! **Whatever a query does, it ends its own process alone**, and the others
 //! are answered: the program asked over HTTP what once ended it.
 
+use std::io::Write as _;
+use std::net::TcpStream;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use dash_server::{Settings, Site};
 use dash_store::Store;
-use serde_json::json;
+use serde_json::{json, Value};
 
 /// The program's paths on a port of this machine, held to a memory and a
 /// time of a test.
@@ -25,7 +27,11 @@ async fn serve() -> String {
 }
 
 async fn ask(at: &str, sql: &str, rows: u32) -> (u16, String) {
-    let ask = json!({"sql": sql, "rows": rows});
+    ask_with(at, sql, rows, json!({})).await
+}
+
+async fn ask_with(at: &str, sql: &str, rows: u32, variables: Value) -> (u16, String) {
+    let ask = json!({"sql": sql, "rows": rows, "variables": variables});
     let to = reqwest::Client::new().post(format!("{at}/api/query?format=csv"));
     let answer = to.json(&ask).send().await.expect("answers");
     let status = answer.status().as_u16();
@@ -77,4 +83,45 @@ async fn a_query_that_ends_its_process_or_never_stops_leaves_the_others_theirs()
     assert!(status == 400 && why.contains("over 32 MB"), "{why}");
     let (status, whole) = ask(&at, long, 20).await;
     assert_eq!((status, whole.lines().count()), (200, 21));
+
+    // An error is as long as what it repeats, and is said in part.
+    let (status, why) = ask(&at, "select cast(repeat('x', 9000000) as int)", 1).await;
+    assert!(status == 400 && why.len() < 8_000, "{} bytes", why.len());
+}
+
+#[tokio::test]
+async fn a_variable_is_a_value_or_a_flat_list_and_a_query_has_a_few() {
+    let at = serve().await;
+    let sql = "select array_has($those, 'b') as there";
+    let those = |v: Value| json!({ "those": v });
+    let found = ask_with(&at, sql, 1, those(json!(["a", "b"]))).await;
+    assert_eq!(found, (200, "there\ntrue\n".to_string()));
+    for refused in [json!(vec!["b"; 101]), json!([["b"]]), json!({"b": 1})] {
+        let (status, why) = ask_with(&at, sql, 1, those(refused)).await;
+        assert!(status == 400 && why.contains("100 variables"), "{why}");
+    }
+}
+
+#[tokio::test]
+async fn a_request_past_the_most_that_wait_is_refused_and_takes_no_memory() {
+    let at = serve().await;
+    let begun = "POST /api/query HTTP/1.1\r\nhost: 127.0.0.1\r\n\
+                 content-type: application/json\r\ncontent-length: 9\r\n\r\n";
+    let mut wait = Vec::new();
+    for _ in 0..64 {
+        let mut one = TcpStream::connect(&at["http://".len()..]).expect("connects");
+        one.write_all(begun.as_bytes()).expect("asks");
+        wait.push(one);
+    }
+    let until = Instant::now() + Duration::from_secs(10);
+    while ask(&at, "select 1 as one", 1).await.0 != 503 {
+        assert!(Instant::now() < until, "none is refused");
+    }
+    // A board opens all the same.
+    let board = reqwest::get(format!("{at}/api/boards/quotes")).await;
+    assert_eq!(board.expect("answers").status(), 200);
+    drop(wait);
+    while ask(&at, "select 1 as one", 1).await.0 != 200 {
+        assert!(Instant::now() < until, "all are refused");
+    }
 }

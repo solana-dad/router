@@ -632,6 +632,9 @@ follow [semantic versioning](https://semver.org/).
   the record of every quote, a live one's too, `Observer::built` of every
   build and `Observer::judged` of every trade looked at; `Observer::quoted`
   is told what it was. `Parts::build` names the build in what is streamed.
+- `memory_held_bytes`: what every part holds together, beside
+  `memory_state_bytes`, a part of it. `connections_refused_total` counts
+  the events' port too.
 - An optional dashboard (`dashboard/`), a program and a workspace of its
   own that the router neither needs nor builds: it reads one router's
   `listen.events` or several, keeps the rows in Parquet files, answers SQL

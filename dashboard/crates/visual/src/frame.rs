@@ -274,6 +274,7 @@ impl Frame {
         let plain = self.plain(column, row);
         match self.unit(column) {
             "mint" => names::mint(&plain),
+            "venue" => names::venue(&plain),
             "address" | "signature" | "id" => text::short(&plain),
             unit if self.is_number(column) && !plain.is_empty() => match self.number(column, row) {
                 Some(value) if self.schema.field(column).data_type().is_floating() => {

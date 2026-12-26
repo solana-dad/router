@@ -31,20 +31,27 @@ impl Scale {
         }
     }
 
-    /// Round values, `apart` pixels from one to the next at least.
-    pub fn ticks(&self, apart: f64) -> Vec<f64> {
+    /// Round values of `unit`, `apart` pixels from one to the next at least.
+    pub fn ticks(&self, apart: f64, unit: &str) -> Vec<f64> {
+        let is_bytes = unit == "bytes";
         if self.log {
-            return self.powers(apart);
+            return self.powers(apart, is_bytes);
         }
         let least = (self.most - self.least) * apart / self.length;
+        if is_bytes {
+            // A half and a quarter of one of its units are whole in the
+            // unit under it.
+            return self.every(least.max(1.0).log2().ceil().exp2());
+        }
         let power = 10f64.powf(least.log10().floor());
         let step = [1.0, 2.0, 5.0, 10.0].map(|s| s * power);
         self.every(step.into_iter().find(|s| *s >= least).unwrap_or(least))
     }
 
     /// 1, 2 and 5 of each power of ten where they have the room; else the
-    /// powers, or every other one, or fewer.
-    fn powers(&self, apart: f64) -> Vec<f64> {
+    /// powers, or every other one, or fewer. Of bytes, 1, 10 and 100 of
+    /// each unit, which is 1,024 of the last.
+    fn powers(&self, apart: f64, is_bytes: bool) -> Vec<f64> {
         let (first, last) = (self.least.log10().floor(), self.most.log10().ceil());
         let powers = last - first;
         if powers.is_nan() || powers >= 100.0 {
@@ -57,9 +64,13 @@ impl Scale {
         } else {
             &[1.0]
         };
+        let power = |p: i32| match is_bytes && p > 0 {
+            true => 1024f64.powi(p / 3) * 10f64.powi(p % 3),
+            false => 10f64.powi(p),
+        };
         (first as i32..=last as i32)
             .filter(|p| p % every == 0)
-            .flat_map(|p| of.iter().map(move |n| n * 10f64.powi(p)))
+            .flat_map(|p| of.iter().map(move |n| n * power(p)))
             .filter(|v| (self.least..=self.most).contains(v))
             .collect()
     }
@@ -98,7 +109,7 @@ mod tests {
             length: 200.0,
             log: false,
         };
-        assert_eq!(s.ticks(40.0), [0.0, 20.0, 40.0, 60.0, 80.0]);
+        assert_eq!(s.ticks(40.0, ""), [0.0, 20.0, 40.0, 60.0, 80.0]);
         assert_eq!((s.at(97.0), s.value(200.0)), (200.0, 97.0));
         let hour = Scale {
             least: 1_000.0,
@@ -121,8 +132,27 @@ mod tests {
         assert!((s.at(10.0) - 100.0).abs() < 1e-9 && (s.at(100.0) - 200.0).abs() < 1e-9);
         assert_eq!(s.at(0.0), 0.0, "what is under stands on it");
         assert!((s.value(100.0) - 10.0).abs() < 1e-9);
-        assert_eq!(s.ticks(40.0), [1.0, 10.0, 100.0, 1_000.0]);
-        assert_eq!(s.ticks(20.0).len(), 10);
-        assert_eq!(s.ticks(150.0), [1.0, 100.0]);
+        assert_eq!(s.ticks(40.0, ""), [1.0, 10.0, 100.0, 1_000.0]);
+        assert_eq!(s.ticks(20.0, "").len(), 10);
+        assert_eq!(s.ticks(150.0, ""), [1.0, 100.0]);
+    }
+
+    #[test]
+    fn sizes_are_round_in_the_unit_they_are_read_in() {
+        const KIB: f64 = 1024.0;
+        let s = |least, most, log| Scale {
+            least,
+            most,
+            length: 300.0,
+            log,
+        };
+        assert_eq!(
+            s(50.0 * KIB, 20.0 * KIB * KIB, true).ticks(40.0, "bytes"),
+            [100.0 * KIB, KIB * KIB, 10.0 * KIB * KIB]
+        );
+        assert_eq!(
+            s(0.0, 1_200_000.0, false).ticks(50.0, "bytes"),
+            [0.0, 256.0 * KIB, 512.0 * KIB, 768.0 * KIB, KIB * KIB]
+        );
     }
 }

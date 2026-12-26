@@ -30,7 +30,7 @@
   {"name":"route","type":"u64","unit":"","about":"The route's place in the answer, from 0."},
   {"name":"share_bps","type":"u64","unit":"bps","about":"The route's share of the input: 10,000 alone."},
   {"name":"step","type":"u64","unit":"","about":"The step's place in its route, from 0."},
-  {"name":"venue","type":"text","unit":"","about":"The venue swapped on."},
+  {"name":"venue","type":"text","unit":"venue","about":"The venue swapped on."},
   {"name":"pool","type":"text","unit":"address","about":"The pool swapped on."},
   {"name":"input","type":"text","unit":"mint","about":"The mint the step gives."},
   {"name":"output","type":"text","unit":"mint","about":"The mint the step receives."},
@@ -41,7 +41,7 @@
  ]},
  {"name":"refusals","about":"Every pool of the pair that did not price, by the quote that met it.","columns":[
   {"name":"quote_id","type":"text","unit":"id","about":"The quote."},
-  {"name":"venue","type":"text","unit":"","about":"The pool's venue."},
+  {"name":"venue","type":"text","unit":"venue","about":"The pool's venue."},
   {"name":"pool","type":"text","unit":"address","about":"The pool."},
   {"name":"why","type":"text","unit":"","about":"The router's word for it."}
  ]},
@@ -59,7 +59,7 @@
  {"name":"trades","about":"Every trade of the chain the router's self-check looked at, and what it said of its own quote: a row a pool.","columns":[
   {"name":"signature","type":"text","unit":"signature","about":"The transaction; the first bytes and an ellipsis where a provider gave the trade."},
   {"name":"slot","type":"u64","unit":"slot","about":"Its slot."},
-  {"name":"venue","type":"text","unit":"","about":"The venue swapped on."},
+  {"name":"venue","type":"text","unit":"venue","about":"The venue swapped on."},
   {"name":"pool","type":"text","unit":"address","about":"The pool swapped on."},
   {"name":"input","type":"text","unit":"mint","about":"The mint the trader gave, where one swap was read."},
   {"name":"output","type":"text","unit":"mint","about":"The mint the trader received."},
@@ -87,14 +87,14 @@
   {"name":"ms","type":"u64","unit":"ms","about":"The time from the hole to its repair."}
  ]},
  {"name":"programs","about":"The build each venue's program runs, a row each time it changes, and again every five minutes.","columns":[
-  {"name":"venue","type":"text","unit":"","about":"The venue."},
+  {"name":"venue","type":"text","unit":"venue","about":"The venue."},
   {"name":"program","type":"text","unit":"address","about":"Its program."},
   {"name":"build","type":"text","unit":"","about":"The build's SHA-256; none until it is read."},
   {"name":"slot","type":"u64","unit":"slot","about":"The slot of what the router read of it."},
   {"name":"state","type":"text","unit":"","about":"proved: a build its module was proved on; other: another one; unread, hashing, unreadable or absent."}
  ]},
  {"name":"venues","about":"What the router knows of each venue, a row each time one changes, looked at every ten seconds, and again every five minutes.","columns":[
-  {"name":"venue","type":"text","unit":"","about":"The venue."},
+  {"name":"venue","type":"text","unit":"venue","about":"The venue."},
   {"name":"label","type":"text","unit":"","about":"Its name for people."},
   {"name":"state","type":"text","unit":"","about":"served, or held_out of routes until its program is verified."},
   {"name":"fills","type":"text","unit":"","about":"What the self-check says of its quotes: nodata, green, probation or red."},
@@ -108,7 +108,7 @@
  ]},
  {"name":"pools","about":"The pools the router follows, a row each time one is opened, stops, or is let go.","columns":[
   {"name":"pool","type":"text","unit":"address","about":"The pool."},
-  {"name":"venue","type":"text","unit":"","about":"Its venue."},
+  {"name":"venue","type":"text","unit":"venue","about":"Its venue."},
   {"name":"base","type":"text","unit":"mint","about":"One of its mints."},
   {"name":"quote","type":"text","unit":"mint","about":"The other."},
   {"name":"state","type":"text","unit":"","about":"Whether it trades: the router's word."},

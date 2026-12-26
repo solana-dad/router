@@ -31,6 +31,10 @@ pub(crate) const ASKED: &str = "--queries";
 /// most, so that one who asks a lot leaves the other to the rest.
 const TURNS: usize = 2;
 
+/// The most bytes of why a query has no answer: an error repeats what the
+/// query says, and a query can make its own as long as it likes.
+const WHY: usize = 4_000;
+
 /// What a process is asked.
 #[derive(Serialize, Deserialize)]
 struct Asked {
@@ -69,7 +73,7 @@ pub(crate) struct Workers {
     /// The most time of a query.
     most: Duration,
     idle: Mutex<Vec<Worker>>,
-    turns: Semaphore,
+    turns: Arc<Semaphore>,
     /// The bytes answers not yet sent may take, in KiB.
     unread: Arc<Semaphore>,
     /// The most bytes of one.
@@ -91,7 +95,7 @@ impl Workers {
             cores: settings.limits.cores,
             most: settings.limits.query,
             idle: Mutex::default(),
-            turns: Semaphore::new(TURNS),
+            turns: Arc::new(Semaphore::new(TURNS)),
             unread: Arc::new(Semaphore::new(unread >> 10)),
             answer: unread / 2,
         }
@@ -106,7 +110,8 @@ impl Workers {
         format: Format,
         head: Vec<u8>,
     ) -> Result<Written, String> {
-        let _turn = self.turns.acquire().await.map_err(|e| e.to_string())?;
+        let turn = self.turns.clone().acquire_owned().await;
+        let turn = turn.map_err(|e| e.to_string())?;
         let began = Instant::now();
         let asked = Asked {
             ask: ask.clone(),
@@ -116,8 +121,10 @@ impl Workers {
         let asked = serde_json::to_vec(&asked).map_err(|e| e.to_string())?;
         // The files stay for as long as the moment is held.
         let moment = store.moment(&ask.sql);
-        let written = tokio::task::spawn_blocking(move || (moment.write(), moment));
-        let (rows, _moment) = written.await.map_err(|e| e.to_string())?;
+        // One that is dropped here is written to its end, and has its turn
+        // until then.
+        let written = tokio::task::spawn_blocking(move || (moment.write(), moment, turn));
+        let (rows, _moment, _turn) = written.await.map_err(|e| e.to_string())?;
         let rows = rows?;
         let mut worker = self.worker()?;
         let said = async {
@@ -299,7 +306,13 @@ fn serve(memory: usize, cores: usize) -> Result<(), String> {
         let ran = ran.unwrap_or_else(|_| Err("the query broke the engine".to_string()));
         let (why, (bytes, tables)) = match ran {
             Ok(answer) => (None, answer),
-            Err(why) => (Some(why), Default::default()),
+            Err(mut why) => {
+                if why.len() > WHY {
+                    why.truncate(why.floor_char_boundary(WHY));
+                    why.push('…');
+                }
+                (Some(why), Default::default())
+            }
         };
         let full = taken() > memory / 2;
         let said = Said { why, tables, full };

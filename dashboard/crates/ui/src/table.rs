@@ -1,5 +1,6 @@
 //! `table`: the rows as they come, each value written by its unit.
 
+use std::cell::Cell;
 use std::rc::Rc;
 
 use dash_visual::{text, Frame, Host, Kind, Opt, OptKind, Visual};
@@ -21,8 +22,8 @@ pub(crate) const KIND: Kind = Kind {
         Opt {
             name: "cards",
             label: "Cards where it is narrow",
-            about: "On a phone, a card for each row with every value and its name, instead of \
-                    a table that scrolls.",
+            about: "On a phone, a card for each row with every value and its name, where the \
+                    columns do not fit.",
             kind: OptKind::Switch,
         },
         Opt {
@@ -43,6 +44,16 @@ const LINE: usize = 40;
 
 /// How long a copy is said, in milliseconds.
 const SAID_MS: u32 = 1_500;
+
+thread_local! {
+    static ROUTERS: Cell<usize> = const { Cell::new(0) };
+}
+
+/// Takes how many routers there are: where there is one, no row says which.
+/// Whether that changed.
+pub(crate) fn routers(count: usize) -> bool {
+    (ROUTERS.replace(count) > 1) != (count > 1)
+}
 
 struct Table {
     host: Host,
@@ -131,9 +142,6 @@ impl Table {
         let scroll = child(&page, &host.element, "div");
         set(&scroll, "class", "table");
         let table = child(&page, &scroll, "table");
-        if host.options.get("cards") == Some(&true.into()) {
-            set(&table, "class", "cards");
-        }
         let thead = child(&page, &table, "thead");
         let head = child(&page, &thead, "tr");
         let body = child(&page, &table, "tbody");
@@ -157,6 +165,23 @@ impl Table {
             moved,
             _pressed: pressed,
         }
+    }
+
+    /// Lays the rows out as cards where the columns have no room, and tells
+    /// the panel where they go on.
+    fn fit(&self) {
+        if self.host.options.get("cards") == Some(&true.into()) {
+            // Measured as a table, the place of who reads on kept.
+            let at = self.scroll.scroll_top();
+            set(&self.table, "class", "");
+            if self.scroll.scroll_width() - self.scroll.client_width() > 1 {
+                set(&self.table, "class", "cards");
+            }
+            if self.scroll.scroll_top() != at {
+                self.scroll.set_scroll_top(at);
+            }
+        }
+        goes_on(&self.host.element, &self.scroll);
     }
 
     /// The class of a column: a number, words that take lines, or none.
@@ -187,16 +212,22 @@ impl Drop for Table {
 impl Visual for Table {
     fn show(&mut self, frame: &Rc<Frame>) {
         self.last = Some(frame.clone());
-        let columns = frame.columns();
         let rows = frame.rows().min(ROWS);
-        let classes: Vec<&str> = (0..columns).map(|c| Table::class(frame, c, rows)).collect();
+        let alone = ROUTERS.get() < 2;
+        let columns: Vec<(usize, &str, String)> = (0..frame.columns())
+            .filter(|c| *c == 0 || !alone || frame.name(*c) != "router")
+            .map(|c| {
+                let name = frame.name(c).replace('_', " ");
+                (c, Table::class(frame, c, rows), name)
+            })
+            .collect();
         let bar = self.host.word("bar").and_then(|c| frame.find(c));
-        for (c, class) in classes.iter().enumerate() {
-            let cell = nth(&self.page, &self.head, c, "th");
-            say(&cell, &frame.name(c).replace('_', " "));
+        for (at, (_, class, name)) in columns.iter().enumerate() {
+            let cell = nth(&self.page, &self.head, at, "th");
+            say(&cell, name);
             set(&cell, "class", class);
         }
-        keep(&self.head, columns);
+        keep(&self.head, columns.len());
         let (most, long) = bar.map_or((0.0, 0), |c| {
             let values = (0..frame.rows()).filter_map(|r| frame.number(c, r));
             let long = (0..rows).map(|r| frame.text(c, r).chars().count()).max();
@@ -207,16 +238,14 @@ impl Visual for Table {
         let sizes = format!("--rows:{};--long:{long}ch", rows + 1);
         set(&self.table, "style", &sizes);
         let good = self.host.word("good");
-        let names: Vec<String> = (0..columns)
-            .map(|c| frame.name(c).replace('_', " "))
-            .collect();
         for r in 0..rows {
             let row = nth(&self.page, &self.body, r, "tr");
-            for c in 0..columns {
-                let cell = nth(&self.page, &row, c, "td");
+            for (at, (c, class, name)) in columns.iter().enumerate() {
+                let c = *c;
+                let cell = nth(&self.page, &row, at, "td");
                 let text = frame.text(c, r);
                 // What a card says before the value, where there is one.
-                let name = if text.is_empty() { "" } else { &names[c] };
+                let name = if text.is_empty() { "" } else { name };
                 set(&cell, "data-name", name);
                 set(&cell, "title", &frame.more(c, r).unwrap_or_default());
                 let copied = if frame.is_name(c) {
@@ -239,9 +268,9 @@ impl Visual for Table {
                 }
                 say(&cell, &text);
                 let word = good.is_some() && good == Some(text.as_str());
-                set(&cell, "class", if word { "good" } else { classes[c] });
+                set(&cell, "class", if word { "good" } else { class });
             }
-            keep(&row, columns);
+            keep(&row, columns.len());
         }
         keep(&self.body, rows);
         let more = match (frame.rows() > rows, frame.is_cut()) {
@@ -253,7 +282,7 @@ impl Visual for Table {
             ),
         };
         say(&self.more, &more);
-        goes_on(&self.host.element, &self.scroll);
+        self.fit();
     }
 
     fn again(&mut self) {

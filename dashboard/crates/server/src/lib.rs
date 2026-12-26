@@ -33,8 +33,13 @@ mod worker;
 mod write;
 
 use std::process::ExitCode;
+use std::sync::Arc;
+use std::time::Duration;
 
 use dash_store::{Names, Router, Source, Store};
+use hyper_util::rt::{TokioIo, TokioTimer};
+use hyper_util::service::TowerToHyperService;
+use tokio::sync::Semaphore;
 
 pub use boards::NamedBoard;
 pub use settings::Settings;
@@ -135,12 +140,46 @@ async fn run(parts: Parts, settings: Settings) -> Result<(), String> {
         None => println!("its rows go when it stops"),
     }
     // A browser that keeps its WebSocket open does not keep the program.
-    let served = tokio::select! {
-        served = axum::serve(listener, app) => served.map_err(|e| e.to_string()),
-        () = stopped() => Ok(()),
-    };
+    tokio::select! {
+        () = serve(listener, app) => {}
+        () = stopped() => {}
+    }
     store.flush();
-    served
+    Ok(())
+}
+
+/// The connections open at once, those of pages open on a WebSocket not
+/// counted: they have a limit of their own.
+const CONNECTIONS: usize = 512;
+
+/// The most bytes of a request's head.
+const HEAD: usize = 128 << 10;
+
+/// **Answers on `listener`**, for as long as it is waited for. Past the most
+/// connections, one more is closed at once; one whose head does not come
+/// whole in 30 seconds, or that asks nothing for as long, is closed too.
+async fn serve(listener: tokio::net::TcpListener, app: axum::Router) {
+    let mut http = hyper::server::conn::http1::Builder::new();
+    http.timer(TokioTimer::new())
+        .header_read_timeout(Duration::from_secs(30))
+        .max_buf_size(HEAD);
+    let seats = Arc::new(Semaphore::new(CONNECTIONS));
+    loop {
+        let Ok((stream, _)) = listener.accept().await else {
+            // Out of descriptors, say: a moment, then again.
+            tokio::time::sleep(Duration::from_millis(10)).await;
+            continue;
+        };
+        let Ok(seat) = seats.clone().try_acquire_owned() else {
+            continue;
+        };
+        let app = TowerToHyperService::new(app.clone());
+        let answers = http.serve_connection(TokioIo::new(stream), app);
+        tokio::spawn(async move {
+            let _ = answers.with_upgrades().await;
+            drop(seat);
+        });
+    }
 }
 
 /// A folder of this run's own, in memory where the machine has one there.
@@ -153,16 +192,33 @@ fn passing() -> Result<tempfile::TempDir, String> {
     } else {
         std::env::temp_dir()
     };
+    let mut new = tempfile::Builder::new();
+    new.prefix(NAMED);
+    // No other person of the machine reads the rows.
+    #[cfg(unix)]
+    new.permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700));
+    let new = new.tempdir_in(&within);
+    let new = new.map_err(|e| format!("{}: {e}", within.display()))?;
     for there in std::fs::read_dir(&within).into_iter().flatten().flatten() {
         let named = there.file_name().to_string_lossy().starts_with(NAMED);
+        // Anyone may leave a folder of that name there: one of this person
+        // alone is opened.
+        #[cfg(unix)]
+        let named = named && {
+            use std::os::unix::fs::MetadataExt;
+            let whose = |of: std::io::Result<std::fs::Metadata>| of.ok().map(|m| m.uid());
+            whose(there.metadata()) == whose(new.path().metadata())
+        };
+        let lock = there.path().join("lock");
+        if !named || there.path() == new.path() || !lock.is_file() {
+            continue;
+        }
         // A run holds its own locked.
-        let lock = std::fs::File::open(there.path().join("lock"));
-        if named && lock.is_ok_and(|l| l.try_lock().is_ok()) {
+        if std::fs::File::open(lock).is_ok_and(|l| l.try_lock().is_ok()) {
             let _ = std::fs::remove_dir_all(there.path());
         }
     }
-    let new = tempfile::Builder::new().prefix(NAMED).tempdir_in(&within);
-    new.map_err(|e| format!("{}: {e}", within.display()))
+    Ok(new)
 }
 
 /// **The program's paths**, its sources running: what [`main`] serves, for

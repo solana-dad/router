@@ -31,6 +31,10 @@ const RESTS: Duration = Duration::from_secs(60);
 /// each mint is two.
 const ASKED: usize = 50;
 
+/// The columns of mints read by one query: a router announces as many as it
+/// likes, and a query is as deep as it joins.
+const JOINED: usize = 50;
+
 const METADATA: &str = "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s";
 const TOKEN_2022: &str = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
 
@@ -78,28 +82,35 @@ async fn unnamed(store: &Store) -> Vec<String> {
             ));
         }
     }
-    if named.is_empty() {
-        return Vec::new();
+    let mut mints = Vec::new();
+    for named in named.chunks(JOINED) {
+        let ask = Ask {
+            sql: format!(
+                "select distinct t.mint from ({}) t left anti join tokens on t.mint = \
+                 tokens.mint where t.mint is not null",
+                named.join(" union all ")
+            ),
+            range: Range::Last { last_ms: 3_600_000 },
+            points: 1,
+            variables: Default::default(),
+            rows: ASKED as u32,
+        };
+        let Ok(answer) = store.query(&ask).await else {
+            continue;
+        };
+        for batch in &answer.batches {
+            let words = batch.column(0).as_string_opt::<i32>();
+            let words = words.into_iter().flat_map(|m| m.iter().flatten());
+            mints.extend(words.map(str::to_string));
+        }
+        if mints.len() >= ASKED {
+            break;
+        }
     }
-    let ask = Ask {
-        sql: format!(
-            "select distinct t.mint from ({}) t left anti join tokens on t.mint = tokens.mint \
-             where t.mint is not null",
-            named.join(" union all ")
-        ),
-        range: Range::Last { last_ms: 3_600_000 },
-        points: 1,
-        variables: Default::default(),
-        rows: ASKED as u32,
-    };
-    let Ok(answer) = store.query(&ask).await else {
-        return Vec::new();
-    };
-    let words = answer.batches.iter().flat_map(|b| {
-        let mints = b.column(0).as_string_opt::<i32>();
-        mints.into_iter().flat_map(|m| m.iter().flatten())
-    });
-    words.map(str::to_string).collect()
+    mints.sort_unstable();
+    mints.dedup();
+    mints.truncate(ASKED);
+    mints
 }
 
 impl Names {

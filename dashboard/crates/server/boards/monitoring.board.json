@@ -106,18 +106,21 @@
   },
   {
    "id": "memory",
-   "title": "Memory held, % of its budget",
+   "title": "Memory held, of its budget",
    "place": {
     "x": 6,
     "y": 11,
     "w": 6,
     "h": 5
    },
-   "query": "select time, router, 100 * held / budget as share from (select date_bin($step, at) as time, router, max(value) filter (where name = 'memory_state_bytes') as held from metrics where at between $from and $to and ($router is null or router = $router) and name = 'memory_state_bytes' group by 1, 2) join (select router as r, last_value(value order by at) as budget from metrics where at between least($from, $to - interval '6 minutes') and $to and name = 'memory_budget_bytes' group by 1) on r = router where budget > 0 order by 1",
+   "query": "select time, router, 100 * held / budget as share from (select date_bin($step, at) as time, router, max(value) filter (where name = 'memory_held_bytes') as held from metrics where at between $from and $to and ($router is null or router = $router) and name = 'memory_held_bytes' group by 1, 2) join (select router as r, last_value(value order by at) as budget from metrics where at between least($from, $to - interval '6 minutes') and $to and name = 'memory_budget_bytes' group by 1) on r = router where budget > 0 order by 1",
    "visual": "line",
    "options": {
     "series": "router",
     "missing": "hold"
+   },
+   "units": {
+    "share": "%"
    }
   },
   {
@@ -127,9 +130,9 @@
     "x": 0,
     "y": 16,
     "w": 12,
-    "h": 7
+    "h": 5
    },
-   "query": "select split_part(w.code, ':', 1) as warning, string_agg(distinct nullif(split_part(w.code, ':', 2), ''), ', ') as \"of\", code_means(split_part(w.code, ':', 1)) as \"what it means\", code_next(split_part(w.code, ':', 1)) as \"what to do\", string_agg(distinct w.router, ', ') as router from (select router, unnest(string_to_array(said, ',')) as code from (select router, concat_ws(',', nullif(last_value(codes order by at), ''), nullif(last_value(warnings order by at), '')) as said from readiness where at between $to - interval '6 minutes' and $to and ($router is null or router = $router) group by router)) w where w.code <> '' group by split_part(w.code, ':', 1) order by 1",
+   "query": "select split_part(w.code, ':', 1) as warning, string_agg(distinct coalesce(l.label, nullif(split_part(w.code, ':', 2), '')), ', ') as \"of\", code_means(split_part(w.code, ':', 1)) as \"what it means\", code_next(split_part(w.code, ':', 1)) as \"what to do\", string_agg(distinct w.router, ', ') as router from (select router, unnest(string_to_array(said, ',')) as code from (select router, concat_ws(',', nullif(last_value(codes order by at), ''), nullif(last_value(warnings order by at), '')) as said from readiness where at between $to - interval '6 minutes' and $to and ($router is null or router = $router) group by router)) w left join (select venue, max(label) as label from venues group by venue) l on l.venue = split_part(w.code, ':', 2) where w.code <> '' group by split_part(w.code, ':', 1) order by 1",
    "empty": "Nothing: no router warns of anything.",
    "visual": "table",
    "options": {
@@ -141,7 +144,7 @@
    "title": "When it was ready, and when not",
    "place": {
     "x": 0,
-    "y": 23,
+    "y": 21,
     "w": 12,
     "h": 6
    },

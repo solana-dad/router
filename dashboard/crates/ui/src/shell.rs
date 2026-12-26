@@ -83,10 +83,12 @@ pub(crate) async fn ask<T: serde::de::DeserializeOwned>(path: &str) -> Result<T,
     response.json().await.map_err(why)
 }
 
-/// Keeps the names of the tokens the rows name.
+/// Keeps the names of the tokens and of the venues the rows name.
 fn keep_names(site: Shared, named: Trigger) -> Open {
     let ask = Ask {
-        sql: "select mint, symbol, name from tokens where symbol is not null".to_string(),
+        sql: "select mint, symbol, name from tokens where symbol is not null \
+              union all select venue, max(label), '' from venues group by venue"
+            .to_string(),
         range: Range::default(),
         points: 1,
         variables: BTreeMap::new(),
@@ -175,6 +177,9 @@ pub(crate) fn shell(site: Rc<Site>) -> impl IntoView {
         loop {
             match ask::<Vec<Status>>("api/status").await {
                 Ok(now) => {
+                    if crate::table::routers(now.len()) {
+                        around.named.notify();
+                    }
                     status.set(now);
                     away.set(false);
                 }

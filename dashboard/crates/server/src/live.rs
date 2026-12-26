@@ -8,13 +8,14 @@ use std::time::Duration;
 use axum::body::Bytes;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::State;
-use axum::response::Response;
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
 use dash_model::board::Range;
 use dash_model::query::{Ask, Failed, Say};
 use tokio::sync::{mpsc, OwnedSemaphorePermit, Semaphore};
 use tokio::task::JoinHandle;
 
-use crate::http::{to_read, App, SENT};
+use crate::http::{few, to_read, App, SENT};
 use crate::write::Format;
 
 /// The least time between two runs of a query.
@@ -31,9 +32,20 @@ const RESTS: u32 = 4;
 /// The queries a connection keeps open at most.
 const OPEN: usize = 100;
 
+/// Said of a query there is no room to keep.
+const FULL: &str = "the queries that the open pages keep take all the memory they may: close a \
+                    page, or open this one again in a while";
+
 pub(crate) async fn open(State(app): State<App>, upgrade: WebSocketUpgrade) -> Response {
-    let upgrade = upgrade.max_message_size(SENT);
-    upgrade.on_upgrade(move |socket| serve(app, socket))
+    let Some(page) = app.page() else {
+        let why = "too many pages are open here: close one\n";
+        return (StatusCode::SERVICE_UNAVAILABLE, why).into_response();
+    };
+    let upgrade = upgrade.max_message_size(SENT).max_frame_size(SENT);
+    upgrade.on_upgrade(move |socket| async move {
+        serve(app, socket).await;
+        drop(page);
+    })
 }
 
 /// A query that runs until it is dropped.
@@ -75,8 +87,26 @@ async fn serve(app: App, mut socket: WebSocket) {
                         running.remove(&id);
                         if running.len() < OPEN {
                             let every = Duration::from_millis(every_ms.into()).max(LEAST);
-                            let keep = keep(app.clone(), one.clone(), id, ask, every, say.clone());
-                            running.insert(id, Running(tokio::spawn(keep)));
+                            let place = few(&ask).and_then(|()| {
+                                app.keeps(text.len()).ok_or_else(|| FULL.to_string())
+                            });
+                            let runs = match place {
+                                Ok(place) => {
+                                    let keep =
+                                        keep(app.clone(), one.clone(), id, ask, every, say.clone());
+                                    tokio::spawn(async move {
+                                        keep.await;
+                                        drop(place);
+                                    })
+                                }
+                                Err(why) => {
+                                    let say = say.clone();
+                                    tokio::spawn(async move {
+                                        let _ = say.send((failed(id, why), None)).await;
+                                    })
+                                }
+                            };
+                            running.insert(id, Running(runs));
                         }
                     }
                     Ok(Say::Close { id }) => {
@@ -87,6 +117,11 @@ async fn serve(app: App, mut socket: WebSocket) {
             }
         }
     }
+}
+
+fn failed(id: u32, error: String) -> Message {
+    let failed = serde_json::to_string(&Failed { id, error });
+    Message::Text(failed.unwrap_or_default().into())
 }
 
 /// Runs `ask`, and again each time its tables have something new.
@@ -113,9 +148,7 @@ async fn keep(
             }
             Err(error) => {
                 again = true;
-                let failed = Failed { id, error };
-                let failed = serde_json::to_string(&failed).unwrap_or_default();
-                ((Message::Text(failed.into()), None), began.elapsed())
+                ((failed(id, error), None), began.elapsed())
             }
         };
         let ran = tokio::time::Instant::now();
