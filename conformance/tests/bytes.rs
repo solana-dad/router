@@ -848,8 +848,8 @@ fn stabble_weighted() {
     assert_eq!(
         said("stabble-weighted-", &dad_venue_stabble_weighted::MODULE),
         Said {
-            pools: 7,
-            named: 7,
+            pools: 28,
+            named: 28,
             vaults: 0,
             stopped: Vec::new(),
             held_back: Vec::new(),

@@ -4,15 +4,15 @@
 
 use std::sync::Arc;
 
-use dad_ingest::Follower;
+use dad_ingest::{BalanceWrite, Follower, SlotSeen, SlotStatus};
 use dad_search::guard::Limits;
 use dad_search::market::{Edges, Market, Pinned};
 use dad_search::route::{self, Answer, Ask, Buildable, NoAnswer, Route, Scratch, Shape, VenueSet};
-use dad_store::{Class, Evicted, UnitId};
+use dad_store::{Class, Evicted, Origin, UnitId};
 use dad_testkit::accounts::{account, Chain};
 use dad_testkit::vaults::VaultsSpec;
 use dad_testkit::{CLOCK, KIT_VAULTS};
-use dad_token::address::CLOCK_SYSVAR;
+use dad_token::address::{CLOCK_SYSVAR, TOKEN_PROGRAM};
 use dad_venue::{
     Accounts, Address, Candidate, Clock, Decline, Info, Leg, LegReq, Mode, Named, Pair, Pool,
     Query, Quoted, Refusal, Registry, Role, Row, Venue, Walk,
@@ -232,6 +232,64 @@ fn the_pairs_of_an_account_come_and_go_together() {
     assert_eq!(graph(&f).free.len(), 2);
     feed(&mut w, &mut f, &chain, &all, 13);
     assert_eq!(listed(&index), (1, 1, 2));
+}
+
+/// **The state before a trade is of the pair it traded**: the one the mints
+/// its swap moved are of, whatever else its transaction shows. Without them
+/// a transaction that shows all three mints says no pair, and the first is
+/// given.
+///
+/// Red (the mints not read): the first pair's state for both trades.
+#[test]
+fn the_state_before_is_of_the_pair_a_trade_moved() {
+    let registry = Arc::new(Registry::new([&THREE as &'static dyn Venue]).unwrap());
+    let (store, index, _) = parts_of(&IndexSettings::default(), None, registry);
+    index.keep_befores(1);
+    let mut w = store.writer().unwrap();
+    let mut f = index.follower().unwrap();
+    let (a, b, c) = (mint(1), mint(2), third());
+    let (spec, chain, all) = three();
+    feed(&mut w, &mut f, &chain, &all, 10);
+    let mut trade = |reserves: [u64; 2], slot: u64| {
+        let mut chain = Chain::new();
+        VaultsSpec { reserves, ..spec }.put(&mut chain);
+        w.slot(&SlotSeen {
+            slot,
+            parent: None,
+            status: SlotStatus::Processed,
+        });
+        for key in [spec.state.base_vault, spec.state.quote_vault] {
+            let mut write = write(key, &account_of(&chain, &key), slot);
+            write.cause = Some([slot as u8; 8]);
+            let role = f.role(&write);
+            let put = w.put(write.clone(), role, Origin::Feed);
+            f.written(&mut w, &put, &write);
+        }
+        f.boundary(&mut w);
+    };
+    trade([1_000_000_000, 1_001_000_000], 20);
+    trade([1_001_000_000, 1_000_000_000], 30);
+    let shown = [a, b, c].map(|mint| BalanceWrite {
+        account: pool_key(9),
+        mint,
+        wallet: pool_key(8),
+        token_program: TOKEN_PROGRAM,
+        amount: 1,
+        before: Some(2),
+        slot: 30,
+        tx_index: 0,
+    });
+    for (traded, base) in [
+        (vec![a, b], a),
+        (vec![b, c], c),
+        (vec![], a),
+        (vec![a, c], a),
+    ] {
+        let found = index
+            .before_shown(&spec.key, 30, [30; 8], &shown, &traded, &|_, _| None)
+            .unwrap();
+        assert_eq!(found.pool().pair().base.mint, base, "{traded:?}");
+    }
 }
 
 /// **No route crosses two pairs of one account**: the second swap would

@@ -225,6 +225,22 @@ fn trade_through(
     with_tx: bool,
     route: Option<Address>,
 ) -> u64 {
+    trade_seen(router, spec, n, slot, amount, paid, with_tx, route, |_| {})
+}
+
+/// [`trade_through`], the transaction as `edit` leaves it.
+#[expect(clippy::too_many_arguments, reason = "trade_through's, and the edit")]
+fn trade_seen(
+    router: &Router,
+    spec: &mut VaultsSpec,
+    n: u32,
+    slot: u64,
+    amount: u64,
+    paid: impl Fn(u64) -> u64,
+    with_tx: bool,
+    route: Option<Address>,
+    edit: impl FnOnce(&mut TxSeen),
+) -> u64 {
     let out = paid(pays(spec, amount));
     spec.reserves = [spec.reserves[0] + amount, spec.reserves[1] - out];
     let chain = chain_of(spec);
@@ -276,7 +292,7 @@ fn trade_through(
         slot,
         tx_index: n,
     };
-    let tx = TxSeen {
+    let mut tx = TxSeen {
         signature: sig,
         slot,
         index: n,
@@ -301,6 +317,7 @@ fn trade_through(
             },
         ],
     };
+    edit(&mut tx);
     if with_tx {
         let _ = dad_source::Sink::push(&mut *queue, Event::Transaction(tx));
     }
@@ -2481,4 +2498,173 @@ fn a_swaps_instructions_sysvar_has_the_top_level_instruction_that_ran_it() {
         dad_selfcheck::call_seen(&tx, &venue, &address("another pool")),
         None
     );
+}
+
+/// The kit's vaults on an account of two pairs: the first of another coin
+/// against wrapped SOL, whose vaults the account does not name; the second
+/// the kit's own.
+struct SecondOfTwo;
+
+static SECOND_OF_TWO: SecondOfTwo = SecondOfTwo;
+
+/// The coin of the first pair, which nothing trades.
+fn other_coin() -> Address {
+    USD
+}
+
+/// The first pair: the kit's pool, its base called the other coin.
+struct FirstOfTwo(Arc<dyn dad_venue::Pool>);
+
+impl Venue for SecondOfTwo {
+    fn info(&self) -> &'static dad_venue::Info {
+        KIT_VAULTS.info()
+    }
+
+    fn names(&self, role: dad_venue::Role, data: &[u8]) -> Option<dad_venue::Named> {
+        self.names_pair(role, data, 0)
+    }
+
+    fn pairs(&self, _data: &[u8]) -> u16 {
+        2
+    }
+
+    fn names_pair(
+        &self,
+        role: dad_venue::Role,
+        data: &[u8],
+        pair: u16,
+    ) -> Option<dad_venue::Named> {
+        let named = KIT_VAULTS.names(role, data)?;
+        Some(match pair {
+            0 => dad_venue::Named {
+                mints: [other_coin(), named.mints[1]],
+                vaults: [None, None],
+            },
+            _ => named,
+        })
+    }
+
+    fn swaps(&self) -> &'static [&'static [u8]] {
+        KIT_VAULTS.swaps()
+    }
+
+    fn open(
+        &self,
+        at: &dad_venue::Candidate,
+        accounts: &dyn Accounts,
+    ) -> Result<Arc<dyn dad_venue::Pool>, dad_venue::Refusal> {
+        let pool = KIT_VAULTS.open(at, accounts)?;
+        Ok(match at.pair {
+            0 => Arc::new(FirstOfTwo(pool)),
+            _ => pool,
+        })
+    }
+
+    fn row(&self) -> dad_venue::Row {
+        KIT_VAULTS.row()
+    }
+}
+
+impl dad_venue::Pool for FirstOfTwo {
+    fn info(&self) -> &'static dad_venue::Info {
+        self.0.info()
+    }
+
+    fn key(&self) -> Address {
+        self.0.key()
+    }
+
+    fn pair(&self) -> dad_venue::Pair {
+        let mut pair = self.0.pair();
+        pair.base.mint = other_coin();
+        pair
+    }
+
+    fn reads(&self, _: &Address, walk: Walk, accounts: &dyn Accounts) -> Vec<Address> {
+        self.0.reads(&WRAPPED_SOL_MINT, walk, accounts)
+    }
+
+    fn quote(&self, q: &Query<'_>) -> Result<dad_venue::Quoted, dad_venue::Refusal> {
+        self.0.quote(q)
+    }
+
+    fn at_spot(&self, q: &Query<'_>) -> Result<u64, dad_venue::Refusal> {
+        self.0.at_spot(q)
+    }
+
+    fn leg(
+        &self,
+        req: &dad_venue::LegReq,
+        accounts: &dyn Accounts,
+        clock: &dad_venue::Clock,
+    ) -> Result<dad_venue::Leg, dad_venue::Decline> {
+        self.0.leg(req, accounts, clock)
+    }
+}
+
+/// **A trade of a pool's second pair is judged on that pair**, where the
+/// transaction shows the first's two mints too: the mints its swap moved
+/// say which, and the vaults are that pair's.
+///
+/// Red (the pair told by the balances shown alone): `no_fill`.
+#[test]
+fn a_trade_of_a_pools_second_pair_is_judged_on_it() {
+    let mut spec = spec(30);
+    let modules = vec![
+        Module::new(&dad_testkit::KIT_CURVE),
+        Module::new(&SECOND_OF_TWO),
+        Module::new(&dad_testkit::KIT_WALK),
+    ];
+    let router = router_of(modules, &spec, |_| {});
+    warm(&router, &mut spec);
+    let amount = 50_000_000;
+    let out = pays(&spec, amount);
+    let (base_vault, quote_vault) = (spec.state.base_vault, spec.state.quote_vault);
+    let paid = trade_seen(
+        &router,
+        &mut spec,
+        1,
+        30,
+        amount,
+        |q| q,
+        true,
+        None,
+        |tx| {
+            // The payer holds the other coin, and the swap's two transfers.
+            let account = |mint: Address| address(&format!("fills payer {mint}"));
+            let other = BalanceWrite {
+                account: account(other_coin()),
+                mint: other_coin(),
+                amount: 7,
+                before: Some(7),
+                ..tx.balances[0]
+            };
+            tx.balances.push(other);
+            let first = tx.keys.len() as u8;
+            tx.keys.extend([account(coin()), account(WRAPPED_SOL_MINT)]);
+            tx.writable.resize(tx.keys.len(), true);
+            let at = |key: Address| tx.keys.iter().position(|k| *k == key).unwrap() as u8;
+            let transfer = |inner: u16, from: u8, to: u8, owner: u8, atoms: u64| IxSeen {
+                program: at(TOKEN_PROGRAM),
+                accounts: vec![from, to, owner],
+                data: [&[3][..], &atoms.to_le_bytes()].concat(),
+                outer: 0,
+                inner: Some(inner),
+                stack_height: Some(2),
+            };
+            let moves = [
+                transfer(0, first, at(base_vault), 0, amount),
+                transfer(1, at(quote_vault), first + 1, 3, out),
+            ];
+            tx.instructions.truncate(1);
+            tx.instructions.extend(moves);
+        },
+    );
+    assert_eq!(paid, out);
+    slots(&router, 24, 33);
+    assert!(wait(&router, |r| counted(r, "exact")
+        + counted(r, "no_fill")
+        == 1));
+    assert_eq!(counted(&router, "exact"), 1);
+    router.stop();
 }

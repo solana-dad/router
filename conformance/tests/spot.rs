@@ -3948,7 +3948,11 @@ mod stabble_weighted {
         let (mut swaps, mut shallow) = (0, 0);
         for opened in opened(CASES, &MODULE) {
             let chain = opened.bench.chain();
-            let typed = WeightedPool::at(opened.pool.key(), &chain).unwrap();
+            let pair = opened.pool.pair();
+            let typed = (0..)
+                .map(|place| WeightedPool::at(opened.pool.key(), place, &chain).unwrap())
+                .find(|typed| typed.pair() == pair)
+                .unwrap();
             for input in ways(&*opened.pool) {
                 let what = format!("{}: {input}", opened.name);
                 let token = if input == typed.state().a.mint {
@@ -4014,16 +4018,16 @@ mod stabble_weighted {
     }
 
     const LADDERS: Ladders = Ladders {
-        ways: 14,
-        answered: 1176,
+        ways: 56,
+        answered: 5292,
         refused: 192,
-        quoted: 441,
+        quoted: 2051,
         pinned: 0,
-        within_10_ppm: 3,
-        within_100_ppm: 8,
-        told: 6,
+        within_10_ppm: 11,
+        within_100_ppm: 31,
+        told: 38,
     };
-    const SMALL: (usize, usize) = (7, 7);
+    const SMALL: (usize, usize) = (22, 34);
 }
 
 mod bankineco {
@@ -5251,30 +5255,30 @@ mod guard {
         assert_eq!(
             all,
             Measures {
-                trades: 51_255,
-                measured: 50_900,
+                trades: 52_823,
+                measured: 52_468,
                 unmeasured: 355,
                 cut_across_a_mint_that_withholds: 277,
                 cut: 2_467,
                 cut_and_served_as_a_number: 128,
                 most_read_as_a_number: 4_890,
                 least_read_now: 6_238,
-                forward_alone: 574,
-                backward_less: 4_658,
+                forward_alone: 638,
+                backward_less: 4_968,
                 decided_otherwise_backward: 1,
-                by_the_probe: 40_227,
-                not_by_the_probe: 10_673,
-                served: 35_791,
+                by_the_probe: 41_390,
+                not_by_the_probe: 11_078,
+                served: 37_303,
                 over_the_fee: 897,
-                over_the_impact: 14_212,
+                over_the_impact: 14_268,
                 furthest_under: 8_292,
                 furthest_under_of_a_large_probe: 1_148,
                 over_ten_on_the_thin_ways: 370,
                 furthest_under_of_a_large_probe_that_moves_nothing: 7,
-                dust: 8_063,
-                dust_not_by_the_probe: 7_291,
-                beaten: 623,
-                probes_beaten: 1_549,
+                dust: 8_530,
+                dust_not_by_the_probe: 7_642,
+                beaten: 757,
+                probes_beaten: 1_759,
                 at_the_answer: 3_268,
             }
         );
@@ -5336,8 +5340,8 @@ mod guard {
                 (("solayer-", "sale"), (248, 248, u64::MAX)),
                 (("stabble-stable-", "buy"), (0, 0, 2)),
                 (("stabble-stable-", "sale"), (0, 0, 2)),
-                (("stabble-weighted-", "buy"), (0, 4, 2)),
-                (("stabble-weighted-", "sale"), (0, 0, 20)),
+                (("stabble-weighted-", "buy"), (0, 107, 2)),
+                (("stabble-weighted-", "sale"), (0, 110, 4)),
                 (("stableswap-", "buy"), (334, 334, u64::MAX)),
                 (("stableswap-", "sale"), (213, 213, u64::MAX)),
                 (("stepn-", "buy"), (0, 49, 1)),
@@ -5420,6 +5424,7 @@ mod guard {
                 "stabble-weighted-20-80",
                 "stabble-weighted-25-75",
                 "stabble-weighted-50-50",
+                "stabble-weighted-three-tokens",
                 "stabble-weighted-usdc-sol",
                 "stepn-sol-usdc",
                 "token-swap-constant-price",
@@ -5548,7 +5553,7 @@ mod guard {
                 backward_less,
                 decided_otherwise
             ),
-            (61_190, 54_069, 9_999, 0, 1_006, 6_229, 0),
+            (63_522, 55_879, 9_999, 0, 1_082, 6_498, 0),
             "routes measured; those whose forward reading is its steps' to two bps; the largest \
              impact among them; routes with an answer cut at a u64, read backward; routes the \
              backward way does not measure; routes it reads less; and of those, the ones its \

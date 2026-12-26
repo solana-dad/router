@@ -64,6 +64,9 @@ follow [semantic versioning](https://semver.org/).
   pool of its own: USDC, USDT and PYUSD.
 - `venues/stabble-stable` quotes the pools of three to five tokens too, each
   of their pairs a pool of its own, priced on the balances of all of them.
+- `venues/stabble-weighted` quotes the pools of three and four tokens too,
+  each of their pairs a pool of its own, and the pools of two whose account
+  is longer than the usual one.
 - A protocol module, experimental: `venues/m-swap`, the dollars backed by
   M0's M (Wrapped M, USDK, USDKY, USDSF and USD.infra), swapped one for
   another at what each is worth, with no fee. Exact in and exact out, both
@@ -603,6 +606,9 @@ follow [semantic versioning](https://semver.org/).
   referrer's share to another than its trader is not judged
   (`unquoted_call`): the share comes out of the output, and the module
   quotes the swap whose trader is its own referrer.
+- A trade on a pool of several tokens is judged on the pair it moved, read
+  from the mints its own swap call moved. The pair was chosen without them,
+  and a trade could be judged on another pair of the same account.
 
 ### What the router says of itself
 
