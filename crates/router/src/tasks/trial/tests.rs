@@ -417,7 +417,7 @@ fn a_wallet_whose_account_is_anothers_is_not_tried() {
         read.0.insert(key(60), Some(payer));
         read.0.insert(key(61), from);
         read.0.insert(key(62), to);
-        super::holds(&read, &swap, [&key(61), &key(62)], 1_000)
+        holds(&read, &swap, [&key(61), &key(62)], 1_000)
     };
     assert!(holds(Some(coins(60, 1)), None) && holds(Some(coins(60, 1)), Some(coins(60, 1))));
     assert!(!holds(None, None), "none to give");
@@ -525,7 +525,7 @@ fn a_failure_of_the_wallets_funds_is_not_the_swaps() {
     let err = Some(r#"{"InstructionError":[3,{"Custom":1}]}"#);
     assert_eq!(failed(&ran(err, &[&short, &outer])), Some(Failed::Wallet));
     let of_swap = failed(&ran(err, &[&venue, &outer]));
-    assert_eq!(of_swap, Some(Failed::Swap(venue.clone())));
+    assert_eq!(of_swap, Some(Failed::Swap(venue)));
     let blockhash = ran(Some("\"BlockhashNotFound\""), &[]);
     assert_eq!(failed(&blockhash), Some(Failed::Wallet));
     let other = ran(Some("\"ProgramAccountNotFound\""), &[]);

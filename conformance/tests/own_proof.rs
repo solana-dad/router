@@ -435,7 +435,7 @@ impl Run {
                 keys.extend(pool.reads(&side.mint, Walk::WIDEST, &chain));
             }
         }
-        let mut once = std::collections::BTreeSet::new();
+        let mut once = BTreeSet::new();
         keys.retain(|k| once.insert(*k));
         keys
     }

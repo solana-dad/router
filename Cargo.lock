@@ -587,7 +587,6 @@ dependencies = [
  "dad-token",
  "dad-venue",
  "dad-venue-fluxbeam",
- "dad-wire",
 ]
 
 [[package]]
@@ -703,7 +702,6 @@ name = "dad-venue-guacswap"
 version = "0.1.0"
 dependencies = [
  "dad-decode",
- "dad-token",
  "dad-venue",
  "dad-venue-bonkswap",
 ]

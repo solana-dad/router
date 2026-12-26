@@ -2940,7 +2940,7 @@ mod tests {
 
         fn decode(
             &self,
-            call: dad_decode::CallAt,
+            call: CallAt,
             cx: &dad_decode::Cx<'_>,
             out: &mut dad_decode::Records,
         ) -> Result<(), dad_decode::Undecoded> {

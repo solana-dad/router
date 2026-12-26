@@ -422,7 +422,7 @@ fn a_paused_pool_is_refused_by_both() {
             .err()
             .unwrap_or_else(|| panic!("{what}: ran"));
         assert!(
-            why.to_string().contains(&format!("Custom({IS_PAUSED})")),
+            why.contains(&format!("Custom({IS_PAUSED})")),
             "{what}: {why}"
         );
         refused += 1;

@@ -431,7 +431,7 @@ fn each_refusal_says_why() {
     }
     let mut wide = Bytes(price_bytes(FEED, 6_400_000));
     wide.word(81, 32_100_000_000);
-    let mut chain = chain.clone();
+    let mut chain = chain;
     chain.put(BTC_PRICE, PRICES, wide.0);
     assert!(stopped(mints(&chain)) && stopped(redeems(&chain)));
 }

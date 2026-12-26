@@ -458,7 +458,7 @@ fn turns_fed(
     }
     let mut fed = seed;
     for (at, (place, planned)) in out.iter_mut().zip(steps).enumerate() {
-        let quoted = planned.pool.quote(&dad_venue::Query {
+        let quoted = planned.pool.quote(&Query {
             accounts: planned.accounts,
             clock: req.clock,
             input: planned.step.input,

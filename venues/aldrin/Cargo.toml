@@ -13,6 +13,3 @@ dad-decode = { path = "../../crates/decode" }
 dad-token = { path = "../../crates/token" }
 dad-venue = { path = "../../crates/venue" }
 dad-venue-fluxbeam = { path = "../fluxbeam" }
-
-[dev-dependencies]
-dad-wire = { path = "../../crates/wire" }

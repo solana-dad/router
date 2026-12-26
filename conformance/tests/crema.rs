@@ -19,7 +19,7 @@ use dad_token::address::TOKEN_PROGRAM;
 use dad_venue::{
     check, Address, Candidate, Decline, LegReq, Mode, Pool, Refusal, Role, Venue, Walk,
 };
-use dad_venue_crema::program::{self, PROGRAM};
+use dad_venue_crema::program::PROGRAM;
 use dad_venue_crema::{trade, MODULE};
 
 const CASES: &str = "crema-";
@@ -185,8 +185,8 @@ fn held_at_its_quote(
                 .err()
                 .unwrap_or_else(|| panic!("{what}: the module refuses and the program ran"));
             assert!(
-                is_an_error_of(&why, &program::PROGRAM)
-                    || why.contains(&format!("Program {} failed", program::PROGRAM)),
+                is_an_error_of(&why, &PROGRAM)
+                    || why.contains(&format!("Program {} failed", PROGRAM)),
                 "{what}: not the program's own refusal: {why}"
             );
             false
