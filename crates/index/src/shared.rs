@@ -81,6 +81,10 @@ pub(crate) struct Shared {
     /// ([`Pool::shared`]), but its mints: their writes are remembered for
     /// the self-check ([`crate::before`]).
     pub(crate) declared: BTreeSet<u32>,
+    /// The cells every pool that reads them so only pays into
+    /// ([`Pool::paid`]): their balance moves nothing, and their writes are
+    /// not remembered. One that a pool reads otherwise leaves for good.
+    pub(crate) paid: BTreeSet<u32>,
     /// What each cell read again at this boundary held before it, until
     /// its publishes are done.
     pub(crate) was: Vec<(u32, Option<Arc<Live>>)>,
@@ -114,6 +118,17 @@ impl Shared {
         id
     }
 
+    /// **A pool reads the cell `id` as one many share**, and only pays into
+    /// it where `paid`.
+    pub(crate) fn declare(&mut self, id: u32, paid: bool) {
+        if !paid {
+            self.paid.remove(&id);
+            self.declared.insert(id);
+        } else if !self.declared.contains(&id) {
+            self.paid.insert(id);
+        }
+    }
+
     /// **Whether the writes of the cell `id` are remembered** for the
     /// self-check ([`crate::before`]): a mint's, and one a pool reads as
     /// shared ([`Shared::declared`]).
@@ -144,7 +159,8 @@ impl Shared {
         };
         let moved = || {
             let cell = reads.live.get(id)?;
-            cell.at.with(|was| moves(was, &now, mint))
+            cell.at
+                .with(|was| moves(was, &now, mint, self.paid.contains(&id)))
         };
         (self.touched.contains(&id) || moved().is_some()).then_some(id)
     }
@@ -187,7 +203,7 @@ impl Shared {
             let mut now = live_of(&store.get(&key));
             // Numbered before it is replaced ([`crate::moment`]).
             let moves = cell.at.with(|was| {
-                let moves = moves(was, &now, mint.is_some());
+                let moves = moves(was, &now, mint.is_some(), self.paid.contains(&id));
                 if let (None, Some(was)) = (moves, was) {
                     now.since = was.since;
                 }

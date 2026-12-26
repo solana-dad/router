@@ -198,6 +198,17 @@ follow [semantic versioning](https://semver.org/).
   pool's shares are worth but for a unit's rounding; the pool's spot rate
   (what ranks it) is the one of its last publish, which its own swaps
   bring.
+- Five more modules say which of their accounts many pools share
+  (`Pool::shared`), and a write of one no longer opens every pool that
+  reads it again: the fee vaults of `venues/raydium-launchlab` (each swap
+  of a launch pays into its platform's), the platform's token account of
+  `venues/scale-amm`, the pool authority of `venues/dlmm-pro`, the vaults
+  of `venues/stabble-stable` and `venues/stabble-weighted`. A quote asks
+  each only whether swaps run or tokens are taken, and reads it as it is
+  now. Anyone can write such an account, by sending it a lamport.
+  `Pool::paid`, new, says which of them a swap only pays into: a write of
+  such a one's balance alone is no change to the pools that read it, so
+  it holds up no rate and hides no fill from the self-check.
 
 - A pool whose account names no vaults (`venues/meteora-damm-v1`'s), opened just
   after a transaction's balance of one of its vaults that no pool wanted
@@ -391,6 +402,12 @@ follow [semantic versioning](https://semver.org/).
   trade: it was quoted on the old balance meanwhile, under what the
   program paid one way and over it the other. One pool sent tokens four
   times in 15 hours was quoted so for 1 to 158 slots each time.
+- Under `profile.mints` or `profile.pools`, a venue answers all its module
+  says: that its few pools are listed once at the start (under
+  `profile.mints` alone: listed pools are followed by address), which pool a swap
+  trades where it does not write it, and the pools a launch curve migrates
+  into in its own quote. The allowlist answered the trait's defaults for
+  the three, and such pools were missed until a trade wrote them.
 
 ### After an upgrade of a venue's program
 
@@ -609,6 +626,9 @@ follow [semantic versioning](https://semver.org/).
 
 ### For whoever builds on the crates, or proves them
 
+- `Follower::first` is gone, and `Plan::refill` takes no follower: nothing
+  answered it, and a repair that reads again walks what the store holds
+  freshest first by bands of slots, as it did.
 - `Pool::keeps_input` takes the query and answers `Kept::Nothing`,
   `Kept::Dust` or `Kept::Lots`, no longer a mint and a `bool`: the answer
   is of the amount too, and says which remainder a wrapped SOL account can

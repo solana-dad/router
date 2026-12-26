@@ -135,20 +135,20 @@ impl Loop {
 
     /// **A hole**: noted in the store, its repair planned, and a moment to
     /// publish.
-    fn hole<F: Follower>(&mut self, w: &mut Writer<'_>, f: &mut F, g: &Gap, reread: bool) {
+    fn hole(&mut self, w: &mut Writer<'_>, g: &Gap, reread: bool) {
         w.gap(g);
         if let Some(at) = GapCause::ALL.iter().position(|c| *c == g.cause) {
             self.plan.report.gaps[at] += 1;
         }
         self.plan.hole(g, w.store(), reread);
         self.moment(g.resume);
-        self.look(w, f);
+        self.look(w);
     }
 
     /// **A slot the chain left**: its writes unverified and read again,
     /// planned; the repair is looked at by the caller, once what was held
     /// back is put.
-    fn leave<F: Follower>(&mut self, w: &mut Writer<'_>, f: &mut F, slot: u64) {
+    fn leave(&mut self, w: &mut Writer<'_>, slot: u64) {
         let fate = self.journal.fate(slot);
         if !self.plan.dead(slot, fate, w.store()) {
             return;
@@ -161,7 +161,7 @@ impl Loop {
                 resume: slot.saturating_add(1),
                 cause: GapCause::ParentMissing,
             };
-            self.hole(w, f, &g, true);
+            self.hole(w, &g, true);
         }
         self.moment(slot);
     }
@@ -176,7 +176,7 @@ impl Loop {
                 }
                 let at = Loop::taken(w, slot);
                 if let Some(g) = self.journal.tip(at, true) {
-                    self.hole(w, f, &g, false);
+                    self.hole(w, &g, false);
                 }
                 if self.journal.is_gone(slot) {
                     self.plan.report.fork_writes_late += 1;
@@ -201,7 +201,7 @@ impl Loop {
                 }
                 let at = Loop::taken(w, tx.slot);
                 if let Some(g) = self.journal.tip(at, true) {
-                    self.hole(w, f, &g, false);
+                    self.hole(w, &g, false);
                 }
                 // Its place first: the writes it made that come after it
                 // are put at it, against the balances of the slot.
@@ -235,12 +235,12 @@ impl Loop {
             Event::Slot(s) => {
                 if s.status == SlotStatus::Processed {
                     if let Some(g) = self.journal.tip(s.slot, false) {
-                        self.hole(w, f, &g, false);
+                        self.hole(w, &g, false);
                     }
                 }
                 let news = self.journal.slot(&s);
                 if let Some(g) = news.missing {
-                    self.hole(w, f, &g, false);
+                    self.hole(w, &g, false);
                 }
                 // Alive again first: what it wrote, held back while it was
                 // left, is put with the rest below.
@@ -256,12 +256,12 @@ impl Loop {
                         SlotStatus::Processed => self.plan.report.forks_at_tip += 1,
                         _ => self.plan.report.forks += 1,
                     }
-                    self.leave(w, f, slot);
+                    self.leave(w, slot);
                 }
                 // The fork taken put before the repair reads what is left.
                 if moved {
                     self.put_held_back(w, f);
-                    self.look(w, f);
+                    self.look(w);
                 }
                 match s.status {
                     SlotStatus::Dead => {}
@@ -296,7 +296,7 @@ impl Loop {
                     cause: g.cause,
                 };
                 if let Some(g) = self.journal.said(&g) {
-                    self.hole(w, f, &g, false);
+                    self.hole(w, &g, false);
                 }
             }
             Event::Opened(o) => {
@@ -383,7 +383,7 @@ impl Loop {
                     }
                 }
                 self.plan.answered(job, answered, w.store());
-                self.look(w, f);
+                self.look(w);
             }
         }
         self.pending = Some((0, None));
@@ -391,9 +391,9 @@ impl Loop {
     }
 
     /// **Looks at the repairs**: what to give the background, what is done.
-    fn look<F: Follower>(&mut self, w: &mut Writer<'_>, f: &mut F) {
+    fn look(&mut self, w: &mut Writer<'_>) {
         self.since_look = 0;
-        self.plan.refill(w, f, self.confirmed);
+        self.plan.refill(w, self.confirmed);
         self.plan.publish();
     }
 
@@ -414,12 +414,12 @@ impl Loop {
                 self.plan.report.switches += 1;
                 self.boundary(w, f);
                 self.journal.switched(Loop::head(w));
-                self.look(w, f);
+                self.look(w);
             }
         }
         self.since_look += 1;
         if self.since_look >= LOOK_EVERY {
-            self.look(w, f);
+            self.look(w);
         }
     }
 
@@ -606,7 +606,7 @@ pub fn run<F: Follower>(
             Err(closed) => {
                 // The queue is empty: a boundary, and the repairs.
                 lp.boundary(w, f);
-                lp.look(w, f);
+                lp.look(w);
                 if closed {
                     lp.received(w, f);
                     lp.tell(w, f);

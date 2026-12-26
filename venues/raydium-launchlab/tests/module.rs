@@ -1085,3 +1085,46 @@ fn a_curve_worked_out_answers_as_it_reads_and_reads_nothing() {
     let held = check::worked_out(&pool, &amounts, &chain, &clock).unwrap();
     assert_eq!(held.priced, 0);
 }
+
+/// **The fee vaults are shared**, the curve's other accounts are not: what
+/// another curve's swap pays into them moves no quote of this one, and one
+/// that goes is the leg's to see then, with the curve opened before.
+///
+/// Red (none shared, the trait's default): each swap of any curve of a
+/// platform opened every curve of it again.
+#[test]
+fn the_fee_vaults_are_shared_and_what_they_hold_moves_no_quote() {
+    for name in ["sol", "xstock", "taxed-quote"] {
+        let (chain, clock, at) = recorded(name);
+        let pool = opened(&chain, &at);
+        let input = pool.pair().quote.mint;
+        let vaults = [pool.platform_fee_vault(), pool.creator_fee_vault()];
+        for key in pool.reads(&input, Walk::WIDEST, &chain).iter().chain([&at]) {
+            assert_eq!(pool.shared(key), vaults.contains(key), "{name} {key}");
+        }
+        let query = |chain: &Chain| {
+            pool.quote(&Query {
+                accounts: chain,
+                clock: &clock,
+                input,
+                amount: 1_000_000,
+                mode: Mode::ExactIn,
+                walk: Walk::WIDEST,
+            })
+            .unwrap()
+        };
+        let there: Vec<Address> = (vaults.iter().copied())
+            .filter(|vault| chain.held.contains_key(vault))
+            .collect();
+        assert!(!there.is_empty(), "{name}");
+        let req = request(&pool, input, 1_000_000, 1, Mode::ExactIn);
+        let rent = pool.leg(&req, &chain, &clock).unwrap().payer_rent;
+        for vault in there {
+            let paid = chain.written(&vault, 64, &77_777_777u64.to_le_bytes());
+            assert_eq!(query(&paid), query(&chain), "{name}");
+            assert_eq!(pool.leg(&req, &paid, &clock).unwrap().payer_rent, rent);
+            let gone = chain.gone(&vault);
+            assert!(pool.leg(&req, &gone, &clock).unwrap().payer_rent > rent);
+        }
+    }
+}

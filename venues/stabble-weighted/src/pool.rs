@@ -224,6 +224,11 @@ impl Pool for WeightedPool {
         reads
     }
 
+    /// The vault many pools sit in: a quote asks only whether it is active.
+    fn shared(&self, key: &Address) -> bool {
+        *key == self.state.vault
+    }
+
     fn quote(&self, q: &Query<'_>) -> Result<Quoted, Refusal> {
         // The program has no pinned output: nothing to price that way, for
         // what the pool's state would answer at any amount.

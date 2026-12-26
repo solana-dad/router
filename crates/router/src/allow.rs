@@ -243,6 +243,12 @@ impl Venue for Allowed {
     fn successors(&self, coin: &Address) -> Vec<Candidate> {
         self.candidates(coin, self.inner.successors(coin))
     }
+    fn successors_in(&self, coin: &Address, quote: &Address) -> Vec<Candidate> {
+        if !self.allow.mint(quote) {
+            return Vec::new();
+        }
+        self.candidates(coin, self.inner.successors_in(coin, quote))
+    }
     fn vaults_owner(&self) -> Option<Address> {
         self.inner.vaults_owner()
     }
@@ -284,8 +290,15 @@ impl Venue for Allowed {
             Vec::new()
         }
     }
+    /// Not where the pools are listed: each is followed by its address.
+    fn census(&self) -> bool {
+        self.allow.pools.is_empty() && self.inner.census()
+    }
     fn swaps(&self) -> &'static [&'static [u8]] {
         self.inner.swaps()
+    }
+    fn unwritten(&self) -> Option<[usize; 3]> {
+        self.inner.unwritten()
     }
     fn open(&self, at: &Candidate, accounts: &dyn Accounts) -> Result<Arc<dyn Pool>, Refusal> {
         if !self.allow.pool(&at.pool) {
@@ -522,5 +535,48 @@ mod tests {
         };
         assert!(only.open(&listed.candidate(), &chain).is_err());
         assert!(only.open(&unlisted.candidate(), &chain).is_ok());
+    }
+
+    /// **What a module may leave to the trait is the module's**, held to
+    /// the lists: the pools a curve migrates into in its own quote, that
+    /// its pools are listed once at the start, and where a swap names a
+    /// pool it does not write (red: the trait's defaults, so a venue of
+    /// few pools was not listed, a pool never written never learned of,
+    /// and a curve's next pool not looked for).
+    #[test]
+    fn what_a_module_may_leave_to_the_trait_is_the_modules() {
+        struct Few;
+        impl Venue for Few {
+            fn info(&self) -> &'static Info {
+                KIT_VAULTS.info()
+            }
+            fn successors_in(&self, coin: &Address, quote: &Address) -> Vec<Candidate> {
+                let spec = VaultsSpec::new(address("the next pool"), *coin, *quote, [1, 1]);
+                vec![spec.candidate()]
+            }
+            fn census(&self) -> bool {
+                true
+            }
+            fn unwritten(&self) -> Option<[usize; 3]> {
+                Some([1, 2, 3])
+            }
+            fn open(&self, at: &Candidate, a: &dyn Accounts) -> Result<Arc<dyn Pool>, Refusal> {
+                KIT_VAULTS.open(at, a)
+            }
+            fn row(&self) -> Row {
+                KIT_VAULTS.row()
+            }
+        }
+        let (yes, no) = (address("listed coin"), address("unlisted coin"));
+        let held = |allow| Allowed { inner: &Few, allow };
+        let venue = held(allow(&[SOL, yes], &[]));
+        assert!(venue.census());
+        assert_eq!(venue.unwritten(), Some([1, 2, 3]));
+        assert_eq!(venue.successors_in(&yes, &SOL).len(), 1);
+        assert!(venue.successors_in(&no, &SOL).is_empty());
+        assert!(venue.successors_in(&yes, &no).is_empty());
+        let other = held(allow(&[], &[address("another pool")]));
+        assert!(other.successors_in(&yes, &SOL).is_empty());
+        assert!(!other.census(), "a program read whole for the pools listed");
     }
 }

@@ -490,7 +490,9 @@ pub trait Pool: Send + Sync {
     /// read whose writes by the others leave this pool's price where it
     /// was**: a vault a program keeps for every pool of a mint, the
     /// vault's token account, its share mint, which another pool's swap
-    /// moves in step with what each pool's shares are worth. A caller that
+    /// moves in step with what each pool's shares are worth; a token
+    /// account every pool pays its fees into ([`Pool::paid`]); a switch of
+    /// the program, of which a quote asks only whether swaps run. A caller that
     /// follows pools write by write reads such an account as it is now at
     /// each quote, rather than opening every pool that reads it again at
     /// each write of it: what the pool's spot answer was worked out on may
@@ -500,6 +502,16 @@ pub trait Pool: Send + Sync {
     /// which opens it again. `false`, the default: every write of an
     /// account the pool reads may move its price.
     fn shared(&self, _key: &Address) -> bool {
+        false
+    }
+
+    /// **Whether `key`, one the pool says is [`Pool::shared`], is a token
+    /// account its swaps only pay into**: a quote and a leg ask whether it
+    /// is there and takes tokens, never what it holds. A caller that
+    /// follows pools then takes a write that changes its balance alone for
+    /// no change: other pools pay into it all the time, and nothing worked
+    /// out on it is out of date. `false`, the default.
+    fn paid(&self, _key: &Address) -> bool {
         false
     }
 

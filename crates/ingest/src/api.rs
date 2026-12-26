@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use dad_source::{AccountWrite, GapCause, Read, TxSeen};
-use dad_store::{Address, Evicted, Freed, Put, Role, Store, Writer};
+use dad_store::{Evicted, Freed, Put, Role, Store, Writer};
 
 use crate::repair::Answer;
 
@@ -40,15 +40,6 @@ pub trait Follower {
     /// follower freed of its own. It reads the store, and does not write
     /// it: the store is the writer's for the sweep's length.
     fn forget(&mut self, store: &Store, victim: Evicted) -> Freed;
-
-    /// **What to read first after a hole**, of what the store holds below
-    /// the slot `below`, in order: the pools fresh within 1,024 slots, the
-    /// hubs' first, then the accounts they read. A repair reads these, then
-    /// the rest of what is held below the hole's end, freshest first by
-    /// bands of slots ([`crate::repair::BANDS`]). None by default.
-    fn first(&mut self, store: &Store, below: u64, out: &mut Vec<Address>) {
-        let _ = (store, below, out);
-    }
 }
 
 /// **Work done on the writer's thread** ([`Ask::Opened`]), with the writer

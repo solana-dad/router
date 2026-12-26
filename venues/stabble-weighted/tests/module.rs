@@ -245,3 +245,22 @@ fn each_refusal_says_why() {
         Err(Refusal::NotHeld(VAULT))
     );
 }
+
+/// **The vault is shared**, the pool and its mints are not: one paused
+/// stops the pool opened before.
+///
+/// Red (not shared, the trait's default): each write of a vault opened
+/// every pool that sits in it again.
+#[test]
+fn the_vault_is_shared_and_read_as_it_is() {
+    let pool = opened(&chain());
+    assert!(pool.shared(&VAULT));
+    for key in [POOL, MINT_A, MINT_B] {
+        assert!(!pool.shared(&key), "{key}");
+    }
+    let paused = chain_of(pool_bytes(true), false);
+    assert!(matches!(
+        pool.quote(&query(&paused, MINT_A, 1_000, Mode::ExactIn)),
+        Err(Refusal::Inactive(_))
+    ));
+}

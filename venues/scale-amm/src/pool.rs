@@ -290,6 +290,17 @@ impl Pool for ScaleAmmPool {
         reads
     }
 
+    /// The platform's token account, which every pool of a mint A pays
+    /// into: a quote asks only whether it takes tokens, not what it holds.
+    fn shared(&self, key: &Address) -> bool {
+        self.platform.is_some_and(|(_, account)| account == *key)
+    }
+
+    /// The same one.
+    fn paid(&self, key: &Address) -> bool {
+        self.shared(key)
+    }
+
     fn quote(&self, q: &Query<'_>) -> Result<Quoted, Refusal> {
         self.priced(q).map(|swapped| Quoted {
             amount: swapped.pays,

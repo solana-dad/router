@@ -704,7 +704,7 @@ impl Graph {
             if live_class(&self.registry, &mints, &key, &got, shared) {
                 let cell = self.shared.id(&index.reads, key, &got);
                 if shared {
-                    self.shared.declared.insert(cell);
+                    self.shared.declare(cell, state.pool.paid(&key));
                 }
                 lives.push((key, cell));
             } else {

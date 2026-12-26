@@ -149,6 +149,8 @@ pub struct VaultsState {
     pub stopped: bool,
     /// The pool says its vaults are shared ([`Pool::shared`]).
     pub shared: bool,
+    /// It says they are only paid into ([`Pool::paid`]).
+    pub paid: bool,
 }
 
 impl VaultsState {
@@ -166,7 +168,7 @@ impl VaultsState {
             d.extend_from_slice(key.as_ref());
         }
         d.extend_from_slice(&self.fee_bps.to_le_bytes());
-        d.push(u8::from(self.stopped) | (u8::from(self.shared) << 1));
+        d.push(u8::from(self.stopped) | (u8::from(self.shared) << 1) | (u8::from(self.paid) << 2));
         d
     }
 
@@ -186,10 +188,11 @@ impl VaultsState {
             quote_program: key(5)?,
             fee_bps: u16::from_le_bytes(d.get(200..202)?.try_into().ok()?),
             stopped: match d.get(202)? {
-                flags @ 0..=3 => flags & 1 == 1,
+                flags @ 0..=7 => flags & 1 == 1,
                 _ => return None,
             },
             shared: d.get(202)? & 2 == 2,
+            paid: d.get(202)? & 4 == 4,
         })
     }
 }
@@ -220,6 +223,7 @@ impl VaultsSpec {
                 fee_bps: 30,
                 stopped: false,
                 shared: false,
+                paid: false,
             },
             reserves,
         }
@@ -267,6 +271,13 @@ impl VaultsSpec {
     /// The same pool, saying its vaults are shared ([`Pool::shared`]).
     pub const fn shared(mut self, shared: bool) -> VaultsSpec {
         self.state.shared = shared;
+        self
+    }
+
+    /// The same pool, saying its shared vaults are only paid into
+    /// ([`Pool::paid`]).
+    pub const fn paid(mut self, paid: bool) -> VaultsSpec {
+        self.state.paid = paid;
         self
     }
 
@@ -662,6 +673,11 @@ impl Pool for Opened {
     fn shared(&self, key: &Address) -> bool {
         let s = &self.state;
         s.shared && (*key == s.base_vault || *key == s.quote_vault)
+    }
+
+    /// The same two, where it says they are only paid into.
+    fn paid(&self, key: &Address) -> bool {
+        self.state.paid && self.shared(key)
     }
 
     /// The fee stated is the pool's, in the input: not what a mint

@@ -523,6 +523,12 @@ impl Pool for DlmmPro {
         keys
     }
 
+    /// The pool authority, one for every pool of the program: a quote asks
+    /// only whether a circuit breaker there turns swaps off.
+    fn shared(&self, key: &Address) -> bool {
+        *key == program::POOL_AUTHORITY
+    }
+
     fn quote(&self, q: &Query<'_>) -> Result<Quoted, Refusal> {
         let asked = self.start(q)?;
         if q.mode == Mode::ExactOut {

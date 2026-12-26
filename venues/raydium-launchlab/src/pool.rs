@@ -1008,6 +1008,18 @@ impl Pool for LaunchLabPool {
         keys
     }
 
+    /// The two fee vaults: every curve of a platform pays into the one and
+    /// every curve of a creator into the other, and no quote reads either.
+    /// A leg asks whether each is there, as it is then.
+    fn shared(&self, key: &Address) -> bool {
+        [self.vaults.platform, self.vaults.creator].contains(key)
+    }
+
+    /// The same two.
+    fn paid(&self, key: &Address) -> bool {
+        self.shared(key)
+    }
+
     fn quote(&self, q: &Query<'_>) -> Result<Quoted, Refusal> {
         let answer = self.priced(q)?;
         Ok(Quoted {
