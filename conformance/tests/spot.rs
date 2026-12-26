@@ -3909,13 +3909,13 @@ mod stabble_stable {
 
     const LADDERS: Ladders = Ladders {
         ways: 59,
-        answered: 1176,
+        answered: 5_782,
         refused: 0,
-        quoted: 952,
+        quoted: 4_778,
         pinned: 0,
-        within_10_ppm: 8,
-        within_100_ppm: 9,
-        told: 8,
+        within_10_ppm: 23,
+        within_100_ppm: 56,
+        told: 32,
     };
     const SMALL: (usize, usize) = (20, 42);
 }
@@ -4952,7 +4952,7 @@ mod guard {
     ///   there the bound holds no answer against another. Where the
     ///   probe gives and is paid at least a million atoms, it underreads
     ///   by at most ten bps except on the ways in [`THIN`]. Where the
-    ///   probe falls under ten bps short of its own answer, six.
+    ///   probe falls under ten bps short of its own answer, seven.
     #[test]
     fn every_trade_has_its_impact_against_the_spot_answers() {
         let mut all = Measures::default();
@@ -5251,28 +5251,28 @@ mod guard {
         assert_eq!(
             all,
             Measures {
-                trades: 47_245,
-                measured: 46_890,
+                trades: 51_255,
+                measured: 50_900,
                 unmeasured: 355,
                 cut_across_a_mint_that_withholds: 277,
                 cut: 2_467,
                 cut_and_served_as_a_number: 128,
                 most_read_as_a_number: 4_890,
                 least_read_now: 6_238,
-                forward_alone: 517,
-                backward_less: 4_593,
+                forward_alone: 574,
+                backward_less: 4_658,
                 decided_otherwise_backward: 1,
-                by_the_probe: 37_011,
-                not_by_the_probe: 9_879,
-                served: 33_837,
+                by_the_probe: 40_227,
+                not_by_the_probe: 10_673,
+                served: 35_791,
                 over_the_fee: 897,
-                over_the_impact: 12_156,
+                over_the_impact: 14_212,
                 furthest_under: 8_292,
                 furthest_under_of_a_large_probe: 1_148,
-                over_ten_on_the_thin_ways: 360,
-                furthest_under_of_a_large_probe_that_moves_nothing: 6,
-                dust: 7_360,
-                dust_not_by_the_probe: 6_588,
+                over_ten_on_the_thin_ways: 370,
+                furthest_under_of_a_large_probe_that_moves_nothing: 7,
+                dust: 8_063,
+                dust_not_by_the_probe: 7_291,
                 beaten: 623,
                 probes_beaten: 1_549,
                 at_the_answer: 3_268,
