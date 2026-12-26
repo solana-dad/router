@@ -299,7 +299,11 @@ fn a_pool_of_four_is_a_pool_a_pair() {
     }
     check::bytes(&MODULE, &*opened(&chain), &chain, &CLOCK).unwrap();
     let ladder = [1, 1_000, 100_000_000, 999_999_999_999];
-    let mut paid = Vec::new();
+    // The same pool with less of its last token.
+    let mut less = d.clone();
+    let last = PoolState::mint_at(3) + 42;
+    less[last..last + 8].copy_from_slice(&1_000_000_000_000_000u64.to_le_bytes());
+    let other = chain.clone().with(POOL, PROGRAM, less);
     for pair in 0..6 {
         let at = Candidate {
             pair,
@@ -311,21 +315,21 @@ fn a_pool_of_four_is_a_pool_a_pair() {
             (pool.pair().base.mint, pool.pair().quote.mint),
             (first, second)
         );
+        let again = pool.reopen(&other).unwrap().unwrap();
+        assert_eq!(again.pair(), pool.pair());
         for (input, output) in [(first, second), (second, first)] {
             check::spot(&*pool, &input, &ladder, Walk::WIDEST, &chain, &CLOCK).unwrap();
             let quoted = pool
                 .quote(&query(&chain, input, 1_000_000_000_000, Mode::ExactIn))
                 .unwrap();
             assert_eq!(quoted.fee_mint, output);
-            paid.push(quoted.amount);
+            let moved = again
+                .quote(&query(&other, input, 1_000_000_000_000, Mode::ExactIn))
+                .unwrap();
+            assert_ne!(moved.amount, quoted.amount, "{pair}: priced on all four");
         }
-        let again = pool.reopen(&chain).unwrap().unwrap();
-        assert_eq!(again.pair(), pool.pair());
         check::worked_out(&*pool, &ladder, &chain, &CLOCK).unwrap();
     }
-    paid.sort_unstable();
-    paid.dedup();
-    assert_eq!(paid.len(), 12, "each way has a price of its own");
 }
 
 /// **The vault is shared**, the pool and its mints are not: one paused
