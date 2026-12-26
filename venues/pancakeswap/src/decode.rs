@@ -1,7 +1,7 @@
 //! **PancakeSwap's calls, read back from a transaction** ([`DECODER`]): read
 //! as the program it is built from lays them out
 //! ([`dad_venue_raydium_clmm::decode`]), under PancakeSwap's own names and
-//! program.
+//! program. Its events state no fee.
 
 use dad_decode::{Identity, Kind};
 use dad_venue_raydium_clmm::decode::Decoder;

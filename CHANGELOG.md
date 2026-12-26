@@ -67,6 +67,12 @@ follow [semantic versioning](https://semver.org/).
 - `venues/stabble-weighted` quotes the pools of three and four tokens too,
   each of their pairs a pool of its own, and the pools of two whose account
   is longer than the usual one.
+- The decoders of `venues/byreal` and `venues/pancakeswap` read the swaps of
+  a transaction that holds its logs. Their programs' events end at the tick,
+  with no fees after it, and the reading borrowed from Raydium CLMM wanted
+  those: every such swap was `layout`. `SwapEvent` holds `fees`, `None` where
+  the event states none, in the place of `fee_0` and `fee_1`. Byreal's
+  `swap_v3_dyn` is read too (`Decoder::with_swaps`).
 - A protocol module, experimental: `venues/m-swap`, the dollars backed by
   M0's M (Wrapped M, USDK, USDKY, USDSF and USD.infra), swapped one for
   another at what each is worth, with no fee. Exact in and exact out, both

@@ -8,10 +8,20 @@
 
 use dad_venue::Address;
 
-pub use dad_venue_raydium_clmm::program::{instruction, seed, MEMO_PROGRAM};
+pub use dad_venue_raydium_clmm::program::{seed, MEMO_PROGRAM};
 
 /// The concentrated-liquidity program.
 pub const PROGRAM: Address = Address::from_str_const("REALQqNEomY6cQGZJUGwywTBD2UmDT32rZcNnfxQ5N2");
+
+/// The first eight bytes of an instruction's data: `sha256("global:<name>")`.
+pub mod instruction {
+    pub use dad_venue_raydium_clmm::program::instruction::*;
+
+    /// `swap_v3_dyn`: a swap of `swap_v2`'s accounts and arguments, which
+    /// trades a pool whose dynamic fee is on. The decoder reads it; the
+    /// module neither prices nor builds it.
+    pub const SWAP_V3_DYN: [u8; 8] = [229, 46, 213, 132, 105, 40, 40, 228];
+}
 
 /// The first eight bytes of an account: `sha256("account:<Name>")`.
 pub mod account {
@@ -37,11 +47,13 @@ pub fn bitmap_extension(pool: &Address) -> Option<Address> {
 mod tests {
     use super::*;
 
-    /// The one discriminator of its own is the hash of its name.
+    /// The two discriminators of its own are the hashes of their names.
     #[test]
-    fn the_dynamic_arrays_discriminator_is_the_hash_of_its_name() {
+    fn its_own_discriminators_are_the_hashes_of_their_names() {
         let digest = dad_wire::pda::sha256v(&[b"account", b":", b"DynTickArrayState"]);
         assert_eq!(account::DYN_TICK_ARRAY_STATE, digest[..8]);
+        let digest = dad_wire::pda::sha256v(&[b"global", b":", b"swap_v3_dyn"]);
+        assert_eq!(instruction::SWAP_V3_DYN, digest[..8]);
     }
 
     /// Its pools derive their addresses under its own program.
