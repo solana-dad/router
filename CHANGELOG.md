@@ -194,6 +194,13 @@ follow [semantic versioning](https://semver.org/).
   on the build before it (`1a00869f…`). The new one pays the same to the
   atom and burns fewer compute units; the leg's numbers stay as they were.
   The program's image is 1,501,421 bytes.
+- `venues/perena` declares its program at the length it has since it was
+  deployed again at slot 486,673,403: 1,116,136 bytes, from 1,100,736. The
+  executable is the same. A transaction that says how many bytes it loads
+  (version 1, or `SetLoadedAccountsDataSizeLimit`), made from the module's
+  number by a build that does not read the account, fell short and failed
+  as it was loaded. The router was not touched: it counts the account at
+  the length it read.
 - `venues/meteora-damm-v2` prices a swap that gives token b inside a pool's
   rate limiter's window, which had no quote: the build of slot 484,841,442
   charges it the base fee, whatever its size. `DammV2Pool::fee_numerator`
