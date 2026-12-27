@@ -37,7 +37,7 @@
 //! `wrapAndUnwrapSol` (alias `unwrapSol`) is on where it is not named;
 //! `slippageBps`, where it is named, replaces a pinned plan's.
 
-use dad_assembler::{BuildShape, Built, Declined, Fee, Tip};
+use dad_assembler::{BuildShape, Built, Declined, Fee, Tip, FEE_FROM_ANOTHER_WALLET};
 use dad_search::guard::Limits;
 use dad_search::route::{Ask, Flags};
 use dad_venue::{Address, Decline, Mode};
@@ -259,6 +259,11 @@ pub fn read(req: &BuildRequest, ctx: &Context<'_>) -> Result<BuildAsk, Refused> 
         .as_deref()
         .map(|text| parse::address(text, "feeAccount"))
         .transpose()?;
+    // No route takes this fee: searching for one spends the request's work,
+    // and answers that the work was spent.
+    if pair_fee.is_some_and(|fee| !fee.on_input) && recipient != trader {
+        return Err(declined(&FEE_FROM_ANOTHER_WALLET, venues));
+    }
     let priced = match &plan {
         Plan::Pinned(routes) => routes.fee,
         Plan::Ticket(ticket) => ticket.routes.fee,

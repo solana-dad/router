@@ -219,7 +219,7 @@ fn a_quote_walks_the_book_in_lots() {
 fn a_leg_names_lots_and_asks_for_the_swap_program() {
     let chain = chain();
     let pool = opened(&chain);
-    assert!(pool.requires_swap_program());
+    assert!(pool.requires_swap_program(&BASE, Mode::ExactIn));
     let number = |data: &[u8], at: u16| {
         let at = usize::from(at);
         i64::from_le_bytes(data[at..at + 8].try_into().unwrap())

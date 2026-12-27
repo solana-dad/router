@@ -254,6 +254,25 @@ follow [semantic versioning](https://semver.org/).
 
 ### Quotes and builds
 
+- `/v1/swap` answers 400 `platform_fee` at once where a fee on the output
+  is asked and the recipient is another wallet. It searched first, and
+  could answer 422 `work_spent` for a request no route can serve.
+- PumpSwap says when a buy leaves an atom of its spend with the trader
+  (`Pool::keeps_input`): its fees and net, each rounded, may come to one
+  less than the spend, one spend in 2,000 to 10,000 by the pool's fees.
+  Such a buy inside a route, or through the `swap` program, was held to the
+  whole spend and failed on chain, with nothing traded.
+- A step of Bonkswap or Guacswap is always built through the `swap`
+  program. Their instruction limits the price, not what it pays, so a step
+  sent alone, by the plain instruction, could pay less than the minimum the
+  answer said. Every other module's own instruction holds it: a new test
+  sends each recorded pool a swap asked for an atom more than it pays, and
+  the program refuses it. The fixed-rate modules (Saber's decimals, Sanctum
+  SOLS, Solayer) decline such a swap instead.
+- So are a buy on Boop.fun and an exact-out buy on Raydium LaunchLab. Whole
+  when it was built, such a buy can land on a curve that others left short:
+  the program then fills it in part, Boop.fun with the minimum scaled down.
+  A second test lands each swap after another wallet's.
 - Pump.fun's curve quotes every spend it can fill. Where a buy's net and
   fees, each rounded, come to an atom less than the spend, the program takes
   that much; the module refused it as `no_depth`, one spend in 1,900 at the
@@ -325,6 +344,13 @@ follow [semantic versioning](https://semver.org/).
 
 ### Feed, forks, repairs and restarts
 
+- The accounts read again for a write the feed may have lost are gathered
+  for up to 8 slots and asked together, so at most one call goes out every
+  8 slots unless one fills up. A call went out for each few of them, nine a
+  second on a busy feed. None is read later than before: the first read is
+  within 64 slots of the write, the next within 75. The table keeps 65,536
+  of them, four times as many, so that a busy slot no longer makes it
+  forget some unread.
 - `store_behind` is red too while slots still come, but late: the node is
   asked for its slot every 2 s, and a store more than 25 slots behind it is
   not ready. The rule looked only at a feed gone quiet, so a router whose
@@ -468,6 +494,16 @@ follow [semantic versioning](https://semver.org/).
 
 ### Self-check
 
+- A swap paid into a Token-2022 account that the transaction closed, and
+  had not opened, is not judged (`unsaid` in `selfcheck_fills_total`). The
+  feed tells the balances a transaction leaves, not what that account held
+  before: what it held was read as paid, and a quote right to the atom put
+  its venue in probation.
+- A trade that emptied its pool, liquidity taken out in the same
+  transaction, is counted `emptied` in `selfcheck_trades_total`, no longer
+  `unroutable`: the pool answers `no_depth` because nothing is left in it.
+  Any other refusal, and a `no_depth` with a vault that holds, stays
+  `unroutable` and counts toward the alarm.
 - A `swap2` of Meteora DAMM v2 or DBC that may fill in part is judged on the
   input it took, and not at all where it emptied the pool before the amount
   it named (`short`). Held to the least input that pays what came out, a
@@ -695,6 +731,11 @@ follow [semantic versioning](https://semver.org/).
 
 ### For whoever builds on the crates, or proves them
 
+- `Pool::requires_swap_program` takes the input and the leg's mode: a venue
+  may hold the minimum one way and not the other. `false` is a promise that the
+  module's own instruction holds the output asked for. `check::descriptor`
+  asks a leg for twice its output and fails a module that builds the same
+  bytes; `conformance/tests/minimum.rs` proves it on the programs.
 - `Follower::first` is gone, and `Plan::refill` takes no follower: nothing
   answered it, and a repair that reads again walks what the store holds
   freshest first by bands of slots, as it did.

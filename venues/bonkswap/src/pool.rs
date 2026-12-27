@@ -157,6 +157,12 @@ impl Pool for BonkswapPool {
         )
     }
 
+    /// The instruction limits the pool's price and not what it pays, and
+    /// liquidity put in or taken out before it lands parts the two.
+    fn requires_swap_program(&self, _input: &Address, _mode: Mode) -> bool {
+        true
+    }
+
     fn leg(&self, req: &LegReq, _accounts: &dyn Accounts, _clock: &Clock) -> Result<Leg, Decline> {
         let sides = self
             .sides(&req.input)

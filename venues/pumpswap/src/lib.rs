@@ -38,6 +38,11 @@
 //!   (a no-op if it exists) and transfers the pool's exact shortfall,
 //!   computed from the caller's copies of the pool and of `Rent`.
 //!
+//! - An exact-in buy names its whole spend. On some spends, one in some
+//!   thousands, its net and its fees come to an atom less: the program takes
+//!   that much, and the atom stays with the trader
+//!   ([`dad_venue::Pool::keeps_input`]).
+//!
 //! # Guarantees
 //!
 //! - An exact-in buy's minimum is the request's but never below one atom (the

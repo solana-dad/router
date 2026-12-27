@@ -53,7 +53,7 @@ pub use route::{build, MAX_STEPS, PAYER_RENT_CAP};
 pub use shape::{made_up, shape, shape_with, Buildability};
 pub use swap_ix::{
     encode_swap, encode_swap_in, envelope_units, End, Intermediate, Spend, SwapConfig, SwapFee,
-    SwapLeg, SwapRoute, ENVELOPE_RESERVE,
+    SwapLeg, SwapRoute, ENVELOPE_RESERVE, FEE_FROM_ANOTHER_WALLET,
 };
 
 // The build, a module each part, each in a file of its own: the legs and

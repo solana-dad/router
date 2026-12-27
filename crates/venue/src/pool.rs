@@ -16,7 +16,7 @@ use solana_address::Address;
 use crate::account::{Accounts, Clock};
 use crate::info::Info;
 use crate::leg::{Decline, Leg, LegReq};
-use crate::quote::{Query, Quoted, Refusal, Walk};
+use crate::quote::{Mode, Query, Quoted, Refusal, Walk};
 
 /// One of a pool's two mints, and how the pool holds it for a trader.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -409,10 +409,22 @@ pub trait Pool: Send + Sync {
         false
     }
 
-    /// Whether this pool's own instruction needs the `swap` program to
-    /// enforce the trader's minimum output. A pool declaring this cannot
-    /// be sent alone, even if its venue has no row in the deploy's config.
-    fn requires_swap_program(&self) -> bool {
+    /// Whether this pool's own instruction, for a trade of `input` in the
+    /// leg's `mode`, needs the `swap` program to enforce the trader's
+    /// minimum output. Such a trade cannot be sent alone, even if the venue
+    /// has no row in the deploy's config.
+    ///
+    /// `false`, the default, is a promise: sent alone, the instruction pays
+    /// the request's minimum ([`LegReq::min_out`]) or fails, wherever the
+    /// pool stands when it lands. It carries the minimum and the program
+    /// holds it, or the program pays at a rate that nothing moves and the
+    /// leg is declined for more. A limit on something else (the pool's
+    /// price, a share of it) is no minimum: the pool can move so that it
+    /// passes and the trader is paid less. Nor is a minimum the program
+    /// scales down, or an output pinned that it pays in part, where the
+    /// trade comes to take all the pool has left.
+    fn requires_swap_program(&self, input: &Address, mode: Mode) -> bool {
+        let _ = (input, mode);
         false
     }
 
@@ -424,6 +436,12 @@ pub trait Pool: Send + Sync {
     /// not all of it, and the trader to the route's floor, as an exact-out
     /// route is. [`Kept::Nothing`], the default: the leg takes its input
     /// whole, wherever the pool stands.
+    ///
+    /// An atom that one amount in thousands leaves (fees rounded each on its
+    /// own) is said of the amount asked alone. Where another amount reaches
+    /// the leg, one time in those thousands the route fails whole; said of
+    /// every amount, it would take from a wallet with no account of the mint
+    /// every route that passes through it.
     fn keeps_input(&self, _q: &Query<'_>) -> Kept {
         Kept::Nothing
     }
@@ -447,7 +465,7 @@ pub trait Pool: Send + Sync {
     }
 
     /// **Whether the module prices a
-    /// [`Mode::ExactOut`](crate::Mode::ExactOut) query of `input` on this
+    /// [`Mode::ExactOut`] query of `input` on this
     /// pool.** Where it is `false` such a query is
     /// [`Refusal::Unsupported`], and the caller searches for the input on
     /// exact-in quotes. Where it is `true` the mode is never why a query
@@ -542,9 +560,9 @@ pub trait Pool: Send + Sync {
     ///
     /// The query is a quote's, and the answer an amount:
     ///
-    /// - [`Mode::ExactIn`](crate::Mode::ExactIn): what `amount` of the
+    /// - [`Mode::ExactIn`]: what `amount` of the
     ///   input would pay at the spot rate, rounded up;
-    /// - [`Mode::ExactOut`](crate::Mode::ExactOut): what `amount` of the
+    /// - [`Mode::ExactOut`]: what `amount` of the
     ///   output would cost at the spot rate, rounded down. Answered on
     ///   every side, whether or not the venue pins its output there: the
     ///   mode is never why there is no number. It can be zero.
@@ -588,9 +606,9 @@ pub trait Pool: Send + Sync {
     /// answer for `q`**, where the venue's program rounds a fee down and
     /// a swap keeps what the rounding leaves. See [`crate::spot`].
     ///
-    /// - [`Mode::ExactIn`](crate::Mode::ExactIn): the atoms of the output
+    /// - [`Mode::ExactIn`]: the atoms of the output
     ///   a swap of `amount` is paid over [`Pool::at_spot`] at most;
-    /// - [`Mode::ExactOut`](crate::Mode::ExactOut): the atoms of the
+    /// - [`Mode::ExactOut`]: the atoms of the
     ///   input a swap that pins `amount` of the output takes under it at
     ///   most, where the pool quotes one ([`Pool::quotes_exact_out`]).
     ///

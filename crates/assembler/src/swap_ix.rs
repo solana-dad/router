@@ -391,6 +391,12 @@ pub struct SwapFee {
     pub on_input: bool,
 }
 
+/// **Why no route takes a fee on its output from the account of a wallet
+/// that does not sign.** The request alone says it: a caller that searches
+/// refuses it before the search.
+pub const FEE_FROM_ANOTHER_WALLET: Declined =
+    Declined::PlatformFee("a fee on the output is not taken from another wallet's account");
+
 /// **An account in the middle of a route**: the payer's token account of
 /// a mint one leg delivers and the next spends. The program holds it never
 /// to go down; `fresh` says it is empty before the route (the transaction
@@ -673,9 +679,7 @@ pub(crate) fn encode(
             .and_then(|at| builder.claims.iter().find(|claim| claim.acct_ix == at))
             .is_some_and(|claim| claim.is_recipient());
         if charges_another_wallet {
-            return Err(Declined::PlatformFee(
-                "a fee on the output is not taken from another wallet's account",
-            ));
+            return Err(FEE_FROM_ANOTHER_WALLET);
         }
         if account == charged {
             return Err(Declined::PlatformFee(

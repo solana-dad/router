@@ -180,7 +180,7 @@ impl Pool for VoltrVault {
 
     /// Neither instruction carries a least output: a vault goes through
     /// the `swap` program, which holds what is received to one.
-    fn requires_swap_program(&self) -> bool {
+    fn requires_swap_program(&self, _input: &Address, _mode: Mode) -> bool {
         true
     }
 

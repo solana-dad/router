@@ -267,7 +267,7 @@ fn a_swap_is_of_dollars() {
         assert_eq!(kept == Kept::Dust, input == earns);
         assert_eq!(kept == Kept::Nothing, input != earns);
     }
-    assert!(pool.requires_swap_program());
+    assert!(pool.requires_swap_program(&earns, IN));
 
     // Less than an atom of M, and more than there is.
     assert_eq!(ask(flat, 1, IN), Err(Refusal::NoDepth));

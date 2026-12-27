@@ -26,7 +26,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use dad_budget::{Bound, Ledger, PartId, PartSpec, Tier};
-use dad_source::TxSeen;
+use dad_source::{BalanceWrite, TxSeen};
 use dad_venue::info::VenueId;
 use dad_venue::{Address, Registry, Role, Venue};
 
@@ -41,8 +41,8 @@ pub const PART: PartSpec = PartSpec {
 };
 
 /// What a trade is counted at beside its addresses: its fields, and the
-/// two lists' heads.
-pub const TRADE_BYTES: u64 = 160;
+/// three lists' heads.
+pub const TRADE_BYTES: u64 = 184;
 
 /// The most accounts of an instruction a trade keeps: a swap names a few
 /// dozen at most.
@@ -72,6 +72,9 @@ pub struct Trade {
     pub accounts: Vec<Address>,
     /// The mints of the transaction's token balances, each once.
     pub mints: Vec<Address>,
+    /// Of `accounts`, the token accounts the transaction left with
+    /// nothing in them.
+    pub emptied: Vec<Address>,
     /// The pool, where the swap does not write it.
     pub unwritten: Option<Box<Unwritten>>,
 }
@@ -89,7 +92,8 @@ impl Trade {
     /// What it is counted at in the queue.
     pub fn bytes(&self) -> u64 {
         let unwritten = self.unwritten.as_ref().map_or(0, |_| 3);
-        TRADE_BYTES + 32 * (self.accounts.len() + self.mints.len() + unwritten) as u64
+        let keys = self.accounts.len() + self.mints.len() + self.emptied.len() + unwritten;
+        TRADE_BYTES + 32 * keys as u64
     }
 }
 
@@ -145,6 +149,10 @@ fn cut<'r>(
                 accounts.push(k);
             }
         }
+        let empty = |b: &&BalanceWrite| b.amount == 0 && accounts.contains(&b.account);
+        let emptied = (tx.balances.iter().filter(empty))
+            .map(|b| b.account)
+            .collect();
         let mut signature = [0u8; 8];
         signature.copy_from_slice(&tx.signature[..8]);
         let at = |place: usize| ix.accounts.get(place).and_then(|a| key(*a));
@@ -161,6 +169,7 @@ fn cut<'r>(
             sampled: sampled(&tx.signature, every),
             accounts,
             mints: mints.clone(),
+            emptied,
             unwritten,
         });
     }
@@ -485,6 +494,10 @@ mod tests {
         assert_eq!(t.accounts, [key(4), key(5), key(7)], "each once, in order");
         assert_eq!(t.mints, [key(7)]);
         assert!(t.sampled);
+        assert!(t.emptied.is_empty(), "five tokens left in it");
+        let mut emptying = tx(swap.clone(), true, [0; 64]);
+        emptying.balances[0].amount = 0;
+        assert_eq!(super::trades(&emptying, &registry, 16)[0].emptied, [key(5)]);
         assert!(super::trades(&tx(swap, false, [0; 64]), &registry, 16).is_empty());
 
         // A sale on the curve a router's program called, inner.
@@ -580,6 +593,7 @@ mod tests {
             sampled: true,
             accounts: vec![key(1)],
             mints: vec![key(2)],
+            emptied: Vec::new(),
             unwritten: None,
         };
         for _ in 0..1_000 {

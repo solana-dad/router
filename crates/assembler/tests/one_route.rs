@@ -669,7 +669,7 @@ impl Pool for Guarded {
     fn at_spot(&self, q: &Query<'_>) -> Result<u64, Refusal> {
         self.0.at_spot(q)
     }
-    fn requires_swap_program(&self) -> bool {
+    fn requires_swap_program(&self, _input: &Address, _mode: Mode) -> bool {
         true
     }
     fn syncs_output(&self, output: &Address) -> bool {

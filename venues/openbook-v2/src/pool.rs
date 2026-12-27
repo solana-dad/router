@@ -165,7 +165,7 @@ impl Pool for OpenBookPool {
         &INFO
     }
 
-    fn requires_swap_program(&self) -> bool {
+    fn requires_swap_program(&self, _input: &Address, _mode: Mode) -> bool {
         true
     }
 

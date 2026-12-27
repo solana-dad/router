@@ -17,6 +17,12 @@
 //! pool that had stopped before is the fill check's to say: a quote refused
 //! on the state before.
 //!
+//! A pool refused for want of depth whose vaults **the trade's own
+//! transaction left with nothing** is **emptied**: one that puts the
+//! liquidity in, swaps and takes all of it out again trades on a pool that
+//! has none before it and none after, and there is nothing to quote. A pool
+//! refused so whose vaults hold tokens is unroutable, as any other.
+//!
 //! A trade in the sample whose pool the router does not publish is
 //! looked at as a request would find it:
 //!
@@ -100,6 +106,9 @@ pub enum Outcome {
     /// refused as inactive: nor does the chain trade it now. No alarm
     /// counts it.
     Stopped,
+    /// The pool is refused for want of depth, and the trade's transaction
+    /// left every vault its account names with nothing. No alarm counts it.
+    Emptied,
     /// The pool opens, and no request for its coin finds it.
     Missing,
     /// The pool, or its quote, is refused, with the refusal's label.
@@ -111,12 +120,13 @@ pub enum Outcome {
 impl Outcome {
     /// Every label there is, in the order of the variants, a refusal's
     /// each.
-    pub const LABELS: [&'static str; 13] = [
+    pub const LABELS: [&'static str; 14] = [
         "routable",
         "not_held",
         "fetching",
         "forgotten",
         "stopped",
+        "emptied",
         "missing",
         "refused:absent",
         "refused:not_the_pool",
@@ -149,6 +159,7 @@ impl Outcome {
             Outcome::Fetching => "fetching",
             Outcome::Forgotten => "forgotten",
             Outcome::Stopped => "stopped",
+            Outcome::Emptied => "emptied",
             Outcome::Missing => "missing",
             Outcome::Refused(label) => label,
             Outcome::UnknownPool => "unknown_pool",
@@ -157,8 +168,8 @@ impl Outcome {
 
     /// Whether the chain traded where the router does not route now: a
     /// pool forgotten or an account being fetched too, which a request
-    /// reads, and a pool stopped, which nobody trades; the alarm keeps
-    /// them apart ([`Venues::looked`](crate::Venues::looked)).
+    /// reads, a pool stopped, which nobody trades, and one emptied; the
+    /// alarm keeps them apart ([`Venues::looked`](crate::Venues::looked)).
     pub fn unroutable(&self) -> bool {
         *self != Outcome::Routable
     }
@@ -261,7 +272,7 @@ pub fn look(trade: &Trade, registry: &Registry, sight: &dyn Sight, deep: bool) -
                     Err(Refusal::NotHeld(_)) if sight.fetching(key, trade.slot) => {
                         Outcome::Fetching
                     }
-                    Err(refusal) => refused(venue, sight.held(), key, &refusal),
+                    Err(refusal) => refused(venue, trade, sight.held(), key, &refusal),
                 },
                 published: true,
             });
@@ -378,9 +389,12 @@ fn deeper(
 
 /// **The outcome a refusal of the pool at `key` is**: one refused as
 /// inactive whose own account, as `accounts` hold it, says it does not
-/// trade is [`Outcome::Stopped`]; any other, [`Outcome::of`] it.
+/// trade is [`Outcome::Stopped`]; one with no depth whose vaults, all its
+/// own account names, `trade` left empty, none holding anything since, is
+/// [`Outcome::Emptied`]; any other, [`Outcome::of`] it.
 fn refused(
     venue: &dyn Venue,
+    trade: &Trade,
     accounts: &dyn Accounts,
     key: &Address,
     refusal: &Refusal,
@@ -389,8 +403,22 @@ fn refused(
         Held::Present(own) => venue.trading(Role::Pool, &own.data) == Some(false),
         Held::Absent | Held::NotHeld => false,
     };
+    let emptied = |held: Held| match held {
+        Held::Present(own) => venue.names(Role::Pool, &own.data).is_some_and(|named| {
+            let mut vaults = named.vaults.iter().flatten().peekable();
+            // A token account's amount, eight bytes at 64.
+            let filled = |vault: &Address| match accounts.get(vault) {
+                Held::Present(held) => (held.data.get(64..72)).is_some_and(|n| n != [0; 8]),
+                Held::Absent | Held::NotHeld => false,
+            };
+            vaults.peek().is_some()
+                && vaults.all(|vault| trade.emptied.contains(vault) && !filled(vault))
+        }),
+        Held::Absent | Held::NotHeld => false,
+    };
     match refusal {
         Refusal::Inactive(_) if stopped(accounts.get(key)) => Outcome::Stopped,
+        Refusal::NoDepth if emptied(accounts.get(key)) => Outcome::Emptied,
         _ => Outcome::of(refusal),
     }
 }
@@ -455,7 +483,7 @@ fn opened(
                 } else {
                     match venue.open(&Candidate::account(key), &*over) {
                         Ok(_) => Outcome::Missing,
-                        Err(refusal) => refused(venue, &*over, &key, &refusal),
+                        Err(refusal) => refused(venue, trade, &*over, &key, &refusal),
                     }
                 },
                 None,
@@ -474,7 +502,9 @@ fn opened(
                 read_into(over, sight, &[missing])?;
                 continue;
             }
-            Err(refusal) => return Some((refused(venue, &*over, &key, &refusal), None, derived)),
+            Err(refusal) => {
+                return Some((refused(venue, trade, &*over, &key, &refusal), None, derived))
+            }
         };
         // What its quotes read and the router does not hold, at once.
         let pair = pool.pair();
@@ -513,7 +543,7 @@ fn opened(
                 read_into(over, sight, &[missing])?;
                 continue;
             }
-            Err(refusal) => Some((refused(venue, &*over, &key, &refusal), None, derived)),
+            Err(refusal) => Some((refused(venue, trade, &*over, &key, &refusal), None, derived)),
         };
     }
 }
@@ -648,6 +678,7 @@ mod tests {
             sampled: true,
             accounts,
             mints,
+            emptied: Vec::new(),
             unwritten: None,
         }
     }
@@ -856,6 +887,47 @@ mod tests {
             "its account says it trades"
         );
         assert!(Outcome::LABELS.contains(&Outcome::Stopped.label()));
+    }
+
+    /// **A pool the trade's own transaction left with nothing is emptied**,
+    /// published or found as a request would: refused for want of depth,
+    /// both the vaults its account names among those the transaction
+    /// emptied. One of the two is not enough, nor is a refusal for another
+    /// reason; and one no transaction emptied is refused, as it was.
+    #[test]
+    fn a_pool_its_own_transaction_emptied_is_emptied() {
+        let registry = registry();
+        let id = KIT_VAULTS.info().id;
+        let coin = address("emptied coin");
+        let mut pool = vaults(coin);
+        pool.reserves = [0, 0];
+        let both = [pool.state.base_vault, pool.state.quote_vault];
+        let mut seen = Seen::new();
+        pool.put(&mut seen.held);
+        let looked = |seen: &Seen, emptied: &[Address]| {
+            let mut t = trade(id, vec![address("user"), pool.key], vec![SOL, coin]);
+            t.emptied = emptied.to_vec();
+            outcome(&t, &registry, seen, true)
+        };
+        let refused = Some(Outcome::Refused("refused:no_depth"));
+        for published in [false, true] {
+            if published {
+                seen.published = vec![(pool.key, Err(Refusal::NoDepth))];
+            }
+            assert_eq!(looked(&seen, &both), Some(Outcome::Emptied), "{published}");
+            assert_eq!(looked(&seen, &both[..1]), refused, "{published}");
+            assert_eq!(looked(&seen, &[]), refused, "{published}");
+        }
+        // Filled again since: the module has something to price.
+        pool.reserves = [1_000_000, 1_000_000];
+        pool.put(&mut seen.held);
+        assert_eq!(looked(&seen, &both), refused, "filled again");
+        seen.published = vec![(pool.key, Err(Refusal::Degenerate("a rate")))];
+        assert_eq!(
+            looked(&seen, &both),
+            Some(Outcome::Refused("refused:degenerate"))
+        );
+        assert!(Outcome::LABELS.contains(&Outcome::Emptied.label()));
     }
 
     /// **A route through another venue's pool is that venue's trade**: an

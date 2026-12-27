@@ -1149,6 +1149,13 @@ impl Pool for LaunchLabPool {
         fees.map_or(0, |fees| size_of_val(fees) as u64)
     }
 
+    /// A pinned buy of more than the curve has left is filled in part. The
+    /// leg is declined where that is so when it is built; others can buy
+    /// before it lands.
+    fn requires_swap_program(&self, input: &Address, mode: Mode) -> bool {
+        mode == Mode::ExactOut && *input == self.quote.mint
+    }
+
     fn leg(&self, req: &LegReq, accounts: &dyn Accounts, clock: &Clock) -> Result<Leg, Decline> {
         let buy = if req.input == self.quote.mint && req.output == self.base.mint {
             true

@@ -6,10 +6,20 @@
 //! claimed by a venue in a role other than a config (a config its swaps
 //! never write), is **expected** at the transaction's slot. [`DELAY`]
 //! slots later, an account the store still holds below that slot missed
-//! the write: it is read alone, at most once every [`EVERY`] slots, with
+//! the write: it is read alone, about once every [`EVERY`] slots, with
 //! no hole made and nothing else read. A read below the write is no
 //! answer: it is asked again [`EVERY`] slots later; a read that failed is
 //! asked again at once. None is dropped.
+//!
+//! **Most of them lost nothing**: an account passed writable and left as it
+//! was (a tick array not crossed, a bitmap) is written by no feed, and only
+//! a read tells it from a write lost. So those to read are gathered (an aged
+//! mint, below, apart: it is read at once): a call
+//! leaves once one of them has waited [`GATHER`] slots, with every other due
+//! by then, or as soon as it is full. The wait is taken out of [`DELAY`] and
+//! [`EVERY`], and a write lost is found no later for it. An account read
+//! unchanged many times is read as often as any: one read less often would
+//! hide a write lost on it for as long.
 //!
 //! The expectations wait in a queue of [`EXPECTED`]: full, it forgets its
 //! oldest, counted, and the newest are judged.
@@ -35,15 +45,27 @@ use dad_token::mint::MINT_LEN;
 
 use crate::api::{Follower, Report};
 
-/// **The expectations held at most**: past it the oldest is forgotten.
-pub const EXPECTED: usize = 16_384;
+/// **The expectations held at most**: past it the oldest is forgotten. Some
+/// 800 come a second, and more in a burst: five times what [`DELAY`] slots
+/// of 0.4 s bring, 3 MB in all.
+pub const EXPECTED: usize = 65_536;
 
-/// **How many slots after its transaction a write is judged**: the time
-/// an honest feed takes to stream it, four times over.
-pub const DELAY: u64 = 64;
+/// **How many slots after its transaction a write is judged**: over three
+/// times what an honest feed takes to stream it. With [`GATHER`], 64: the
+/// slots after which a write lost is read at the latest.
+pub const DELAY: u64 = 56;
 
-/// **The fewest slots between two reads of one lost account.**
+/// **The most slots an account due waits for others to be read with.**
+pub const GATHER: u64 = 8;
+
+/// **The most slots between two reads of one lost account**, and
+/// [`GATHER`] fewer the least: it goes with a call that leaves in them.
 pub const EVERY: u64 = 75;
+
+/// When an account asked at `at` may be asked again.
+const fn again(at: u64) -> u64 {
+    at.saturating_add(EVERY - GATHER)
+}
 
 /// **How old, in slots, a mint a transaction names may be held** before
 /// it is read again: about five minutes.
@@ -87,7 +109,8 @@ pub fn mint_filters() -> [OwnerFilter; 3] {
 const TRANSFER_CHECKED: u8 = 12;
 
 /// A lost account to read: the slot it must be read at or past, the
-/// head from which it may be asked, and whether a write was judged missed
+/// head from which it may be asked ([`GATHER`] slots on, it must), and
+/// whether a write was judged missed
 /// (an aged mint is not: no slot names its write).
 #[derive(Debug, Clone, Copy)]
 struct Wanted {
@@ -257,12 +280,11 @@ impl Lost {
                 continue;
             }
             r.lost_missed += 1;
-            // Asked within [`EVERY`] slots: asked again once they passed,
-            // for the later write too.
-            let from = self
-                .asked
-                .get(&key)
-                .map_or(head, |at| at.saturating_add(EVERY));
+            // Due since [`DELAY`] slots after its write, however late it is
+            // judged; asked within [`EVERY`] slots, asked again once they
+            // passed, for the later write too.
+            let due = slot.saturating_add(DELAY);
+            let from = self.asked.get(&key).map_or(due, |at| again(*at));
             let wanted = self.wanted.entry(key).or_insert(Wanted {
                 slot,
                 from,
@@ -273,12 +295,17 @@ impl Lost {
         }
     }
 
-    /// How many accounts are due at `head`, counted up to `most`.
-    pub fn due(&self, head: u64, most: usize) -> usize {
-        (self.wanted.values())
-            .filter(|wanted| wanted.from <= head)
-            .take(most)
-            .count()
+    /// **Whether `most` accounts are due at `head`**: a full call.
+    pub fn full(&self, head: u64, most: usize) -> bool {
+        let due = self.wanted.values().filter(|wanted| wanted.from <= head);
+        due.take(most).count() == most
+    }
+
+    /// **Whether an account due has waited [`GATHER`] slots at `head`**, or
+    /// its read failed: a call leaves with what is due.
+    pub fn waited(&self, head: u64) -> bool {
+        let by = |wanted: &Wanted| wanted.from.saturating_add(GATHER);
+        self.wanted.values().any(|wanted| by(wanted) <= head)
     }
 
     /// **The next accounts to read**, `most` at most: those due at
@@ -316,7 +343,7 @@ impl Lost {
     }
 
     /// `key` was read at `slot`: at or past its write, done (`true`); below
-    /// it, asked again [`EVERY`] slots on.
+    /// it, asked again [`EVERY`] slots on at the latest.
     pub fn read(&mut self, key: &Address, slot: u64, head: u64, r: &mut Report) -> bool {
         let Some(wanted) = self.wanted.get_mut(key) else {
             return false;
@@ -326,7 +353,7 @@ impl Lost {
             r.lost_read += 1;
             true
         } else {
-            wanted.from = head.saturating_add(EVERY);
+            wanted.from = again(head);
             false
         }
     }
@@ -638,23 +665,33 @@ mod tests {
         let mut r = Report::default();
         lost.expect(key(1), 20, &mut r);
         lost.expect(key(2), 20, &mut r);
-        // Not due before 64 slots.
+        // Not due before its delay.
         lost.judge(20 + DELAY - 1, &store, &mut r);
         assert_eq!(lost.backlog(), 0);
         let h = 20 + DELAY;
         lost.judge(h, &store, &mut r);
+        assert!(!lost.waited(h + GATHER - 1) && lost.waited(h + GATHER));
+        assert!(lost.full(h, 2) && !lost.full(h, 3));
         let asked = lost.next(h, &store, 100, &mut r);
         assert_eq!(asked, [key(1), key(2)]);
         assert!(lost.next(h, &store, 100, &mut r).is_empty(), "asked once");
         // The read fails: asked again at once.
         lost.failed(&asked);
+        assert!(lost.waited(h));
         assert_eq!(lost.next(h, &store, 100, &mut r), [key(1), key(2)]);
         // Read below the write, and past it.
         lost.read(&key(1), 15, h, &mut r);
         lost.read(&key(2), 90, h, &mut r);
         assert_eq!(lost.backlog(), 1);
-        assert!(lost.next(h + EVERY - 1, &store, 100, &mut r).is_empty());
-        assert_eq!(lost.next(h + EVERY, &store, 100, &mut r), [key(1)]);
+        let next = h + EVERY - GATHER;
+        assert!(lost.next(next - 1, &store, 100, &mut r).is_empty());
+        assert!(!lost.waited(h + EVERY - 1) && lost.waited(h + EVERY));
+        assert_eq!(lost.next(next, &store, 100, &mut r), [key(1)]);
+        // Told late, its delay long passed: it waits for no other.
+        let mut late = Lost::default();
+        late.expect(key(2), 20, &mut Report::default());
+        late.judge(20 + DELAY + GATHER, &store, &mut Report::default());
+        assert!(late.waited(20 + DELAY + GATHER));
         // Written by the feed meanwhile: no read.
         w.put(write(key(1), PROGRAM, 25), Some(Role::Pool), Origin::Feed);
         lost.failed(&[key(1)]);
@@ -702,8 +739,8 @@ mod tests {
 
     /// **Two misses of one account within [`EVERY`] slots: the second is
     /// read once they passed**, never dropped: a write at 20 lost, asked
-    /// at 84 and read at 85; a write at 90 lost too, judged at 154 within
-    /// the window, is asked at 159 for its own slot (red: the second miss
+    /// at 84 and read at 85; a write at 90 lost too, judged at 146 within
+    /// the window, is asked from 151 on, by 159, for its own slot (red: the second miss
     /// dropped as the account was asked lately).
     #[test]
     fn a_second_miss_within_the_window_is_read_once_it_passed() {
@@ -719,14 +756,14 @@ mod tests {
         lost.read(&key(1), 85, 84, &mut r);
         assert_eq!(lost.backlog(), 0);
         lost.expect(key(1), 90, &mut r);
-        lost.judge(154, &store, &mut r);
+        lost.judge(146, &store, &mut r);
         assert_eq!(r.lost_missed, 2);
         assert!(
-            lost.next(158, &store, 100, &mut r).is_empty(),
+            lost.next(150, &store, 100, &mut r).is_empty(),
             "not within the window"
         );
-        assert_eq!(lost.next(159, &store, 100, &mut r), [key(1)]);
-        lost.read(&key(1), 160, 159, &mut r);
+        assert_eq!(lost.next(151, &store, 100, &mut r), [key(1)]);
+        lost.read(&key(1), 160, 151, &mut r);
         assert_eq!((lost.backlog(), r.lost_read), (0, 2));
     }
 }

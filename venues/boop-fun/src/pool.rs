@@ -286,6 +286,14 @@ impl Pool for BoopPool {
         *input == self.base.mint
     }
 
+    /// A buy that comes to fill the curve takes part of its input, and the
+    /// program scales the minimum down with it: whole when it was built, it
+    /// can land on a curve others bought of, and pay less than its minimum.
+    /// A sale is held to its own.
+    fn requires_swap_program(&self, input: &Address, _mode: Mode) -> bool {
+        *input == self.quote.mint
+    }
+
     /// The program's config, for its pause.
     fn reads(&self, _input: &Address, _walk: Walk, _accounts: &dyn Accounts) -> Vec<Address> {
         vec![CONFIG]

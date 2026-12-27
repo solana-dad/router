@@ -1429,3 +1429,40 @@ fn a_pairs_min_profit_and_a_quote_with_its_wallet_are_read() {
     let ask = quote_and_build(paid).expect("a fee paid to its wallet");
     assert_eq!(ask.pair().and_then(|q| q.fee).map(|f| f.bps), Some(50));
 }
+
+/// **A pair's fee on the output, paid to another wallet, is refused as the
+/// request is read**: no route takes it, whatever a search finds. On the
+/// input, or for the wallet that signs, the pair is read; and so is the
+/// recipient of a pair that takes no fee.
+#[test]
+fn a_fee_on_another_wallets_output_is_refused_before_a_search() {
+    let pair = |fee: Value| {
+        let mut body = json!({
+            "userPublicKey": WALLET, "inputMint": COIN, "outputMint": SOL,
+            "amount": "1000000000", "feeAccount": FEE_WALLET,
+            "destinationTokenAccount": FEE_WALLET,
+        });
+        (body.as_object_mut().unwrap()).extend(fee.as_object().unwrap().clone());
+        body
+    };
+    for fee in [
+        json!({"feeBps": 50, "feeOnInput": false}),
+        // On the output by default: the input is a coin.
+        json!({"feeBps": 50}),
+    ] {
+        let refused = read(pair(fee.clone())).unwrap_err();
+        assert_eq!(refused.code, Code::PlatformFee, "{fee}");
+        assert!(
+            refused.detail.contains("another wallet"),
+            "{}",
+            refused.detail
+        );
+    }
+    for read_as_ever in [
+        json!({"feeBps": 50, "feeOnInput": true}),
+        json!({"feeBps": 50, "destinationTokenAccount": WALLET}),
+        json!({"feeBps": 0}),
+    ] {
+        read(pair(read_as_ever.clone())).unwrap_or_else(|why| panic!("{read_as_ever}: {why:?}"));
+    }
+}

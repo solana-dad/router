@@ -235,7 +235,7 @@ impl OpenPool {
 
 impl Pool for OpenPool {
     /// A deposit whose fee is shared with its referrer has no least output.
-    fn requires_swap_program(&self) -> bool {
+    fn requires_swap_program(&self, _input: &Address, _mode: Mode) -> bool {
         self.refers()
     }
 
