@@ -88,8 +88,8 @@ static INFO: Info = Info {
     label: "Perena Star V2",
     aliases: &[],
     program: PROGRAM,
-    // The length of its program-data account.
-    image: Image::Upgradeable(2_133_833),
+    // The length of its program-data account on the last build.
+    image: Image::Upgradeable(1_501_421),
     also_loads: &[],
     kind: Kind::Vaults,
     // The program pins no output: nothing to invert.
@@ -114,11 +114,20 @@ static INFO: Info = Info {
             len: Some(Tranches::LEN),
         },
     ],
-    proved: &[ProgramBuild::new(
-        PROGRAM,
-        "1a00869f937734887774aa3bf5bb3a17f5b78cc1be15c03506c82426da04ee6d",
-        476_035_109,
-    )],
+    // The build before is held too: a router may read a copy of the chain
+    // that has it still.
+    proved: &[
+        ProgramBuild::new(
+            PROGRAM,
+            "00cfea3f917055b0f8a08e63767b0fcd0d62591825b3ffb0872a8f3da7973db1",
+            486_624_278,
+        ),
+        ProgramBuild::new(
+            PROGRAM,
+            "1a00869f937734887774aa3bf5bb3a17f5b78cc1be15c03506c82426da04ee6d",
+            476_035_109,
+        ),
+    ],
     words: dad_venue::Words::OF_ITS_KIND,
 };
 

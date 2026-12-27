@@ -189,6 +189,11 @@ follow [semantic versioning](https://semver.org/).
   on the build before it (`ea4e6581…`). The new one pays the same to the
   atom and burns fewer compute units; the leg's numbers stay as they were.
   The program's image is 1,270,541 bytes.
+- `venues/bankineco` is proved on the build its program deployed at slot
+  486,624,278 (`00cfea3f…`), its cases recorded again on it, and still
+  on the build before it (`1a00869f…`). The new one pays the same to the
+  atom and burns fewer compute units; the leg's numbers stay as they were.
+  The program's image is 1,501,421 bytes.
 - `venues/meteora-damm-v2` prices a swap that gives token b inside a pool's
   rate limiter's window, which had no quote: the build of slot 484,841,442
   charges it the base fee, whatever its size. `DammV2Pool::fee_numerator`

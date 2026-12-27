@@ -1028,16 +1028,18 @@ Also proved: every account a swap reads and names; another wallet named to recei
 
 Not proved: the shares of a tranche, which are other mints; what a vault has lent or invested (`no_depth` past what it holds). No exact output (no instruction). No trade decoder.
 
+The cases were recorded again on the build below, deployed at slot 486,624,278, which pays the same to the atom as the one before it and burns up to 2,998 compute units less a swap. The chain had the first three vaults halted by their circuit breakers: their files keep it, and the proofs read that one byte off (`read-as`).
+
 | Case | Slot | What it holds |
 |---|---:|---|
-| `bankineco-usd-star` | 484,440,035 | 7,236,287.43 shares of USD*, two tranches beside them, 43,288.73 USDC held |
-| `bankineco-susd-fr` | 484,440,105 | 4,566,459.15 shares, 20,861.97 USDC held |
-| `bankineco-perena-credit` | 484,440,204 | 5,801,959.60 shares, 83.55 USDC held |
-| `bankineco-coalesce-credit` | 484,440,274 | 15 shares, 14.50 USDC held |
+| `bankineco-usd-star` | 486,646,065 | 7,046,847.45 shares of USD*, two tranches beside them, 324,481.45 USDC held |
+| `bankineco-susd-fr` | 486,646,008 | 4,566,534.40 shares, 20,938.94 USDC held |
+| `bankineco-perena-credit` | 486,645,946 | 5,306,450.98 shares, 179.03 USDC held |
+| `bankineco-coalesce-credit` | 486,632,667 | 15 shares, 14.50 USDC held |
 
 | Program | Deployed at slot | SHA-256 of the executable |
 |---|---:|---|
-| Perena Star V2 | 476,035,109 | `1a00869f937734887774aa3bf5bb3a17f5b78cc1be15c03506c82426da04ee6d` |
+| Perena Star V2 | 486,624,278 | `00cfea3f917055b0f8a08e63767b0fcd0d62591825b3ffb0872a8f3da7973db1` |
 
 ### Sanctum SOLS
 
@@ -1429,11 +1431,15 @@ rent     <lamports a byte>
 account  <address> <owner> <lamports>
 absent   <address>
 program  <address> <loader> <deployed slot> <image bytes> <executable bytes> <sha256>
+read-as  <address> <offset> <byte the chain had> <byte the proofs read>
 ```
 
 `case.txt` names every account and program; `accounts/<address>.bin` holds
 each account's data. `absent` is an address asked for at the slot and not
-on chain. A program is named by the SHA-256 of its executable. Every case
+on chain. A program is named by the SHA-256 of its executable. `read-as`
+is written by hand after a recording, where the chain had a switch of the
+pool's off (a breaker) and the proofs need it on: the file keeps the
+chain's byte, and the proofs read the other. Every case
 also runs the token programs the chain had at its slot:
 
 | Program | Deployed at slot | SHA-256 of the executable |
