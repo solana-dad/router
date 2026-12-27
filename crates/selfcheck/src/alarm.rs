@@ -8,7 +8,8 @@
 //! an account being fetched ([`Outcome::Fetching`]) or of a pool its own
 //! account says stopped ([`Outcome::Stopped`]: nobody trades it now, and a
 //! curve a buy completes is looked at in the trades of its last slots
-//! once it is), are kept for each venue, the last [`WINDOW`]:
+//! once it is) or of one their own transaction left with nothing
+//! ([`Outcome::Emptied`]: there is nothing to quote), are kept for each venue, the last [`WINDOW`]:
 //!
 //! - **`unroutable:<venue>`**: more than one in a hundred of them is a
 //!   trade the router cannot route ([`Venues::unroutable`]), that is more
@@ -200,7 +201,7 @@ impl Venues {
         *v.sampled.entry(outcome.label()).or_default() += 1;
         if matches!(
             outcome,
-            Outcome::Forgotten | Outcome::Fetching | Outcome::Stopped
+            Outcome::Forgotten | Outcome::Fetching | Outcome::Stopped | Outcome::Emptied
         ) {
             return;
         }
@@ -319,9 +320,8 @@ mod tests {
 
     /// **The alarm is more than one in a hundred of the last thousand of
     /// the sample**: ten unroutable is not, eleven is; the forgotten, the
-    /// fetching, the stopped and the trades out of the sample are counted
-    /// and kept apart; a
-    /// thousand routable trades after them put it out.
+    /// fetching, the stopped, the emptied and the trades out of the sample
+    /// are counted and kept apart; a thousand routable trades after them put it out.
     #[test]
     fn the_alarm_is_more_than_one_in_a_hundred_of_the_last_thousand() {
         let mut v = Venues::new(2);
@@ -332,11 +332,12 @@ mod tests {
             v.looked(0, deep(Outcome::Forgotten), true);
             v.looked(0, deep(Outcome::Fetching), true);
             v.looked(0, deep(Outcome::Stopped), true);
+            v.looked(0, deep(Outcome::Emptied), true);
             v.looked(0, deep(Outcome::Missing), false);
         }
         assert!(
             !v.unroutable(0),
-            "ten, and the forgotten, fetching and stopped apart"
+            "ten, and the forgotten, fetching, stopped and emptied apart"
         );
         v.looked(0, deep(Outcome::Refused("refused:degenerate")), true);
         assert!(v.unroutable(0));
@@ -348,6 +349,7 @@ mod tests {
         let counted = &v.venue(0).unwrap().sampled;
         assert_eq!(counted.get("forgotten"), Some(&500));
         assert_eq!(counted.get("stopped"), Some(&500));
+        assert_eq!(counted.get("emptied"), Some(&500));
         assert_eq!(counted.get("missing"), None, "out of the sample");
         v.looked(
             0,

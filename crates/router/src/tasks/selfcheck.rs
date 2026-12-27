@@ -28,8 +28,9 @@
 //!
 //! - `unroutable:<venue>`: more than ten of the venue's last thousand
 //!   trades of the sample are on pools the router cannot route (the
-//!   forgotten apart, which a request reads again, and the stopped, which
-//!   nobody trades); the detail says how many, of what;
+//!   forgotten apart, which a request reads again, the stopped, which
+//!   nobody trades, and those whose own transaction left the pool with
+//!   nothing); the detail says how many, of what;
 //! - `selfcheck_blind:<venue>`: the feed writes the venue's pools and no
 //!   trade of it has reached the check for 1,024 slots, nor in the 64
 //!   slots of the head since (not said while `selfcheck_off` is);

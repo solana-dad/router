@@ -484,6 +484,11 @@ follow [semantic versioning](https://semver.org/).
 
 ### Self-check
 
+- A trade that emptied its pool, liquidity taken out in the same
+  transaction, is counted `emptied` in `selfcheck_trades_total`, no longer
+  `unroutable`: the pool answers `no_depth` because nothing is left in it.
+  Any other refusal, and a `no_depth` with a vault that holds, stays
+  `unroutable` and counts toward the alarm.
 - A `swap2` of Meteora DAMM v2 or DBC that may fill in part is judged on the
   input it took, and not at all where it emptied the pool before the amount
   it named (`short`). Held to the least input that pays what came out, a
