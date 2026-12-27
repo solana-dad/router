@@ -83,7 +83,7 @@ static INFO: Info = Info {
     aliases: &[],
     program: PROGRAM,
     // The length of its program-data account.
-    image: Image::Upgradeable(1_100_736),
+    image: Image::Upgradeable(1_116_136),
     also_loads: &[],
     kind: Kind::Curve,
     inverse: Inverse::Closed,
@@ -107,10 +107,12 @@ static INFO: Info = Info {
             len: None,
         },
     ],
+    // Deployed first at slot 329,553,166, and the same executable again, in a
+    // longer account, at this one.
     proved: &[ProgramBuild::new(
         PROGRAM,
         "177325c4ccc46e85c4584a10d6c7a7d15fd83d9f5949bbe554e45570227e8775",
-        329_553_166,
+        486_673_403,
     )],
     // Each pool keeps its own reserves: two routes through two pools are
     // priced apart, as pools of vaults are.

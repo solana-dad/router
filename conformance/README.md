@@ -1007,18 +1007,20 @@ Also proved: every account a swap reads and names; another wallet paid, another 
 
 Not proved: a coin whose rate is not one (`unsupported`; every pool of one is paused). No trade decoder.
 
+The program was deployed again at slot 486,673,403, the same executable in a longer account, and the cases were recorded again. The chain had every pool but USDC/wM paused: their files keep it, and the proofs read that one byte as it was before (`read-as`).
+
 | Case | Slot | What it holds |
 |---|---:|---|
-| `perena-usdc-usdg` | 484,439,671 | 3,982.77 USDC against 3,861.72 USDG of Token-2022 |
-| `perena-usdc-fdusd` | 484,439,740 | 534.95 USDC against 1,147.74 FDUSD |
-| `perena-usdc-moveusd` | 484,439,807 | 3.00 USDC against 194.47 MOVEUSD |
-| `perena-usdc-wm` | 484,439,875 | 0.05 USDC against 0.05 wM of Token-2022 |
-| `perena-usdc-ausd` | 484,439,966 | 11.83 USDC against 7,482.97 AUSD |
-| `perena-usdc-usdt-pyusd` | 484,578,069 | 114,000 USDC, 106,000 USDT and 49,000 PYUSD of Token-2022 |
+| `perena-usdc-usdg` | 486,675,874 | 3,990.59 USDC against 3,853.90 USDG of Token-2022 |
+| `perena-usdc-fdusd` | 486,675,746 | 512.53 USDC against 1,170.24 FDUSD |
+| `perena-usdc-moveusd` | 486,675,812 | 3.00 USDC against 194.47 MOVEUSD |
+| `perena-usdc-wm` | 486,675,502 | 0.05 USDC against 0.05 wM of Token-2022 |
+| `perena-usdc-ausd` | 486,675,679 | 11.83 USDC against 7,482.97 AUSD |
+| `perena-usdc-usdt-pyusd` | 486,675,945 | 114,000 USDC, 107,000 USDT and 50,000 PYUSD of Token-2022 |
 
 | Program | Deployed at slot | SHA-256 of the executable |
 |---|---:|---|
-| Perena Numeraire | 329,553,166 | `177325c4ccc46e85c4584a10d6c7a7d15fd83d9f5949bbe554e45570227e8775` |
+| Perena Numeraire | 486,673,403 | `177325c4ccc46e85c4584a10d6c7a7d15fd83d9f5949bbe554e45570227e8775` |
 
 ### Perena Star V2
 

@@ -1322,21 +1322,21 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
                 "perena",
                 Before::There,
                 (56, 112, 0, 0),
-                room(74_749, 300),
+                room(74_856, 301),
                 0
             ),
             (
                 "perena",
                 Before::Absent,
                 (56, 56, 56, 0),
-                room(78_468, 292),
+                room(79_076, 294),
                 0
             ),
             (
                 "perena",
                 Before::Lamports,
                 (56, 56, 0, 56),
-                room(79_084, 290),
+                room(79_907, 293),
                 0
             ),
             (
@@ -2340,7 +2340,7 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 56,
                 15_742,
                 none,
-                Some(58_674)
+                Some(59_282)
             ),
             (
                 "found, and absent",
@@ -2813,7 +2813,7 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 56,
                 18_823,
                 none,
-                Some(55_593)
+                Some(56_201)
             ),
             (
                 "found, and lamports",
@@ -3328,7 +3328,7 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 56,
                 2_811,
                 none,
-                Some(73_477)
+                Some(73_515)
             ),
             (
                 "absent, and lamports",
@@ -5278,7 +5278,7 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("orca-whirlpool", (79, 23), 503, 227, 2_216, 0),
             ("pancakeswap", (20, 14), 382, 48, 23_781, 0),
             ("penguin", (12, 0), 6, 0, 11_234, 0),
-            ("perena", (56, 32), 360, 26, 33_159, 0),
+            ("perena", (56, 32), 360, 26, 33_208, 0),
             ("pumpfun", (58, 58), 961, 32, 612, 0),
             ("pumpswap", (76, 62), 961, 32, 722, 0),
             ("raydium-clmm", (32, 14), 389, 55, 2_732, 0),
