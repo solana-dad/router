@@ -80,6 +80,10 @@
   {"name":"codes","type":"text","unit":"","about":"What makes it red, by commas."},
   {"name":"warnings","type":"text","unit":"","about":"What it warns of, by commas."}
  ]},
+ {"name":"turned_away","about":"Requests answered 503 that are no row of quotes: a router not ready, starting or with too much to do, a quote past its time. A row while there are new ones, four times a second at most.","columns":[
+  {"name":"code","type":"text","unit":"code","about":"Why: what the router was not ready for, where it was not."},
+  {"name":"requests","type":"u64","unit":"","about":"How many, since the row before: quotes, builds, and live quotes not priced again."}
+ ]},
  {"name":"holes","about":"Every stretch of the chain the feed did not bring, once it is repaired. Holes met during a repair are one with it.","columns":[
   {"name":"from_slot","type":"u64","unit":"slot","about":"The last whole slot before it."},
   {"name":"to_slot","type":"u64","unit":"slot","about":"The first slot after it."},

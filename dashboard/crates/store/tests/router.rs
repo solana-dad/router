@@ -140,6 +140,35 @@ async fn events_are_kept_once_losses_are_counted_and_a_stream_goes_on() {
 }
 
 #[tokio::test]
+async fn a_dashboard_that_comes_late_is_told_what_it_missed() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("a port");
+    let url = format!("http://{}", listener.local_addr().expect("an address"));
+    let store = Store::open(Limits::default()).expect("opens");
+    let name = "main".to_string();
+    tokio::spawn(Box::new(Router { name, url }).run(store.clone()));
+    let lost = || store.status().first().map_or(0, |router| router.lost);
+
+    // The router's oldest event is its ninth, then it is quiet.
+    let (mut socket, _) = taken(&listener).await;
+    let lines = "{\"n\":9,\"at\":1000,\"rows\":{}}\n{\"beat\":{\"n\":9,\"at\":2000}}\n";
+    socket.write_all(lines.as_bytes()).await.expect("written");
+    until(|| lost() == 8).await;
+    drop(socket);
+
+    // It comes back at the next: nothing is missed, and nothing said twice.
+    let (mut socket, path) = taken(&listener).await;
+    assert_eq!(path, "/events?after=a:9");
+    let lines = "{\"n\":10,\"at\":3000,\"rows\":{}}\n{\"lost\":{\"from\":11,\"to\":12}}\n";
+    socket.write_all(lines.as_bytes()).await.expect("written");
+    until(|| lost() == 10).await;
+    let losses = ask("select from_event, to_event from losses order by 1");
+    assert_eq!(
+        rows(&store.query(&losses).await.expect("answers")),
+        [["1", "8"], ["11", "12"]]
+    );
+}
+
+#[tokio::test]
 async fn a_query_reads_the_tables_and_nothing_else() {
     let store = Store::open(Limits::default()).expect("opens");
     for sql in [

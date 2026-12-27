@@ -106,6 +106,31 @@ fn a_reader_is_told_what_the_router_is_and_did() {
     assert_eq!(rows["runs"][0]["venues"], venues.len());
 }
 
+/// **What is refused with no search is said too**: a router not ready keeps
+/// no record of a request, and its events say how many it turned away.
+#[test]
+fn a_reader_is_told_what_was_turned_away() {
+    let env = [("DAD_ROUTER_LISTEN_EVENTS", "127.0.0.1:0")];
+    let s = start(kit(), Vec::new(), &env, None, false);
+    assert!(until(|| get(s.api, "/ready").1.contains("\"memory\"")));
+    let path = format!("/quote?inputMint={SOL}&outputMint={}&amount=1", coin("one"));
+    for _ in 0..3 {
+        assert_eq!(get(s.api, &path).0, 503);
+    }
+    let turned = || {
+        let (_, rows) = read(events_port(&s), &["turned_away"]);
+        rows["turned_away"].clone()
+    };
+    let all = |rows: &[Value]| -> Option<u64> { rows.iter().map(|r| r["requests"].as_u64()).sum() };
+    assert!(until(|| all(&turned()) == Some(3)), "{:?}", turned());
+    let codes = get(s.api, &path).1;
+    let first = serde_json::from_str::<Value>(&codes).expect("reads")["codes"][0].clone();
+    let first = first.as_str().expect("a code");
+    let said = turned();
+    let said = said[0]["code"].as_str().expect("a code");
+    assert_eq!(first.split(':').next(), Some(said));
+}
+
 /// **No quote waits for a reader that stopped**: one that asked for the
 /// events and reads none of them, and every quote is answered.
 #[test]

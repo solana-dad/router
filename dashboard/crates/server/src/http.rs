@@ -23,6 +23,7 @@ use tokio::sync::{mpsc, OwnedSemaphorePermit, Semaphore};
 use tokio::time::timeout;
 
 use crate::boards::{Boards, Listed};
+use crate::live::Live;
 use crate::worker::{Workers, Written};
 use crate::write::Format;
 use crate::{Settings, Site};
@@ -63,6 +64,7 @@ struct Held {
     /// The KiB of the queries that open pages keep, a sixteenth of the
     /// memory.
     kept: Arc<Semaphore>,
+    live: Live,
 }
 
 impl App {
@@ -77,6 +79,7 @@ impl App {
             places: Semaphore::new(WAIT),
             pages: Arc::new(Semaphore::new(PAGES)),
             kept: Arc::new(Semaphore::new(settings.memory >> 14)),
+            live: Live::default(),
         }))
     }
 
@@ -95,16 +98,27 @@ impl App {
         self.0.kept.clone().try_acquire_many_owned(kib).ok()
     }
 
-    /// Runs `ask` for the viewer whose turn `one` is, its answer written
-    /// after `head`.
+    pub fn live(&self) -> &Live {
+        &self.0.live
+    }
+
+    /// The most cores a query takes.
+    pub fn cores(&self) -> u32 {
+        u32::try_from(self.0.workers.cores).unwrap_or(u32::MAX)
+    }
+
+    /// The room of a copy of an answer of `bytes`.
+    pub async fn room(&self, bytes: usize) -> Result<OwnedSemaphorePermit, String> {
+        self.0.workers.room(bytes).await
+    }
+
+    /// Runs `ask`, its answer written after `head`.
     pub async fn answer(
         &self,
-        one: &Semaphore,
         ask: &Ask,
         format: Format,
         head: Vec<u8>,
     ) -> Result<Written, String> {
-        let _one = one.acquire().await.map_err(|e| e.to_string())?;
         let Held { store, workers, .. } = &*self.0;
         workers.answer(store, ask, format, head).await
     }
@@ -288,10 +302,12 @@ async fn address(State(app): State<App>, Query(asked): Query<Address>) -> Respon
 }
 
 async fn answered(app: &App, ask: &Ask, format: Format) -> Response {
+    let one = app.0.one.acquire().await;
     let written = match few(ask) {
-        Ok(()) => app.answer(&app.0.one, ask, format, Vec::new()).await,
+        Ok(()) => app.answer(ask, format, Vec::new()).await,
         Err(why) => Err(why),
     };
+    drop(one);
     let written = match written {
         Ok(written) => written,
         Err(why) => return (StatusCode::BAD_REQUEST, why).into_response(),

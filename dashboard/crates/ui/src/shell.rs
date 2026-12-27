@@ -17,7 +17,7 @@ use web_sys::{Element, Event, HtmlInputElement, Node};
 
 use crate::address::{Asked, At};
 use crate::board::{BoardPage, Shared};
-use crate::live::Open;
+use crate::live::{is_shown, Open};
 use crate::Site;
 
 /// Between two looks at how the routers do.
@@ -87,7 +87,8 @@ pub(crate) async fn ask<T: serde::de::DeserializeOwned>(path: &str) -> Result<T,
 fn keep_names(site: Shared, named: Trigger) -> Open {
     let ask = Ask {
         sql: "select mint, symbol, name from tokens where symbol is not null \
-              union all select venue, max(label), '' from venues group by venue"
+              union all select venue, max(label), '' from venues \
+              where at > (select max(at) from venues) - interval '1 hour' group by venue"
             .to_string(),
         range: Range::default(),
         points: 1,
@@ -175,6 +176,9 @@ pub(crate) fn shell(site: Rc<Site>) -> impl IntoView {
     });
     spawn_local(async move {
         loop {
+            while !is_shown() {
+                gloo_timers::future::TimeoutFuture::new(STATUS_MS).await;
+            }
             match ask::<Vec<Status>>("api/status").await {
                 Ok(now) => {
                     if crate::table::routers(now.len()) {

@@ -694,9 +694,12 @@ follow [semantic versioning](https://semver.org/).
   it: each quote with its steps and the pools that did not price, each
   build, each trade the self-check judged and what it said of the router's
   quote, readiness, the holes of the feed once repaired, the venues, the
-  build each of their programs runs, the metrics that moved. The buffer
-  holds 8 MiB, a part of the ledger; a slow reader loses events and is told
-  which, and no quote waits for it. `Observer::recorded` tells a build of
+  build each of their programs runs, the metrics that moved, and how many
+  requests were answered 503 with no quote's record (`turned_away`): with
+  the quotes alone, an outage read as a quiet hour. The buffer holds 8 MiB,
+  a part of the ledger; a slow reader loses events and is told which, and no
+  quote waits for it. A reader is written to ten times a second at most.
+  `Observer::recorded` tells a build of
   the record of every quote, a live one's too, `Observer::built` of every
   build and `Observer::judged` of every trade looked at; `Observer::quoted`
   is told what it was. `Parts::build` names the build in what is streamed.
@@ -708,7 +711,10 @@ follow [semantic versioning](https://semver.org/).
   `listen.events` or several, keeps the rows in Parquet files, answers SQL
   over them, and shows them live in the browser on boards anyone may change,
   save and hand to others. Six come with it: monitoring, quotes and routes,
-  venues, trades, pools, memory and feed.
+  venues, trades, pools, memory and feed. An open board is to cost the
+  router beside it nothing: what several pages ask alike is asked once, again
+  only when there is something new, not at all for a page that is hidden,
+  and all that is asked again takes a tenth of a core.
 - `bound_near:<part>` is warned only where the bound is a limit: the state
   tier's, and a fixed part's that holds work (a queue, the cold path's
   flights, the log's ring). A memo sits at its share by design, and so do

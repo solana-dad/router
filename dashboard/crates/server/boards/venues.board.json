@@ -10,7 +10,7 @@
   {
    "name": "router",
    "label": "Router",
-   "query": "select distinct router from runs order by 1",
+   "query": "select distinct router from runs where at between least($from, $to - interval '6 minutes') and $to order by 1",
    "value": null
   }
  ],

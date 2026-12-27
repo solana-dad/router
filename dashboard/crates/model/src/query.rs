@@ -63,6 +63,12 @@ impl Ask {
         let step = step.unwrap_or(STEPS_MS[STEPS_MS.len() - 1]);
         (from - from.rem_euclid(step as i64), to, step)
     }
+
+    /// The step of its `$step` in milliseconds, where it says one.
+    pub fn step_ms(&self, now_ms: i64) -> Option<u64> {
+        let says = self.sql.contains("$step");
+        says.then(|| self.times(now_ms).2)
+    }
 }
 
 /// What the browser says on `/api/live`, as text.

@@ -5,7 +5,7 @@
 use super::{column, Table};
 
 /// **Every table there is.**
-pub const TABLES: [Table; 11] = [
+pub const TABLES: [Table; 12] = [
 Table { name: "quotes", about: "Every quote the router answered, served or refused.", columns: &[
 column("quote_id", "text", "id", "The quoteId of the answer."),
 column("kind", "text", "", "quote: a request; build: the quote of a build; stream: a live quote priced again."),
@@ -86,6 +86,10 @@ Table { name: "readiness", about: "The router's verdict on itself, a row each ti
 column("ready", "bool", "", "Whether it answers quotes."),
 column("codes", "text", "", "What makes it red, by commas."),
 column("warnings", "text", "", "What it warns of, by commas."),
+]},
+Table { name: "turned_away", about: "Requests answered 503 that are no row of quotes: a router not ready, starting or with too much to do, a quote past its time. A row while there are new ones, four times a second at most.", columns: &[
+column("code", "text", "code", "Why: what the router was not ready for, where it was not."),
+column("requests", "u64", "", "How many, since the row before: quotes, builds, and live quotes not priced again."),
 ]},
 Table { name: "holes", about: "Every stretch of the chain the feed did not bring, once it is repaired. Holes met during a repair are one with it.", columns: &[
 column("from_slot", "u64", "slot", "The last whole slot before it."),

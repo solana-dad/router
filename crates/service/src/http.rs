@@ -65,6 +65,8 @@ pub struct Surface {
     build_declines: Family<Counter>,
     builds: Counter,
     overloaded: Counter,
+    /// Answered 503 before the router had started.
+    early: Counter,
     deadlines: Family<Counter>,
     quote_latency: Histogram,
     build_latency: Histogram,
@@ -121,6 +123,7 @@ impl Surface {
             build_declines: family("reason"),
             builds: Counter::new(),
             overloaded: Counter::new(),
+            early: Counter::new(),
             deadlines: Family::new("path", &TIMED, Counter::new)
                 .unwrap_or_else(|_| unreachable!("two values, a valid key")),
             quote_latency: Histogram::new(&LATENCY_US)
@@ -152,6 +155,18 @@ impl Surface {
             return None;
         }
         Some(Held(self))
+    }
+
+    /// **The requests refused with no quote's record**, since the start, by
+    /// the code they were refused with: what no row of `quotes` says.
+    pub(crate) fn unrecorded(&self) -> [(Code, u64); 3] {
+        // A build past its own may have the record of its quote.
+        let late = self.deadlines.get("quote").map_or(0, Counter::get);
+        [
+            (Code::StoreCold, self.early.get()),
+            (Code::Overloaded, self.overloaded.get()),
+            (Code::RequestDeadline, late),
+        ]
     }
 
     /// Reports the surface's series: `declines_total{reason}`,
@@ -359,7 +374,8 @@ fn reply(refused: &Refused, dialect: &dyn Dialect, id: Option<u64>) -> Answer {
 
 /// 503 `not_ready` before the router has started: its sources are being
 /// reached.
-fn starting() -> Refused {
+pub(crate) fn starting(ops: &Ops) -> Refused {
+    ops.surface().early.inc();
     Refused::not_ready(vec![dad_api::Said {
         code: Code::StoreCold,
         name: None,
@@ -431,7 +447,7 @@ async fn quote(
     // Read as a quote request: counted, whatever its answer.
     ops.surface().quote_counted();
     let Some(router) = router else {
-        return refusal(path, &starting(), &English, None, begun);
+        return refusal(path, &starting(ops), &English, None, begun);
     };
     if names_wallet(request) {
         return Box::pin(quote_and_build(
@@ -549,7 +565,7 @@ async fn build(
         Err(refused) => return refusal(path, &refused, dialect(router.as_deref()), None, begun),
     };
     let Some(router) = router else {
-        return refusal(path, &starting(), &English, None, begun);
+        return refusal(path, &starting(ops), &English, None, begun);
     };
     let dialect = router.dialect();
     let id = router.next_quote_id();

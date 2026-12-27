@@ -79,6 +79,10 @@ pub const READERS: usize = 8;
 /// The most bytes of lines a reader is handed at a time.
 const HANDED: usize = 256 << 10;
 
+/// What comes within this goes to a reader in one write: a write an event
+/// is a wake of both programs, hundreds of times a second.
+const GATHERS: Duration = Duration::from_millis(100);
+
 /// The time it has to take them: one that stopped does not keep the place
 /// of another.
 const TAKES: Duration = Duration::from_secs(30);
@@ -618,6 +622,9 @@ async fn answer(mut stream: TcpStream, events: &Events) -> std::io::Result<()> {
     out.push_str(&events.hello());
     loop {
         tokio::time::timeout(TAKES, stream.write_all(out.as_bytes())).await??;
+        if out.len() < HANDED {
+            tokio::time::sleep(GATHERS).await;
+        }
         out.clear();
         // Asked to be told before it looks, so that no event falls between.
         let news = events.0.news.notified();

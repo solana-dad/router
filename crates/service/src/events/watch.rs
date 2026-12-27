@@ -3,12 +3,13 @@
 //! hook of the router's says these; one task reads them now and then, as a
 //! scrape and `/ready` do, and says what changed.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write as _;
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::sync::Arc;
 use std::time::Duration;
 
+use dad_api::Code;
 use dad_metrics::{Histogram, Report};
 use dad_router::Router;
 
@@ -33,6 +34,10 @@ const SERIES_BYTES: u64 = 32;
 #[derive(Default)]
 struct Said {
     ready: Option<(bool, Vec<String>, Vec<String>)>,
+    /// What the router was last not ready for.
+    red: String,
+    /// The requests refused with no record, by code.
+    away: BTreeMap<&'static str, u64>,
     holes: u64,
     venues: Vec<String>,
     programs: Vec<String>,
@@ -50,11 +55,14 @@ pub async fn watch(ops: Arc<Ops>, events: Events, halt: Halt) {
         if turn.is_multiple_of(turns(AGAIN)) {
             said = Said {
                 holes: said.holes,
+                red: said.red,
+                away: said.away,
                 ..Said::default()
             };
             events.run();
         }
         events.ready(&ops, &mut said);
+        events.turned_away(&ops, &mut said);
         if let Some(router) = ops.router() {
             events.hole(&router, &mut said);
             // At once when it has started, then by the turn.
@@ -110,6 +118,36 @@ impl Events {
         }
         self.put(&rows_of("readiness", &[row.end()]));
         said.ready = Some(now);
+    }
+
+    /// What was refused with no record since the last look.
+    fn turned_away(&self, ops: &Ops, said: &mut Said) {
+        if let Some((false, codes, _)) = &said.ready {
+            let red = codes
+                .first()
+                .map_or("", |c| c.split(':').next().unwrap_or(c));
+            said.red = red.to_string();
+        }
+        let mut now: Vec<(&str, u64)> = Vec::new();
+        for (code, requests) in ops.surface().unrecorded() {
+            now.push((code.code(), requests));
+        }
+        let (not_ready, behind) = ops.router().map_or((0, 0), |r| r.unrecorded());
+        now.extend([("not_ready", not_ready), (Code::LogBehind.code(), behind)]);
+        let mut rows = Vec::new();
+        for (code, requests) in now {
+            let before = said.away.insert(code, requests).unwrap_or(0);
+            if requests > before {
+                let mut row = Row::new();
+                let known = code != "not_ready" || said.red.is_empty();
+                row.word("code", if known { code } else { &said.red });
+                row.number("requests", requests - before);
+                rows.push(row.end());
+            }
+        }
+        if !rows.is_empty() {
+            self.put(&rows_of("turned_away", &rows));
+        }
     }
 
     fn hole(&self, router: &Router, said: &mut Said) {

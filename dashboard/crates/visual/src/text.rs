@@ -75,7 +75,20 @@ fn duration(us: f64) -> String {
         v if v < 1e4 => format!("{:.2} ms", us / 1e3),
         v if v < 1e6 => format!("{:.0} ms", us / 1e3),
         v if v < 6e7 => format!("{:.1} s", us / 1e6),
-        _ => format!("{:.0} min", us / 6e7),
+        v => {
+            // Two units, the second where it says something: two moments of
+            // an axis do not read the same.
+            let whole = (v / 1e6).round() as u64;
+            let (of, big, small) = match whole < 3_600 {
+                true => ((whole / 60, whole % 60), "min", "s"),
+                false => ((whole / 3_600, whole % 3_600 / 60), "h", "min"),
+            };
+            let sign = if us < 0.0 { "-" } else { "" };
+            match of {
+                (n, 0) => format!("{sign}{n} {big}"),
+                (n, rest) => format!("{sign}{n} {big} {rest} {small}"),
+            }
+        }
     }
 }
 
@@ -180,6 +193,9 @@ mod tests {
         assert_eq!(brief(2_500_000_000.0, "atoms"), "2.5B");
         assert_eq!(brief(250_000.0, ""), "250,000");
         assert_eq!(brief(2_000_000.0, "us"), "2 s");
+        assert_eq!(brief(60_000.0, "ms"), "1 min");
+        assert_eq!(brief(80_000.0, "ms"), "1 min 20 s");
+        assert_eq!(round(5_400_000.0, "ms"), "1 h 30 min");
         assert_eq!(brief(102_400.0, "bytes"), "100 KiB");
         assert_eq!(brief(1_310_720.0, "bytes"), "1.25 MiB");
         assert_eq!(brief(0.0, "bytes"), "0 B");

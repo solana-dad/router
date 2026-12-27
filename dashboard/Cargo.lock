@@ -925,9 +925,11 @@ dependencies = [
  "dash-server",
  "dash-site",
  "dash-store",
+ "futures-util",
  "reqwest",
  "serde_json",
  "tokio",
+ "tokio-tungstenite",
 ]
 
 [[package]]
