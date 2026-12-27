@@ -25,7 +25,8 @@ use crate::INFO;
 /// measured on every recorded vault at every size, 33,022 units, besides
 /// the program's search for four token accounts (the vault's, the fee
 /// vault's, the trader's two): 1,500 for each address it tries beyond the
-/// first, as measured on sixty wallets.
+/// first, as measured on sixty wallets. Measured on the build of slot
+/// 476,035,109; the one of 486,624,278 burns less, 30,061 at most.
 const COMPUTE_UNITS: u32 = 40_000;
 const COMPUTE_UNITS_A_TRY: u32 = 1_800;
 

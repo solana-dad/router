@@ -665,21 +665,21 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
                 "bankineco",
                 Before::There,
                 (16, 32, 0, 0),
-                room(16_921, 287),
+                room(26_563, 324),
                 0
             ),
             (
                 "bankineco",
                 Before::Absent,
                 (16, 16, 16, 0),
-                room(18_659, 267),
+                room(28_303, 305),
                 0
             ),
             (
                 "bankineco",
                 Before::Lamports,
                 (16, 16, 0, 16),
-                room(19_275, 262),
+                room(28_919, 300),
                 0
             ),
             (
@@ -2125,7 +2125,7 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 16,
                 13_349,
                 none,
-                Some(3_337)
+                Some(6_152)
             ),
             (
                 "found, and absent",
@@ -2556,7 +2556,7 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 16,
                 16_430,
                 none,
-                Some(256)
+                Some(3_071)
             ),
             (
                 "found, and lamports",
@@ -3071,7 +3071,7 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 16,
                 2_814,
                 none,
-                Some(15_578)
+                Some(18_417)
             ),
             (
                 "absent, and lamports",
@@ -5147,7 +5147,7 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("add-decimals", 53, 0),
             ("aldrin", 53, 0),
             ("archer", 12, 0),
-            ("bankineco", 15, 0),
+            ("bankineco", 14, 0),
             ("bonkswap", 26, 0),
             ("boop-fun", 13, 13),
             ("byreal", 28, 0),
@@ -5245,7 +5245,7 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("add-decimals", (16, 0), 115, 106, 2_834, 0),
             ("aldrin", (16, 0), 112, 106, 12_217, 0),
             ("archer", (4, 0), 30, 24, 14_852, 0),
-            ("bankineco", (16, 12), 210, 28, 7_024, 0),
+            ("bankineco", (16, 12), 208, 26, 9_865, 0),
             ("bonkswap", (12, 0), 58, 52, 251, 0),
             ("boop-fun", (14, 0), 20, 13, 1_133, 0),
             ("byreal", (16, 8), 382, 48, 15_231, 0),

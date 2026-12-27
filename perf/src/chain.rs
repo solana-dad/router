@@ -108,6 +108,23 @@ impl Chain {
                         },
                     );
                 }
+                // A byte the proofs read other than the chain had it
+                // (`conformance/src/case.rs`), which the bench holds.
+                ["read-as", address, offset, _, reads] => {
+                    let address = key(address)?;
+                    let offset = number(offset)? as usize;
+                    let reads = reads
+                        .parse::<u8>()
+                        .map_err(|_| format!("{}: `{reads}` is not a byte", at()))?;
+                    let account = held
+                        .get_mut(&address)
+                        .ok_or_else(|| format!("{}: {address} is not held", at()))?;
+                    let mut data = account.data.to_vec();
+                    *data
+                        .get_mut(offset)
+                        .ok_or_else(|| format!("{}: no byte {offset}", at()))? = reads;
+                    account.data = Arc::from(data);
+                }
                 // Not on chain: what every address the case does not hold
                 // is answered as. The slot is the clock's; the programs
                 // are not run.

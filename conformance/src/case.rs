@@ -14,11 +14,18 @@
 //! account  <address> <owner> <lamports>
 //! absent   <address>
 //! program  <address> <loader> <deployed slot> <image bytes> <executable bytes> <sha256>
+//! read-as  <address> <offset> <byte the chain had> <byte the proofs read>
 //! ```
 //!
 //! `absent` is an address that was asked for at the slot and is not on
 //! chain: a module is told so, where an address the case does not name is
 //! one nobody asked about.
+//!
+//! `read-as` is written by hand after a recording, where the chain had a
+//! switch of the pool's off and the proofs need it on: the account's file
+//! keeps the chain's byte, and what loads the case reads the other. The
+//! line says which byte it changes and from what, or the case does not
+//! load.
 //!
 //! A program's image is the account the chain keeps its code in, as long
 //! as the chain has it; its executable is the ELF inside, and what follows
@@ -278,6 +285,23 @@ impl Case {
                         return Err(format!("{}: {address} twice", at()));
                     }
                     absent.push(address);
+                }
+                ["read-as", address, offset, had, reads] => {
+                    let address = key(address)?;
+                    let byte = |word: &str| {
+                        word.parse::<u8>()
+                            .map_err(|_| format!("{}: `{word}` is not a byte", at()))
+                    };
+                    let (had, reads) = (byte(had)?, byte(reads)?);
+                    let offset = number(offset)? as usize;
+                    let there = accounts
+                        .get_mut(&address)
+                        .and_then(|account: &mut Recorded| account.data.get_mut(offset))
+                        .filter(|byte| **byte == had)
+                        .ok_or_else(|| {
+                            format!("{}: {address} has no {had} at byte {offset}", at())
+                        })?;
+                    *there = reads;
                 }
                 ["program", address, loader, deployed, image, len, hash] => {
                     let program = Program {

@@ -4051,7 +4051,7 @@ mod bankineco {
         ways: 8,
         answered: 783,
         refused: 0,
-        quoted: 568,
+        quoted: 573,
         pinned: 0,
         within_10_ppm: 8,
         within_100_ppm: 8,
@@ -5255,8 +5255,8 @@ mod guard {
         assert_eq!(
             all,
             Measures {
-                trades: 52_823,
-                measured: 52_468,
+                trades: 52_828,
+                measured: 52_473,
                 unmeasured: 355,
                 cut_across_a_mint_that_withholds: 277,
                 cut: 2_467,
@@ -5264,11 +5264,11 @@ mod guard {
                 most_read_as_a_number: 4_890,
                 least_read_now: 6_238,
                 forward_alone: 638,
-                backward_less: 4_968,
+                backward_less: 4_965,
                 decided_otherwise_backward: 1,
-                by_the_probe: 41_390,
-                not_by_the_probe: 11_078,
-                served: 37_303,
+                by_the_probe: 41_394,
+                not_by_the_probe: 11_079,
+                served: 37_308,
                 over_the_fee: 897,
                 over_the_impact: 14_268,
                 furthest_under: 8_292,
@@ -5279,7 +5279,7 @@ mod guard {
                 dust_not_by_the_probe: 7_642,
                 beaten: 757,
                 probes_beaten: 1_759,
-                at_the_answer: 3_268,
+                at_the_answer: 3_271,
             }
         );
         let per_way: Vec<_> = per_way
@@ -5295,7 +5295,7 @@ mod guard {
                 (("add-decimals-", "sale"), (198, 16, u64::MAX)),
                 (("aldrin-", "buy"), (0, 35, 1)),
                 (("aldrin-", "sale"), (0, 1, u64::MAX)),
-                (("bankineco-", "sale"), (22, 28, 1)),
+                (("bankineco-", "sale"), (25, 18, 1)),
                 (("boop-fun-", "buy"), (0, 144, 1)),
                 (("boop-fun-", "sale"), (0, 136, 1)),
                 (("dexlab-", "buy"), (0, 74, 1)),
