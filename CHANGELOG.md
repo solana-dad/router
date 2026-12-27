@@ -254,6 +254,9 @@ follow [semantic versioning](https://semver.org/).
 
 ### Quotes and builds
 
+- `/v1/swap` answers 400 `platform_fee` at once where a fee on the output
+  is asked and the recipient is another wallet. It searched first, and
+  could answer 422 `work_spent` for a request no route can serve.
 - PumpSwap says when a buy leaves an atom of its spend with the trader
   (`Pool::keeps_input`): its fees and net, each rounded, may come to one
   less than the spend, one spend in 2,000 to 10,000 by the pool's fees.
