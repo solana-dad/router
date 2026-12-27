@@ -33,6 +33,22 @@ use crate::route::{Assembly, Legs, Made, Outcome};
 use crate::{after, BuildShape, Declined, Form, PlannedStep, Request};
 use dad_token::pda::Atas;
 
+/// Whether the step pins its output in its venue's own instruction.
+fn pins(planned: &PlannedStep<'_>, req: &Request<'_>) -> bool {
+    let pool = planned.pool;
+    req.mode == Mode::ExactOut && pool.info().pins(&pool.pair(), &planned.step.input)
+}
+
+/// Whether the step may not be sent alone: its venue's instruction does not
+/// hold the output asked ([`dad_venue::Pool::requires_swap_program`]).
+pub(crate) fn needs_the_program(planned: &PlannedStep<'_>, req: &Request<'_>) -> bool {
+    let mode = match pins(planned, req) {
+        true => Mode::ExactOut,
+        false => Mode::ExactIn,
+    };
+    (planned.pool).requires_swap_program(&planned.step.input, mode)
+}
+
 /// **One step as its venue's instruction alone.**
 pub(crate) fn assemble(
     planned: &PlannedStep<'_>,
@@ -41,7 +57,7 @@ pub(crate) fn assemble(
     addresses: &mut Atas,
     shaping: bool,
 ) -> Result<(Assembly, Outcome), Declined> {
-    if planned.pool.requires_swap_program() {
+    if needs_the_program(planned, req) {
         return Err(Declined::Unbuildable(
             "the venue's own instruction cannot enforce the minimum output",
         ));
@@ -52,9 +68,7 @@ pub(crate) fn assemble(
         ));
     }
     let step = planned.step;
-    let pool = planned.pool;
-    let info = pool.info();
-    let pins = req.mode == Mode::ExactOut && info.pins(&pool.pair(), &step.input);
+    let pins = pins(planned, req);
     let cap = max_in(step.amount_in, req.slippage_bps);
     let (mode, amount_in, slippage_bps) = match (req.mode, pins) {
         (Mode::ExactIn, _) => (Mode::ExactIn, step.amount_in, req.slippage_bps),

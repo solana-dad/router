@@ -266,7 +266,7 @@ impl StarVault {
 
 impl Pool for StarVault {
     /// No instruction of the program carries a least output.
-    fn requires_swap_program(&self) -> bool {
+    fn requires_swap_program(&self, _input: &Address, _mode: Mode) -> bool {
         true
     }
 

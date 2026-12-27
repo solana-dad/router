@@ -200,7 +200,7 @@ impl Pool for MSwapPool {
 
     /// The instruction carries no least output: a swap goes through the
     /// `swap` program, which holds what is received to one.
-    fn requires_swap_program(&self) -> bool {
+    fn requires_swap_program(&self, _input: &Address, _mode: Mode) -> bool {
         true
     }
 

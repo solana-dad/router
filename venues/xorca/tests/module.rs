@@ -146,7 +146,7 @@ fn the_descriptor_and_the_bytes_hold() {
     let req = request(ORCA, XORCA, AMOUNT, quoted.amount, Mode::ExactIn);
     check::descriptor(&MODULE, &*pool, &req, &OTHER_WALLET, &chain, &CLOCK).unwrap();
     check::bytes(&MODULE, &*pool, &chain, &CLOCK).unwrap();
-    assert!(pool.requires_swap_program());
+    assert!(pool.requires_swap_program(&ORCA, Mode::ExactIn));
     for mint in [ORCA, XORCA] {
         let derived = MODULE.derive(&mint);
         assert_eq!(

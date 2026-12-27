@@ -203,7 +203,9 @@ fn a_swap_pays_what_the_module_quoted_to_the_atom() {
                         let req =
                             request(&bench, &*pool, &input, amount, quoted.amount, Mode::ExactIn);
                         // A deposit that pays its referrer has no limit.
-                        if input != pool.pair().quote.mint || !pool.requires_swap_program() {
+                        if input != pool.pair().quote.mint
+                            || !pool.requires_swap_program(&input, Mode::ExactIn)
+                        {
                             one_atom_short(&bench, &*pool, &req, EXCEEDED_SLIPPAGE)
                                 .unwrap_or_else(|why| panic!("{what}: an atom short: {why}"));
                         }

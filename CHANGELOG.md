@@ -254,6 +254,17 @@ follow [semantic versioning](https://semver.org/).
 
 ### Quotes and builds
 
+- A step of Bonkswap or Guacswap is always built through the `swap`
+  program. Their instruction limits the price, not what it pays, so a step
+  sent alone, by the plain instruction, could pay less than the minimum the
+  answer said. Every other module's own instruction holds it: a new test
+  sends each recorded pool a swap asked for an atom more than it pays, and
+  the program refuses it. The fixed-rate modules (Saber's decimals, Sanctum
+  SOLS, Solayer) decline such a swap instead.
+- So are a buy on Boop.fun and an exact-out buy on Raydium LaunchLab. Whole
+  when it was built, such a buy can land on a curve that others left short:
+  the program then fills it in part, Boop.fun with the minimum scaled down.
+  A second test lands each swap after another wallet's.
 - Pump.fun's curve quotes every spend it can fill. Where a buy's net and
   fees, each rounded, come to an atom less than the spend, the program takes
   that much; the module refused it as `no_depth`, one spend in 1,900 at the
@@ -695,6 +706,11 @@ follow [semantic versioning](https://semver.org/).
 
 ### For whoever builds on the crates, or proves them
 
+- `Pool::requires_swap_program` takes the input and the leg's mode: a venue
+  may hold the minimum one way and not the other. `false` is a promise that the
+  module's own instruction holds the output asked for. `check::descriptor`
+  asks a leg for twice its output and fails a module that builds the same
+  bytes; `conformance/tests/minimum.rs` proves it on the programs.
 - `Follower::first` is gone, and `Plan::refill` takes no follower: nothing
   answered it, and a repair that reads again walks what the store holds
   freshest first by bands of slots, as it did.

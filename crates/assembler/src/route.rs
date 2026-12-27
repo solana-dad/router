@@ -209,7 +209,7 @@ fn one(
             && (swap_ix::row_of(&config, &info.program, info.id).is_none()
                 || alone.pool.debits_a_system_account(&alone.step.input))
         {
-            if alone.pool.requires_swap_program() {
+            if direct::needs_the_program(alone, req) {
                 return Err(Declined::VenueNotAllowed(info.id));
             }
             return direct::assemble(alone, req, legs, addresses, shaping);

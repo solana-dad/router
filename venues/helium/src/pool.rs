@@ -185,7 +185,7 @@ const fn side(mint: Address) -> Side {
 
 impl Pool for HeliumTreasury {
     /// The program ignores the least output it is given.
-    fn requires_swap_program(&self) -> bool {
+    fn requires_swap_program(&self, _input: &Address, _mode: Mode) -> bool {
         true
     }
 

@@ -324,7 +324,7 @@ impl Pool for HumaMode {
 
     /// Neither instruction carries a least output: a mode goes through
     /// the `swap` program, which holds what is received to one.
-    fn requires_swap_program(&self) -> bool {
+    fn requires_swap_program(&self, _input: &Address, _mode: Asked) -> bool {
         true
     }
 

@@ -989,6 +989,19 @@ fn a_leg_that_betrays_its_descriptor_fails_the_check() {
         QUOTE,
         "sent verbatim",
     );
+    // Writes the same minimum whatever is asked.
+    failed_on(
+        |pool, req, accounts, clock| {
+            let least = LegReq {
+                amount_out: 1,
+                slippage_bps: 0,
+                ..*req
+            };
+            pool.leg(&least, accounts, clock)
+        },
+        QUOTE,
+        "carries no minimum",
+    );
     // Names a mask for its input amount, and no place for it.
     failed_on(
         |pool, req, accounts, clock| {

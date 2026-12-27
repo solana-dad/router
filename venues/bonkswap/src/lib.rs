@@ -44,7 +44,8 @@
 //!   its price (parts of 10¹² of the second mint an atom of the first).
 //!   Liquidity put in or taken out between the quote and the swap changes
 //!   the product the limit was read on: the pay is then held to the limit
-//!   times the input, less the fees. Inside a route the `swap` program
+//!   times the input, less the fees. So a leg is built only inside the
+//!   `swap` program ([`dad_venue::Pool::requires_swap_program`]), which
 //!   holds the minimum itself, on what the trader received; its row has no
 //!   floor rule, for it can write no minimum here.
 //! - A swap that would leave less than one whole atom of the output in the

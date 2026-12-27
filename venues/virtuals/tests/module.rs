@@ -263,7 +263,7 @@ fn an_amount_to_spend_buys_the_most_it_pays_for() {
     let keeps = |input| pool.keeps_input(&query(&chain, input, 1_000_000, Mode::ExactIn));
     assert_eq!(keeps(VIRTUAL_MINT), Kept::Lots);
     assert_eq!(keeps(coin("deep")), Kept::Nothing);
-    assert!(!pool.requires_swap_program());
+    assert!(!pool.requires_swap_program(&VIRTUAL_MINT, Mode::ExactIn));
 }
 
 /// What a curve's account says before it is opened, held to the curve

@@ -48,7 +48,7 @@ use crate::venue::{Named, Venue};
 /// request with the amounts of a quote on the state `accounts` holds,
 /// neither of them zero. `another` is a wallet that is not the trader. A
 /// request that is not such a swap is an error of the check's caller, and
-/// is said so. The same swap is then asked three other ways, and each must
+/// is said so. The same swap is then asked four other ways, and each must
 /// answer what the descriptor says:
 ///
 /// 1. as an exact-out leg: built, with its data verbatim
@@ -61,7 +61,12 @@ use crate::venue::{Named, Venue};
 ///    descriptor does ([`Info::quotes_exact_out`]);
 /// 3. for `another`: built, paying into another account than the trader's
 ///    and naming no other signer, where [`Info::pays_another_wallet`];
-///    declined as `recipient` elsewhere.
+///    declined as `recipient` elsewhere;
+/// 4. for twice the output, where the pool's own instruction may be sent
+///    alone ([`Pool::requires_swap_program`] is `false`): declined, or
+///    built with other data. An instruction that is the same whatever
+///    minimum is asked holds none, and nothing else in a transaction that
+///    sends it alone does.
 ///
 /// And where the leg names an address that holds lamports alone, or
 /// nothing, a creation it declares there over nothing it declares over
@@ -113,7 +118,7 @@ pub fn descriptor(
         }
     }
     // What refuses the swap asked the ordinary way says nothing of the
-    // other three.
+    // others.
     let asked = Query {
         accounts,
         clock,
@@ -240,6 +245,24 @@ pub fn descriptor(
             return Err(format!(
                 "{name}: the descriptor says another wallet is paid, and the leg is declined: {d}"
             ))
+        }
+    }
+
+    // 4. The minimum.
+    let doubled = LegReq {
+        amount_out: req.amount_out.saturating_mul(2),
+        slippage_bps: 0,
+        ..*req
+    };
+    if !pool.requires_swap_program(&req.input, req.mode) {
+        if let Ok(leg) = pool.leg(&doubled, accounts, clock) {
+            if leg.swap.data == own.swap.data {
+                return Err(format!(
+                    "{name}: a leg asked for twice the output is the same instruction: it \
+                     carries no minimum, and the pool does not say it requires the `swap` \
+                     program"
+                ));
+            }
         }
     }
 

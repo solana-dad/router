@@ -241,7 +241,7 @@ fn small_swaps(prefix: &str, venue: &dyn Venue, amount: u64, within: u64) -> (u3
             );
             paid(&mut bench.clone(), &opened.case, pool, &input, amount)
                 .unwrap_or_else(|why| panic!("{what}: {why}"));
-            if !pool.requires_swap_program() {
+            if !pool.requires_swap_program(&input, Mode::ExactIn) {
                 let refused = refuses_more(bench, pool, &input, amount, most + 1);
                 assert!(
                     refused
