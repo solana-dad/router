@@ -436,6 +436,12 @@ pub trait Pool: Send + Sync {
     /// not all of it, and the trader to the route's floor, as an exact-out
     /// route is. [`Kept::Nothing`], the default: the leg takes its input
     /// whole, wherever the pool stands.
+    ///
+    /// An atom that one amount in thousands leaves (fees rounded each on its
+    /// own) is said of the amount asked alone. Where another amount reaches
+    /// the leg, one time in those thousands the route fails whole; said of
+    /// every amount, it would take from a wallet with no account of the mint
+    /// every route that passes through it.
     fn keeps_input(&self, _q: &Query<'_>) -> Kept {
         Kept::Nothing
     }

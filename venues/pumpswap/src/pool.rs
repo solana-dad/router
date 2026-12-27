@@ -16,8 +16,8 @@ use dad_token::fee::TransferFeeConfig;
 use dad_token::mint::MintOf;
 use dad_token::{account as token_account, ceiling, compute, mint as token_mint, pda, rent};
 use dad_venue::{
-    Accounts, Address, Clock, Decline, Held, Info, JitCurve, JitRead, JitReads, Leg, LegReq, Mode,
-    Pair, Pool, Query, Quoted, Reading, Refusal, Side, TokenAccount, Walk, Worked,
+    Accounts, Address, Clock, Decline, Held, Info, JitCurve, JitRead, JitReads, Kept, Leg, LegReq,
+    Mode, Pair, Pool, Query, Quoted, Reading, Refusal, Side, TokenAccount, Walk, Worked,
 };
 
 use crate::accounts::{FeeClass, FeeConfig, Fees, GlobalConfig, PoolState};
@@ -1558,6 +1558,18 @@ impl Pool for PumpSwapPool {
             fee_mint: self.quote.mint,
             walk_steps: None,
         })
+    }
+
+    /// The atom a buy's net and fees may round away from its spend; of a
+    /// buy with no answer, dust too.
+    fn keeps_input(&self, q: &Query<'_>) -> Kept {
+        if q.input != self.quote.mint || q.mode == Mode::ExactOut {
+            return Kept::Nothing;
+        }
+        match self.priced(q) {
+            Ok(priced) if priced.quote.saturating_add(priced.fee) >= q.amount => Kept::Nothing,
+            _ => Kept::Dust,
+        }
     }
 
     fn at_spot(&self, q: &Query<'_>) -> Result<u64, Refusal> {

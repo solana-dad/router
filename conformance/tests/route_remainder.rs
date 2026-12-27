@@ -13,14 +13,16 @@
 //! - another mint the wallet has an account of: lands, and the dust stays
 //!   in that account.
 //!
-//! A buy on a launch curve leaves at most the atom its fees round away, on
-//! some spends only: the same three hold, and in SOL it is the wallet's.
+//! A buy on a launch curve, or on PumpSwap, leaves at most the atom its
+//! fees round away, on some spends only: the same three hold, and in SOL it
+//! is the wallet's.
 //!
 //! At the start of a route the dust stays with the trader, inside the
 //! claim on its source.
 
 use dad_assembler::Declined;
 use dad_conformance::bench::Outcome;
+use dad_conformance::proof::{request, swap};
 use dad_conformance::route::{chain, source_box_of, with_loaded_limit, Ask, Market};
 use dad_conformance::Bench;
 use dad_token::address::WRAPPED_SOL_MINT;
@@ -303,7 +305,10 @@ fn a_route_that_starts_with_the_leg_gives_the_dust_back() {
 /// The first amount from `from` on that, fed to the first of `pools`, has
 /// the last of them leave dust (`kept`) of what it is fed.
 fn fed(market: &Market, pools: &[&dyn Pool], input: Address, from: u64, kept: Kept) -> u64 {
-    (from..from + 50_000)
+    // Then wider apart: an atom of a mint in the middle is worth thousands
+    // of the first's.
+    let (near, far) = (from..from + 50_000, (from..).step_by(4_999));
+    near.chain(far.take(50_000))
         .find(|amount| {
             let steps = chain(&market.bench, pools, input, *amount);
             let last = steps.last().unwrap();
@@ -370,14 +375,13 @@ fn a_launch_curves_buy_in_a_route_leaves_the_wallet_its_atom() {
     }
 }
 
-/// **The same of a curve quoted in USDC, behind SOL into USDC**: declined
+/// **The same of a pool quoted in USDC, behind SOL into USDC**: declined
 /// where the route would have to make the wallet's USDC account and the
 /// buy leaves an atom there, built where it leaves none, and with an
 /// account of the wallet's own the atom stays in it.
-#[test]
-fn a_launch_curve_quoted_in_a_token_leaves_its_atom_in_the_wallets_account() {
-    let mut market = Market::of(&["raydium-cpmm-sol-usdc", "pumpfun-usdc-mayhem"]);
-    let venues: [&dyn Venue; 2] = [&dad_venue_raydium_cpmm::MODULE, &dad_venue_pumpfun::MODULE];
+fn a_buy_in_a_token_leaves_its_atom_in_the_wallets_account(case: &str, venue: &'static dyn Venue) {
+    let mut market = Market::of(&["raydium-cpmm-sol-usdc", case]);
+    let venues: [&dyn Venue; 2] = [&dad_venue_raydium_cpmm::MODULE, venue];
     let deploy = market.deploy(&venues);
     let (cpmm, curve) = (market.pool(venues[0]), market.pool(venues[1]));
     let usdc = cpmm.pair().other(&WRAPPED_SOL_MINT).unwrap().mint;
@@ -418,4 +422,81 @@ fn a_launch_curve_quoted_in_a_token_leaves_its_atom_in_the_wallets_account() {
     fund(&mut market, &*cpmm, &usdc, 77);
     lands(&market, with, 1);
     lands(&market, without, 0);
+}
+
+#[test]
+fn a_launch_curve_quoted_in_a_token_leaves_its_atom_in_the_wallets_account() {
+    let curve = &dad_venue_pumpfun::MODULE;
+    a_buy_in_a_token_leaves_its_atom_in_the_wallets_account("pumpfun-usdc-mayhem", curve);
+}
+
+#[test]
+fn a_pumpswap_pool_quoted_in_a_token_leaves_its_atom_in_the_wallets_account() {
+    let pool = &dad_venue_pumpswap::MODULE;
+    a_buy_in_a_token_leaves_its_atom_in_the_wallets_account("pumpswap-usdc", pool);
+}
+
+/// What the program itself leaves of `amount` of `input` with the trader,
+/// swapped on `pool` with nothing around it.
+fn left(market: &Market, pool: &dyn Pool, input: Address, amount: u64) -> i128 {
+    let priced = &chain(&market.bench, &[pool], input, amount)[0];
+    let mut bench = market.bench.clone();
+    let req = request(
+        &bench,
+        pool,
+        &input,
+        amount,
+        priced.amount_out,
+        Mode::ExactIn,
+    );
+    let ran = swap(&mut bench, pool, &req).unwrap().ran().unwrap();
+    i128::from(amount) + ran.outcome.token_delta(&ran.leg.source)
+}
+
+/// **A buy on PumpSwap that leaves an atom, alone in a route**: the pool
+/// says so at the spend where the program does and not at those beside it,
+/// and the route lands on each. Red without the pool's word: the `swap`
+/// program holds the source to the whole spend, and refuses the route.
+#[test]
+fn a_pumpswap_buy_in_a_route_leaves_the_wallet_its_atom() {
+    let mut market = Market::of(&["pumpswap-sol"]);
+    let venue: &dyn Venue = &dad_venue_pumpswap::MODULE;
+    let deploy = market.deploy(&[venue]);
+    let pool = market.pool(venue);
+    let (mut landed, mut with_dust) = (0, 0);
+    let spends = [50_000_000, 1_234_567_890].map(|from| {
+        let leaves = fed(&market, &[&*pool], WRAPPED_SOL_MINT, from, Kept::Dust);
+        leaves - 2..=leaves + 2
+    });
+    for amount in spends.into_iter().flatten() {
+        let left = left(&market, &*pool, WRAPPED_SOL_MINT, amount);
+        let kept = keeps(&market, &*pool, WRAPPED_SOL_MINT, amount);
+        let says = if left == 0 { Kept::Nothing } else { Kept::Dust };
+        assert_eq!(kept, says, "{amount}: the program leaves {left}");
+        let steps = chain(&market.bench, &[&*pool], WRAPPED_SOL_MINT, amount);
+        let built = market
+            .build(
+                &deploy,
+                &[(&[(&*pool, steps[0])], 10_000)],
+                &Ask::EXACT_IN,
+                &market.bench.chain(),
+            )
+            .unwrap_or_else(|why| panic!("{amount}: {why}"));
+        assert_eq!(built.swaps.len(), 1, "{amount}: one `swap`");
+        let mut bench = market.bench.clone();
+        let ran = bench
+            .send(&with_loaded_limit(&built.instructions, built.loaded_bytes))
+            .unwrap_or_else(|why| panic!("{amount}, which leaves {left}: {why}"));
+        let received = account_of(&market, &*pool, &steps[0].output);
+        assert_eq!(
+            ran.token_delta(&received),
+            i128::from(steps[0].amount_out),
+            "{amount}: pays its quote"
+        );
+        let source = account_of(&market, &*pool, &WRAPPED_SOL_MINT);
+        assert!(bench.holds_no_account(&source), "{amount}: closed");
+        landed += 1;
+        with_dust += u32::from(left > 0);
+    }
+    assert_eq!((landed, with_dust), (10, 2), "landed, left an atom");
 }

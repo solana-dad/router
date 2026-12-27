@@ -254,6 +254,11 @@ follow [semantic versioning](https://semver.org/).
 
 ### Quotes and builds
 
+- PumpSwap says when a buy leaves an atom of its spend with the trader
+  (`Pool::keeps_input`): its fees and net, each rounded, may come to one
+  less than the spend, one spend in 2,000 to 10,000 by the pool's fees.
+  Such a buy inside a route, or through the `swap` program, was held to the
+  whole spend and failed on chain, with nothing traded.
 - A step of Bonkswap or Guacswap is always built through the `swap`
   program. Their instruction limits the price, not what it pays, so a step
   sent alone, by the plain instruction, could pay less than the minimum the
