@@ -118,6 +118,8 @@ and may be asked: a board can be written before its rows exist.
   writes them, so a visual shows the address beside a symbol that two tokens
   have, beside one that is SOL's, USDC's or USDT's and is another's, and
   beside one with a letter past the plain ones, which may look like another.
+  There may be tens of thousands: a page asks for the names of those it
+  writes, and of every venue.
 - `crates/model/codes.json` says of every code of the router what it means
   and what to do of it; the router's tests hold that none is missing. In
   SQL: `code_means(code)` and `code_next(code)`.

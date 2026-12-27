@@ -1,13 +1,12 @@
 //! The page around the boards: which one is shown, how a new one comes, and
 //! how the routers do.
 
-use std::collections::BTreeMap;
+use std::cell::Cell;
 use std::rc::Rc;
 
-use dash_model::board::{Board, Range};
-use dash_model::query::{Ask, Status};
-use dash_visual::names::{self, Name};
-use dash_visual::{text, Frame};
+use dash_model::board::Board;
+use dash_model::query::Status;
+use dash_visual::{names, text, Frame};
 use gloo_net::http::Request;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -17,11 +16,16 @@ use web_sys::{Element, Event, HtmlInputElement, Node};
 
 use crate::address::{Asked, At};
 use crate::board::{BoardPage, Shared};
-use crate::live::{is_shown, Open};
+use crate::live::is_shown;
 use crate::Site;
 
 /// Between two looks at how the routers do.
 const STATUS_MS: u32 = 2_000;
+
+/// Between two looks for mints that were written and not asked, and after
+/// some were: a live table has new ones each time.
+const NAMES_MS: u32 = 250;
+const NAMED_MS: u32 = 2_000;
 
 /// A board, as the server lists it.
 #[derive(Clone, PartialEq, Eq, serde::Deserialize)]
@@ -83,32 +87,33 @@ pub(crate) async fn ask<T: serde::de::DeserializeOwned>(path: &str) -> Result<T,
     response.json().await.map_err(why)
 }
 
-/// Keeps the names of the tokens and of the venues the rows name.
-fn keep_names(site: Shared, named: Trigger) -> Open {
-    let ask = Ask {
-        sql: "select mint, symbol, name from tokens where symbol is not null \
-              union all select venue, max(label), '' from venues \
-              where at > (select max(at) from venues) - interval '1 hour' group by venue"
-            .to_string(),
-        range: Range::default(),
-        points: 1,
-        variables: BTreeMap::new(),
-        rows: 20_000,
+/// Keeps the names of the venues, and of the tokens the page writes.
+fn keep_names(site: Shared, named: Trigger) {
+    let answered = Rc::new(Cell::new(true));
+    let open = move |ask, answered: Rc<Cell<bool>>| {
+        let told = move |result: Result<Frame, String>| {
+            answered.set(true);
+            if result.is_ok_and(|frame| names::take(&frame)) {
+                named.notify();
+            }
+        };
+        site.with_value(|s| s.live.open(ask, 5_000, told))
     };
-    let told = move |result: Result<Frame, String>| {
-        let Ok(frame) = result else {
-            return;
-        };
-        let name = |r| Name {
-            symbol: frame.plain(1, r),
-            name: frame.plain(2, r),
-        };
-        let all = (0..frame.rows()).map(|r| (frame.plain(0, r), name(r)));
-        if names::set(all.collect()) {
-            named.notify();
+    let venues = open(names::venues(), Rc::default());
+    spawn_local(async move {
+        // As long as the page.
+        let _venues = venues;
+        let mut _tokens = None;
+        loop {
+            gloo_timers::future::TimeoutFuture::new(NAMES_MS).await;
+            // What was asked is not let go before its answer.
+            if let Some(ask) = answered.get().then(names::tokens).flatten() {
+                answered.set(false);
+                _tokens = Some(open(ask, answered.clone()));
+                gloo_timers::future::TimeoutFuture::new(NAMED_MS).await;
+            }
         }
-    };
-    site.with_value(|s| s.live.open(ask, 5_000, told))
+    });
 }
 
 pub(crate) fn shell(site: Rc<Site>) -> impl IntoView {
@@ -126,8 +131,7 @@ pub(crate) fn shell(site: Rc<Site>) -> impl IntoView {
     };
     let status = RwSignal::new(Vec::<Status>::new());
     let away = RwSignal::new(false);
-    let names = StoredValue::new_local(Some(keep_names(site, around.named)));
-    on_cleanup(move || names.set_value(None));
+    keep_names(site, around.named);
 
     // A board with changes is not left without a word.
     let last = StoredValue::new(hash());
