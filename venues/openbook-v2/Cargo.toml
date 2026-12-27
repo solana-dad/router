@@ -8,10 +8,10 @@ edition.workspace = true
 rust-version = "1.98"
 license.workspace = true
 repository.workspace = true
-publish = false
+readme.workspace = true
 
 [dependencies]
 # The addresses of a wallet's token accounts.
-dad-token = { path = "../../crates/token" }
+dad-token = { version = "0.2.0", path = "../../crates/token" }
 # The contract.
-dad-venue = { path = "../../crates/venue" }
+dad-venue = { version = "0.2.0", path = "../../crates/venue" }

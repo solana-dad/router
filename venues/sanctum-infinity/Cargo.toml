@@ -14,8 +14,8 @@ readme.workspace = true
 # A rate past 128 bits.
 dad-num = { version = "0.1.1", path = "../../crates/num" }
 # Token accounts, mints and the addresses derived from them.
-dad-token = { version = "0.1.1", path = "../../crates/token" }
+dad-token = { version = "0.2.0", path = "../../crates/token" }
 # The contract.
-dad-venue = { version = "0.1.1", path = "../../crates/venue" }
+dad-venue = { version = "0.2.0", path = "../../crates/venue" }
 # The account of a stake pool.
 dad-venue-stake-pool = { version = "0.1.0", path = "../stake-pool" }

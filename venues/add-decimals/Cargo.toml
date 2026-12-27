@@ -12,6 +12,6 @@ readme.workspace = true
 
 [dependencies]
 # Token accounts, the supply of a mint and the addresses derived from them.
-dad-token = { version = "0.1.1", path = "../../crates/token" }
+dad-token = { version = "0.2.0", path = "../../crates/token" }
 # The contract.
-dad-venue = { version = "0.1.1", path = "../../crates/venue" }
+dad-venue = { version = "0.2.0", path = "../../crates/venue" }

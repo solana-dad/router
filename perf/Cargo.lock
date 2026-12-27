@@ -83,7 +83,7 @@ checksum = "f079e83a288787bcd14a6aea84cee5c87a67c5a3e660c30f557a3d24761b3527"
 
 [[package]]
 name = "dad-api"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "dad-assembler",
  "dad-search",
@@ -97,7 +97,7 @@ dependencies = [
 
 [[package]]
 name = "dad-assembler"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "dad-num",
  "dad-search",
@@ -120,7 +120,7 @@ dependencies = [
 
 [[package]]
 name = "dad-cold"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "dad-budget",
  "dad-source",
@@ -136,7 +136,7 @@ dependencies = [
 
 [[package]]
 name = "dad-frame"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "dad-venue",
  "dad-wire",
@@ -146,7 +146,7 @@ dependencies = [
 
 [[package]]
 name = "dad-index"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "dad-budget",
  "dad-cells",
@@ -161,7 +161,7 @@ dependencies = [
 
 [[package]]
 name = "dad-ingest"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "dad-source",
  "dad-store",
@@ -174,7 +174,7 @@ version = "0.1.0"
 
 [[package]]
 name = "dad-modules"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "dad-router",
  "dad-venue-add-decimals",
@@ -351,7 +351,7 @@ version = "0.1.0"
 
 [[package]]
 name = "dad-router"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "dad-api",
  "dad-assembler",
@@ -376,7 +376,7 @@ dependencies = [
 
 [[package]]
 name = "dad-search"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "dad-num",
  "dad-token",
@@ -386,7 +386,7 @@ dependencies = [
 
 [[package]]
 name = "dad-selfcheck"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "dad-budget",
  "dad-decode",
@@ -396,7 +396,7 @@ dependencies = [
 
 [[package]]
 name = "dad-service"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "dad-api",
  "dad-budget",
@@ -413,7 +413,7 @@ dependencies = [
 
 [[package]]
 name = "dad-source"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "dad-cells",
  "dad-venue",
@@ -421,7 +421,7 @@ dependencies = [
 
 [[package]]
 name = "dad-source-jsonrpc"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "dad-source",
  "dad-venue",
@@ -434,7 +434,7 @@ dependencies = [
 
 [[package]]
 name = "dad-source-yellowstone"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "dad-source",
  "dad-venue",
@@ -448,7 +448,7 @@ dependencies = [
 
 [[package]]
 name = "dad-store"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "dad-budget",
  "dad-cells",
@@ -470,7 +470,7 @@ dependencies = [
 
 [[package]]
 name = "dad-token"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "dad-venue",
  "dad-wire",
@@ -478,7 +478,7 @@ dependencies = [
 
 [[package]]
 name = "dad-tx"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "dad-frame",
  "dad-token",
@@ -490,7 +490,7 @@ dependencies = [
 
 [[package]]
 name = "dad-venue"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "dad-num",
  "dad-wire",
@@ -518,7 +518,7 @@ dependencies = [
 
 [[package]]
 name = "dad-venue-archer"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "dad-token",
  "dad-venue",
@@ -555,7 +555,7 @@ dependencies = [
 
 [[package]]
 name = "dad-venue-byreal"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "dad-decode",
  "dad-venue",
@@ -574,7 +574,7 @@ dependencies = [
 
 [[package]]
 name = "dad-venue-deriverse"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "dad-token",
  "dad-venue",
@@ -591,7 +591,7 @@ dependencies = [
 
 [[package]]
 name = "dad-venue-dlmm-pro"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "dad-decode",
  "dad-num",
@@ -601,7 +601,7 @@ dependencies = [
 
 [[package]]
 name = "dad-venue-fluxbeam"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "dad-decode",
  "dad-num",
@@ -629,7 +629,7 @@ dependencies = [
 
 [[package]]
 name = "dad-venue-heaven"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "dad-decode",
  "dad-num",
@@ -678,7 +678,7 @@ dependencies = [
 
 [[package]]
 name = "dad-venue-juplend"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "dad-num",
  "dad-token",
@@ -696,7 +696,7 @@ dependencies = [
 
 [[package]]
 name = "dad-venue-manifest"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "dad-token",
  "dad-venue",
@@ -724,7 +724,7 @@ dependencies = [
 
 [[package]]
 name = "dad-venue-meteora-damm-v1"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "dad-decode",
  "dad-num",
@@ -734,7 +734,7 @@ dependencies = [
 
 [[package]]
 name = "dad-venue-meteora-damm-v2"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "dad-decode",
  "dad-frame",
@@ -746,7 +746,7 @@ dependencies = [
 
 [[package]]
 name = "dad-venue-meteora-dbc"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "dad-decode",
  "dad-frame",
@@ -758,7 +758,7 @@ dependencies = [
 
 [[package]]
 name = "dad-venue-meteora-dlmm"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "dad-decode",
  "dad-num",
@@ -768,7 +768,7 @@ dependencies = [
 
 [[package]]
 name = "dad-venue-moonit"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "dad-decode",
  "dad-frame",
@@ -817,7 +817,7 @@ dependencies = [
 
 [[package]]
 name = "dad-venue-orca-whirlpool"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "dad-decode",
  "dad-num",
@@ -827,7 +827,7 @@ dependencies = [
 
 [[package]]
 name = "dad-venue-pancakeswap"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "dad-decode",
  "dad-venue",
@@ -854,7 +854,7 @@ dependencies = [
 
 [[package]]
 name = "dad-venue-pumpfun"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "dad-decode",
  "dad-frame",
@@ -866,7 +866,7 @@ dependencies = [
 
 [[package]]
 name = "dad-venue-pumpswap"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "dad-decode",
  "dad-frame",
@@ -878,7 +878,7 @@ dependencies = [
 
 [[package]]
 name = "dad-venue-raydium-clmm"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "dad-decode",
  "dad-num",
@@ -888,7 +888,7 @@ dependencies = [
 
 [[package]]
 name = "dad-venue-raydium-cpmm"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "dad-decode",
  "dad-frame",
@@ -900,7 +900,7 @@ dependencies = [
 
 [[package]]
 name = "dad-venue-raydium-launchlab"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "dad-decode",
  "dad-frame",
@@ -912,7 +912,7 @@ dependencies = [
 
 [[package]]
 name = "dad-venue-raydium-v4"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "dad-decode",
  "dad-frame",
@@ -1146,7 +1146,7 @@ dependencies = [
 
 [[package]]
 name = "dad-verify"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "dad-venue",
  "dad-wire",
