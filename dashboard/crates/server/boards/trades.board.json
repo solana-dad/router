@@ -10,13 +10,13 @@
   {
    "name": "router",
    "label": "Router",
-   "query": "select distinct router from trades order by 1",
+   "query": "select distinct router from trades where at between $from and $to order by 1",
    "value": null
   },
   {
    "name": "venue",
    "label": "Venue",
-   "query": "select distinct venue from trades order by 1",
+   "query": "select distinct venue from trades where at between $from and $to order by 1",
    "value": null
   }
  ],

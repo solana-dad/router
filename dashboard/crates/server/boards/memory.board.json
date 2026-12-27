@@ -10,7 +10,7 @@
   {
    "name": "router",
    "label": "Router",
-   "query": "select distinct router from metrics order by 1",
+   "query": "select distinct router from metrics where at between $to - interval '6 minutes' and $to order by 1",
    "value": null
   },
   {

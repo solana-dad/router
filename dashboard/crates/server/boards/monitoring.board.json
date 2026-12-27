@@ -10,7 +10,7 @@
   {
    "name": "router",
    "label": "Router",
-   "query": "select distinct router from runs order by 1",
+   "query": "select distinct router from runs where at between least($from, $to - interval '6 minutes') and $to order by 1",
    "value": null
   }
  ],
@@ -41,7 +41,7 @@
     "w": 12,
     "h": 2
    },
-   "query": "select q.quotes, q.served, q.refused, q.median as \"median time\", q.slow as \"99% within\", b.builds, h.holes as \"holes in the feed\", coalesce(l.lost, 0) as \"events lost\" from (select count(*) as quotes, count(*) filter (where status = 200) as served, count(*) filter (where status <> 200) as refused, approx_percentile_cont(0.5) within group (order by micros) as median, approx_percentile_cont(0.99) within group (order by micros) as slow from quotes where at between $from and $to and ($router is null or router = $router)) q cross join (select count(*) as builds from builds where at between $from and $to and ($router is null or router = $router)) b cross join (select count(*) as holes from holes where from_slot > 0 and at between $from and $to and ($router is null or router = $router)) h cross join (select sum(events) as lost from losses where at between $from and $to and ($router is null or router = $router)) l",
+   "query": "select q.quotes + a.away as quotes, q.served, q.refused, a.away as \"turned away\", q.median as \"median time\", q.slow as \"99% within\", b.builds, h.holes as \"holes in the feed\", coalesce(l.lost, 0) as \"events lost\" from (select count(*) as quotes, count(*) filter (where status = 200) as served, count(*) filter (where status <> 200) as refused, approx_percentile_cont(0.5) within group (order by micros) as median, approx_percentile_cont(0.99) within group (order by micros) as slow from quotes where at between $from and $to and ($router is null or router = $router)) q cross join (select cast(coalesce(sum(requests), 0) as bigint) as away from turned_away where at between $from and $to and ($router is null or router = $router)) a cross join (select count(*) as builds from builds where at between $from and $to and ($router is null or router = $router)) b cross join (select count(*) as holes from holes where from_slot > 0 and at between $from and $to and ($router is null or router = $router)) h cross join (select sum(events) as lost from losses where at between $from and $to and ($router is null or router = $router)) l",
    "visual": "stat",
    "units": {
     "median time": "us",
@@ -57,7 +57,7 @@
     "w": 6,
     "h": 6
    },
-   "query": "select date_bin($step, at) as time, count(*) filter (where status = 200) / extract(epoch from $step) as served, count(*) filter (where status <> 200) / extract(epoch from $step) as refused from quotes where at >= $from and at < date_bin($step, $to) and ($router is null or router = $router) group by 1 order by 1",
+   "query": "select date_bin($step, at) as time, sum(served) / extract(epoch from $step) as served, sum(refused) / extract(epoch from $step) as refused, sum(away) / extract(epoch from $step) as \"turned away\" from (select at, router, case when status = 200 then 1 else 0 end as served, case when status = 200 then 0 else 1 end as refused, 0 as away from quotes where at >= $from union all select at, router, 0, 0, cast(requests as bigint) from turned_away where at >= $from) where at < date_bin($step, $to) and ($router is null or router = $router) group by 1 order by 1",
    "visual": "line",
    "options": {
     "fill": true,

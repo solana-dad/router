@@ -99,7 +99,7 @@ dashboard started again goes on from them.
 | `--data <folder>` | `~/.local/share/router-dashboard` | `none` keeps the newest rows while it runs, in half as much memory more, and no file on the disk |
 | `--disk <GiB>` | 10 | past it the oldest rows go |
 | `--memory <GiB>` | 1 | three eighths for each of the two queries that run at once, the rest for the newest rows and the answers |
-| `--cpu <cores>` | 1 | what a query takes, and only while nothing else on the machine wants it |
+| `--cpu <cores>` | 1 | what a query takes while it runs, and only while nothing else of the dashboard's service wants it |
 
 `curl -s 127.0.0.1:4800/api/storage` says how much is there, and since when.
 
@@ -118,6 +118,7 @@ To have the dashboard always there, let the system start it. With systemd, in
 User=router
 ExecStart=/opt/router-dashboard --router http://127.0.0.1:9105
 MemoryMax=2G
+CPUWeight=idle
 OOMPolicy=continue
 Restart=always
 RestartSec=5
@@ -128,6 +129,48 @@ WantedBy=multi-user.target
 
 The program is one file, `target/release/router-dashboard`: the pages are in
 it.
+
+`CPUWeight=idle` lets everything else on the machine go first: without it
+the system shares the cores between two services in equal parts, however
+little one of them matters. Where no core is ever free the dashboard then
+falls behind, and counts the events it lost.
+
+## What it takes from the router beside it
+
+No difference that a quote's time shows. Router and dashboard on the same two
+hardware threads (Ryzen 7 1700), 200 quotes and 650 events a second:
+
+| Open | A quote's median | 99 % within | The dashboard, of one core |
+|---|---|---|---|
+| no dashboard | 1.01 ms | 14.0 ms | |
+| Pools, the heaviest board | 1.14 ms (+0.11 ± 0.08) | 14.0 ms (0.0 ± 1.1) | 11 % |
+| Pools and Quotes together | 1.11 ms (+0.05 ± 0.05) | 13.3 ms (-0.4 ± 0.9) | 12 % |
+
+20 stretches of 15 s of each, in turns and in random order; in brackets the
+mean difference from no dashboard in the same round, and its standard error.
+The quotes that waited for the node, 2 % in each state, are left out.
+
+That is by design, with nothing to set:
+
+- a panel is asked again when there is something new for it, once for all the
+  pages that show it; a chart when its next point is whole, or after 15 s;
+- a page that is hidden asks nothing, and a panel off the screen waits until
+  it is scrolled to;
+- all that is asked again takes a tenth of a core, whatever is open, and
+  panels that take over a second each as much again at most. Past it panels
+  come back less often: every 4 s with the one board above, every 8 s with
+  the two, and every second or two where there is less to read.
+
+Where even this is too much, on a machine whose cores are all taken, **run the
+dashboard on another machine**: only the events' port is read from the
+router's then, and the queries cost it nothing. Through SSH, on that other
+machine:
+
+```sh
+ssh -N -L 9105:127.0.0.1:9105 <the router's machine>
+```
+
+and `--router http://127.0.0.1:9105` as above.
 
 ## What a panel draws
 

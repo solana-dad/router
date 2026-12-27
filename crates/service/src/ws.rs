@@ -622,12 +622,7 @@ pub(crate) async fn serve(
         }
     }
     let Some(router) = ops.router() else {
-        let refused = Refused::not_ready(vec![dad_api::Said {
-            code: Code::StoreCold,
-            name: None,
-            detail: "the router is starting".to_string(),
-        }]);
-        let reply = refused.reply(&English, None);
+        let reply = crate::http::starting(&ops).reply(&English, None);
         let _ = halt
             .unless(write(
                 &mut writer,

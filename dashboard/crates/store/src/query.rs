@@ -28,12 +28,14 @@ use datafusion::execution::disk_manager::{DiskManagerBuilder, DiskManagerMode};
 use datafusion::execution::memory_pool::{MemoryConsumer, MemoryReservation};
 use datafusion::execution::runtime_env::{RuntimeEnv, RuntimeEnvBuilder};
 use datafusion::logical_expr::{
-    create_udf, ColumnarValue, Expr, ScalarUDF, TableProviderFilterPushDown, TableType, Volatility,
+    create_udf, BinaryExpr, ColumnarValue, Expr, Operator, ScalarUDF, TableProviderFilterPushDown,
+    TableType, Volatility,
 };
 use datafusion::physical_plan::union::UnionExec;
 use datafusion::physical_plan::{execute_stream, ExecutionPlan};
 use datafusion::prelude::{SessionConfig, SessionContext};
 use futures_util::StreamExt;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::runtime::Runtime;
 use tokio::task::JoinHandle;
@@ -141,7 +143,16 @@ impl Drop for Running {
 #[derive(Debug)]
 struct Rows {
     memory: MemTable,
-    files: Option<ListingTable>,
+    files: Vec<OnDisk>,
+}
+
+/// A file of a table, and the first and the last `at` in it, Unix
+/// microseconds.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct OnDisk {
+    path: PathBuf,
+    from: i64,
+    to: i64,
 }
 
 /// **Every table at one moment**, with the rows a query may read: those in
@@ -153,15 +164,18 @@ pub struct Moment {
 }
 
 impl Moment {
+    /// What [`Store::version`] said of `tables` at that moment.
+    pub fn version(&self, tables: &[String]) -> u64 {
+        let of = self.tables.iter().filter(|t| tables.contains(&t.name));
+        of.map(|t| t.version).sum()
+    }
+
     /// Writes it for another process of this machine: a stream of Arrow for
     /// each table.
     pub fn write(&self) -> Result<Vec<u8>, String> {
         let mut out = Vec::new();
         for table in &self.tables {
-            let files = table.files.iter().map(|f| f.to_str());
-            let files: Option<Vec<&str>> = files.collect();
-            let files = files.ok_or("the folder's name is no text")?;
-            let files = serde_json::to_string(&files).map_err(|e| e.to_string())?;
+            let files = serde_json::to_string(&table.files).map_err(|e| e.to_string())?;
             let said = [
                 ("table".to_string(), table.name.clone()),
                 ("files".to_string(), files),
@@ -197,6 +211,7 @@ impl Moment {
                 files: serde_json::from_str(&said("files")).map_err(|e| e.to_string())?,
                 batches: batches.map_err(|e| e.to_string())?,
                 schema,
+                version: 0,
             });
         }
         Ok(Moment {
@@ -211,32 +226,69 @@ struct Taken {
     name: String,
     schema: SchemaRef,
     batches: Vec<RecordBatch>,
-    files: Vec<PathBuf>,
+    files: Vec<OnDisk>,
+    /// Every row the table ever took.
+    version: u64,
 }
 
 impl Taken {
     fn rows(self) -> Result<Rows, DataFusionError> {
         let fitted = self.batches.iter().map(|b| fit(b, &self.schema)).collect();
         let memory = MemTable::try_new(self.schema.clone(), vec![fitted])?;
+        Ok(Rows {
+            memory,
+            files: self.files,
+        })
+    }
+}
+
+/// The first and the last `at` a row may have, Unix microseconds, to be let
+/// through by all of `filters`.
+fn lets(filters: &[Expr]) -> (i64, i64) {
+    let (mut from, mut to) = (i64::MIN, i64::MAX);
+    for filter in filters {
+        let Expr::BinaryExpr(BinaryExpr { left, op, right }) = filter else {
+            continue;
+        };
+        let (
+            Expr::Column(column),
+            Expr::Literal(ScalarValue::TimestampMicrosecond(Some(at), _), _),
+        ) = (&**left, &**right)
+        else {
+            continue;
+        };
+        match op {
+            Operator::Gt | Operator::GtEq if column.name == "at" => from = from.max(*at),
+            Operator::Lt | Operator::LtEq if column.name == "at" => to = to.min(*at),
+            _ => {}
+        }
+    }
+    (from, to)
+}
+
+impl Rows {
+    /// The files that may have a row `filters` let through, as the engine
+    /// reads them.
+    fn files(&self, filters: &[Expr]) -> Result<Option<ListingTable>, DataFusionError> {
+        let (from, to) = lets(filters);
         let mut urls = Vec::new();
-        for path in &self.files {
+        for file in self.files.iter().filter(|f| f.from <= to && from <= f.to) {
             // A path is taken as it is: a `*` in it is no pattern.
-            let url = reqwest::Url::from_file_path(path);
+            let url = reqwest::Url::from_file_path(&file.path);
             let url = url.map_err(|()| {
-                DataFusionError::Execution(format!("{}: not a whole path", path.display()))
+                let path = file.path.display();
+                DataFusionError::Execution(format!("{path}: not a whole path"))
             })?;
             urls.push(ListingTableUrl::try_new(url, None)?);
         }
-        let files = if urls.is_empty() {
-            None
-        } else {
-            let options = ListingOptions::new(Arc::new(ParquetFormat::default()));
-            let config = ListingTableConfig::new_with_multi_paths(urls)
-                .with_listing_options(options)
-                .with_schema(self.schema);
-            Some(ListingTable::try_new(config)?)
-        };
-        Ok(Rows { memory, files })
+        if urls.is_empty() {
+            return Ok(None);
+        }
+        let options = ListingOptions::new(Arc::new(ParquetFormat::default()));
+        let config = ListingTableConfig::new_with_multi_paths(urls)
+            .with_listing_options(options)
+            .with_schema(self.memory.schema());
+        ListingTable::try_new(config).map(Some)
     }
 }
 
@@ -265,7 +317,7 @@ impl TableProvider for Rows {
         limit: Option<usize>,
     ) -> Result<Arc<dyn ExecutionPlan>, DataFusionError> {
         let memory = self.memory.scan(state, projection, &[], limit).await?;
-        let Some(files) = &self.files else {
+        let Some(files) = self.files(filters)? else {
             return Ok(memory);
         };
         let files = files.scan(state, projection, filters, limit).await?;
@@ -332,8 +384,13 @@ impl Store {
                         (Some(memory), _) => {
                             batches.extend(memory.tables.get(name).into_iter().flatten().cloned());
                         }
-                        (None, Some(on)) if part.spans.iter().any(|s| s.table.name == *name) => {
-                            files.push(on.table(name));
+                        (None, Some(on)) => {
+                            let span = part.spans.iter().find(|s| s.table.name == *name);
+                            files.extend(span.map(|s| OnDisk {
+                                path: on.table(name),
+                                from: s.from,
+                                to: s.to,
+                            }));
                         }
                         _ => {}
                     }
@@ -345,6 +402,7 @@ impl Store {
                 schema: held.schema.clone(),
                 batches,
                 files,
+                version: held.taken,
             });
         }
         let kept = state.parts.iter().filter(|p| p.memory.is_none());
@@ -444,14 +502,36 @@ impl Engine {
             from_ms,
             to_ms,
             // Cut by it, or by a time of the query's own, or by none.
-            step_ms: if ask.sql.contains("$step") {
-                step_ms
-            } else {
-                0
-            },
+            step_ms: ask.step_ms(to_ms).unwrap_or(0),
             cut,
             tables,
             _held: held,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use datafusion::prelude::{col, lit};
+
+    use super::*;
+
+    #[test]
+    fn what_a_filter_says_of_the_time_says_which_files_are_read() {
+        let at = |at| {
+            lit(ScalarValue::TimestampMicrosecond(
+                Some(at),
+                Some("UTC".into()),
+            ))
+        };
+        let asked = [
+            col("at").gt_eq(at(5)),
+            col("at").lt_eq(at(9)),
+            // Neither says when.
+            col("sent").gt_eq(at(7)),
+            col("at").gt(at(8)).or(col("venue").eq(lit("a"))),
+        ];
+        assert_eq!(lets(&asked), (5, 9));
+        assert_eq!(lets(&asked[2..]), (i64::MIN, i64::MAX));
     }
 }

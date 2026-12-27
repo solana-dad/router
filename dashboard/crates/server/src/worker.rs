@@ -21,6 +21,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::process::{Child, ChildStdin, ChildStdout, Command};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
+use crate::http::to_read;
 use crate::settings::Settings;
 use crate::write::{write, Format};
 
@@ -34,6 +35,15 @@ const TURNS: usize = 2;
 /// The most bytes of why a query has no answer: an error repeats what the
 /// query says, and a query can make its own as long as it likes.
 const WHY: usize = 4_000;
+
+/// Said of an answer there is no room for.
+const UNREAD: &str = "the answers that wait to be read take all the memory they may: ask again \
+                      in a while";
+
+/// An answer of `bytes`, in the KiB it is counted in.
+fn kib(bytes: usize) -> u32 {
+    u32::try_from(bytes >> 10).unwrap_or(u32::MAX - 1) + 1
+}
 
 /// What a process is asked.
 #[derive(Serialize, Deserialize)]
@@ -59,6 +69,8 @@ struct Said {
 pub(crate) struct Written {
     pub bytes: Vec<u8>,
     pub tables: Vec<String>,
+    /// [`Store::version`] of them, as the query read them.
+    pub version: u64,
     /// The time it took, without that in which it waited for its turn.
     pub took: Duration,
     pub unread: OwnedSemaphorePermit,
@@ -69,7 +81,7 @@ pub(crate) struct Workers {
     program: PathBuf,
     /// The most memory of each, and the most cores.
     memory: usize,
-    cores: usize,
+    pub cores: usize,
     /// The most time of a query.
     most: Duration,
     idle: Mutex<Vec<Worker>>,
@@ -124,7 +136,7 @@ impl Workers {
         // One that is dropped here is written to its end, and has its turn
         // until then.
         let written = tokio::task::spawn_blocking(move || (moment.write(), moment, turn));
-        let (rows, _moment, _turn) = written.await.map_err(|e| e.to_string())?;
+        let (rows, moment, _turn) = written.await.map_err(|e| e.to_string())?;
         let rows = rows?;
         let mut worker = self.worker()?;
         let said = async {
@@ -136,10 +148,8 @@ impl Workers {
             let said: Said = serde_json::from_slice(&page)?;
             let length = worker.says.read_u64_le().await? as usize;
             let unread = self.unread.clone();
-            let Ok(unread) = unread.try_acquire_many_owned((length >> 10) as u32 + 1) else {
-                return Ok(Err("the answers that wait to be read take all the memory \
-                               they may: ask again in a while"
-                    .to_string()));
+            let Ok(unread) = unread.try_acquire_many_owned(kib(length)) else {
+                return Ok(Err(UNREAD.to_string()));
             };
             let mut bytes = head;
             let from = bytes.len();
@@ -165,10 +175,20 @@ impl Workers {
             Some(why) => Err(why),
             None => Ok(Written {
                 bytes,
+                version: moment.version(&said.tables),
                 tables: said.tables,
                 took: began.elapsed(),
                 unread,
             }),
+        }
+    }
+
+    /// The room of a copy of an answer of `bytes`, once there is.
+    pub async fn room(&self, bytes: usize) -> Result<OwnedSemaphorePermit, String> {
+        let room = self.unread.clone().acquire_many_owned(kib(bytes));
+        match tokio::time::timeout(to_read(0), room).await {
+            Ok(Ok(room)) => Ok(room),
+            _ => Err(UNREAD.to_string()),
         }
     }
 

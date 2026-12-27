@@ -5,7 +5,7 @@ use std::future::Future;
 use std::pin::Pin;
 use std::time::Duration;
 
-use dash_model::event::{Line, FORMAT};
+use dash_model::event::{Line, Lost, FORMAT};
 use futures_util::StreamExt;
 
 use crate::{now, Source, Store};
@@ -42,6 +42,13 @@ impl Source for Router {
     }
 }
 
+/// Where a stream is: its run, and the event that is to come.
+#[derive(Default)]
+struct At {
+    run: String,
+    next: u64,
+}
+
 impl Router {
     /// Reads one stream to its end; why it ended.
     async fn follow(&self, store: &Store) -> String {
@@ -57,7 +64,7 @@ impl Router {
         };
         let mut stream = response.bytes_stream();
         let mut text: Vec<u8> = Vec::new();
-        let mut run = String::new();
+        let mut at = At::default();
         loop {
             let chunk = match tokio::time::timeout(SILENT, stream.next()).await {
                 Err(_) => return "the router went silent".to_string(),
@@ -70,7 +77,7 @@ impl Router {
             while let Some(ends) = text[begins..].iter().position(|b| *b == b'\n') {
                 let line = String::from_utf8_lossy(&text[begins..begins + ends]);
                 begins += ends + 1;
-                if let Err(why) = self.take(store, &line, &mut run) {
+                if let Err(why) = self.take(store, &line, &mut at) {
                     return why;
                 }
             }
@@ -81,7 +88,7 @@ impl Router {
         }
     }
 
-    fn take(&self, store: &Store, line: &str, run: &mut String) -> Result<(), String> {
+    fn take(&self, store: &Store, line: &str, at: &mut At) -> Result<(), String> {
         let line = Line::read(line).map_err(|e| format!("a line does not read: {e}"))?;
         let heard = |s: &mut dash_model::query::Status| s.heard_ms = now() / 1_000;
         match line {
@@ -95,7 +102,9 @@ impl Router {
                 for table in &hello.tables {
                     store.announce(table)?;
                 }
-                run.clone_from(&hello.run);
+                let known = store.cursor(&self.name).filter(|(r, _)| *r == hello.run);
+                at.next = known.map_or(1, |(_, n)| n + 1);
+                at.run = hello.run;
                 store.report(&self.name, |s| {
                     s.connected = true;
                     s.why.clear();
@@ -104,22 +113,39 @@ impl Router {
                 });
             }
             Line::Event(event) => {
-                store.put(&self.name, run, &event);
+                self.missed(store, at, event.n);
+                at.next = event.n + 1;
+                store.put(&self.name, &at.run, &event);
                 store.report(&self.name, |s| {
                     s.events += 1;
                     heard(s);
                 });
             }
             Line::Lost(lost) => {
-                store.lost(&self.name, run, lost);
-                store.report(&self.name, |s| {
-                    s.lost += lost.events();
-                    heard(s);
-                });
+                self.missed(store, at, lost.to + 1);
+                store.report(&self.name, heard);
             }
-            Line::Beat(_) => store.report(&self.name, heard),
+            Line::Beat(beat) => {
+                self.missed(store, at, beat.n + 1);
+                store.report(&self.name, heard);
+            }
             Line::Other => {}
         }
         Ok(())
+    }
+
+    /// The stream is at event `n` and not at the one it was to be: those
+    /// between are lost, said by the router or not. The first events of a
+    /// run are, to a dashboard that came after they were let go.
+    fn missed(&self, store: &Store, at: &mut At, n: u64) {
+        if n > at.next {
+            let lost = Lost {
+                from: at.next,
+                to: n - 1,
+            };
+            store.lost(&self.name, &at.run, lost);
+            store.report(&self.name, |s| s.lost += lost.events());
+            at.next = n;
+        }
     }
 }

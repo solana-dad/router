@@ -53,7 +53,11 @@ pub struct Parts {
     /// Shown in this order, the first when the dashboard is opened.
     pub boards: Vec<NamedBoard>,
     pub site: Site,
+    around: Option<Around>,
 }
+
+/// What [`Parts::around`] was given.
+type Around = Box<dyn FnOnce(axum::Router) -> axum::Router + Send>;
 
 /// The files of the browser's half, by path: `index.html`, and what it
 /// loads.
@@ -67,12 +71,27 @@ impl Parts {
             sources: Vec::new(),
             boards: boards::public(),
             site,
+            around: None,
         }
     }
 
     #[must_use]
     pub fn source(mut self, source: impl Source + 'static) -> Parts {
         self.sources.push(Box::new(source));
+        self
+    }
+
+    /// Puts something around every path, before anything is read: who is let
+    /// in, in a build that asks (`|app| app.layer(…)`).
+    #[must_use]
+    pub fn around(
+        mut self,
+        layer: impl FnOnce(axum::Router) -> axum::Router + Send + 'static,
+    ) -> Parts {
+        self.around = Some(match self.around.take() {
+            Some(within) => Box::new(|app| layer(within(app))),
+            None => Box::new(layer),
+        });
         self
     }
 
@@ -83,6 +102,9 @@ impl Parts {
         self
     }
 }
+
+/// A layer around every path ([`Parts::around`]), of this same `axum`.
+pub use axum;
 
 /// **The program's `main`**: the settings of its arguments, `parts` until
 /// `SIGTERM` or `SIGINT`. The processes of its queries are this program
@@ -111,7 +133,10 @@ pub fn main(parts: Parts) -> ExitCode {
     }
 }
 
-async fn run(parts: Parts, settings: Settings) -> Result<(), String> {
+/// **The program, from its settings to its end**: for a build that reads
+/// arguments of its own before the dashboard's. Its `main` leaves those that
+/// begin with `--queries` to [`main`].
+pub async fn run(parts: Parts, settings: Settings) -> Result<(), String> {
     // Where the machine's memory ends, the kernel stops the dashboard before
     // the router beside it, and a query before the dashboard.
     #[cfg(target_os = "linux")]
@@ -241,12 +266,11 @@ pub fn start(parts: Parts, settings: &Settings, store: &Store) -> Result<axum::R
     for source in parts.sources {
         tokio::spawn(source.run(store.clone()));
     }
-    Ok(http::paths(http::App::new(
-        store.clone(),
-        boards,
-        parts.site,
-        settings,
-    )))
+    let app = http::paths(http::App::new(store.clone(), boards, parts.site, settings));
+    Ok(match parts.around {
+        Some(around) => around(app),
+        None => app,
+    })
 }
 
 async fn stopped() {

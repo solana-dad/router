@@ -38,6 +38,14 @@ impl Scale {
             return self.powers(apart, is_bytes);
         }
         let least = (self.most - self.least) * apart / self.length;
+        let second = match unit {
+            "ms" => 1e3,
+            "us" => 1e6,
+            _ => f64::INFINITY,
+        };
+        if least > second {
+            return self.every(whole(least / second * 1e3) * second / 1e3);
+        }
         if is_bytes {
             // A half and a quarter of one of its units are whole in the
             // unit under it.
@@ -77,12 +85,7 @@ impl Scale {
 
     /// Round moments (Unix milliseconds), as [`Scale::ticks`].
     pub fn moments(&self, apart: f64) -> Vec<f64> {
-        const STEPS: [f64; 19] = [
-            1e3, 2e3, 5e3, 1e4, 1.5e4, 3e4, 6e4, 1.2e5, 3e5, 6e5, 9e5, 1.8e6, 3.6e6, 7.2e6, 1.08e7,
-            2.16e7, 4.32e7, 8.64e7, 6.048e8,
-        ];
-        let least = (self.most - self.least) * apart / self.length;
-        self.every(STEPS.into_iter().find(|s| *s >= least).unwrap_or(least))
+        self.every(whole((self.most - self.least) * apart / self.length))
     }
 
     fn every(&self, step: f64) -> Vec<f64> {
@@ -95,6 +98,15 @@ impl Scale {
             .map(|i| (first + i as f64) * step)
             .collect()
     }
+}
+
+/// The least step of a clock that is no shorter than `ms`.
+fn whole(ms: f64) -> f64 {
+    const STEPS: [f64; 19] = [
+        1e3, 2e3, 5e3, 1e4, 1.5e4, 3e4, 6e4, 1.2e5, 3e5, 6e5, 9e5, 1.8e6, 3.6e6, 7.2e6, 1.08e7,
+        2.16e7, 4.32e7, 8.64e7, 6.048e8,
+    ];
+    STEPS.into_iter().find(|s| *s >= ms).unwrap_or(ms)
 }
 
 #[cfg(test)]
@@ -119,6 +131,23 @@ mod tests {
         };
         assert_eq!(hour.moments(100.0).first(), Some(&600_000.0));
         assert_eq!(hour.moments(100.0).len(), 6);
+    }
+
+    #[test]
+    fn a_time_is_cut_as_a_clock_is() {
+        let s = |most| Scale {
+            least: 0.0,
+            most,
+            length: 200.0,
+            log: false,
+        };
+        assert_eq!(
+            s(1e5).ticks(40.0, "ms"),
+            [0.0, 3e4, 6e4, 9e4],
+            "and not 60 s and 80 s"
+        );
+        assert_eq!(s(1e8).ticks(40.0, "us"), [0.0, 3e7, 6e7, 9e7]);
+        assert_eq!(s(100.0).ticks(40.0, "ms").len(), 6);
     }
 
     #[test]

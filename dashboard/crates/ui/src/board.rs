@@ -453,7 +453,7 @@ fn Choice(variable: Variable, here: Here) -> impl IntoView {
                 }
             };
             let live = here.site.with_value(|s| s.live.clone());
-            open.set_value(Some(live.open(ask, 5_000, told)));
+            open.set_value(Some(live.open(ask, 30_000, told)));
         });
     }
     let name = StoredValue::new(variable.name.clone());

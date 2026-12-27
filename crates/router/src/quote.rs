@@ -725,6 +725,16 @@ impl Router {
             .and_then(|body| secret.issue(&body))
     }
 
+    /// **The requests no record says**, since the start: those answered 503
+    /// `not_ready`, and the quotes answered 503 `log_behind`.
+    pub fn unrecorded(&self) -> (u64, u64) {
+        let calls = &self.ctx.calls;
+        (
+            calls.not_ready.load(Ordering::Relaxed),
+            calls.behind.load(Ordering::Relaxed),
+        )
+    }
+
     /// **Whether a request is served**: 503 `not_ready` with every red
     /// while the router is red.
     pub(crate) fn serving(&self) -> Result<(), Refused> {

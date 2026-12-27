@@ -54,13 +54,17 @@ observer for it.
   buffer of a fixed size, a part of its ledger of memory. A reader that
   falls behind is told which events it lost, and goes on; one that takes
   nothing for 30 s is let go.
+- **A reader is written to ten times a second at most**, with all there is by
+  then: each line sent alone would wake both programs for every quote.
 - It is asked by its address, or by a name with no dot (`router:9105`): any
   other is refused (403), as a page open in a browser may have it.
 - `GET /events?after=<run>:<n>` goes on after event `n` of that run; of
   another run, or with no `after`, it begins at the oldest event held.
 - **What counts as gone**: rows kept = rows of the events sent, less those
-  of the events said lost. Of a run that ended while nobody read it, the
-  events not yet read are gone and nobody can count them.
+  of the events said lost. As `n` counts from 1, a reader that comes to a run
+  late, or finds a gap in its numbers, knows how many it missed, said or not:
+  the dashboard writes them in `losses` too. Of a run that ended while nobody
+  read it, the events not yet read are gone and nobody can count them.
 - No key, no provider's address, no whole wallet is in an event.
 - A reader passes over a line, a table or a column it does not know. What
   changes the meaning of a line that exists is another `format`.
@@ -89,10 +93,14 @@ and may be asked: a board can be written before its rows exist.
   of them at a start would push out every other event. Pools are named in
   `steps`, `refusals` and `trades`, and counted by venue in `venues`.
 - `quotes` has every quote the router answered, asked, of a build or live
-  (`kind`). A request it turned away before it searched (a mint that does
-  not read, a router not ready) is no quote and no row there: `metrics`
-  counts them. The amounts are those the route moves: a fee of the
-  integrator's own is not in them.
+  (`kind`). The amounts are those the route moves: a fee of the integrator's
+  own is not in them.
+- `turned_away` counts, by why, the requests answered 503 that are in no
+  `quotes`: the router was not ready, had too much to do, or did not answer a
+  quote in its time. **What says how well a router serves counts both**, or
+  an outage looks like a quiet hour. In neither is a request that does not
+  read (400), nor a build past its time, whose quote may be in `quotes`:
+  `metrics` counts them.
 - Types: `text`, `u64`, `i64`, `f64`, `bool`, `time` (Unix microseconds). A
   type a reader does not know is kept as its JSON text.
 - Units: `atoms`, `bps`, `%`, `us`, `ms`, `bytes`, `slot`, `mint` (a token's
@@ -202,10 +210,27 @@ has a new one.
 | `GET /api/live` | the WebSocket |
 
 On the WebSocket the browser says, as text, `{"open":{"id":1,"ask":{…},
-"every_ms":1000}}` and `{"close":{"id":1}}`. The server runs the query, and
-again when its tables have something new, no sooner than `every_ms`, nor
-than four times what it took. The queries of one WebSocket run one after
-another. A result is a binary message: the id (four
+"every_ms":1000}}` and `{"close":{"id":1}}`. The server runs the query at
+once, and again while it is open. **An open board costs next to nothing, by
+these rules and with nothing to set:**
+
+- What several pages ask alike runs once, for all of them.
+- A query runs again when its tables have something new, no sooner than
+  `every_ms`; one cut by `$step`, when its next step is over, or 15 s later
+  where that is far; one of a range that is over, once a minute at most. With nothing new, one of a range that ends
+  now runs again after a sixtieth of the range, 5 s at least, as the rows
+  leave it.
+- Those that run again take turns, one at a time, and each turn is ten times
+  as long as its query took: all of them together take a tenth of a core at
+  most, whatever they ask and however many pages are open. Past it, every
+  board is refreshed less often. What a query takes past a second it rests
+  for alone, so that a slow panel does not hold up the others: those that are
+  so slow take as much again at most, all together. A page that opens a query waits for none of
+  this; its own queries are answered the first time one after another.
+- The pages close what nobody looks at: every query while the page is
+  hidden, and a panel's that is off the screen once it has an answer.
+
+A result is a binary message: the id (four
 bytes, the least first), then an Arrow IPC stream, its schema's metadata
 holding `from_ms`, `to_ms`, `step_ms` (0 where the query has no `$step`) and
 `cut`. A query that fails is the text `{"id":1,"error":"…"}`, and is tried
@@ -304,6 +329,13 @@ browser half, and `cargo run --release -p dash-seam` starts it.
 
 The program makes its `Parts` in each query's process too: a source begins
 its work in `run`, not when it is made.
+
+`Parts::around(|app| app.layer(…))` puts a layer of the build's own around
+every path, the pages' and the WebSocket's among them: who is let in, in a
+build that asks. `dash_server::axum` is the `axum` it is of. A build with
+arguments of its own reads them, then calls `run(parts, settings)`; its
+`main` hands to `dash_server::main` the arguments that begin with
+`--queries`, which are those of a query's process.
 
 There is a `Parts` for each half because they are two programs, for two
 machines: what reads a table never runs in the browser, and what draws never

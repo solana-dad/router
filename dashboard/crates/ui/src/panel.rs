@@ -11,7 +11,10 @@ use leptos::html::{Div, Section};
 use leptos::prelude::*;
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::JsCast;
-use web_sys::{Element, MediaQueryList, PointerEvent, ResizeObserver};
+use web_sys::{
+    Element, IntersectionObserver, IntersectionObserverEntry, IntersectionObserverInit,
+    MediaQueryList, PointerEvent, ResizeObserver,
+};
 
 use crate::board::{Here, Sheet};
 use crate::edit::EditPanel;
@@ -84,6 +87,39 @@ impl Drop for Watch {
     }
 }
 
+/// Tells whether an element is on the screen, or within half a screen of
+/// it. Dropped with the panel.
+struct Sight {
+    observer: IntersectionObserver,
+    _told: Closure<dyn FnMut(js_sys::Array)>,
+}
+
+impl Sight {
+    fn new(element: &Element, tell: impl Fn(bool) + 'static) -> Option<Sight> {
+        let told = Closure::<dyn FnMut(js_sys::Array)>::new(move |entries: js_sys::Array| {
+            let last = entries.pop().dyn_into::<IntersectionObserverEntry>();
+            if let Ok(last) = last {
+                tell(last.is_intersecting());
+            }
+        });
+        let how = IntersectionObserverInit::new();
+        how.set_root_margin("50% 0px");
+        let on = told.as_ref().unchecked_ref();
+        let observer = IntersectionObserver::new_with_options(on, &how).ok()?;
+        observer.observe(element);
+        Some(Sight {
+            observer,
+            _told: told,
+        })
+    }
+}
+
+impl Drop for Sight {
+    fn drop(&mut self) {
+        self.observer.disconnect();
+    }
+}
+
 /// What a panel draws with, and the last it was given.
 #[derive(Default)]
 struct Drawn {
@@ -129,6 +165,21 @@ pub(crate) fn Shows(id: String, here: Here) -> impl IntoView {
     let drawn: Rc<RefCell<Drawn>> = Rc::default();
     let open = StoredValue::new_local(None::<Open>);
     let watch = StoredValue::new_local(None::<Watch>);
+    let sight = StoredValue::new_local(None::<Sight>);
+    let seen = StoredValue::new(true);
+    Effect::new(move |_| {
+        let Some(section) = section.get() else {
+            return;
+        };
+        sight.set_value(Sight::new(&section, move |now| {
+            let _ = seen.try_set_value(now);
+            let _ = open.try_with_value(|open| {
+                if let Some(open) = open {
+                    open.seen(now);
+                }
+            });
+        }));
+    });
 
     // The visual, made again where the editor chose another, or told it
     // something else.
@@ -227,7 +278,9 @@ pub(crate) fn Shows(id: String, here: Here) -> impl IntoView {
         };
         let every_ms = here.board.with_untracked(|b| b.every_ms);
         let live = here.site.with_value(|s| s.live.clone());
-        open.set_value(Some(live.open(ask, every_ms, told)));
+        let opened = live.open(ask, every_ms, told);
+        opened.seen(seen.get_value());
+        open.set_value(Some(opened));
     });
 
     // The names of tokens came: what names them is written again.

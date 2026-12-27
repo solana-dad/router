@@ -23,4 +23,4 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 wasm-bindgen = { workspace = true }
 wasm-bindgen-futures = "0.4"
-web-sys = { version = "0.3", features = ["BinaryType", "Blob", "Clipboard", "CssStyleDeclaration", "Document", "DomTokenList", "Element", "Event", "EventTarget", "File", "FileList", "History", "HtmlAnchorElement", "HtmlElement", "HtmlInputElement", "HtmlSelectElement", "HtmlTextAreaElement", "KeyboardEvent", "Location", "MediaQueryList", "MessageEvent", "Navigator", "Node", "NodeList", "PointerEvent", "ResizeObserver", "Url", "WebSocket", "Window"] }
+web-sys = { version = "0.3", features = ["BinaryType", "Blob", "Clipboard", "CssStyleDeclaration", "Document", "DomTokenList", "Element", "Event", "EventTarget", "File", "FileList", "History", "HtmlAnchorElement", "HtmlElement", "HtmlInputElement", "HtmlSelectElement", "HtmlTextAreaElement", "IntersectionObserver", "IntersectionObserverEntry", "IntersectionObserverInit", "KeyboardEvent", "Location", "MediaQueryList", "MessageEvent", "Navigator", "Node", "NodeList", "PointerEvent", "ResizeObserver", "Url", "WebSocket", "Window"] }
