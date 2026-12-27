@@ -341,6 +341,13 @@ follow [semantic versioning](https://semver.org/).
 
 ### Feed, forks, repairs and restarts
 
+- The accounts read again for a write the feed may have lost are gathered
+  for up to 8 slots and asked together, so at most one call goes out every
+  8 slots unless one fills up. A call went out for each few of them, nine a
+  second on a busy feed. None is read later than before: the first read is
+  within 64 slots of the write, the next within 75. The table keeps 65,536
+  of them, four times as many, so that a busy slot no longer makes it
+  forget some unread.
 - `store_behind` is red too while slots still come, but late: the node is
   asked for its slot every 2 s, and a store more than 25 slots behind it is
   not ready. The rule looked only at a feed gone quiet, so a router whose

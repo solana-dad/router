@@ -7,7 +7,8 @@
 //!   journal holds of it that still hold it, or, where it no longer holds
 //!   the slot, every account the store holds at it (a walk);
 //! - lost writes ([`Repair::Lost`], [`crate::lost`]), one job out at a
-//!   time unless [`KEYS`] of them wait;
+//!   time, gathered for [`GATHER`](crate::lost::GATHER) slots, unless
+//!   [`KEYS`] of them wait;
 //! - a hole ([`Repair::Hole`]), cheapest first. A session that replays
 //!   from before the hole has none (the journal). **By blocks**
 //!   ([`How::Blocks`]) where the provider gives them and the hole is
@@ -551,10 +552,10 @@ impl Plan {
                 self.give(Wanted::Keys(keys), Repair::Dead, slot);
                 continue;
             }
-            // One job of lost writes out at a time, or as many as are full:
-            // what is judged while one is read goes together in the next,
-            // where a call each would spend a slow provider's whole rate.
-            if !self.out(Repair::Lost) || self.lost.due(head, KEYS) == KEYS {
+            // One job of lost writes out at a time, once one of them has
+            // waited for others, or as many as are full: a call each would
+            // spend a provider's rate on accounts that are mostly as held.
+            if (!self.out(Repair::Lost) && self.lost.waited(head)) || self.lost.full(head, KEYS) {
                 let lost = self.lost.next(head, store, KEYS, &mut self.report);
                 if !lost.is_empty() {
                     self.give(Wanted::Keys(lost), Repair::Lost, 0);
@@ -859,6 +860,7 @@ mod tests {
 
     use super::*;
     use crate::api::inbox;
+    use crate::lost::DELAY;
 
     const OWNER: Address = Address::new_from_array([0xEE; 32]);
 
@@ -934,11 +936,12 @@ mod tests {
         ));
     }
 
-    /// **Lost writes judged while one is read go together in the next
-    /// job**, and a second job is out beside it only where it is full
-    /// (red: a job, and so a call, for each).
+    /// **Lost writes wait [`GATHER`](crate::lost::GATHER) slots for others
+    /// to be read with**; those judged while a job is out go together in the
+    /// next, and a second job is out beside it only where it is full (red: a
+    /// job, and so a call, for each).
     #[test]
-    fn lost_writes_wait_for_the_job_out_unless_they_fill_one() {
+    fn lost_writes_are_gathered_and_wait_for_the_job_out_unless_they_fill_one() {
         let (ledger, _) = Ledger::new(None, &PARTS).unwrap();
         let store = Store::new(Arc::new(ledger), &[OWNER], 4);
         let mut w = store.writer().unwrap();
@@ -954,21 +957,22 @@ mod tests {
             };
             assert!(w.put(write, Some(Role::Other), Origin::Feed).changed());
         }
-        w.slot(&dad_source::SlotSeen {
-            slot: 200,
-            parent: None,
-            status: dad_source::SlotStatus::Processed,
-        });
         let (inbox, _) = inbox();
         let repairs = inbox.repairs();
         let mut plan = Plan::new(inbox.desk, false);
-        // The jobs given for the writes of `lost`, missed at slot 20.
-        let mut given = |lost: std::ops::Range<u32>| {
+        // The jobs given at `head` for the writes of `lost`, missed and
+        // judged as their delay ends, and those before them.
+        let mut given = |lost: std::ops::Range<u32>, head: u64| {
+            w.slot(&dad_source::SlotSeen {
+                slot: head,
+                parent: None,
+                status: dad_source::SlotStatus::Processed,
+            });
             let mut report = Report::default();
             for n in lost {
-                plan.lost.expect(numbered(n), 20, &mut report);
+                plan.lost.expect(numbered(n), head - DELAY, &mut report);
             }
-            plan.lost.judge(200, w.store(), &mut report);
+            plan.lost.judge(head, w.store(), &mut report);
             plan.refill(&mut w, 0);
             let jobs = std::iter::from_fn(|| repairs.try_next());
             jobs.map(|job| {
@@ -982,9 +986,11 @@ mod tests {
             })
             .collect::<Vec<usize>>()
         };
-        assert_eq!(given(0..1), [1]);
-        assert_eq!(given(1..40), [0; 0]);
-        assert_eq!(given(40..160), [100]);
+        assert_eq!(given(0..1, 200), [0; 0]);
+        assert_eq!(given(1..5, 207), [0; 0]);
+        assert_eq!(given(0..0, 208), [5], "one waited, and takes the others");
+        assert_eq!(given(5..40, 230), [0; 0], "one is out");
+        assert_eq!(given(40..160, 231), [100]);
     }
 
     /// A start from a snapshot over a store of `below` accounts at slot 10
