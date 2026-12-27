@@ -341,11 +341,9 @@ What to know of some of them:
   The program's image is 1,501,421 bytes.
 - `venues/perena` declares its program at the length it has since it was
   deployed again at slot 486,673,403: 1,116,136 bytes, from 1,100,736. The
-  executable is the same. A transaction that says how many bytes it loads
-  (version 1, or `SetLoadedAccountsDataSizeLimit`), made from the module's
-  number by a build that does not read the account, fell short and failed
-  as it was loaded. The router was not touched: it counts the account at
-  the length it read.
+  executable is the same. The 15,400 bytes more were within the 65,536 a
+  build keeps over its count of the bytes a transaction loads
+  (`LOADED_BYTES_HEADROOM`): none fell short for it.
 
 ### When a venue's program is upgraded
 
