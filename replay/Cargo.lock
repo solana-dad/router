@@ -165,7 +165,7 @@ dependencies = [
 
 [[package]]
 name = "dad-frame"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "dad-venue",
  "dad-wire",
@@ -199,7 +199,7 @@ dependencies = [
 
 [[package]]
 name = "dad-search"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "dad-num",
  "dad-token",
@@ -209,7 +209,7 @@ dependencies = [
 
 [[package]]
 name = "dad-source"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "dad-cells",
  "dad-venue",
@@ -217,7 +217,7 @@ dependencies = [
 
 [[package]]
 name = "dad-source-jsonrpc"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "dad-source",
  "dad-venue",
@@ -230,7 +230,7 @@ dependencies = [
 
 [[package]]
 name = "dad-source-replay"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "dad-source",
  "dad-venue",
@@ -239,7 +239,7 @@ dependencies = [
 
 [[package]]
 name = "dad-source-yellowstone"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "dad-source",
  "dad-venue",
@@ -263,7 +263,7 @@ dependencies = [
 
 [[package]]
 name = "dad-token"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "dad-venue",
  "dad-wire",
@@ -271,7 +271,7 @@ dependencies = [
 
 [[package]]
 name = "dad-tx"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "dad-frame",
  "dad-token",
@@ -283,7 +283,7 @@ dependencies = [
 
 [[package]]
 name = "dad-venue"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "dad-num",
  "dad-wire",

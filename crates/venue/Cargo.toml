@@ -4,7 +4,7 @@
 [package]
 name = "dad-venue"
 description = "The contract a protocol module meets: identity, discovery, decode, quote, leg and on-chain row. No I/O."
-version = "0.1.1"
+version = "0.2.0"
 edition.workspace = true
 rust-version = "1.98"
 license.workspace = true

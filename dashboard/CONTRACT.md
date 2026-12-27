@@ -35,7 +35,7 @@ observer for it.
 
 | Line | When |
 |---|---|
-| `{"hello":{"format":1,"version":"0.2.0","run":"66375…","tables":[…]}}` | first, once |
+| `{"hello":{"format":1,"version":"0.3.0","run":"66375…","tables":[…]}}` | first, once |
 | `{"n":12,"at":1766666666123456,"rows":{"quotes":[{…}],"steps":[{…},{…}]}}` | an event |
 | `{"lost":{"from":3,"to":11}}` | events 3 to 11 were let go before this reader took them |
 | `{"beat":{"n":12,"at":1766666667123456}}` | nothing new for a second; 12 is the last event |

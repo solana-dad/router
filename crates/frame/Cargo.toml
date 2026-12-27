@@ -3,7 +3,7 @@
 [package]
 name = "dad-frame"
 description = "The envelope of a pool frame: which pool, where in the chain, what changed, with each venue's state, fees and closure typed by its own module. JSON on the wire."
-version = "0.1.0"
+version = "0.2.0"
 edition.workspace = true
 rust-version = "1.98"
 license.workspace = true
@@ -11,7 +11,7 @@ repository.workspace = true
 readme.workspace = true
 
 [dependencies]
-dad-venue = { version = "0.1.0", path = "../venue" }
+dad-venue = { version = "0.2.0", path = "../venue" }
 # SHA-256 for the closure hash, computed with no dependency.
 dad-wire = { version = "0.1.0", path = "../wire", features = ["alloc"] }
 serde = { version = "1.0.229", features = ["derive"] }

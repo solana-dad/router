@@ -14,12 +14,12 @@ readme.workspace = true
 # The spot rate, exact in 256 bits.
 dad-num = { version = "0.1.1", path = "../../crates/num" }
 # Token accounts, mints and the addresses derived from them.
-dad-token = { version = "0.1.1", path = "../../crates/token" }
+dad-token = { version = "0.2.0", path = "../../crates/token" }
 # The contract.
-dad-venue = { version = "0.1.1", path = "../../crates/venue" }
+dad-venue = { version = "0.2.0", path = "../../crates/venue" }
 # The lending market both venues supply to: its accounts, what a unit
 # supplied is worth, and its limits.
-dad-venue-juplend = { version = "0.1.0", path = "../juplend" }
+dad-venue-juplend = { version = "0.2.0", path = "../juplend" }
 
 [dev-dependencies]
 # SHA-256: a discriminator is the hash of its name.

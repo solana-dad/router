@@ -2,7 +2,7 @@
 [package]
 name = "dad-venue-manifest"
 description = "The Manifest module: an order book quoted by walking the resting orders, rounded as the program rounds."
-version = "0.1.0"
+version = "0.2.0"
 edition.workspace = true
 rust-version = "1.98"
 license.workspace = true
@@ -10,5 +10,5 @@ repository.workspace = true
 readme.workspace = true
 
 [dependencies]
-dad-token = { version = "0.1.0", path = "../../crates/token" }
-dad-venue = { version = "0.1.0", path = "../../crates/venue" }
+dad-token = { version = "0.2.0", path = "../../crates/token" }
+dad-venue = { version = "0.2.0", path = "../../crates/venue" }

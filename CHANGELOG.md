@@ -6,21 +6,130 @@ follow [semantic versioning](https://semver.org/).
 
 ## Unreleased
 
-### Protocol modules
+## 0.3.0 - 2026-12-27
+
+Forty-six more venues to try, four modules that are on with no setting, and
+a router that takes a venue back by itself after its program was upgraded.
+Each crate keeps a version of its own: `dad-router`, `dad-modules`,
+`dad-service` and the crates whose interface broke are 0.3.0 or their next
+minor version ([which](#which-version-each-crate-has)).
+
+### Before you upgrade
+
+- **0.2.0 leaves six venues out of every route today.** Their programs were
+  upgraded after it, and it names none of the builds that run now:
+  Raydium LaunchLab, Meteora DLMM, Meteora DAMM v1 and Meteora DAMM v2,
+  and of the experimental ones Meteora DLMM Pro and Deriverse. This release
+  is proved on the builds they run
+  ([which](#programs-that-were-upgraded)).
+- **Four modules are on that were off**: `venues/byreal`,
+  `venues/pancakeswap`, `venues/dlmm-pro` and `venues/juplend` are stable.
+  Unless `profile.experimental` named them already, the list of venues
+  changes: the snapshot 0.2.0 saved is not loaded and the first start is a
+  cold one, or name the four in `profile.exclude_venues`.
+- **`Orca V2` is another venue.** `Orca V2` and `OrcaV2` now name Orca's
+  Token Swap V2 deployment. Use `Whirlpool` (or `Orca Whirlpool`) to select
+  or exclude the concentrated pools, in a request's `includeDex` and
+  `excludeDex` and in the settings alike. Whirlpool's `swap_v2` is still
+  handled by `venues/orca-whirlpool`.
+- **Some requests are refused that were built.** A token account or a mint
+  in `destinationTokenAccount` (`recipient`) is 400 `bad_recipient`; a token
+  account in `feeAccount` is declined `platform_fee`; `/v1/swap` answers 400
+  `platform_fee` at once to a fee on the output paid to another recipient.
+  A build that adds a fee its quote did not price answers the
+  `otherAmountThreshold` its transaction holds, not the quote's
+  ([builds](#builds)).
+- **A quote waits where it was refused.** A search that meets a pool behind
+  the gate (a hole of the feed under repair) reads it within
+  `request.cold_ms`, instead of `reread_gate` at once, or an answer on the
+  other pools.
+- **`/ready` is red in one more case, and warns less.** `store_behind` is red
+  too while slots come but late, more than 25 behind the node. A verdict of
+  its own late by a moment warns `verdict_late` and is red `internal` only
+  past 5 s. `bound_near` is warned only where a bound is a limit.
+- **A venue held out comes back by itself** (`verify.own_proof`, on by
+  default), with the warnings `own_proof:<venue>` and
+  `build_refused:<venue>`. Turn it off to hold a venue out until a build is
+  accepted by hand. It asks the node for `simulateTransaction`.
+- **The self-check counts apart what it counted together**: `emptied`,
+  `stopped` and `refused:absent` in the trades it looks at, `unfollowed`,
+  `caller`, `short` and `no_clock` among the fills it does not judge. An
+  alarm on `unroutable` or on `other_writer` sees fewer.
+- **New settings**: `verify.own_proof`, above; `listen.events`, a port that
+  streams what the router did, and `rpc.program_scan`, which states that the
+  node serves `getProgramAccounts`, both `none` by default. No default
+  changed. The memory of `addresses.threads` counts
+  the writer's thread too (2 MiB more).
+- **If you build on the crates**, some calls and types changed
+  ([what breaks](#what-breaks-for-a-build-on-the-crates)).
+
+### New protocol modules
+
+Forty-six, all experimental: off until `profile.experimental` names them.
+Each is proved against its program from mainnet, on the states the
+[conformance bench](conformance/README.md) recorded.
+
+| Folder | Venue |
+|---|---|
+| `venues/add-decimals` | Saber (Decimals): wrappers that mint a token of more decimals against the one they hold, and give it back, at a fixed rate |
+| `venues/aldrin` | Aldrin: the constant-product pools of its first AMM program |
+| `venues/bankineco` | Perena Star: vaults whose shares are savings dollars, minted and burnt for the vault's base asset at the vault's own price of a share, less its fee each way |
+| `venues/bonkswap` | Bonkswap: constant-product pools on reserves the pool's own account keeps |
+| `venues/boop-fun` | Boop.fun: one launch curve per coin, paid in native SOL, until it graduates |
+| `venues/crema` | Crema: concentrated liquidity, a fixed fee taken from the input |
+| `venues/dexlab` | DexLab: constant-product pools on its deploy of the program FluxBeam runs, Token-2022 mints included |
+| `venues/gavel` | Gavel: the constant-product pools of Ellipsis Labs' Plasma, with the virtual limit order at each leader window's snapshot, either side pinned either way |
+| `venues/guacswap` | Guacswap: constant-product pools on a deploy of Bonkswap's source |
+| `venues/helium` | Helium's treasuries: MOBILE and IOT redeemed for the HNT held for them, one way |
+| `venues/huma` | Huma: USDC deposited for PST, or for the mode that earns none, and withdrawn at once |
+| `venues/hylo-exchange` | Hylo Exchange: hyUSD and a leveraged token against each token that backs them, at Pyth's price less a fee, and hyUSD against USDC |
+| `venues/jup-earn` | Jupiter Lend Earn: a token lent for its interest-bearing token and back, at the rate of the lending market JupLend's pools share |
+| `venues/m-swap` | M Swap: the dollars backed by M0's M, swapped one for another at what each is worth |
+| `venues/memefun` | MemeFun: one launch curve per coin that never graduates, paid in wrapped SOL |
+| `venues/metadao` | MetaDAO: the pool each futarchy DAO trades its token in, a proposal's arbitrage included |
+| `venues/omnipair` | Omnipair: constant-product pairs that lend their reserves, priced with the interest owed at the clock's slot |
+| `venues/openbook-v2` | OpenBook V2: an order book, quoted by walking the resting orders and taken in whole lots |
+| `venues/orca-v1` | Orca V1: legacy constant-product pools on the original SPL Token Swap deploy |
+| `venues/orca-v2` | Orca V2: constant-product pools on Orca's second SPL Token Swap deploy |
+| `venues/penguin` | Penguin: constant-product pools on a deploy of SPL Token Swap |
+| `venues/perena` | Perena: Numeraire's pools of two stablecoins or three, each coin on a curve of its own against the pool's unit of account, the input or the output pinned |
+| `venues/rise` | Rise: one floor-price market per coin, minted and burnt on its curve against a collateral |
+| `venues/saber` | Saber: stable-swap pools of two vaults, the amplification's ramp, the trade fee on the output and the admin's share of it |
+| `venues/sanctum-infinity` | Sanctum Infinity: INF and each stake pool's token of its one pool, against wrapped SOL, at what each is worth |
+| `venues/sanctum-multi` | Sanctum Multi: the same program on Sanctum's deploy for stake pools of several validators |
+| `venues/sanctum-single` | Sanctum Single: the same program on Sanctum's deploy for stake pools of one validator |
+| `venues/sanctum-sols` | Sanctum SOLS: pools that mint their token for SOL and give the SOL back for it, one for one, out of the lamports the pool holds |
+| `venues/saros` | Saros: constant-product pools on a deploy of SPL Token Swap, most charging only the owner's fee |
+| `venues/saros-dlmm` | Saros DLMM: liquidity in single-price bins, a volatile fee, and an optional rewarder hook |
+| `venues/scale-amm` | Scale's AMM: constant-product pools over a fixed shift, on reserves the pool's own account keeps |
+| `venues/sendfun-amm` | send.fun AMM: constant-product pools of a send.fun coin against wrapped SOL |
+| `venues/sendfun-launchpad` | send.fun Launchpad: one launch curve per coin, paid in wrapped SOL until it moves to send.fun AMM |
+| `venues/solayer` | Solayer: vaults that mint a token of their own for the token they hold and give it back for it, one for one |
+| `venues/stabble-clmm` | Stabble CLMM: concentrated liquidity on a build of Raydium's program, a fixed fee taken from the input |
+| `venues/stabble-stable` | Stabble Stable Swap: stable-swap pools of two to five tokens whose balances the pool keeps, the amplification's ramp, the swap fee on the output, in a vault the pools share |
+| `venues/stabble-weighted` | Stabble Weighted Swap: weighted pools of two to four tokens whose balances the pool keeps, the power of their weights in the program's fixed point, the swap fee on the output, in a vault the pools share |
+| `venues/stableswap` | Stableswap: pairs of stablecoins that trade one for one, less a fee that is the pair's each way, out of vaults the pairs share |
+| `venues/stake-pool` | SPL Stake Pool: SOL for a stake pool's token and back out of the pool's reserve, at what the pool counts its stake to be worth, less its fee each way |
+| `venues/stepn` | StepN: constant-product pools on a deploy of SPL Token Swap |
+| `venues/token-swap` | Token Swap: SPL Token Swap's own deploy, and the base of the deploys built from its source |
+| `venues/trends` | Trends: one launch curve per coin, paid in wrapped SOL until it moves to Raydium CPMM |
+| `venues/vault-liquid` | Vault's liquid unstaker: stake pools' tokens for SOL out of one pool at what their stake is worth, and the ones it holds back for SOL |
+| `venues/virtuals` | Virtuals: one launch curve per coin, paid in VIRTUAL until it moves to Meteora DAMM v1 |
+| `venues/voltr` | Voltr: an asset deposited for shares of a vault and withdrawn at once |
+| `venues/xorca` | xORCA: ORCA staked for xORCA at the rate of the vault that backs it, one way: the way back is paid days later |
+
+What to know of some of them:
 
 - Experimental support for Aldrin (`venues/aldrin`): the constant-product
   pools of its first AMM program. Exact in, both ways, priced to the atom
   the program pays, the input it leaves with the trader included.
-
 - Experimental support for Scale's AMM (`venues/scale-amm`):
   constant-product pools over a fixed shift, up to five fee beneficiaries
   and the platform, mints of both token programs. Exact in, both ways,
   priced to the atom the program pays.
-
 - Experimental support for Crema (`venues/crema`): concentrated liquidity
   over tick arrays, a fixed fee taken from the input. Exact in and exact
   out, both ways, priced to the atom the program pays.
-
 - Experimental support for Saros DLMM (`venues/saros-dlmm`): bins of one
   price each, the volatile fee of the pair's references at the quote's
   clock, pairs with and without the rewarder hook, and mints under
@@ -28,28 +137,15 @@ follow [semantic versioning](https://semver.org/).
   ways, priced to the atom the program pays. A swap crosses at most 24
   bins: the program logs an event for each bin and runs out of heap past
   29.
-
 - Experimental support for Stabble CLMM (`venues/stabble-clmm`), a build
   of Raydium's concentrated-liquidity program. Exact in and exact out, both
   ways, priced to the atom the program pays on the recorded pools.
-
 - Experimental support for Omnipair. Quotes accrue the lending pairs'
   interest at the quote slot and cap the payout at the reserve's cash.
-
 - Experimental modules for SPL Token Swap, Orca V1, Orca V2, Bonkswap,
   DexLab, StepN, Penguin, Guacswap and Saros. These modules quote exact
   inputs and build swaps for the states covered in the conformance bench.
   Except for DexLab, every pool is listed once at the router's start.
-- `Orca V2` and `OrcaV2` now name Orca's Token Swap V2 deployment. Use
-  `Whirlpool` (or `Orca Whirlpool`) to select or exclude the concentrated
-  pools. Whirlpool's `swap_v2` is still handled by `venues/orca-whirlpool`.
-
-- A pool of more than two mints is traded pair by pair: `Venue::pairs`,
-  `Venue::names_pair` and `Candidate::pair`, a pool of its own for each
-  pair of one account. No route and no split crosses two pairs of one
-  account. `Venue::known` names the account of a venue that keeps one pool
-  for many mints. `Candidate` has a new field: build it with
-  `Candidate::account` or `Candidate::of_mint`.
 - A protocol module, experimental: `venues/sanctum-infinity`, one pool of
   some two hundred stake pools' tokens, each against wrapped SOL, and its
   own token, INF. Exact in and exact out, both ways, each pinned to the
@@ -67,12 +163,6 @@ follow [semantic versioning](https://semver.org/).
 - `venues/stabble-weighted` quotes the pools of three and four tokens too,
   each of their pairs a pool of its own, and the pools of two whose account
   is longer than the usual one.
-- The decoders of `venues/byreal` and `venues/pancakeswap` read the swaps of
-  a transaction that holds its logs. Their programs' events end at the tick,
-  with no fees after it, and the reading borrowed from Raydium CLMM wanted
-  those: every such swap was `layout`. `SwapEvent` holds `fees`, `None` where
-  the event states none, in the place of `fee_0` and `fee_1`. Byreal's
-  `swap_v3_dyn` is read too (`Decoder::with_swaps`).
 - A protocol module, experimental: `venues/m-swap`, the dollars backed by
   M0's M (Wrapped M, USDK, USDKY, USDSF and USD.infra), swapped one for
   another at what each is worth, with no fee. Exact in and exact out, both
@@ -83,20 +173,6 @@ follow [semantic versioning](https://semver.org/).
   heap included, in whole lots. Its program holds no minimum, so it is
   built only through the `swap` program, alone or in a route of several
   steps, and only once the config names the venue.
-- A sale through Sanctum SOLs or VaultLiquid Unstake into a wrapped SOL
-  account made before rent was cut was refused by the `swap` program: the
-  venue syncs the account it pays, which writes its rent reserve again. A
-  pool now says so (`Pool::syncs_output`), and the route syncs the account
-  first where it may be there already.
-- A pool says where its leg may leave part of its input
-  (`Pool::keeps_input`) and the size of the lots its amount is written in
-  (`Pool::amount_in_divisor`): a route divides the amount, holds its
-  source to the input at most, and leaves open the account in the middle
-  that may keep a remainder.
-- A pool says where its venue's program holds no minimum
-  (`Pool::requires_swap_program`): it is then built only inside the `swap`
-  program, which holds the floor, never as a direct swap, and not at all
-  while the config has no row of its venue.
 - A protocol module, experimental: `venues/gavel`, a constant
   product with a virtual order each leader window that takes a trade back
   to the window's first price. A quote takes the window of its clock: the
@@ -113,24 +189,8 @@ follow [semantic versioning](https://semver.org/).
   `venues/virtuals`, and is `unsupported` elsewhere. That program has no buy
   of a given input: one is quoted at the most coins the input pays for and
   sent with it as the ceiling, alone or anywhere in a route.
-- `venues/deriverse` opens on a router started from nothing. Its pools
-  open through the program-wide maps, read from the node since they are no
-  longer watched; the pool, standing in for them, did not want them, and
-  their read was dropped as an account no venue claims and no row holds,
-  read again about once a second and dropped again: every quote of it
-  `fetching`. A pool opened again from a state, refused for an account,
-  now wants that account in its unit, as a pool not opened yet did, and
-  the read is kept. The feed is still not asked for the maps. On a router
-  following mainnet with the module alone, started with no state, both
-  ways of SOL/USDC were quoted through it within half a minute, and no
-  write was dropped.
-- A leg of `venues/deriverse` declares its compute from the walk its
-  quote made (`walk_steps`, the price lines and resting orders visited):
-  42,000 units, and 1,700 a step of a sale, 1,200 of a purchase. It
-  declared a flat 80,000, and a purchase of 20,000 USDC that visited 68
-  steps burnt 112,143. On 184 swaps of two recorded states, from 1 to 74
-  steps, each burnt 5 to 12% under its number. A leg built without its
-  quote's steps declares the most a transaction has.
+
+### The other modules
 
 - Four protocol modules are stable, on with no setting: `venues/byreal`,
   `venues/pancakeswap`, `venues/dlmm-pro` and `venues/juplend`. A router
@@ -155,10 +215,88 @@ follow [semantic versioning](https://semver.org/).
   every swap simulated (73, of up to 0.4 SOL, up to six slots after the
   quote); it stays off until it is measured at the sizes a router routes
   through it. `venues/archer`'s books held nothing to sell on the pairs
-  asked. `venues/deriverse` opens no pool on a router started fresh: the
-  maps read for its open are dropped as accounts no venue claims, and read
-  again, about once a second, and every quote of it is `fetching`; on a case of 20,000 USDC it spends 136,868
-  compute units for 124,848 declared. Both are to be fixed before it is on.
+  asked. `venues/deriverse` could not be measured: it opened no pool on a
+  router started fresh, and declared less compute than a large swap
+  spends. Both are fixed, below.
+- `venues/deriverse` opens on a router started from nothing. Its pools
+  open through the program-wide maps, read from the node since they are no
+  longer watched; the pool, standing in for them, did not want them, and
+  their read was dropped as an account no venue claims and no row holds,
+  read again about once a second and dropped again: every quote of it
+  `fetching`. A pool opened again from a state, refused for an account,
+  now wants that account in its unit, as a pool not opened yet did, and
+  the read is kept. The feed is still not asked for the maps. On a router
+  following mainnet with the module alone, started with no state, both
+  ways of SOL/USDC were quoted through it within half a minute, and no
+  write was dropped.
+- A leg of `venues/deriverse` declares its compute from the walk its
+  quote made (`walk_steps`, the price lines and resting orders visited):
+  42,000 units, and 1,700 a step of a sale, 1,200 of a purchase. It
+  declared a flat 80,000, and a purchase of 20,000 USDC that visited 68
+  steps burnt 112,143. On 184 swaps of two recorded states, from 1 to 74
+  steps, each burnt 5 to 12% under its number. A leg built without its
+  quote's steps declares the most a transaction has.
+- The decoders of `venues/byreal` and `venues/pancakeswap` read the swaps of
+  a transaction that holds its logs. Their programs' events end at the tick,
+  with no fees after it, and the reading borrowed from Raydium CLMM wanted
+  those: every such swap was `layout`. `SwapEvent` holds `fees`, `None` where
+  the event states none, in the place of `fee_0` and `fee_1`. Byreal's
+  `swap_v3_dyn` is read too (`Decoder::with_swaps`).
+- `venues/meteora-damm-v2` prices a swap that gives token b inside a pool's
+  rate limiter's window, which had no quote: the build of slot 484,841,442
+  charges it the base fee, whatever its size. `DammV2Pool::fee_numerator`
+  and `fee_bps` answer a number, no longer an option: no fee of a pool
+  depends on the size of a swap.
+- Pump.fun's curve quotes every spend it can fill. Where a buy's net and
+  fees, each rounded, come to an atom less than the spend, the program takes
+  that much; the module refused it as `no_depth`, one spend in 1,900 at the
+  usual fees and one in 51 at 195 basis points with no creator's share. The
+  leg names the whole spend, and the atom stays with the trader
+  (`Pool::keeps_input`). `price::Priced` has a new field, `left`.
+- PumpSwap says when a buy leaves an atom of its spend with the trader
+  (`Pool::keeps_input`): its fees and net, each rounded, may come to one
+  less than the spend, one spend in 2,000 to 10,000 by the pool's fees.
+  Such a buy inside a route, or through the `swap` program, was held to the
+  whole spend and failed on chain, with nothing traded.
+- `venues/meteora-damm-v1` says its vaults, their token accounts and their
+  share mints are shared (`Pool::shared`), and the index reads them as
+  they are now at each quote, as it reads a config, instead of opening
+  every pool of a vault again at each of its writes. A swap of any pool of
+  a mint writes that mint's vault, and wrapped SOL's is read by two to
+  four thousand pools on mainnet. On a router following mainnet, each
+  swap of the venue cost the writer about 1,200 publishes and 30 ms on
+  average, up to 2,500 and 75 ms in its busiest minutes; read live, about
+  30 publishes and 2 ms. Its five-second peaks over 85% of a core
+  halved, and how far it fell behind the feed, up to 88 slots in four
+  hours before, was 8 at most in the hour and a half after, a start
+  included. Another pool's swap leaves what a
+  pool's shares are worth but for a unit's rounding; the pool's spot rate
+  (what ranks it) is the one of its last publish, which its own swaps
+  bring.
+- Five more modules say which of their accounts many pools share
+  (`Pool::shared`), and a write of one no longer opens every pool that
+  reads it again: the fee vaults of `venues/raydium-launchlab` (each swap
+  of a launch pays into its platform's), the platform's token account of
+  `venues/scale-amm`, the pool authority of `venues/dlmm-pro`, the vaults
+  of `venues/stabble-stable` and `venues/stabble-weighted`. A quote asks
+  each only whether swaps run or tokens are taken, and reads it as it is
+  now. Anyone can write such an account, by sending it a lamport.
+  `Pool::paid`, new, says which of them a swap only pays into: a write of
+  such a one's balance alone is no change to the pools that read it, so
+  it holds up no rate and hides no fill from the self-check.
+- The accounts of programs that a quote reads are followed by the feed. The
+  feed follows the accounts the modules declare (`Info::watch`), and some
+  read others beside: read once when the pool was opened, they stayed as
+  they were that day. `venues/archer` now declares its makers' books and
+  their registry (its quotes went stale, then were refused `no_depth`),
+  `venues/openbook-v2` the two sides of a book and its events,
+  `venues/voltr`, `venues/huma`, `venues/helium`, `venues/heaven` and the two of send.fun
+  the settings, limits and prices they read. `conformance/tests/declared.rs`
+  holds every module to it, on every recorded case; the lists of validators
+  of the stake pools alone are left out, for what an epoch's start writes of
+  them (`venues/stake-pool`).
+
+### Programs that were upgraded
 
 - `venues/dlmm-pro` is proved on the build its program deployed at slot
   482,848,103 (`f5772ba1…`), its cases recorded again on it; the build of
@@ -189,6 +327,13 @@ follow [semantic versioning](https://semver.org/).
   on the build before it (`ea4e6581…`). The new one pays the same to the
   atom and burns fewer compute units; the leg's numbers stay as they were.
   The program's image is 1,270,541 bytes.
+- `venues/raydium-launchlab` is proved on the build its program deployed at
+  slot 484,231,613 (`2411580d…`), its eleven cases recorded again on it; the
+  build of 478,594,274 is no longer the chain's. The new one trades the same
+  and burns fewer compute units.
+- `venues/deriverse` is proved on the build its program deployed at slot
+  484,280,923 (`75379eb0…`), its case recorded again on it; the build of
+  475,835,000 is no longer the chain's. The new one trades the same.
 - `venues/bankineco` is proved on the build its program deployed at slot
   486,624,278 (`00cfea3f…`), its cases recorded again on it, and still
   on the build before it (`1a00869f…`). The new one pays the same to the
@@ -201,108 +346,37 @@ follow [semantic versioning](https://semver.org/).
   number by a build that does not read the account, fell short and failed
   as it was loaded. The router was not touched: it counts the account at
   the length it read.
-- `venues/meteora-damm-v2` prices a swap that gives token b inside a pool's
-  rate limiter's window, which had no quote: the build of slot 484,841,442
-  charges it the base fee, whatever its size. `DammV2Pool::fee_numerator`
-  and `fee_bps` answer a number, no longer an option: no fee of a pool
-  depends on the size of a swap.
-- `venues/meteora-damm-v1` says its vaults, their token accounts and their
-  share mints are shared (`Pool::shared`), and the index reads them as
-  they are now at each quote, as it reads a config, instead of opening
-  every pool of a vault again at each of its writes. A swap of any pool of
-  a mint writes that mint's vault, and wrapped SOL's is read by two to
-  four thousand pools on mainnet. On a router following mainnet, each
-  swap of the venue cost the writer about 1,200 publishes and 30 ms on
-  average, up to 2,500 and 75 ms in its busiest minutes; read live, about
-  30 publishes and 2 ms. Its five-second peaks over 85% of a core
-  halved, and how far it fell behind the feed, up to 88 slots in four
-  hours before, was 8 at most in the hour and a half after, a start
-  included. Another pool's swap leaves what a
-  pool's shares are worth but for a unit's rounding; the pool's spot rate
-  (what ranks it) is the one of its last publish, which its own swaps
-  bring.
-- Five more modules say which of their accounts many pools share
-  (`Pool::shared`), and a write of one no longer opens every pool that
-  reads it again: the fee vaults of `venues/raydium-launchlab` (each swap
-  of a launch pays into its platform's), the platform's token account of
-  `venues/scale-amm`, the pool authority of `venues/dlmm-pro`, the vaults
-  of `venues/stabble-stable` and `venues/stabble-weighted`. A quote asks
-  each only whether swaps run or tokens are taken, and reads it as it is
-  now. Anyone can write such an account, by sending it a lamport.
-  `Pool::paid`, new, says which of them a swap only pays into: a write of
-  such a one's balance alone is no change to the pools that read it, so
-  it holds up no rate and hides no fill from the self-check.
 
-- A pool whose account names no vaults (`venues/meteora-damm-v1`'s), opened just
-  after a transaction's balance of one of its vaults that no pool wanted
-  yet, quotes from the boundary that opened it. The store holds such a
-  balance until a pool wants the account, and put it once the pool, first
-  published without it, wanted it: the pool missed the vault until the
-  vault's next write, a quiet vault's for as long as nobody traded it.
-- With `route.between_busy` on, a pool of a busy mint that misses a mint of
-  its own (one the node was not asked to read yet) is read again for the
-  busy mint's rates when that mint comes, which publishes the pool again,
-  not at every slot. A router whose asks for mints were let go past the
-  index's bound at a start read every such pool again at every slot, and
-  published the busy mint's rates and their middles again with them.
-- A build that pays another wallet (`destinationTokenAccount`, alias
-  `recipient`) reads that wallet's account, in the call that reads the
-  trader's accounts or alone: a token account or a mint named there is
-  refused, 400 `bad_recipient`, as the code's own sentence always said. It
-  was built, and paid the output into an associated account the token
-  account owns, out of the wallet's reach (Jupiter's field of the same name
-  takes a token account). Where that read fails or comes late, 503 `rpc`:
-  never paid blind.
-- The integrator's `feeAccount` is read in the same call, where the build
-  reads the wallet: a token account there is declined `platform_fee`. It
-  was paid into an associated account the token account owns (Jupiter's
-  `feeAccount` is a token account).
-- A build that adds a fee its quote did not price (`feeAccount` and
-  `feeBps` on a quote sent back that priced none) answers the amounts and
-  the bound its transaction holds: `otherAmountThreshold` is `minReturn`
-  exact-in and `maxAmountIn` exact-out. It was the quote's, which knew no
-  fee: exact-in, up to the whole fee above the least the transaction
-  delivers.
+### When a venue's program is upgraded
 
-### Quotes and builds
+- A venue held out for a build no list names comes back by itself, pool by
+  pool, once the router has seen that it trades on it
+  (`verify.own_proof`, on by default): others' fills on the new build
+  quoted as well as on the build before (off by no gap the venue had not,
+  on either side, and no further off on the whole), and the router's own swaps run by the node with
+  `simulateTransaction`, never sent. A pool the new build refuses stays
+  out, and so does the venue where a price or our swap is wrong. `/ready`
+  warns `own_proof:<venue>` or `build_refused:<venue>`, and each step says
+  `unverified`. See [a build the router proves
+  itself](docs/upgrade.md#a-build-the-router-proves-itself).
+- The service's reader passes `simulateTransaction` on to its node, which
+  that proof needs. An embedding that wraps a reader passes it on too.
+- `held_out:<venue>` says in its detail what the router's own proof still
+  lacks: the fills priced of those asked for, the swap of ours that fails
+  and why, the node that simulates none, or why the build was refused.
+- A leg through a build no list names is declared a quarter and 5,000
+  compute units more than its model says, under `verify.on_unverified =
+  warn` too: an upgrade can cost more than the build the model was
+  measured on.
 
-- `/v1/swap` answers 400 `platform_fee` at once where a fee on the output
-  is asked and the recipient is another wallet. It searched first, and
-  could answer 422 `work_spent` for a request no route can serve.
-- PumpSwap says when a buy leaves an atom of its spend with the trader
-  (`Pool::keeps_input`): its fees and net, each rounded, may come to one
-  less than the spend, one spend in 2,000 to 10,000 by the pool's fees.
-  Such a buy inside a route, or through the `swap` program, was held to the
-  whole spend and failed on chain, with nothing traded.
-- A step of Bonkswap or Guacswap is always built through the `swap`
-  program. Their instruction limits the price, not what it pays, so a step
-  sent alone, by the plain instruction, could pay less than the minimum the
-  answer said. Every other module's own instruction holds it: a new test
-  sends each recorded pool a swap asked for an atom more than it pays, and
-  the program refuses it. The fixed-rate modules (Saber's decimals, Sanctum
-  SOLS, Solayer) decline such a swap instead.
-- So are a buy on Boop.fun and an exact-out buy on Raydium LaunchLab. Whole
-  when it was built, such a buy can land on a curve that others left short:
-  the program then fills it in part, Boop.fun with the minimum scaled down.
-  A second test lands each swap after another wallet's.
-- Pump.fun's curve quotes every spend it can fill. Where a buy's net and
-  fees, each rounded, come to an atom less than the spend, the program takes
-  that much; the module refused it as `no_depth`, one spend in 1,900 at the
-  usual fees and one in 51 at 195 basis points with no creator's share. The
-  leg names the whole spend, and the atom stays with the trader
-  (`Pool::keeps_input`). `price::Priced` has a new field, `left`.
-- A leg whose program may leave atoms of its input with the trader
-  (FluxBeam, the token-swap deploys, Aldrin) joins routes and splits. The
-  source may keep the atoms; a wrapped SOL account in the middle closes
-  over them; another mint in the middle is routed only through an account
-  the wallet has, since one made for the route would stay open and cost
-  its rent.
-- A request that may read waits for a pool the store holds and the writer
-  is about to publish. With the state tier full, a pool met between a
-  write and its boundary counted as missing its own account: the request
-  read again what was held, or, its read just landed, was answered
-  `fetching` with its deadline far. It now asks again past the writer's
-  next boundary, within `request.cold_ms`.
+### Quotes
+
+- A pool of more than two mints is traded pair by pair: `Venue::pairs`,
+  `Venue::names_pair` and `Candidate::pair`, a pool of its own for each
+  pair of one account. No route and no split crosses two pairs of one
+  account. `Venue::known` names the account of a venue that keeps one pool
+  for many mints. `Candidate` has a new field: build it with
+  `Candidate::account` or `Candidate::of_mint`.
 - No pool pays more than the ceilings a market publishes for it, by which a
   search passes over pools. Three kinds did, and could be passed over while
   they paid the most. Between two amounts of a ladder, an order book that
@@ -341,7 +415,18 @@ follow [semantic versioning](https://semver.org/).
   version before at the same slot: 906 answered instead of 888, the
   answers of both 0.40 bps better on average and 4.0 at $100,000, and the
   median time of a quote the same.
-
+- A leg whose program may leave atoms of its input with the trader
+  (FluxBeam, the token-swap deploys, Aldrin) joins routes and splits. The
+  source may keep the atoms; a wrapped SOL account in the middle closes
+  over them; another mint in the middle is routed only through an account
+  the wallet has, since one made for the route would stay open and cost
+  its rent.
+- A request that may read waits for a pool the store holds and the writer
+  is about to publish. With the state tier full, a pool met between a
+  write and its boundary counted as missing its own account: the request
+  read again what was held, or, its read just landed, was answered
+  `fetching` with its deadline far. It now asks again past the writer's
+  next boundary, within `request.cold_ms`.
 - A coin whose lookup ended before it read every pool the directory notes
   for it is looked up again by the next request: a read the node refused
   (an endpoint's `upstream throttled`, for one), a lookup evicted, or one
@@ -353,16 +438,70 @@ follow [semantic versioning](https://semver.org/).
   that throttled its reads, a coin with 99 pools noted had none of them
   read, and pairs stayed up to half below a router that held their pools,
   ask after ask.
+- A pool whose account names no vaults (`venues/meteora-damm-v1`'s), opened just
+  after a transaction's balance of one of its vaults that no pool wanted
+  yet, quotes from the boundary that opened it. The store holds such a
+  balance until a pool wants the account, and put it once the pool, first
+  published without it, wanted it: the pool missed the vault until the
+  vault's next write, a quiet vault's for as long as nobody traded it.
+- With `route.between_busy` on, a pool of a busy mint that misses a mint of
+  its own (one the node was not asked to read yet) is read again for the
+  busy mint's rates when that mint comes, which publishes the pool again,
+  not at every slot. A router whose asks for mints were let go past the
+  index's bound at a start read every such pool again at every slot, and
+  published the busy mint's rates and their middles again with them.
+
+### Builds
+
+- A build that pays another wallet (`destinationTokenAccount`, alias
+  `recipient`) reads that wallet's account, in the call that reads the
+  trader's accounts or alone: a token account or a mint named there is
+  refused, 400 `bad_recipient`, as the code's own sentence always said. It
+  was built, and paid the output into an associated account the token
+  account owns, out of the wallet's reach (Jupiter's field of the same name
+  takes a token account). Where that read fails or comes late, 503 `rpc`:
+  never paid blind.
+- The integrator's `feeAccount` is read in the same call, where the build
+  reads the wallet: a token account there is declined `platform_fee`. It
+  was paid into an associated account the token account owns (Jupiter's
+  `feeAccount` is a token account).
+- A build that adds a fee its quote did not price (`feeAccount` and
+  `feeBps` on a quote sent back that priced none) answers the amounts and
+  the bound its transaction holds: `otherAmountThreshold` is `minReturn`
+  exact-in and `maxAmountIn` exact-out. It was the quote's, which knew no
+  fee: exact-in, up to the whole fee above the least the transaction
+  delivers.
+- `/v1/swap` answers 400 `platform_fee` at once where a fee on the output
+  is asked and the recipient is another wallet. It searched first, and
+  could answer 422 `work_spent` for a request no route can serve.
+- A step of Bonkswap or Guacswap is always built through the `swap`
+  program. Their instruction limits the price, not what it pays, so a step
+  sent alone, by the plain instruction, could pay less than the minimum the
+  answer said. Every other module's own instruction holds it: a new test
+  sends each recorded pool a swap asked for an atom more than it pays, and
+  the program refuses it. The fixed-rate modules (Saber's decimals, Sanctum
+  SOLS, Solayer) decline such a swap instead.
+- So are a buy on Boop.fun and an exact-out buy on Raydium LaunchLab. Whole
+  when it was built, such a buy can land on a curve that others left short:
+  the program then fills it in part, Boop.fun with the minimum scaled down.
+  A second test lands each swap after another wallet's.
+- A sale through Sanctum SOLs or VaultLiquid Unstake into a wrapped SOL
+  account made before rent was cut was refused by the `swap` program: the
+  venue syncs the account it pays, which writes its rent reserve again. A
+  pool now says so (`Pool::syncs_output`), and the route syncs the account
+  first where it may be there already.
+- A pool says where its leg may leave part of its input
+  (`Pool::keeps_input`) and the size of the lots its amount is written in
+  (`Pool::amount_in_divisor`): a route divides the amount, holds its
+  source to the input at most, and leaves open the account in the middle
+  that may keep a remainder.
+- A pool says where its venue's program holds no minimum
+  (`Pool::requires_swap_program`): it is then built only inside the `swap`
+  program, which holds the floor, never as a direct swap, and not at all
+  while the config has no row of its venue.
 
 ### Feed, forks, repairs and restarts
 
-- The accounts read again for a write the feed may have lost are gathered
-  for up to 8 slots and asked together, so at most one call goes out every
-  8 slots unless one fills up. A call went out for each few of them, nine a
-  second on a busy feed. None is read later than before: the first read is
-  within 64 slots of the write, the next within 75. The table keeps 65,536
-  of them, four times as many, so that a busy slot no longer makes it
-  forget some unread.
 - `store_behind` is red too while slots still come, but late: the node is
   asked for its slot every 2 s, and a store more than 25 slots behind it is
   not ready. The rule looked only at a feed gone quiet, so a router whose
@@ -371,17 +510,77 @@ follow [semantic versioning](https://semver.org/).
   the rule read the node's last answer, not the highest it ever gave: one
   wrong slot is gone at the next answer, where it was red at every pause of
   the feed until a restart.
-- The accounts of programs that a quote reads are followed by the feed. The
-  feed follows the accounts the modules declare (`Info::watch`), and some
-  read others beside: read once when the pool was opened, they stayed as
-  they were that day. `venues/archer` now declares its makers' books and
-  their registry (its quotes went stale, then were refused `no_depth`),
-  `venues/openbook-v2` the two sides of a book and its events,
-  `venues/voltr`, `venues/huma`, `venues/helium`, `venues/heaven` and the two of send.fun
-  the settings, limits and prices they read. `conformance/tests/declared.rs`
-  holds every module to it, on every recorded case; the lists of validators
-  of the stake pools alone are left out, for what an epoch's start writes of
-  them (`venues/stake-pool`).
+- A request whose search meets a pool behind the gate (a hole in the feed
+  being repaired, a slot the chain left not read again) reads that pool
+  before it is answered: its accounts and its two mints, 32 pools a read,
+  two reads at most, on the request's own lane within `request.cold_ms`,
+  and the search runs again on what was read. It is never answered on the
+  pools left alone: where the read fails, is late, or the pool is still
+  behind once read (a node behind the feed), it is refused. A request was
+  refused `reread_gate` in a millisecond with no read tried, or answered
+  on the other pools of its pair however far below the one left out
+  (654 bps below on a pair whose main pool was behind the gate after a
+  cut). New counters `quotes_gated_read_total` and
+  `quotes_gated_refused_total`.
+- A Yellowstone Ping labelled `dad-tx-gap:processed:<first>:<resume>`, a
+  provider's notice that the transactions of those slots may be missing
+  from a stream that asks for them, is a hole the router repairs, as
+  `dad-gap:` is for account writes: the balances of the vaults it follows
+  come with the transactions. It was read as a keepalive, and the hole
+  left those balances behind until the vaults were written again.
+- A node whose `rpc.discover` does not name `getBlock`, with `rpc.blocks`
+  left at `none`, is asked for one block (the first slot's, with no
+  transaction): a block, or the node's word that it has no such block,
+  says it serves them. solana.dad's discovery names its own methods alone,
+  and a router left at the defaults repaired every reconnect of the feed
+  by reading everything it held again, at `rpc.calls_per_second`, its
+  pools behind the gate for minutes; a short hole is now repaired by the
+  keys its blocks wrote.
+- The accounts read again for a write the feed may have lost are gathered
+  for up to 8 slots and asked together, so at most one call goes out every
+  8 slots unless one fills up. A call went out for each few of them, nine a
+  second on a busy feed. None is read later than before: the first read is
+  within 64 slots of the write, the next within 75. The table keeps 65,536
+  of them, four times as many, so that a busy slot no longer makes it
+  forget some unread.
+- A venue whose module asks for it (`Venue::census`, `venues/gavel` the
+  first) has every pool listed once, a minute past the start: one scan of
+  its program by its watch of pools, on the background lane, its turns
+  taken with the discoveries' scans, no account the store holds read
+  again. A pool that trades a few times a day is quoted from the start,
+  not from its next trade. Only where the provider scans: `rpc.program_scan`
+  states it for an endpoint that serves `getProgramAccounts` without
+  naming it, as solana.dad's does with a token. Counted in
+  `cold_census_scans_total`, `cold_census_cut_total` and
+  `cold_census_pools_total`.
+- The vaults of Raydium's CPMM and AMM v4 pools are asked of the feed by
+  their owner, the one authority of each program (`Venue::vaults_owner`).
+  Tokens sent straight to a vault, by a plain transfer that names no
+  account of the pool's program, were not told until the pool's next
+  trade: it was quoted on the old balance meanwhile, under what the
+  program paid one way and over it the other. One pool sent tokens four
+  times in 15 hours was quoted so for 1 to 158 slots each time.
+- Under `profile.mints` or `profile.pools`, a venue answers all its module
+  says: that its few pools are listed once at the start (under
+  `profile.mints` alone: listed pools are followed by address), which pool a swap
+  trades where it does not write it, and the pools a launch curve migrates
+  into in its own quote. The allowlist answered the trait's defaults for
+  the three, and such pools were missed until a trade wrote them.
+- The writer's work is bounded whatever a venue's pools cost it. What pools
+  pay is worked out for the busy mints' rates no longer than 40 ms a slot
+  (`IndexSettings::rates_time`): the pools left are counted as paying
+  anything, which a search reads itself, and come first the next slot. One
+  write of an account that is not a pool's own publishes at most 256 pools
+  again at once (`IndexSettings::moved_most`): the others are let go, opened
+  by whoever reaches them, and published again a few a slot. A pool that
+  refuses at a state's clock is not asked at the later clocks its bound is
+  read at.
+- An address derived for a pool is not derived again at every write of it.
+  Archer and Deriverse keep theirs when a pool is opened again, and
+  Deriverse derives none to say what an account names; the writer lends the
+  modules a memory of addresses, as the threads that build do, and
+  `dad_token::pda::of_two` is remembered in it (Scale's AMM, Stableswap and
+  Vault Liquid name a pool's vaults by derivation).
 - The writer works out less at each boundary, with the same answers. A
   pool's spots (what it pays at most each way), where the index keeps the
   busy mints' rates (`route.between_busy`), are worked out the first time
@@ -413,119 +612,11 @@ follow [semantic versioning](https://semver.org/).
   their writes were told to none. A busy mint's rates count one that waits
   its turn as paying anything, from the next slot, and work one out again
   once where an account it reads live moved, no longer at every slot.
-- A venue whose module asks for it (`Venue::census`, `venues/gavel` the
-  first) has every pool listed once, a minute past the start: one scan of
-  its program by its watch of pools, on the background lane, its turns
-  taken with the discoveries' scans, no account the store holds read
-  again. A pool that trades a few times a day is quoted from the start,
-  not from its next trade. Only where the provider scans: `rpc.program_scan`
-  states it for an endpoint that serves `getProgramAccounts` without
-  naming it, as solana.dad's does with a token. Counted in
-  `cold_census_scans_total`, `cold_census_cut_total` and
-  `cold_census_pools_total`.
-
-- A Yellowstone Ping labelled `dad-tx-gap:processed:<first>:<resume>`, a
-  provider's notice that the transactions of those slots may be missing
-  from a stream that asks for them, is a hole the router repairs, as
-  `dad-gap:` is for account writes: the balances of the vaults it follows
-  come with the transactions. It was read as a keepalive, and the hole
-  left those balances behind until the vaults were written again.
-- A request whose search meets a pool behind the gate (a hole in the feed
-  being repaired, a slot the chain left not read again) reads that pool
-  before it is answered: its accounts and its two mints, 32 pools a read,
-  two reads at most, on the request's own lane within `request.cold_ms`,
-  and the search runs again on what was read. It is never answered on the
-  pools left alone: where the read fails, is late, or the pool is still
-  behind once read (a node behind the feed), it is refused. A request was
-  refused `reread_gate` in a millisecond with no read tried, or answered
-  on the other pools of its pair however far below the one left out
-  (654 bps below on a pair whose main pool was behind the gate after a
-  cut). New counters `quotes_gated_read_total` and
-  `quotes_gated_refused_total`.
-- A node whose `rpc.discover` does not name `getBlock`, with `rpc.blocks`
-  left at `none`, is asked for one block (the first slot's, with no
-  transaction): a block, or the node's word that it has no such block,
-  says it serves them. solana.dad's discovery names its own methods alone,
-  and a router left at the defaults repaired every reconnect of the feed
-  by reading everything it held again, at `rpc.calls_per_second`, its
-  pools behind the gate for minutes; a short hole is now repaired by the
-  keys its blocks wrote.
-- The vaults of Raydium's CPMM and AMM v4 pools are asked of the feed by
-  their owner, the one authority of each program (`Venue::vaults_owner`).
-  Tokens sent straight to a vault, by a plain transfer that names no
-  account of the pool's program, were not told until the pool's next
-  trade: it was quoted on the old balance meanwhile, under what the
-  program paid one way and over it the other. One pool sent tokens four
-  times in 15 hours was quoted so for 1 to 158 slots each time.
-- Under `profile.mints` or `profile.pools`, a venue answers all its module
-  says: that its few pools are listed once at the start (under
-  `profile.mints` alone: listed pools are followed by address), which pool a swap
-  trades where it does not write it, and the pools a launch curve migrates
-  into in its own quote. The allowlist answered the trait's defaults for
-  the three, and such pools were missed until a trade wrote them.
-
-- The writer's work is bounded whatever a venue's pools cost it. What pools
-  pay is worked out for the busy mints' rates no longer than 40 ms a slot
-  (`IndexSettings::rates_time`): the pools left are counted as paying
-  anything, which a search reads itself, and come first the next slot. One
-  write of an account that is not a pool's own publishes at most 256 pools
-  again at once (`IndexSettings::moved_most`): the others are let go, opened
-  by whoever reaches them, and published again a few a slot. A pool that
-  refuses at a state's clock is not asked at the later clocks its bound is
-  read at.
-- An address derived for a pool is not derived again at every write of it.
-  Archer and Deriverse keep theirs when a pool is opened again, and
-  Deriverse derives none to say what an account names; the writer lends the
-  modules a memory of addresses, as the threads that build do, and
-  `dad_token::pda::of_two` is remembered in it (Scale's AMM, Stableswap and
-  Vault Liquid name a pool's vaults by derivation).
-
-### After an upgrade of a venue's program
-
-- A venue held out for a build no list names comes back by itself, pool by
-  pool, once the router has seen that it trades on it
-  (`verify.own_proof`, on by default): others' fills on the new build
-  quoted as well as on the build before (off by no gap the venue had not,
-  on either side, and no further off on the whole), and the router's own swaps run by the node with
-  `simulateTransaction`, never sent. A pool the new build refuses stays
-  out, and so does the venue where a price or our swap is wrong. `/ready`
-  warns `own_proof:<venue>` or `build_refused:<venue>`, and each step says
-  `unverified`. See [a build the router proves
-  itself](docs/upgrade.md#a-build-the-router-proves-itself).
-- The service's reader passes a simulation on to its node. It answered
-  "not offered" to each one, whatever the node could do, so under
-  `verify.own_proof` no pool of a venue held out was ever proved, and none
-  came back by itself. A router that embeds its reader was not touched.
-- `held_out:<venue>` says in its detail what the router's own proof still
-  lacks: the fills priced of those asked for, the swap of ours that fails
-  and why, the node that simulates none, or why the build was refused.
-- A leg through a build no list names is declared a quarter and 5,000
-  compute units more than its model says, under `verify.on_unverified =
-  warn` too: an upgrade can cost more than the build the model was
-  measured on.
 
 ### Self-check
 
-- A swap paid into a Token-2022 account that the transaction closed, and
-  had not opened, is not judged (`unsaid` in `selfcheck_fills_total`). The
-  feed tells the balances a transaction leaves, not what that account held
-  before: what it held was read as paid, and a quote right to the atom put
-  its venue in probation.
-- A trade that emptied its pool, liquidity taken out in the same
-  transaction, is counted `emptied` in `selfcheck_trades_total`, no longer
-  `unroutable`: the pool answers `no_depth` because nothing is left in it.
-  Any other refusal, and a `no_depth` with a vault that holds, stays
-  `unroutable` and counts toward the alarm.
-- A `swap2` of Meteora DAMM v2 or DBC that may fill in part is judged on the
-  input it took, and not at all where it emptied the pool before the amount
-  it named (`short`). Held to the least input that pays what came out, a
-  right quote read as a wrong one and put the venue in probation. `SideByte`
-  has a new field, `partial`.
-- Under the light profile, a trade on a pool the feed does not follow is
-  not judged (`unfollowed` in `selfcheck_fills_total`). A transaction
-  tells the balances of the vaults of any pool it names, so such a pool
-  was judged on a state that lacked what nobody had streamed, and a venue
-  whose module was right left every route.
+Trades it judges that it did not, or judges better:
+
 - A swap of a venue whose module has no decoder is judged wherever it runs:
   its fill is read from what the swap's own call moved, the transfers,
   mints, burns and lamports made under it, at whatever depth
@@ -545,51 +636,13 @@ follow [semantic versioning](https://semver.org/).
   nothing: a trade beside such a write is judged (`live_written` before).
 - A pool that mints or burns a side is judged on the supply each trade
   found. Its own trades moved the mint, and none was judged (`live_written`).
-- A trade that moves an account the pool reads before its swap, as one that
-  posts a price and trades on it, is not judged on the price before it
-  (`other_call`); nor is a deposit into a stake pool whose share of the fee
-  went to another account than the trader's, which pays the trader less
-  than the module quotes its own, or a withdrawal out of the account of
-  the pool's fees, which is charged none (`unquoted_call`).
-- The decoder of `venues/omnipair` reads the program's checked transfers. It
-  looked for plain ones, which the program does not make, and read no swap.
-- A swap on Stableswap that carries a proof signed by the exchange's router
-  is not judged (`unquoted_call`): it runs at the fee the proof names, and
-  the module quotes the swap that carries none, at the pair's fee.
-- A buy on PumpSwap whose coins the program burns (`boost_buy_and_burn`) is
-  not judged (`unquoted_call`): it pays no fee, and the module quotes the buy
-  that pays them. Judged, it took the venue out of routes.
-- A trade on send.fun's launch curves or AMM that names a partner is not
-  judged (`unquoted_call`): the program charges it at the partner's rates,
-  and the module quotes the trade that names none, as a leg does. A few of
-  them took the venue out of routes.
 - A trade whose swap names the pool read-only, its program keeping what
   moves in another account, is judged as any other.
-- A trade on a published pool whose vault is held not on chain counts
-  `refused:absent`. The index says such a pool trades (what an absence
-  means is its module's to say) and every quote of it is refused, and the
-  check took the index's word: `routable`.
-- A published pool that misses one account after another is `fetching` for
-  150 slots from the first trade that met it so, then `not_held`. The slots
-  were counted for each account, and started again at each.
-
-- A decoded swap that anything named a vault of its pool before, in its
-  transaction, is not judged (`other_call`), as one its own program called
-  on the pool before was not: coins sent straight to a vault move the price
-  the swap finds, and the fill read as a quote that missed.
 - A venue whose swap is a wrapper's, its pools owned by another program, is
   judged. The router asks its feed for the transactions of the program that
   owns the pools too: those that wrote a pool in a fill's slot were not
   streamed, and the fill was counted as another writer's. The last write of
   a venue's pools is found by their owner, so `selfcheck_blind` can say it.
-- A swap of a venue's program that routes through another venue's pool
-  alone (a multi-hop swap through a launch curve) is not counted as an
-  `unknown_pool` trade of its venue. Its route runs the other venue's
-  program on that pool, and that instruction is already looked at as the
-  other venue's trade. On a router following mainnet, every such route
-  was an `unknown_pool` trade, and the short `unroutable` spells of the
-  venue came from them: each rise of the count matched those routes in
-  the slots around it, one for one.
 - A pool whose program prices the transaction that calls it is judged as
   the fill's transaction called it. Such a program reads the
   transaction's top-level instructions (the instructions sysvar) and
@@ -633,7 +686,79 @@ follow [semantic versioning](https://semver.org/).
   `venues/meteora-damm-v1` had 488 of 857 fills judged with it and 294 of
   857 without, none past its bar in any venue; most of the others are pools
   that had not traded since the start, or that traded twice in a slot.
+- `venues/dlmm-pro` has a decoder: a swap is read from the two transfers
+  under its call, the trader's input into one reserve and the other
+  reserve's output into the trader's account, at the top level or as a hop
+  of a route. Its fills were read from the payer's balances, which only a
+  transaction whose one swap is the trade gives: most of its swaps are hops
+  of other programs' routes, and on a router following mainnet the check
+  judged 116 of its fills of 2,048 kept with a state before
+  (its `selfcheck_blind` on for hours), while 6,274 more had a
+  state before proven and no fill read (`no_fill`). A swap that names a
+  referral's account, or fills in part, is not read.
+- The decoder of `venues/omnipair` reads the program's checked transfers. It
+  looked for plain ones, which the program does not make, and read no swap.
+- A pool with a mint not written for long, wrapped SOL or USDC among them,
+  is judged again once the self-check's table of refused writes (4,096
+  addresses) has let marks go: a mark let go of another address counted
+  from the mint's own last write, so every such pool was given no state
+  before for good. On two routers of one build on one feed, `venues/raydium-clmm`
+  had 3.5% of its fills judged on the one that had let marks go, and 29%
+  on the other.
+- A trade on a pool of several tokens is judged on the pair it moved, read
+  from the mints its own swap call moved. The pair was chosen without them,
+  and a trade could be judged on another pair of the same account.
 
+Trades it no longer judges, or counts apart:
+
+- A swap paid into a Token-2022 account that the transaction closed, and
+  had not opened, is not judged (`unsaid` in `selfcheck_fills_total`). The
+  feed tells the balances a transaction leaves, not what that account held
+  before: what it held was read as paid, and a quote right to the atom put
+  its venue in probation.
+- A trade that emptied its pool, liquidity taken out in the same
+  transaction, is counted `emptied` in `selfcheck_trades_total`, no longer
+  `unroutable`: the pool answers `no_depth` because nothing is left in it.
+  Any other refusal, and a `no_depth` with a vault that holds, stays
+  `unroutable` and counts toward the alarm.
+- A `swap2` of Meteora DAMM v2 or DBC that may fill in part is judged on the
+  input it took, and not at all where it emptied the pool before the amount
+  it named (`short`). Held to the least input that pays what came out, a
+  right quote read as a wrong one and put the venue in probation. `SideByte`
+  has a new field, `partial`.
+- Under the light profile, a trade on a pool the feed does not follow is
+  not judged (`unfollowed` in `selfcheck_fills_total`). A transaction
+  tells the balances of the vaults of any pool it names, so such a pool
+  was judged on a state that lacked what nobody had streamed, and a venue
+  whose module was right left every route.
+- A trade that moves an account the pool reads before its swap, as one that
+  posts a price and trades on it, is not judged on the price before it
+  (`other_call`); nor is a deposit into a stake pool whose share of the fee
+  went to another account than the trader's, which pays the trader less
+  than the module quotes its own, or a withdrawal out of the account of
+  the pool's fees, which is charged none (`unquoted_call`).
+- A swap on Stableswap that carries a proof signed by the exchange's router
+  is not judged (`unquoted_call`): it runs at the fee the proof names, and
+  the module quotes the swap that carries none, at the pair's fee.
+- A buy on PumpSwap whose coins the program burns (`boost_buy_and_burn`) is
+  not judged (`unquoted_call`): it pays no fee, and the module quotes the buy
+  that pays them. Judged, it took the venue out of routes.
+- A trade on send.fun's launch curves or AMM that names a partner is not
+  judged (`unquoted_call`): the program charges it at the partner's rates,
+  and the module quotes the trade that names none, as a leg does. A few of
+  them took the venue out of routes.
+- A decoded swap that anything named a vault of its pool before, in its
+  transaction, is not judged (`other_call`), as one its own program called
+  on the pool before was not: coins sent straight to a vault move the price
+  the swap finds, and the fill read as a quote that missed.
+- A swap of a venue's program that routes through another venue's pool
+  alone (a multi-hop swap through a launch curve) is not counted as an
+  `unknown_pool` trade of its venue. Its route runs the other venue's
+  program on that pool, and that instruction is already looked at as the
+  other venue's trade. On a router following mainnet, every such route
+  was an `unknown_pool` trade, and the short `unroutable` spells of the
+  venue came from them: each rise of the count matched those routes in
+  the slots around it, one for one.
 - A swap of `venues/raydium-launchlab` that pays a sharer's cut, a rate
   on top of the curve's fees that the trader's front end sets and the
   module's legs leave at zero, is not judged (`unquoted_call`). It was
@@ -643,7 +768,6 @@ follow [semantic versioning](https://semver.org/).
   router held the curves out of its routes until twenty clean fills. Two
   such trades did so on a router following mainnet within its first hour
   once more fills were judged by their own pool (above).
-
 - `unroutable:<venue>` no longer counts the trades on a pool whose own
   account says it does not trade, a curve complete, a pool migrated or
   disabled: they are `stopped` (`dad_router_selfcheck_trades_total`), and
@@ -655,28 +779,6 @@ follow [semantic versioning](https://semver.org/).
   while the fill check, on the state each trade found, refused none as
   inactive. A pool the chain fills that had stopped before is still the
   fill check's to say (`refused:inactive`).
-- `selfcheck_blind:<venue>` waits 64 slots of the head (about 25 seconds)
-  for the trade of a write that ends 1,024 slots with no trade of the
-  venue seen. The write comes first, and the first trade of a quiet venue
-  made it blind for the half second between: one venue's
-  `selfcheck_blind` went on and off seven times in four and a half hours.
-- `venues/dlmm-pro` has a decoder: a swap is read from the two transfers
-  under its call, the trader's input into one reserve and the other
-  reserve's output into the trader's account, at the top level or as a hop
-  of a route. Its fills were read from the payer's balances, which only a
-  transaction whose one swap is the trade gives: most of its swaps are hops
-  of other programs' routes, and on a router following mainnet the check
-  judged 116 of its fills of 2,048 kept with a state before
-  (its `selfcheck_blind` on for hours), while 6,274 more had a
-  state before proven and no fill read (`no_fill`). A swap that names a
-  referral's account, or fills in part, is not read.
-- A pool with a mint not written for long, wrapped SOL or USDC among them,
-  is judged again once the self-check's table of refused writes (4,096
-  addresses) has let marks go: a mark let go of another address counted
-  from the mint's own last write, so every such pool was given no state
-  before for good. On two routers of one build on one feed, `venues/raydium-clmm`
-  had 3.5% of its fills judged on the one that had let marks go, and 29%
-  on the other.
 - A trade is never judged on the clock of a later slot (`no_clock`). After
   a stall, or a session of the feed lost, the router is told trades of
   slots behind the clock it holds, and a price that moves with the time is
@@ -695,9 +797,18 @@ follow [semantic versioning](https://semver.org/).
   referrer's share to another than its trader is not judged
   (`unquoted_call`): the share comes out of the output, and the module
   quotes the swap whose trader is its own referrer.
-- A trade on a pool of several tokens is judged on the pair it moved, read
-  from the mints its own swap call moved. The pair was chosen without them,
-  and a trade could be judged on another pair of the same account.
+- A trade on a published pool whose vault is held not on chain counts
+  `refused:absent`. The index says such a pool trades (what an absence
+  means is its module's to say) and every quote of it is refused, and the
+  check took the index's word: `routable`.
+- A published pool that misses one account after another is `fetching` for
+  150 slots from the first trade that met it so, then `not_held`. The slots
+  were counted for each account, and started again at each.
+- `selfcheck_blind:<venue>` waits 64 slots of the head (about 25 seconds)
+  for the trade of a write that ends 1,024 slots with no trade of the
+  venue seen. The write comes first, and the first trade of a quiet venue
+  made it blind for the half second between: one venue's
+  `selfcheck_blind` went on and off seven times in four and a half hours.
 
 ### What the router says of itself
 
@@ -715,9 +826,6 @@ follow [semantic versioning](https://semver.org/).
   the record of every quote, a live one's too, `Observer::built` of every
   build and `Observer::judged` of every trade looked at; `Observer::quoted`
   is told what it was. `Parts::build` names the build in what is streamed.
-- `memory_held_bytes`: what every part holds together, beside
-  `memory_state_bytes`, a part of it. `connections_refused_total` counts
-  the events' port too.
 - An optional dashboard (`dashboard/`), a program and a workspace of its
   own that the router neither needs nor builds: it reads one router's
   `listen.events` or several, keeps the rows in Parquet files, answers SQL
@@ -727,6 +835,9 @@ follow [semantic versioning](https://semver.org/).
   router beside it nothing: what several pages ask alike is asked once, again
   only when there is something new, not at all for a page that is hidden,
   and all that is asked again takes a tenth of a core.
+- `memory_held_bytes`: what every part holds together, beside
+  `memory_state_bytes`, a part of it. `connections_refused_total` counts
+  the events' port too.
 - `bound_near:<part>` is warned only where the bound is a limit: the state
   tier's, and a fixed part's that holds work (a queue, the cold path's
   flights, the log's ring). A memo sits at its share by design, and so do
@@ -747,28 +858,25 @@ follow [semantic versioning](https://semver.org/).
   panicked reads red at once, where the verdict was to grow stale first if
   it was the one that keeps it.
 
-### For whoever builds on the crates, or proves them
+### What breaks for a build on the crates
 
 - `Pool::requires_swap_program` takes the input and the leg's mode: a venue
   may hold the minimum one way and not the other. `false` is a promise that the
   module's own instruction holds the output asked for. `check::descriptor`
   asks a leg for twice its output and fails a module that builds the same
   bytes; `conformance/tests/minimum.rs` proves it on the programs.
-- `Follower::first` is gone, and `Plan::refill` takes no follower: nothing
-  answered it, and a repair that reads again walks what the store holds
-  freshest first by bands of slots, as it did.
 - `Pool::keeps_input` takes the query and answers `Kept::Nothing`,
   `Kept::Dust` or `Kept::Lots`, no longer a mint and a `bool`: the answer
   is of the amount too, and says which remainder a wrapped SOL account can
   close over. A module that answered `true` answers `Kept::Lots`.
+- `Follower::first` is gone, and `Plan::refill` takes no follower: nothing
+  answered it, and a repair that reads again walks what the store holds
+  freshest first by bands of slots, as it did.
 - `check::spot` asks every pool at one atom, at 2^32 and at `u64::MAX`
   (`check::SPOT_ENDS`), whatever amounts it is given, and fails a module
   whose spot answer refuses for the amount. `check::spot_ends` asks that
   alone, and `conformance/tests/spot.rs` asks it of every module of the
   repository on its recorded pools.
-- `Info::pool_owners` and `Info::owns_pools`: the programs that own a
-  venue's pools, by what it watches. `dad-testkit` has a venue whose swap
-  is a wrapper's (`KIT_WRAPPED`).
 - `Leg::amount_in_mask`: a venue whose program reads its input amount
   through a mask, its data carrying `amount ^ mask` at `amount_in_at`,
   says the mask, and the assembler writes the running input masked the
@@ -778,14 +886,6 @@ follow [semantic versioning](https://semver.org/).
   `Leg` and `SwapLeg`: a module that builds a leg writes it.
   `check::descriptor` refuses a mask with no place for it, and an
   exact-out leg that names one.
-
-- `Pool::prices_caller` and `Pool::quote_called(query, called)`: a pool
-  whose program prices its caller says so, and answers for the call that
-  ran a swap, `Called`: the instructions sysvar's data as the swap read
-  it, the swap's data, its accounts each with whether the transaction
-  signed it, how deep it ran and the program that called it. `false` and
-  `quote` by default: a pool that implements neither is unchanged. A pool
-  that wraps another forwards both.
 - `TxSeen::signers`: how many of its first keys signed, as its message's
   header says, where the source says (`None` elsewhere); the Yellowstone
   source says it. A `TxSeen` written field by field needs it. A
@@ -804,10 +904,26 @@ follow [semantic versioning](https://semver.org/).
   `SwapCalls` written field by field needs the new one (`surcharged: &[]`
   keeps today's judgments); one made with `..SwapCalls::default()` does
   not.
-- `dad record` and `record` take a module by the name of its folder in
-  `venues/`, as the tool's other commands do: `dad record dlmm-pro …`
-  answered "no module answers", the folder's name being none of its
-  venue's spellings. A test records every module by its folder's name.
+- `Candidate` has a new field, `pair`: build it with `Candidate::account` or
+  `Candidate::of_mint`.
+- `SwapEvent` of the decoders of `venues/byreal` and `venues/pancakeswap`
+  holds `fees` in the place of `fee_0` and `fee_1`; `price::Priced` of
+  `venues/pumpfun` has a new field, `left`; `DammV2Pool::fee_numerator` and
+  `fee_bps` answer a number, no longer an option; `SideByte` and `Fill` have
+  a new field each, `partial` and `may_stop`.
+
+### What is new for a build on the crates
+
+- `Info::pool_owners` and `Info::owns_pools`: the programs that own a
+  venue's pools, by what it watches. `dad-testkit` has a venue whose swap
+  is a wrapper's (`KIT_WRAPPED`).
+- `Pool::prices_caller` and `Pool::quote_called(query, called)`: a pool
+  whose program prices its caller says so, and answers for the call that
+  ran a swap, `Called`: the instructions sysvar's data as the swap read
+  it, the swap's data, its accounts each with whether the transaction
+  signed it, how deep it ran and the program that called it. `false` and
+  `quote` by default: a pool that implements neither is unchanged. A pool
+  that wraps another forwards both.
 - `Venue::unwritten`: where a swap that does not write its pool names it
   and the two mints of its pair. `None` by default. `Sight::noted` answers
   the directory's note, and `Sight::traded` is told each trade on such a
@@ -817,11 +933,38 @@ follow [semantic versioning](https://semver.org/).
   a vault a program keeps for every pool of a mint. `false` by default.
   The index reads such an account live where it is held. The kit's
   `VaultsSpec::shared` and `VaultsSpec::vaults` make pools that say so.
+- `dad record` and `record` take a module by the name of its folder in
+  `venues/`, as the tool's other commands do: `dad record dlmm-pro …`
+  answered "no module answers", the folder's name being none of its
+  venue's spellings. A test records every module by its folder's name.
 - `perf`'s `oracle`: on a router's snapshot, the search's quote of each
   ask of a list beside every route the snapshot's pools offer: the best
   single route, and the best split of at most four routes and of more,
   with and without the search's own rule for a split. It says how many
   bps the search leaves below each, run by hand.
+- `benchmark/`: an HTTP client that measures a released binary beside any
+  other router that answers quotes, from outside. It signs and sends
+  nothing.
+
+### Which version each crate has
+
+- 0.3.0: `dad-api`, `dad-assembler`, `dad-cold`, `dad-index`, `dad-ingest`,
+  `dad-modules`, `dad-router`, `dad-search`, `dad-selfcheck`, `dad-service`,
+  `dad-source`, `dad-source-jsonrpc`, `dad-source-replay`,
+  `dad-source-yellowstone`, `dad-store`, `dad-venue-byreal`,
+  `dad-venue-raydium-clmm`, `dad-verify`.
+- 0.2.0, from 0.1: `dad-frame`, `dad-token`, `dad-tx`, `dad-venue`,
+  `dad-venue-archer`, `dad-venue-deriverse`, `dad-venue-dlmm-pro`,
+  `dad-venue-fluxbeam`, `dad-venue-heaven`, `dad-venue-juplend`,
+  `dad-venue-manifest`, `dad-venue-meteora-damm-v1`,
+  `dad-venue-meteora-damm-v2`, `dad-venue-meteora-dbc`,
+  `dad-venue-meteora-dlmm`, `dad-venue-moonit`, `dad-venue-orca-whirlpool`,
+  `dad-venue-pancakeswap`, `dad-venue-pumpfun`, `dad-venue-pumpswap`,
+  `dad-venue-raydium-cpmm`, `dad-venue-raydium-launchlab`,
+  `dad-venue-raydium-v4`.
+- 0.1.0, new: the forty-six modules above, `dad-venue-<folder>` each.
+- Unchanged: `dad-budget`, `dad-cells`, `dad-decode`, `dad-metrics`,
+  `dad-num`, `dad-wire`.
 
 ## 0.2.0 - 2026-12-17
 

@@ -3,7 +3,7 @@
 [package]
 name = "dad-venue-meteora-damm-v1"
 description = "Meteora DAMM v1 as a protocol module: a pool of two shares of Meteora's vaults, priced on what those shares are worth at the clock, on a constant product or a stable curve, its swap instruction, the pool a launch curve's migration makes, and the row it needs in the swap program's config."
-version = "0.1.0"
+version = "0.2.0"
 edition.workspace = true
 rust-version = "1.98"
 license.workspace = true
@@ -12,9 +12,9 @@ readme.workspace = true
 
 [dependencies]
 dad-decode = { version = "0.1.0", path = "../../crates/decode" }
-dad-num = { version = "0.1.0", path = "../../crates/num" }
-dad-token = { version = "0.1.0", path = "../../crates/token" }
-dad-venue = { version = "0.1.0", path = "../../crates/venue" }
+dad-num = { version = "0.1.1", path = "../../crates/num" }
+dad-token = { version = "0.2.0", path = "../../crates/token" }
+dad-venue = { version = "0.2.0", path = "../../crates/venue" }
 
 [dev-dependencies]
 # SHA-256, to hash each discriminator again from its name.

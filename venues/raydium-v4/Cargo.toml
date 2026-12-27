@@ -4,7 +4,7 @@
 [package]
 name = "dad-venue-raydium-v4"
 description = "Raydium AMM v4 as a protocol module: its pool account, what a swap pays on the pool's two vaults less the fees it owes, its instructions, and the row it needs in the swap program's config."
-version = "0.1.0"
+version = "0.2.0"
 edition.workspace = true
 rust-version = "1.98"
 license.workspace = true
@@ -15,12 +15,12 @@ readme.workspace = true
 # The face the trade decoder reads its calls with.
 dad-decode = { version = "0.1.0", path = "../../crates/decode" }
 # One division in 256 bits: an amount at the rate of two reserves and a fee.
-dad-num = { version = "0.1.0", path = "../../crates/num" }
-dad-token = { version = "0.1.0", path = "../../crates/token" }
-dad-venue = { version = "0.1.0", path = "../../crates/venue" }
+dad-num = { version = "0.1.1", path = "../../crates/num" }
+dad-token = { version = "0.2.0", path = "../../crates/token" }
+dad-venue = { version = "0.2.0", path = "../../crates/venue" }
 # A pool's parts in a feed's pool frames, read from and written to their
 # JSON.
-dad-frame = { version = "0.1.0", path = "../../crates/frame" }
+dad-frame = { version = "0.2.0", path = "../../crates/frame" }
 serde = { version = "1.0.229", features = ["derive"] }
 
 [dev-dependencies]
