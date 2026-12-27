@@ -69,10 +69,11 @@ pub const FILL_WINDOW: usize = 1_000;
 /// state kept (a pool the router does not keep there), a pool the feed
 /// does not follow, another call on the
 /// pool beside the swap, a swap the module does not price by design, a
-/// swap the program stopped short of the amount it named. Kept
+/// swap the program stopped short of the amount it named, one paid into an
+/// account the transaction closed. Kept
 /// out of a venue's [`FILL_WINDOW`]: a busy venue whose pools its maker
 /// writes every slot is not blind for them.
-pub const STRUCTURAL: [&str; 10] = [
+pub const STRUCTURAL: [&str; 11] = [
     "other_writer",
     "no_fill",
     "twice",
@@ -83,6 +84,7 @@ pub const STRUCTURAL: [&str; 10] = [
     "unquoted_call",
     "unquoted_route",
     "short",
+    "unsaid",
 ];
 
 /// **The fewest of them kept** before more than half not judged is said:

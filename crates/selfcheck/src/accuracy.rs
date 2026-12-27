@@ -39,6 +39,7 @@
 //! the program gave. On the input's side the module's input is the
 //! measure: a module that asks less than the program took reads over.
 
+use dad_decode::walk::TOKEN_2022_PROGRAM;
 use dad_decode::{
     Call, CallAt, Decoded, Decoders, Header, Heights, Move, Needs, Scratch, TokenBalance, Transfer,
     Tx,
@@ -427,11 +428,16 @@ pub enum Abstain {
     /// instructions are not known as the program read them: its signers
     /// not said by the source, or a trade a provider decoded.
     Caller,
+    /// The swap paid a Token-2022 account the transaction closed and had
+    /// not opened: the feed says the balances a transaction left, so not
+    /// what that account held before, nor then how much of what reached it
+    /// the mint withheld.
+    Unsaid,
 }
 
 impl Abstain {
     /// Every label but those of the state before, which the router gives.
-    pub const LABELS: [&'static str; 21] = [
+    pub const LABELS: [&'static str; 22] = [
         "no_fill",
         "twice",
         "unfollowed",
@@ -453,6 +459,7 @@ impl Abstain {
         "other_call",
         "short",
         "caller",
+        "unsaid",
     ];
 
     /// **Whether a build that charges otherwise could hide behind it**: the
@@ -502,6 +509,7 @@ impl Abstain {
             Abstain::OtherCall => "other_call",
             Abstain::Short => "short",
             Abstain::Caller => "caller",
+            Abstain::Unsaid => "unsaid",
         }
     }
 }
@@ -880,6 +888,15 @@ pub fn decoded(
                 named_before(tx, leg.at.outer, leg.at.inner, pool, vaults)
                     .then_some(Abstain::OtherCall)
             });
+            // What its output withheld, read off balances that miss one.
+            let unquoted = unquoted.or_else(|| {
+                let swap = swap_of(tx, leg.at.outer, leg.at.inner, &leg.program, calls_of);
+                let at = swap.map_or(leg.at, |(ix, _)| CallAt {
+                    outer: ix.outer,
+                    inner: ix.inner,
+                });
+                (tokens.is_some() && paid_unsaid(tx, decoded, at)).then_some(Abstain::Unsaid)
+            });
             let mut fill = Fill {
                 source: Source::Decoder,
                 pool: *pool,
@@ -933,6 +950,39 @@ fn view<'t>(tx: &'t TxSeen, calls: &'t [Call<'t>], tokens: Option<&'t [TokenBala
         lamports: None,
         tokens,
     }
+}
+
+/// **Whether the call at `swap` moved a Token-2022 mint into an account
+/// whose balance before `tx` does not say** ([`Abstain::Unsaid`]): no
+/// balance names it, so the transaction closed it, no call of the
+/// transaction opened it, so it may have held some before, and what came in
+/// is not what went out: some was there, or the mint withheld some.
+fn paid_unsaid(tx: &TxSeen, decoded: &Decoded, swap: CallAt) -> bool {
+    /// `InitializeAccount`, `InitializeAccount2` and `InitializeAccount3`.
+    const OPENS: [u8; 3] = [1, 16, 18];
+    let key = |at: u8| tx.keys.get(usize::from(at));
+    let unsaid = |to: u8| {
+        !tx.balances.iter().any(|b| key(to) == Some(&b.account))
+            && !tx.instructions.iter().any(|ix| {
+                key(ix.program) == Some(&TOKEN_2022_PROGRAM)
+                    && ix.data.first().is_some_and(|d| OPENS.contains(d))
+                    && ix.accounts.first() == Some(&to)
+            })
+            && {
+                let moved = |of: fn(&Transfer) -> Option<u8>| -> u128 {
+                    (decoded.transfers().iter())
+                        .filter(|t| of(t) == Some(to))
+                        .map(|t| u128::from(t.atoms))
+                        .sum()
+                };
+                moved(|t| t.destination) != moved(|t| t.source)
+            }
+    };
+    decoded.transfers().iter().any(|t| {
+        t.program == TOKEN_2022_PROGRAM
+            && t.destination.is_some_and(unsaid)
+            && std::iter::successors(Some(t.at), |at| decoded.caller(*at)).any(|at| at == swap)
+    })
 }
 
 /// **The token balances `tx` left, as `dad_decode` reads them**: each
@@ -1258,6 +1308,7 @@ pub fn from_transfers(
         let unquoted = unquoted.or_else(|| {
             named_before(tx, ix.outer, ix.inner, pool, vaults).then_some(Abstain::OtherCall)
         });
+        let unquoted = unquoted.or_else(|| paid_unsaid(tx, decoded, at).then_some(Abstain::Unsaid));
         let mut fill = Fill {
             source: Source::Transfers,
             pool: *pool,
@@ -3020,6 +3071,10 @@ mod tests {
             &IDENTITY
         }
 
+        fn needs(&self) -> Needs {
+            Needs::TOKENS
+        }
+
         fn decode(
             &self,
             call: CallAt,
@@ -3118,6 +3173,90 @@ mod tests {
             &SwapCalls::default()
         )
         .is_empty());
+    }
+
+    /// **A swap that paid a Token-2022 account the transaction closed is
+    /// not judged where the account was there before**: what it held then
+    /// is nowhere in the feed, and would read as paid (red: atoms held
+    /// before made a fill quoted to the atom a breach). One the transaction
+    /// opened held nothing, and one it left names its balance.
+    #[test]
+    fn a_swap_paid_into_an_account_closed_after_it_is_not_judged() {
+        let decoders = Decoders::new([&LEGS as &'static dyn dad_decode::Decode]).unwrap();
+        let (pool, wallet) = (address("pool"), address("wallet"));
+        let mut swap = 1_000u64.to_le_bytes().to_vec();
+        swap.extend(1_990u64.to_le_bytes());
+        let ix = |program: u8, accounts: Vec<u8>, data: Vec<u8>, outer, inner: Option<u16>| {
+            let stack_height = Some(1 + u32::from(inner.is_some()));
+            IxSeen {
+                program,
+                accounts,
+                data,
+                outer,
+                inner,
+                stack_height,
+            }
+        };
+        let mut sent = vec![12];
+        sent.extend(2_010u64.to_le_bytes());
+        sent.push(6);
+        // The swap, its vault's transfer to the trader, the account closed.
+        let paid = |n| {
+            vec![
+                ix(1, vec![2], swap.clone(), n, None),
+                ix(3, vec![4, 5, 6, 2], sent.clone(), n, Some(0)),
+                ix(3, vec![6, 0, 0], vec![9], n + 1, None),
+            ]
+        };
+        let tx = |instructions, balances| TxSeen {
+            signature: [2; 64],
+            slot: 10,
+            index: 0,
+            ok: true,
+            keys: vec![
+                wallet,
+                IDENTITY.programs[0],
+                pool,
+                TOKEN_2022_PROGRAM,
+                address("vault"),
+                QUOTE,
+                address("account"),
+            ],
+            writable: vec![true, false, true, false, true, false, true],
+            signers: None,
+            instructions,
+            balances,
+        };
+        let vault = BalanceWrite {
+            account: address("vault"),
+            ..balance("pool", QUOTE, Some(9_000), 6_990)
+        };
+        let why = |t: &TxSeen| {
+            let fills = decoded(
+                &decoders,
+                &mut Scratch::default(),
+                t,
+                &pool,
+                &[],
+                &SwapCalls::default(),
+            );
+            assert_eq!(fills.len(), 1);
+            fills[0].unquoted
+        };
+        assert_eq!(why(&tx(paid(0), vec![vault])), Some(Abstain::Unsaid));
+        let mut opened = vec![ix(3, vec![6, 5], vec![18; 33], 0, None)];
+        opened.extend(paid(1));
+        assert_eq!(why(&tx(opened, vec![vault])), None, "opened by it");
+        // All that came in sent on: it held nothing, and nothing is withheld.
+        let mut through = paid(0);
+        through.insert(2, ix(3, vec![6, 5, 4, 0], sent.clone(), 1, None));
+        through[3].outer = 2;
+        assert_eq!(why(&tx(through, vec![vault])), None, "passed through");
+        let left = BalanceWrite {
+            account: address("account"),
+            ..balance("wallet", QUOTE, Some(75), 2_065)
+        };
+        assert_eq!(why(&tx(paid(0), vec![vault, left])), None, "it says");
     }
 
     /// **A swap that liquidity was taken from before, in its own

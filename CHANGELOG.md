@@ -494,6 +494,11 @@ follow [semantic versioning](https://semver.org/).
 
 ### Self-check
 
+- A swap paid into a Token-2022 account that the transaction closed, and
+  had not opened, is not judged (`unsaid` in `selfcheck_fills_total`). The
+  feed tells the balances a transaction leaves, not what that account held
+  before: what it held was read as paid, and a quote right to the atom put
+  its venue in probation.
 - A trade that emptied its pool, liquidity taken out in the same
   transaction, is counted `emptied` in `selfcheck_trades_total`, no longer
   `unroutable`: the pool answers `no_depth` because nothing is left in it.
