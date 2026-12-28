@@ -363,6 +363,27 @@ node's URL in `DAD_CONFORMANCE_RPC` for the new build and the fresh cases,
 a few GB of disk for the bench's target folder and the transcripts, and
 no key: nothing is sent to a chain.
 
+## Recorded proofs and the finalized check
+
+`conformance/cases` is the historical corpus. Its executables are held by
+SHA-256 and length, and the complete proof suite still uses those bytes and
+those accounts. `conformance/live-cases` contains refreshed records of
+cases whose programs changed. It is an overlay, not an exemption: the
+finalized check reads every case, including unchanged records, and no
+refreshed case can drop an account or program named by its historical
+counterpart. A missing refresh still leaves the stale record to fail.
+
+`cargo run --locked --manifest-path conformance/Cargo.toml --bin fetch --
+--live` requires `DAD_CONFORMANCE_RPC`. It first verifies the historical
+archive without a node, then holds all live identities (executable hash,
+deployment slot, loader and lengths) to the finalized node; a cache hit
+never replaces that read. A changed identity needs its own evidence. The
+Perena identity at slot 487033613 is held to the exact equivalent proof in
+[the Perena proof](https://github.com/solana-dad/router/issues/119#issuecomment-8155951470). For Crema at
+slot 486978040 the local bench must see `WithdrawOnly` (6046) from the exact
+program and no token movement from swaps. This is negative evidence, not
+an entry in `Info::proved` or a way to accept the program on a router.
+
 ## What a maintainer does when the issue arrives
 
 1. **Read the issue**: the program, the module or modules that follow it,

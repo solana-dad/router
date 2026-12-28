@@ -17,7 +17,7 @@ use std::path::Path;
 
 use solana_address::Address;
 
-use crate::case::{cases, sha256, Program};
+use crate::case::{cases, sha256, Case, Program};
 use crate::rpc::Rpc;
 
 /// Where a program is read from: a node, or a test's stand-in.
@@ -91,16 +91,94 @@ pub fn fetch(
     cases_dir: &Path,
     programs_dir: &Path,
 ) -> Result<Report, String> {
+    fetch_cases(chain, &cases(cases_dir, "")?, programs_dir)
+}
+
+/// The finalized view of the historical corpus. A live case can refresh
+/// an existing record, never remove a case, a program or an account the
+/// historical case followed. Cases without a separate record still have
+/// to match the chain: a stale record is not an implicit exemption.
+#[derive(Debug)]
+pub struct LiveCases {
+    pub cases: Vec<(String, Case)>,
+    /// Program identities changed by the overlay, to be held to behavior
+    /// evidence before a live check is accepted.
+    pub changed: BTreeMap<Address, Program>,
+}
+
+pub fn live_cases(historical: &Path, live: &Path) -> Result<LiveCases, String> {
+    let mut cases: BTreeMap<_, _> = cases(historical, "")?.into_iter().collect();
+    if cases.is_empty() {
+        return Err("no historical cases to check against the finalized chain".into());
+    }
+    let entries = std::fs::read_dir(live).map_err(|e| format!("{}: {e}", live.display()))?;
+    let mut changed = BTreeMap::new();
+    for entry in entries {
+        let entry = entry.map_err(|e| format!("{}: {e}", live.display()))?;
+        let name = entry
+            .file_name()
+            .into_string()
+            .map_err(|name| format!("non-text live case name: {name:?}"))?;
+        let old = cases
+            .get_mut(&name)
+            .ok_or_else(|| format!("{name}: live case has no historical counterpart"))?;
+        let now = Case::load(&entry.path())?;
+        if now.slot < old.slot {
+            return Err(format!("{name}: live case predates the historical one"));
+        }
+        for (program, before) in &old.programs {
+            let after = now
+                .programs
+                .get(program)
+                .ok_or_else(|| format!("{name}: live case omits program {program}"))?;
+            if after != before
+                && changed
+                    .insert(*program, *after)
+                    .is_some_and(|other| other != *after)
+            {
+                return Err(format!("{name}: inconsistent live identity for {program}"));
+            }
+        }
+        if now.programs.len() != old.programs.len() {
+            return Err(format!("{name}: live case names additional programs"));
+        }
+        for account in old.accounts.keys().chain(&old.absent) {
+            if !now.accounts.contains_key(account) && !now.absent.contains(account) {
+                return Err(format!("{name}: live case omits account {account}"));
+            }
+        }
+        *old = now;
+    }
+    Ok(LiveCases {
+        cases: cases.into_iter().collect(),
+        changed,
+    })
+}
+
+/// Check the complete live view against the node; no offline mode.
+pub fn fetch_live(
+    chain: &dyn Programs,
+    cases: &[(String, Case)],
+    programs_dir: &Path,
+) -> Result<Report, String> {
+    fetch_cases(Some(chain), cases, programs_dir)
+}
+
+fn fetch_cases(
+    chain: Option<&dyn Programs>,
+    cases: &[(String, Case)],
+    programs_dir: &Path,
+) -> Result<Report, String> {
     std::fs::create_dir_all(programs_dir)
         .map_err(|e| format!("{}: {e}", programs_dir.display()))?;
     // Each build once, with every case that names it and how it names it.
     let mut wanted: BTreeMap<Build, Vec<(Program, String)>> = BTreeMap::new();
-    for (name, case) in cases(cases_dir, "")? {
-        for (address, program) in case.programs {
+    for (name, case) in cases {
+        for (address, program) in &case.programs {
             wanted
-                .entry((address, program.sha256))
+                .entry((*address, program.sha256))
                 .or_default()
-                .push((program, name.clone()));
+                .push((*program, name.clone()));
         }
     }
     let mut report = Report::default();
@@ -147,7 +225,15 @@ pub fn fetch(
         // The chain serves the bytes the cases name: they are kept,
         // whatever else of the chain's record moved.
         let serves = on_chain.sha256 == *hash && sha256(executable) == *hash;
-        if held {
+        if !serves && !differs {
+            // A node gave the right metadata with other bytes. Fail even
+            // if the historical executable is already held locally.
+            report.complain(format!(
+                "{address}: the chain's record names {} and its executable is another",
+                first.sha256_hex()
+            ));
+            report.wrong += 1;
+        } else if held {
             if !differs {
                 report.say(format!(
                     "{address}: {} held, and the chain's",
@@ -161,14 +247,6 @@ pub fn fetch(
                 first.sha256_hex(),
                 executable.len()
             ));
-        } else if !differs {
-            // Said to be the build, and the bytes are not: nothing is
-            // kept under a hash that is not theirs.
-            report.complain(format!(
-                "{address}: the chain's record names {} and its executable is another",
-                first.sha256_hex()
-            ));
-            report.wrong += 1;
         }
     }
     Ok(report)
@@ -177,7 +255,7 @@ pub fn fetch(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::case::{Case, ClockAt};
+    use crate::case::ClockAt;
     use std::path::PathBuf;
 
     fn key(n: u8) -> Address {
@@ -264,6 +342,85 @@ mod tests {
             .filter(|line| line.complaint)
             .map(|line| line.text.as_str())
             .collect()
+    }
+
+    #[test]
+    fn live_cases_cannot_drop_a_case_or_a_program_that_must_be_checked() {
+        let (history, live, programs) = (
+            scratch("live-history"),
+            scratch("live-records"),
+            scratch("live-executables"),
+        );
+        let (old, token, mut chain) = two_cases(&history);
+        old.keep(&programs, VENUE).unwrap();
+        token.keep(&programs, TOKEN).unwrap();
+        let next = b"the venue deployed again";
+        let current = program_of(next, old.deployed_slot + 1, old.image);
+        chain.0.insert(key(1), (current, next.to_vec()));
+        let updated = case_of(&[(key(1), current), (key(2), token)]);
+        updated.save(&live.join("pool-a")).unwrap();
+        let check = || {
+            fetch_live(
+                &chain,
+                &live_cases(&history, &live).unwrap().cases,
+                &programs,
+            )
+            .unwrap()
+        };
+        let partial = check();
+        assert_eq!(partial.wrong, 1);
+        assert!(complaints(&partial)[0].contains("pool-b names the build"));
+        case_of(&[(key(1), current)])
+            .save(&live.join("pool-b"))
+            .unwrap();
+        assert!(live_cases(&history, &live)
+            .unwrap_err()
+            .contains("pool-b: live case omits program"));
+        updated.save(&live.join("pool-b")).unwrap();
+        check().verdict().unwrap();
+        // The successful live check did not replace any retained bytes.
+        for name in ["pool-a", "pool-b"] {
+            assert_eq!(
+                Case::load(&history.join(name)).unwrap().programs[&key(1)],
+                old
+            );
+        }
+        assert_eq!(old.executable(&programs).unwrap(), VENUE);
+        fetch(None, &history, &programs).unwrap().verdict().unwrap();
+        std::fs::write(old.file(&programs), b"corrupt retained bytes").unwrap();
+        assert!(fetch(None, &history, &programs).unwrap().verdict().is_err());
+    }
+
+    #[test]
+    fn live_fetch_cannot_substitute_cached_bytes_or_accept_an_unknown_deploy() {
+        let (history, live, programs) = (
+            scratch("unexpected-history"),
+            scratch("unexpected-live"),
+            scratch("unexpected-executables"),
+        );
+        let (venue, _, mut chain) = two_cases(&history);
+        venue.keep(&programs, VENUE).unwrap();
+        chain.0.insert(key(1), (venue, b"other bytes".to_vec()));
+        let records = live_cases(&history, &live).unwrap().cases;
+        let corrupt = fetch_live(&chain, &records, &programs).unwrap();
+        assert_eq!(corrupt.wrong, 1);
+        assert!(complaints(&corrupt)[0].contains("its executable is another"));
+        for (next, bytes) in [
+            (
+                program_of(VENUE, venue.deployed_slot + 1, venue.image),
+                VENUE,
+            ),
+            (
+                program_of(b"unrecorded", venue.deployed_slot + 1, venue.image),
+                b"unrecorded",
+            ),
+        ] {
+            chain.0.insert(key(1), (next, bytes.to_vec()));
+            assert!(fetch_live(&chain, &records, &programs)
+                .unwrap()
+                .verdict()
+                .is_err());
+        }
     }
 
     /// Every executable the cases name is fetched under its hash, once,

@@ -100,27 +100,27 @@ jobs:
           rm -- "$archive"
           cargo fetch --locked --manifest-path program/Cargo.toml
 
-      # Every build the cases name, read from the chain: one that is not the
-      # chain's any more fails this part.
+      # The proofs do not wait for the chain: they run on the builds the
+      # program watch keeps, each a file named by its SHA-256, which the
+      # bench holds it to as it loads it. The cache is main's: a pull
+      # request reads it, and what one saves no other run reads.
+      - name: Restore the proved builds
+        if: (matrix.part == 'programs' || startsWith(matrix.part, 'proofs-')) && runner.environment == 'github-hosted'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: conformance/programs
+          key: proved-builds-${{ github.run_id }}
+          restore-keys: proved-builds-
+
+      # Hold the historical executables, then compare every case in the
+      # live view to the finalized chain and check any changed build evidence.
       - name: Fetch proved program builds from the chain
         if: matrix.part == 'programs' && runner.environment == 'github-hosted'
         env:
           DAD_CONFORMANCE_RPC: https://api.mainnet-beta.solana.com
           # It waits for the network: optimizing it takes longer than it runs.
           CARGO_PROFILE_DEV_OPT_LEVEL: 0
-        run: cargo run --locked --manifest-path conformance/Cargo.toml --bin fetch
-
-      # The proofs do not wait for the chain: they run on the builds the
-      # program watch keeps, each a file named by its SHA-256, which the
-      # bench holds it to as it loads it. The cache is main's: a pull
-      # request reads it, and what one saves no other run reads.
-      - name: Restore the proved builds
-        if: startsWith(matrix.part, 'proofs-') && runner.environment == 'github-hosted'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: conformance/programs
-          key: proved-builds-${{ github.run_id }}
-          restore-keys: proved-builds-
+        run: cargo run --locked --manifest-path conformance/Cargo.toml --bin fetch -- --live
 
       # A build the cache does not hold, a new module's, is read from the
       # chain. Whether each is still the chain's is the part `programs`' to
