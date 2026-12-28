@@ -363,6 +363,42 @@ node's URL in `DAD_CONFORMANCE_RPC` for the new build and the fresh cases,
 a few GB of disk for the bench's target folder and the transcripts, and
 no key: nothing is sent to a chain.
 
+## Recorded proofs and the finalized check
+
+`conformance/cases` is the historical corpus. Its executables are held by
+SHA-256 and length, and the complete proof suite still uses those bytes and
+those accounts. `conformance/live-cases` contains refreshed records of
+cases whose programs changed. It is an overlay, not an exemption: the
+finalized check reads every case, including unchanged records, and no
+refreshed case can drop an account or program named by its historical
+counterpart. A missing refresh still leaves the stale record to fail.
+
+`cargo run --locked --manifest-path conformance/Cargo.toml --bin fetch --
+--live` requires `DAD_CONFORMANCE_RPC`. It first verifies the historical
+archive without a node, then holds all live identities (executable hash,
+deployment slot, loader and lengths) to the finalized node; a cache hit
+never replaces that read. A changed identity needs its own evidence: a
+proof of equivalence or an explicit negative proof on the local bench.
+A build that refuses swaps must be held to the program's own error and to
+no token movement, not entered in `Info::proved` or accepted by a router.
+
+`conformance/case-inventory.txt` pins the historical paths and bytes.
+`conformance/live-evidence.txt` pins the exact fresh recordings associated
+with the live evidence, separately from the folders being checked. Each
+case seal covers its manifest and every account file; changing a fixture
+requires an explicit evidence update, not just the same executable hash.
+
+The finalized check brackets full ELF reads with two single-request
+marker batches. Each batch reads every canonical ProgramData header (or
+immutable legacy executable account) at one finalized slot. The full read
+checks the upgradeable executable account's canonical ProgramData pointer;
+replacing its executable requires a deploy with a new slot. Between the
+batches, reads are bounded below by the last finalized context. A missing
+or older answer, changed deploy, size or header, or a roster too large for
+one request fails the check. This anchors program identities at the final
+reported slot, not the balances in recorded cases and not any update after
+that observation.
+
 ## What a maintainer does when the issue arrives
 
 1. **Read the issue**: the program, the module or modules that follow it,
