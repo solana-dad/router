@@ -6,16 +6,21 @@
 //! slippage of zero: a quote one atom above what the program pays reverts,
 //! one atom below fails the comparison; the same of an output pinned.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use dad_conformance::bench::{wallet, WALLETS};
 use dad_conformance::pairs::held_by;
 use dad_conformance::proof::{
-    holds, names, one_atom_short, quote, recorded, request, swap, unaccounted, venue_refuses,
-    with_input,
+    holds, is_the_venues, names, one_atom_short, programs_dir, quote, recorded, request, sealed,
+    swap, unaccounted, venue_refuses, with_input,
 };
+use dad_conformance::prove::{executable, trades, unhex, upgrade, Tally};
+use dad_conformance::route::{counted, step, with_loaded_limit, Ask, Market, SWAP_CASE};
+use dad_conformance::rpc::UPGRADEABLE_LOADER;
 use dad_conformance::{Bench, Case};
-use dad_venue::{check, Address, Mode, Pool, Refusal, Role, Venue, Walk};
+use dad_tx::budget::{LOADED_BYTES_HEADROOM, UNKNOWN_ACCOUNT_BYTES};
+use dad_venue::{check, Address, Image, Mode, Pool, Refusal, Role, Venue, Walk};
 use dad_venue_perena::accounts::PoolState;
 use dad_venue_perena::{program, MODULE};
 
@@ -33,6 +38,61 @@ const PINNED: (usize, usize) = (101, 59);
 const EXCEEDED_INPUT: u32 = 6017;
 
 const CASES: &str = "perena-";
+
+/// The program's own error for a paused pool, `FunctionPaused`.
+const PAUSED: u32 = 6009;
+
+/// The program's own errors for a swap the module has no price for:
+/// `OutputTooSmall`, `InsufficientLiquidity`, and 6024, of its arithmetic.
+const NO_PRICE: [u32; 3] = [SLIPPAGE_CODE, 6013, 6024];
+
+/// How many of [`RAN_REFUSED`] and [`PINNED`] the program refused, by error.
+const REFUSED_WITH: [(u32, usize); 3] = [(6013, 50), (6018, 16), (6024, 8)];
+const PINNED_REFUSED_WITH: [(u32, usize); 1] = [(6024, 59)];
+
+/// **A build of the program, as the chain recorded it**: every field is
+/// held exactly, on every case that names it.
+struct Build {
+    sha256: &'static str,
+    deployed_slot: u64,
+    /// The length of its program-data account.
+    image: u32,
+    /// The length of its executable.
+    len: usize,
+}
+
+const BEFORE: Build = Build {
+    sha256: "177325c4ccc46e85c4584a10d6c7a7d15fd83d9f5949bbe554e45570227e8775",
+    deployed_slot: 486_673_403,
+    image: 1_116_136,
+    len: 1_096_808,
+};
+
+const NOW: Build = Build {
+    sha256: "ccdc8e3a922f565330c5e5f3e2f5bd36646e41acc18dfae8dd5cc7c1f7584a07",
+    deployed_slot: 487_033_613,
+    image: 889_213,
+    len: 889_168,
+};
+
+// COUNTS of the build deployed at slot 487,033,613.
+
+/// On the pools as recorded while they traded.
+const TRADED: (usize, usize) = (54, 74);
+const TRADED_WITH: [(u32, usize); 3] = [(6013, 50), (6018, 16), (6024, 8)];
+const TRADED_PINNED: (usize, usize) = (101, 59);
+const TRADED_PINNED_WITH: [(u32, usize); 1] = [(6024, 59)];
+/// On the one pool that traded when the chain ran it.
+const LIVE: (usize, usize) = (2, 14);
+const LIVE_WITH: [(u32, usize); 3] = [(6013, 4), (6018, 2), (6024, 8)];
+const LIVE_PINNED: (usize, usize) = (8, 12);
+const LIVE_PINNED_WITH: [(u32, usize); 1] = [(6024, 12)];
+/// Swaps of the pools recorded paused.
+const LIVE_PAUSED: usize = 28;
+const LIVE_IMAGES: usize = 24;
+/// Cases, pairs, trades sent on both builds, refused alike by both.
+const DIFFERENTIAL: (usize, usize, usize, usize) = (6, 8, 232, 0);
+const BUDGETS: usize = 17;
 
 /// The program's own error for an output under its minimum.
 const EXCEEDED_SLIPPAGE: u32 = SLIPPAGE_CODE;
@@ -66,9 +126,45 @@ fn pool_of(case: &Case) -> Address {
 }
 
 /// Every pair of the pool of every case, opened from a bench of its own.
-fn pools() -> Vec<(String, Case, Bench, Arc<dyn Pool>)> {
+fn pools() -> Vec<Opened> {
+    opened(recorded(CASES))
+}
+
+/// A pair of a case's pool, on a bench of its own.
+type Opened = (String, Case, Bench, Arc<dyn Pool>);
+
+/// The cases recorded again on the chain that runs [`NOW`], as it was.
+fn live() -> Vec<(String, Case, Bench)> {
+    sealed("live-cases", include_str!("../live-evidence.txt"), CASES)
+}
+
+/// **The pools as recorded while they traded**, `build` deployed in the
+/// program's place: no byte of a pool is written, and none is paused.
+fn traded_on(build: &Build) -> Vec<(String, Case, Bench)> {
+    let code = executable(&programs_dir(), &unhex(build.sha256).unwrap()).unwrap();
+    assert_eq!(code.len(), build.len);
+    sealed(
+        "trading-cases",
+        include_str!("../trading-evidence.txt"),
+        CASES,
+    )
+    .into_iter()
+    .map(|(name, case, bench)| {
+        assert!(!is_paused(&case), "{name}");
+        let bench = upgrade(&bench, &case, &program::PROGRAM, &code).unwrap();
+        (name, case, bench)
+    })
+    .collect()
+}
+
+/// Whether the case's pool is paused, by the byte recorded.
+fn is_paused(case: &Case) -> bool {
+    case.accounts[&pool_of(case)].data[PoolState::STATUS_AT] & 1 != 0
+}
+
+fn opened(cases: Vec<(String, Case, Bench)>) -> Vec<Opened> {
     let mut all = Vec::new();
-    for (name, case, fresh) in recorded(CASES) {
+    for (name, case, fresh) in cases {
         for candidate in held_by(&MODULE, &case, &pool_of(&case)) {
             let pool = MODULE
                 .open(&candidate, &fresh.chain())
@@ -120,12 +216,17 @@ fn a_case_accounts_for_every_account_a_swap_reads() {
 /// the program refuses the swap.
 #[test]
 fn a_swap_pays_what_the_module_quoted_to_the_atom() {
+    pays_to_the_atom(pools(), RAN_REFUSED, &REFUSED_WITH);
+}
+
+fn pays_to_the_atom(pools: Vec<Opened>, expected: (usize, usize), errors: &[(u32, usize)]) {
     let (mut ran_all, mut refused) = (0, 0);
+    let mut why_not = BTreeMap::new();
     let (mut least, mut most) = (u64::MAX, 0);
     // The swaps that burnt more than a fifth under what their leg
     // declares, and those that burnt more than it: none.
     let mut short = Vec::new();
-    for (name, case, fresh, pool) in pools() {
+    for (name, case, fresh, pool) in pools {
         let pair = pool.pair();
         for input in [pair.quote.mint, pair.base.mint] {
             for amount in LADDER {
@@ -174,7 +275,9 @@ fn a_swap_pays_what_the_module_quoted_to_the_atom() {
                             why.is_some(),
                             "{what}: the module has no price and the program ran it"
                         );
-                        println!("{what}: refused by both: {}", why.unwrap());
+                        let why = why.unwrap();
+                        println!("{what}: refused by both: {why}");
+                        *why_not.entry(own_error(&what, &why)).or_insert(0) += 1;
                         refused += 1;
                     }
                     Err(other) => panic!("{what}: {other}"),
@@ -183,7 +286,8 @@ fn a_swap_pays_what_the_module_quoted_to_the_atom() {
         }
     }
     println!(
-        "COUNT a swap burnt {least} to {most} compute units; ran {ran_all}, refused {refused}"
+        "COUNT a swap burnt {least} to {most} compute units; ran {ran_all}, refused {refused}: \
+         {why_not:?}"
     );
     assert_eq!(
         short,
@@ -192,9 +296,213 @@ fn a_swap_pays_what_the_module_quoted_to_the_atom() {
     );
     assert_eq!(
         (ran_all, refused),
-        RAN_REFUSED,
+        expected,
         "swaps to the atom, refused by both"
     );
+    assert_eq!(
+        why_not,
+        errors.iter().copied().collect(),
+        "the program's errors"
+    );
+}
+
+/// Which of [`NO_PRICE`] `why` is, the program's own; anything else fails.
+fn own_error(what: &str, why: &str) -> u32 {
+    NO_PRICE
+        .into_iter()
+        .find(|code| is_the_venues(why, &program::PROGRAM, *code))
+        .unwrap_or_else(|| panic!("{what}: {why}"))
+}
+
+/// **The new build pays what the module quotes on pools that traded**, to
+/// the atom, input pinned and output pinned, from the states of six
+/// pools recorded before any was paused; the build before it does the
+/// same from the same states, and every trade leaves every account alike.
+#[test]
+fn both_builds_pay_the_quote_on_pools_recorded_while_they_traded() {
+    for build in [&BEFORE, &NOW] {
+        pays_to_the_atom(opened(traded_on(build)), TRADED, &TRADED_WITH);
+        takes_to_the_atom(opened(traded_on(build)), TRADED_PINNED, &TRADED_PINNED_WITH);
+    }
+    let mut tally = Tally::default();
+    for ((name, case, before), (_, _, now)) in traded_on(&BEFORE).into_iter().zip(traded_on(&NOW)) {
+        trades(&MODULE, &name, &case, &before, &now, 1, &mut tally);
+    }
+    println!("COUNT differential {tally:?}");
+    assert_eq!((tally.differences, tally.differing), (0, Vec::new()));
+    assert_eq!(
+        (tally.cases, tally.pools, tally.trades, tally.refused),
+        DIFFERENTIAL,
+        "cases, pairs, trades sent on both, refused alike by both"
+    );
+}
+
+/// **On the chain that runs the new build**, the one pool that trades pays
+/// what the module quotes, to the atom, both ways pinned.
+#[test]
+fn the_pool_that_trades_on_the_new_build_pays_its_quote() {
+    let trading = || {
+        let mut cases = live();
+        cases.retain(|(_, case, _)| !is_paused(case));
+        assert_eq!(cases.len(), 1, "pools recorded trading");
+        opened(cases)
+    };
+    pays_to_the_atom(trading(), LIVE, &LIVE_WITH);
+    takes_to_the_atom(trading(), LIVE_PINNED, &LIVE_PINNED_WITH);
+}
+
+/// **A pool the chain recorded paused trades for neither, for that reason
+/// alone, and nothing moves**: these are refusals, and no swap. The
+/// module answers `inactive` and builds no leg; the swap it built from
+/// the same pool while it traded, sent on the state recorded paused, is
+/// refused with the program's own error for a paused pool, and every
+/// account it names stays as it was, the payer's fee apart.
+#[test]
+fn a_pool_recorded_paused_is_refused_for_it_and_nothing_moves() {
+    let traded = opened(traded_on(&NOW));
+    let mut refused = 0;
+    for (name, _, fresh, pool) in opened(
+        live()
+            .into_iter()
+            .filter(|(_, case, _)| is_paused(case))
+            .collect(),
+    ) {
+        let pair = pool.pair();
+        let (_, _, then, trading) = traded
+            .iter()
+            .find(|(_, _, _, other)| other.key() == pool.key() && other.pair() == pair)
+            .unwrap_or_else(|| panic!("{name}: not recorded while it traded"));
+        for input in [pair.quote.mint, pair.base.mint] {
+            for mode in [Mode::ExactIn, Mode::ExactOut] {
+                let what = format!("{name}: {input}, {mode:?}");
+                let amount = 1_000_000;
+                let answer = quote(&fresh, &*pool, &input, amount, mode, Walk::WIDEST);
+                assert_eq!(
+                    answer.unwrap_err(),
+                    Refusal::Inactive("the pool is paused"),
+                    "{what}"
+                );
+                let (pays, least) = match mode {
+                    Mode::ExactIn => (amount, 1),
+                    Mode::ExactOut => (1 << 40, amount),
+                };
+                let req = request(then, &**trading, &input, pays, least, mode);
+                assert!(
+                    pool.leg(&req, &fresh.chain(), &fresh.clock()).is_err(),
+                    "{what}: a leg of a paused pool"
+                );
+                let leg = trading.leg(&req, &then.chain(), &then.clock()).unwrap();
+                let mut bench = fresh.clone();
+                let (trader, payer) = (bench.trader, bench.payer);
+                let side = pair.side(&input).unwrap();
+                bench
+                    .fund(&trader, &input, &side.token_program, req.max_in())
+                    .unwrap();
+                let keys = names(&leg);
+                let before: Vec<_> = keys.iter().map(|key| bench.account(key)).collect();
+                let why = bench.run(&leg).unwrap_err();
+                assert!(
+                    is_the_venues(&why, &program::PROGRAM, PAUSED),
+                    "{what}: {why}"
+                );
+                for (key, had) in keys.iter().zip(before) {
+                    let (mut had, mut has) = (had, bench.account(key));
+                    if *key == payer {
+                        had.as_mut().unwrap().lamports = 0;
+                        has.as_mut().unwrap().lamports = 0;
+                    }
+                    assert_eq!(has, had, "{what}: {key}");
+                }
+                refused += 1;
+            }
+        }
+    }
+    println!("COUNT recorded paused, refused {refused}");
+    assert_eq!(refused, LIVE_PAUSED, "swaps of pools recorded paused");
+}
+
+/// **What the assembler declares of the bytes a swap loads, on both
+/// builds**, to the byte. It counts a program at the larger of the image
+/// its module declares and the length it is told the account has
+/// (`docs/upgrade.md`): the module's is the longer build's, exact there,
+/// and over the shorter one's by the difference of the two and by nothing
+/// else. An account a byte longer than the module says is counted whole.
+#[test]
+fn the_declared_image_counts_both_builds_to_the_byte() {
+    assert_eq!(MODULE.info().image, Image::Upgradeable(BEFORE.image));
+    let swap_program = recorded(SWAP_CASE).remove(0);
+    let mut built = 0;
+    for (build, cases, over) in [
+        (&BEFORE, recorded(CASES), 0),
+        (&NOW, live(), BEFORE.image - NOW.image),
+    ] {
+        for (name, case, _) in cases {
+            let key = pool_of(&case);
+            if is_paused(&case) {
+                continue;
+            }
+            assert_eq!(
+                case.programs[&program::PROGRAM].image(),
+                Image::Upgradeable(build.image),
+                "{name}"
+            );
+            let candidates = held_by(&MODULE, &case, &key);
+            let swap_program = (swap_program.0.clone(), swap_program.1.clone());
+            let mut market = Market::on(vec![(name.clone(), case), swap_program]);
+            let deploy = market.deploy(&[&MODULE]);
+            for candidate in candidates {
+                let pool = MODULE.open(&candidate, &market.bench.chain()).unwrap();
+                for input in [pool.pair().quote.mint, pool.pair().base.mint] {
+                    let Some((amount, _)) = priced(&market.bench, &*pool, &input) else {
+                        continue;
+                    };
+                    let what = format!("{name}: {amount} of {input}");
+                    let step = [(
+                        &*pool,
+                        step(&market.bench, &*pool, input, amount, Mode::ExactIn),
+                    )];
+                    let side = pool.pair().side(&input).unwrap();
+                    let trader = market.bench.trader;
+                    market
+                        .bench
+                        .fund(&trader, &input, &side.token_program, amount)
+                        .unwrap();
+                    let mut declares = |length: Option<u32>| {
+                        market.images = length.map(|n| (program::PROGRAM, n)).into_iter().collect();
+                        market
+                            .build(
+                                &deploy,
+                                &[(&step, 10_000)],
+                                &Ask::EXACT_IN,
+                                &market.bench.chain(),
+                            )
+                            .unwrap_or_else(|why| panic!("{what}: {why:?}"))
+                    };
+                    let longer = declares(Some(BEFORE.image + 1)).loaded_bytes;
+                    let unread = declares(None).loaded_bytes;
+                    let read = declares(Some(build.image));
+                    assert_eq!(read.loaded_bytes, unread, "{what}");
+                    assert_eq!(longer, unread + 1, "{what}");
+                    let (_, chain, missing) = counted(&market, &read.instructions).unwrap();
+                    assert_eq!(
+                        read.loaded_bytes - LOADED_BYTES_HEADROOM,
+                        chain
+                            + over
+                            + missing * (Image::LOADED_ACCOUNT_BASE + UNKNOWN_ACCOUNT_BYTES),
+                        "{what}: declared, and what the chain counts"
+                    );
+                    market
+                        .bench
+                        .clone()
+                        .send(&with_loaded_limit(&read.instructions, read.loaded_bytes))
+                        .unwrap_or_else(|why| panic!("{what}: {why}"));
+                    built += 1;
+                }
+            }
+        }
+    }
+    println!("COUNT budgets {built}");
+    assert_eq!(built, BUDGETS, "swaps whose bytes were counted");
 }
 
 /// The first amount of the ladder the pool prices for `input` from a
@@ -351,8 +659,13 @@ fn another_amount_written_where_the_leg_says_is_the_amount_traded() {
 /// number, the program refuses the swap.
 #[test]
 fn a_pinned_swap_takes_what_the_module_quoted_to_the_atom() {
+    takes_to_the_atom(pools(), PINNED, &PINNED_REFUSED_WITH);
+}
+
+fn takes_to_the_atom(pools: Vec<Opened>, expected: (usize, usize), errors: &[(u32, usize)]) {
     let (mut ran_all, mut refused) = (0, 0);
-    for (name, case, fresh, pool) in pools() {
+    let mut why_not = BTreeMap::new();
+    for (name, case, fresh, pool) in pools {
         let pair = pool.pair();
         for input in [pair.quote.mint, pair.base.mint] {
             for out in LADDER.into_iter().chain([2, 3]) {
@@ -391,6 +704,7 @@ fn a_pinned_swap_takes_what_the_module_quoted_to_the_atom() {
                             .ran()
                             .err();
                         assert!(why.is_some(), "{what}: the program ran it");
+                        *why_not.entry(own_error(&what, &why.unwrap())).or_insert(0) += 1;
                         refused += 1;
                     }
                     Err(other) => panic!("{what}: {other}"),
@@ -398,8 +712,17 @@ fn a_pinned_swap_takes_what_the_module_quoted_to_the_atom() {
             }
         }
     }
-    println!("COUNT pinned: ran {ran_all}, refused {refused}");
-    assert_eq!((ran_all, refused), PINNED, "pinned swaps, refused by both");
+    println!("COUNT pinned: ran {ran_all}, refused {refused}: {why_not:?}");
+    assert_eq!(
+        (ran_all, refused),
+        expected,
+        "pinned swaps, refused by both"
+    );
+    assert_eq!(
+        why_not,
+        errors.iter().copied().collect(),
+        "the program's errors"
+    );
 }
 
 /// **The most a pool takes is the most the program takes, to the atom**,
@@ -558,6 +881,52 @@ fn the_module_names_the_builds_and_the_images_the_cases_ran() {
     }
     println!("COUNT images {images}");
     assert_eq!(images, IMAGES, "images held to the chain's");
+    let mut images = 0;
+    for (name, case, _) in live() {
+        for (program, build) in &case.programs {
+            assert!(build.deployed_slot <= case.slot, "{name}: {program}");
+        }
+        let ran = &case.programs[&info.program];
+        cases_ran.insert((info.program, ran.sha256, ran.deployed_slot));
+        assert_eq!(
+            (
+                ran.loader,
+                ran.sha256,
+                ran.deployed_slot,
+                ran.image,
+                ran.len
+            ),
+            (
+                UPGRADEABLE_LOADER,
+                unhex(NOW.sha256).unwrap(),
+                NOW.deployed_slot,
+                NOW.image,
+                NOW.len
+            ),
+            "{name}: the build the chain runs"
+        );
+        images += 1;
+        assert!(info.also_loads.is_empty(), "images to hold here too");
+        for (program, image) in dad_tx::budget::IMAGES {
+            let Some(recorded) = case.programs.get(&program) else {
+                continue;
+            };
+            assert_eq!(image, recorded.image(), "{name}: the image of {program}");
+            images += 1;
+        }
+    }
+    println!("COUNT live images {images}");
+    assert_eq!(images, LIVE_IMAGES, "images held to the chain's, live");
+    for (build, named) in [&BEFORE, &NOW].into_iter().zip(info.proved) {
+        assert_eq!(
+            (named.program, named.sha256, named.deployed_slot),
+            (
+                info.program,
+                unhex(build.sha256).unwrap(),
+                build.deployed_slot
+            )
+        );
+    }
     for build in info.proved {
         assert!(
             cases_ran.contains(&(build.program, build.sha256, build.deployed_slot)),
@@ -568,7 +937,7 @@ fn the_module_names_the_builds_and_the_images_the_cases_ran() {
     }
     assert_eq!(
         (info.proved.len(), cases_ran.len()),
-        (1, 1),
+        (2, 2),
         "builds the module names, builds the cases ran"
     );
 }

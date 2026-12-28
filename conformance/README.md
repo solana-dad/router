@@ -1009,6 +1009,12 @@ Not proved: a coin whose rate is not one (`unsupported`; every pool of one is pa
 
 The program was deployed again at slot 486,673,403, the same executable in a longer account, and the cases were recorded again. The chain had every pool but USDC/wM paused: their files keep it, and the proofs read that one byte as it was before (`read-as`).
 
+It was upgraded at slot 487,033,613, to another executable in a shorter account. What holds the module to that build, beside the differential (`docs/upgrade.md`):
+
+- **Its swaps, on pools that traded.** `trading-cases/` keeps the six cases as first recorded, before any pool was paused, sealed by `trading-evidence.txt`; no byte of them is written. Both executables pay the module's quotes to the atom there, input pinned (54) and output pinned (101), refuse what the module does not price with the same errors, as many times each (74 and 59), and leave every account alike over the 232 trades of the differential.
+- **The chain that runs it** (`live-cases/`, as it was). Only USDC/wM traded: 2 swaps pay their quote and 14 are refused, 8 and 12 with the output pinned. The other seven pairs were paused: the module answers `inactive`, the program `FunctionPaused`, and no account moves. Those 28 are refusals, not swaps.
+- **Its image, to the byte.** The account is 889,213 bytes, and the one before it 1,116,136: each is held exactly. The module declares the longer. The assembler counts the larger of what a module declares and the length it is told, so that number is exact on the older build and 226,923 bytes over on this one; an account one byte longer is counted whole.
+
 | Case | Slot | What it holds |
 |---|---:|---|
 | `perena-usdc-usdg` | 486,675,874 | 3,990.59 USDC against 3,853.90 USDG of Token-2022 |
@@ -1021,6 +1027,7 @@ The program was deployed again at slot 486,673,403, the same executable in a lon
 | Program | Deployed at slot | SHA-256 of the executable |
 |---|---:|---|
 | Perena Numeraire | 486,673,403 | `177325c4ccc46e85c4584a10d6c7a7d15fd83d9f5949bbe554e45570227e8775` |
+| Perena Numeraire | 487,033,613 | `ccdc8e3a922f565330c5e5f3e2f5bd36646e41acc18dfae8dd5cc7c1f7584a07` |
 
 ### Perena Star V2
 

@@ -47,7 +47,19 @@ pub fn recorded(prefix: &str) -> Vec<(String, Case, Bench)> {
 /// program of its case, some 15 MB in a debug build: a proof that walks
 /// every case holds one, and not one for each case.
 pub fn each_recorded(prefix: &str) -> impl Iterator<Item = (String, Case, Bench)> {
-    let dir = cases_dir();
+    each_of(cases_dir(), prefix)
+}
+
+/// **The cases of a sealed folder beside `cases/`**, each on a bench:
+/// `folder` of this crate, held first to the seals of its `evidence`.
+/// They run beside the historical cases, never in their place.
+pub fn sealed(folder: &str, evidence: &str, prefix: &str) -> Vec<(String, Case, Bench)> {
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(folder);
+    crate::fetch::verify_inventory(&dir, evidence).unwrap_or_else(|why| panic!("{why}"));
+    each_of(dir, prefix).collect()
+}
+
+fn each_of(dir: PathBuf, prefix: &str) -> impl Iterator<Item = (String, Case, Bench)> {
     let found = cases(&dir, prefix).unwrap_or_else(|why| panic!("{why}"));
     assert!(
         !found.is_empty(),
