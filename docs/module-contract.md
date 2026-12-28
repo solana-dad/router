@@ -151,9 +151,14 @@ counted.
 | `exact_out_shape` | The venue has no instruction that pins the output on this side. |
 | `recipient` | The venue cannot pay the wallet the request names. |
 | `not_held`, `absent` | As above, for an account the leg reads. |
+| `trader` | The venue does not serve a wallet of the request at what the pool quotes: it refuses that wallet, or prices it apart. Never for a state that is short or not held. |
 
 `exact_out_shape` and `recipient` say what the venue's program cannot do. A
 module answers them from its descriptor, before it reads anything.
+
+`trader` is about the wallet, not the pool, so a router may leave the venue
+out and look for another route: a module answers it only where the venue's
+own rule for that wallet is what stops the leg.
 
 ### The spot price
 

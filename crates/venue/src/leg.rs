@@ -251,16 +251,21 @@ pub enum Decline {
     NotHeld(Address),
     /// An account the leg reads is not on chain.
     Absent(Address),
+    /// The venue does not serve a wallet of the request at what the pool
+    /// quotes: it refuses that wallet, or prices it apart. It says nothing
+    /// of the pool, whose leg for another wallet builds.
+    Trader(&'static str),
 }
 
 impl Decline {
-    pub const LABELS: [&'static str; 6] = [
+    pub const LABELS: [&'static str; 7] = [
         "layout",
         "config",
         "exact_out_shape",
         "recipient",
         "not_held",
         "absent",
+        "trader",
     ];
 
     pub fn label(&self) -> &'static str {
@@ -271,6 +276,7 @@ impl Decline {
             Decline::Recipient(_) => "recipient",
             Decline::NotHeld(_) => "not_held",
             Decline::Absent(_) => "absent",
+            Decline::Trader(_) => "trader",
         }
     }
 }
@@ -284,6 +290,7 @@ impl std::fmt::Display for Decline {
             Decline::Recipient(s) => write!(f, "recipient: {s}"),
             Decline::NotHeld(k) => write!(f, "{k} is not held"),
             Decline::Absent(k) => write!(f, "{k} is not on chain"),
+            Decline::Trader(s) => write!(f, "trader: {s}"),
         }
     }
 }
@@ -299,7 +306,8 @@ impl std::error::Error for Decline {}
 /// ([`Info::pins`](crate::Info::pins),
 /// [`Info::pays_another_wallet`](crate::Info::pays_another_wallet)), and a
 /// module answers them itself, from its descriptor, before it reads
-/// anything.
+/// anything. None becomes [`Decline::Trader`] either: a quote knows no
+/// wallet.
 impl From<Refusal> for Decline {
     fn from(r: Refusal) -> Decline {
         match r {
@@ -332,6 +340,7 @@ mod tests {
             Decline::Recipient(_) => 3,
             Decline::NotHeld(_) => 4,
             Decline::Absent(_) => 5,
+            Decline::Trader(_) => 6,
         }
     }
 
@@ -346,6 +355,7 @@ mod tests {
             Decline::Recipient("x"),
             Decline::NotHeld(key(1)),
             Decline::Absent(key(1)),
+            Decline::Trader("x"),
         ];
         let mut seen = [false; Decline::LABELS.len()];
         for d in &every {
@@ -408,7 +418,7 @@ mod tests {
         ] {
             let label = Decline::from(r).label();
             assert!(
-                label != "exact_out_shape" && label != "recipient",
+                label != "exact_out_shape" && label != "recipient" && label != "trader",
                 "{label}"
             );
         }

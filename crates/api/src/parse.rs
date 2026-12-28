@@ -100,6 +100,8 @@ pub struct Named {
     pub account: Option<Address>,
     /// The accounts a `fetching` decline is reading.
     pub accounts: Vec<Address>,
+    /// The label of the venue a `venue_unavailable` decline is about.
+    pub venue: Option<String>,
     /// A limit's decline: the measure and the limit.
     pub over: Option<Over>,
     /// A dust pair: the deepest pool's venue label, the hub and what it
@@ -171,6 +173,7 @@ impl Refused {
                 account: named.account.map(|a| a.to_string()),
                 accounts: (!named.accounts.is_empty())
                     .then(|| named.accounts.iter().map(Address::to_string).collect()),
+                venue: named.venue.clone(),
                 measure: named.over.map(|o| o.measure),
                 limit: named.over.map(|o| o.limit),
                 against: named

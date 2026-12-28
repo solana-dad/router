@@ -100,6 +100,7 @@ impl English {
                 "the route moves a token whose token program runs a build the router does not accept"
             }
             Code::PoolMissing => "a pool of the route is not held",
+            Code::VenueUnavailable => "a venue of the route does not serve this wallet: quote again",
             Code::Satellite => "an account a leg reads does not carry what it needs",
             Code::Layout => "a pool's account does not read as its venue's, or not this way",
             Code::TokenProgram => "a mint's token program is not known",

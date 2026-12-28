@@ -116,6 +116,7 @@ fn every_frame_is_written_as_today() {
             code: None,
             account: None,
             accounts: None,
+            venue: None,
             measure: None,
             limit: None,
             against: None,

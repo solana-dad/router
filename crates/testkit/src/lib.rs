@@ -81,6 +81,16 @@ pub const CLOCK: Clock = Clock {
     epoch: 925,
 };
 
+/// **A wallet [`KitVaults`] does not serve**: its leg for it is
+/// [`Decline::Trader`](dad_venue::Decline::Trader), and every other venue's builds.
+pub const UNSERVED: Address = accounts::address("kit wallet the vaults do not serve");
+/// **A wallet neither [`KitVaults`] nor [`KitCurve`] serves**.
+pub const UNSERVED_TWICE: Address = accounts::address("kit wallet the curve does not serve either");
+/// **A wallet [`KitVaults`] has no leg for, for a reason that is not the
+/// wallet**: its leg for it is
+/// [`Decline::Config`](dad_venue::Decline::Config).
+pub const MISCONFIGURED: Address = accounts::address("kit wallet a config is short for");
+
 /// The slippage of a request made by [`exact_in`], in basis points.
 pub const SLIPPAGE_BPS: u32 = 100;
 
