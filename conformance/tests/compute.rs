@@ -27,11 +27,13 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
 
+use dad_conformance::case::cases;
 use dad_conformance::pairs::held_by;
 use dad_conformance::proof::{
-    creation_model, creations_burn_to_the_unit, holds, moves_what_the_leg_says, quote, recorded,
-    request, swap,
+    cases_dir, creation_model, creations_burn_to_the_unit, holds, moves_what_the_leg_says, quote,
+    recorded, request, swap,
 };
+use dad_conformance::prove::{hex, upgraded};
 use dad_conformance::{Bench, Case};
 use dad_token::address::{is_token_program, SYSTEM_PROGRAM, TOKEN_PROGRAM, WRAPPED_SOL_MINT};
 use dad_token::compute::{cleared_units, own_units, OWN_READ_UNITS};
@@ -39,6 +41,37 @@ use dad_tx::budget::{compute_limit, Creation, LegUnits, COMPUTE_UNITS_MOST, LOAD
 use dad_tx::ix;
 use dad_venue::{Address, Kept, LegReq, Mode, Pool, Query, Role, Side, Venue, Walk};
 use solana_account::Account as Stored;
+
+/// Measured headroom, not the limit the module declares. The bench holds
+/// each executable to its hash, from the case or the proof's replacement.
+struct PerenaHeadroom {
+    normal: [(u64, u64); 3],
+    stale: [u64; 3],
+    costliest: i64,
+}
+
+fn perena_headroom() -> PerenaHeadroom {
+    let program = dad_venue_perena::MODULE.info().program;
+    let cases = cases(&cases_dir(), "perena-").expect("read retained Perena cases");
+    let mut builds = cases
+        .iter()
+        .map(|(_, case)| upgraded(&program).unwrap_or(case.programs[&program].sha256));
+    let build = builds.next().expect("retained Perena cases");
+    assert!(builds.all(|other| other == build), "mixed Perena builds");
+    match hex(&build).as_str() {
+        "177325c4ccc46e85c4584a10d6c7a7d15fd83d9f5949bbe554e45570227e8775" => PerenaHeadroom {
+            normal: [(74_856, 301), (79_076, 294), (79_907, 293)],
+            stale: [59_282, 56_201, 73_515],
+            costliest: 33_208,
+        },
+        "ccdc8e3a922f565330c5e5f3e2f5bd36646e41acc18dfae8dd5cc7c1f7584a07" => PerenaHeadroom {
+            normal: [(97_280, 391), (101_342, 377), (101_958, 374)],
+            stale: [81_500, 78_419, 95_939],
+            costliest: 55_632,
+        },
+        hash => panic!("no compute headroom snapshot for Perena executable {hash}"),
+    }
+}
 
 /// The modules, each under the name of its folder in `venues/`, which is
 /// what its cases' names start with.
@@ -607,6 +640,10 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
             )
         })
         .collect();
+    let PerenaHeadroom {
+        normal: [there, absent, lamports],
+        ..
+    } = perena_headroom();
     assert_eq!(
         seen,
         [
@@ -1318,25 +1355,13 @@ fn a_swap_beside_the_creation_of_its_token_accounts_is_within_its_limit() {
                 room(29_703, 265),
                 0
             ),
-            (
-                "perena",
-                Before::There,
-                (56, 112, 0, 0),
-                room(74_856, 301),
-                0
-            ),
-            (
-                "perena",
-                Before::Absent,
-                (56, 56, 56, 0),
-                room(79_076, 294),
-                0
-            ),
+            ("perena", Before::There, (56, 112, 0, 0), Some(there), 0),
+            ("perena", Before::Absent, (56, 56, 56, 0), Some(absent), 0),
             (
                 "perena",
                 Before::Lamports,
                 (56, 56, 0, 56),
-                room(79_907, 293),
+                Some(lamports),
                 0
             ),
             (
@@ -2099,6 +2124,10 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
     // CPMM's, 18 of Raydium LaunchLab's, and two swaps in three of Raydium
     // V4. Said absent and lamports: none, on any module.
     let none = (0, 0);
+    let PerenaHeadroom {
+        stale: [found_absent, found_lamports, absent_lamports],
+        ..
+    } = perena_headroom();
     assert_eq!(
         seen,
         [
@@ -2340,7 +2369,7 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 56,
                 15_742,
                 none,
-                Some(59_282)
+                Some(found_absent)
             ),
             (
                 "found, and absent",
@@ -2813,7 +2842,7 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 56,
                 18_823,
                 none,
-                Some(56_201)
+                Some(found_lamports)
             ),
             (
                 "found, and lamports",
@@ -3328,7 +3357,7 @@ fn a_copy_behind_the_chain_declares_less_than_the_transaction_burns() {
                 56,
                 2_811,
                 none,
-                Some(73_515)
+                Some(absent_lamports)
             ),
             (
                 "absent, and lamports",
@@ -5239,6 +5268,7 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
     // CLMM's, whose recorded pools leave them room here: the swaps that
     // set their own numbers come closer, and without the count past
     // (`the_swap_that_set_each_number_comes_a_hundred_under_it` of each).
+    let perena = perena_headroom();
     assert_eq!(
         seen,
         [
@@ -5278,7 +5308,7 @@ fn a_leg_declares_what_the_traders_own_accounts_burn_at_their_costliest() {
             ("orca-whirlpool", (79, 23), 503, 227, 2_216, 0),
             ("pancakeswap", (20, 14), 382, 48, 23_781, 0),
             ("penguin", (12, 0), 6, 0, 11_234, 0),
-            ("perena", (56, 32), 360, 26, 33_208, 0),
+            ("perena", (56, 32), 360, 26, perena.costliest, 0),
             ("pumpfun", (58, 58), 961, 32, 612, 0),
             ("pumpswap", (76, 62), 961, 32, 722, 0),
             ("raydium-clmm", (32, 14), 389, 55, 2_732, 0),

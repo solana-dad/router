@@ -109,11 +109,18 @@ static INFO: Info = Info {
     ],
     // Deployed first at slot 329,553,166, and the same executable again, in a
     // longer account, at this one.
-    proved: &[ProgramBuild::new(
-        PROGRAM,
-        "177325c4ccc46e85c4584a10d6c7a7d15fd83d9f5949bbe554e45570227e8775",
-        486_673_403,
-    )],
+    proved: &[
+        ProgramBuild::new(
+            PROGRAM,
+            "177325c4ccc46e85c4584a10d6c7a7d15fd83d9f5949bbe554e45570227e8775",
+            486_673_403,
+        ),
+        ProgramBuild::new(
+            PROGRAM,
+            "ccdc8e3a922f565330c5e5f3e2f5bd36646e41acc18dfae8dd5cc7c1f7584a07",
+            487_033_613,
+        ),
+    ],
     // Each pool keeps its own reserves: two routes through two pools are
     // priced apart, as pools of vaults are.
     words: dad_venue::Words {

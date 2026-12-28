@@ -148,6 +148,9 @@ pub struct Market {
     pub programs: BTreeMap<Address, Program>,
     /// Lamports of rent a byte, as the first case says.
     pub rent: u64,
+    /// The lengths a build is told it read of the programs' accounts
+    /// ([`Request::images`]). None unless a proof writes them.
+    pub images: Vec<(Address, u32)>,
 }
 
 /// Puts `case`'s programs and accounts on `bench`, but those it holds;
@@ -213,7 +216,8 @@ impl Market {
         ])
     }
 
-    fn on(cases: Vec<(String, Case)>) -> Market {
+    /// **`cases` on one bench**, the `swap` program's among them.
+    pub fn on(cases: Vec<(String, Case)>) -> Market {
         let (first, case) = &cases[0];
         let mut bench =
             Bench::new(case, &programs_dir()).unwrap_or_else(|why| panic!("{first}: {why}"));
@@ -229,6 +233,7 @@ impl Market {
             rent: case.rent_lamports_per_byte,
             cases,
             programs,
+            images: Vec::new(),
         }
     }
 
@@ -405,7 +410,7 @@ impl Market {
             wrap_sol: ask.wrap_sol,
             version,
             deploy,
-            images: &[],
+            images: &self.images,
             blockhash,
             wallet: &facts,
             clock: &clock,
@@ -632,7 +637,7 @@ pub fn with_loaded_limit(instructions: &[Instruction], bytes: u32) -> Vec<Instru
 /// sysvar. And what the chain adds: the program data behind each program
 /// of the upgradeable loader; an account that is not there loads nothing
 /// there either. Last, how many of the accounts named are not there.
-fn counted(market: &Market, instructions: &[Instruction]) -> Result<(u32, u32, u32), String> {
+pub fn counted(market: &Market, instructions: &[Instruction]) -> Result<(u32, u32, u32), String> {
     let message = Message::compile(&market.bench.payer, instructions).map_err(|e| e.to_string())?;
     let (mut runtime, mut chain, mut missing) = (0u64, 0u64, 0u32);
     for key in &message.keys {

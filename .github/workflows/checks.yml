@@ -132,11 +132,12 @@ jobs:
           DAD_CONFORMANCE_RPC: https://api.mainnet-beta.solana.com
         run: |
           mkdir -p conformance/programs
-          missing=$(grep -h '^program ' conformance/cases/*/case.txt | awk '{print $NF}' | sort -u |
+          missing=$(grep -h '^program ' conformance/{cases,live-cases,trading-cases}/*/case.txt | awk '{print $NF}' | sort -u |
             while read -r sha; do [[ -f conformance/programs/$sha.so ]] || echo "$sha"; done)
           echo "builds the cases name that the cache does not hold: $(grep -c . <<< "$missing")"
           if [[ -n $missing ]]; then
             cargo run --locked --manifest-path conformance/Cargo.toml --bin fetch || true
+            cargo run --locked --manifest-path conformance/Cargo.toml --bin fetch -- --live || true
           fi
 
       # On our runner, DAD_GATE_WRAPPER may name what the gate runs under

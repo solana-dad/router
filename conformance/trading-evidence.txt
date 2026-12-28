@@ -1,0 +1,8 @@
+# Seals of Perena's cases as first recorded, while each pool traded: the bytes of
+# the public commits ab17398 (#78) and 4fdfb5c (#80, the pool of three coins).
+case perena-usdc-ausd e9bdcb129895907b92e8232b82d3632bb007c93377054cdc13155ec498e8b751
+case perena-usdc-fdusd c4fa3c61dd3a703811cab5045ee63a06937da9fc08c68d93393bd234a6e68bdc
+case perena-usdc-moveusd edff643c152bf17e26c65d79adffc37b8161d2f298cf6f726f710f4fb3c91999
+case perena-usdc-usdg 8fece32747a56eaee08e135b51ef7701d48615182bbe20f57c2377826cbfc717
+case perena-usdc-usdt-pyusd 7d6b5b49b484cc3a49943b54119e5d207eec3998a0a27bfca5aa6a0d31642265
+case perena-usdc-wm 27e10e4c61567a10e90331d9f95c143de75f288696ab03013239771ab3933a58

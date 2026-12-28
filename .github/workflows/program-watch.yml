@@ -64,13 +64,14 @@ jobs:
         run: |
           dir=conformance/programs
           mkdir -p "$dir"
-          missing=$(grep -h '^program ' conformance/cases/*/case.txt | awk '{print $NF}' | sort -u |
+          missing=$(grep -h '^program ' conformance/{cases,live-cases,trading-cases}/*/case.txt | awk '{print $NF}' | sort -u |
             while read -r sha; do [[ -f $dir/$sha.so ]] || echo "$sha"; done)
           echo "builds the cases name that the cache does not hold: $(grep -c . <<< "$missing")"
           if [[ -n $missing ]]; then
             # One the chain no longer serves is said so, and the others are
             # still fetched: the step does not stop on it.
             cargo run --locked --quiet --manifest-path conformance/Cargo.toml --bin fetch || true
+            cargo run --locked --quiet --manifest-path conformance/Cargo.toml --bin fetch -- --live || true
             echo "fetched=true" >> "$GITHUB_OUTPUT"
           fi
 
