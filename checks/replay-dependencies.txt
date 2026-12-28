@@ -16,6 +16,7 @@ dad-testkit             # made-up pools, for the markets the oracle is run on
 dad-token               # a token account read as its program reads it: a vault in a store's digest
 dad-venue               # an address and an account, as a store's digest reads them
 dad-wire                # SHA-256 with no dependency: a store's digest
+hyper-util              # the connector the gRPC stack dials with, handed to it to dial once a session
 tokio                   # the runtime under the gRPC stack, and the sockets of the JSON-RPC sides
 tokio-rustls            # TLS for the recorder's JSON-RPC calls, with ring, as the gRPC stack's
 tonic                   # the gRPC client the recorder subscribes with, the server the double serves from

@@ -54,6 +54,8 @@ yellowstone-grpc-proto = { version = "=14.0.1", default-features = false, featur
 # serves frames from, with TLS for a provider's endpoint and the web's
 # roots, no system store read.
 tonic = { version = "=0.14.8", default-features = false, features = ["transport", "router", "codegen", "tls-ring", "tls-webpki-roots"] }
+# The connector tonic dials with, handed to it to dial once a session.
+hyper-util = { version = "=0.1.21", default-features = false, features = ["client-legacy", "tokio"] }
 # The runtime under them, and the sockets of the JSON-RPC sides.
 tokio = { version = "=1.54.1", default-features = false, features = ["rt-multi-thread", "net", "time", "io-util", "sync"] }
 # TLS for the recorder's JSON-RPC calls, with ring, as tonic's.

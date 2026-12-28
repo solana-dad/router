@@ -5,7 +5,7 @@
 use std::fs;
 use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -235,6 +235,7 @@ fn a_recording_of_the_doubles_has_the_content_they_serve() {
             sessions: Some(3),
             frames: None,
             until: Some(Duration::from_secs(60)),
+            start_timeout: grpc::START_TIMEOUT,
             pause: Duration::from_millis(10),
             opened: None,
         };
@@ -311,6 +312,7 @@ fn the_doubles_answer_what_was_recorded_and_count_the_rest() {
             sessions: Some(4),
             frames: None,
             until: Some(Duration::from_secs(60)),
+            start_timeout: grpc::START_TIMEOUT,
             pause: Duration::from_millis(10),
             opened: None,
         };
@@ -669,6 +671,7 @@ async fn record_until_open_fails(out: &Path, endpoint: String) -> String {
         sessions: None,
         frames: None,
         until: None,
+        start_timeout: Duration::from_millis(250),
         pause: Duration::from_millis(10),
         opened: None,
     };
@@ -688,23 +691,45 @@ fn the_recorder_stops_when_the_socket_accepts_and_closes() {
             .await
             .expect("listening");
         let endpoint = format!("http://{}", listener.local_addr().expect("bound"));
-        let accepted = Arc::new(AtomicBool::new(false));
+        let accepted = Arc::new(AtomicUsize::new(0));
         let accepting = accepted.clone();
         let serve = tokio::spawn(async move {
             loop {
                 let (socket, _) = listener.accept().await.expect("accepted");
-                accepting.store(true, Ordering::Relaxed);
+                accepting.fetch_add(1, Ordering::Relaxed);
                 drop(socket);
             }
         });
         let error = record_until_open_fails(&dir, endpoint).await;
-        assert!(
-            accepted.load(Ordering::Relaxed),
-            "no connection was accepted"
-        );
+        // One connection an attempt: none dialled again beneath it.
+        assert_eq!(accepted.load(Ordering::Relaxed), 3);
         assert!(
             error.starts_with("the subscription failed to start:"),
             "{error}"
+        );
+        serve.abort();
+    });
+}
+
+#[test]
+fn the_recorder_stops_when_the_socket_accepts_but_never_answers() {
+    let dir = dir("socket-silent");
+    runtime().block_on(async {
+        let listener = tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0))
+            .await
+            .expect("listening");
+        let endpoint = format!("http://{}", listener.local_addr().expect("bound"));
+        let serve = tokio::spawn(async move {
+            let mut sockets = Vec::new();
+            loop {
+                let (socket, _) = listener.accept().await.expect("accepted");
+                sockets.push(socket);
+            }
+        });
+        let error = record_until_open_fails(&dir, endpoint).await;
+        assert_eq!(
+            error,
+            "the subscription failed to start: gRPC status 4: Subscribe timed out"
         );
         serve.abort();
     });
@@ -811,6 +836,7 @@ fn a_session_ends_when_and_as_the_provider_ended_it() {
             sessions: Some(2),
             frames: None,
             until: Some(Duration::from_secs(2)),
+            start_timeout: grpc::START_TIMEOUT,
             pause: Duration::from_millis(10),
             opened: None,
         };

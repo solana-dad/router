@@ -6,6 +6,13 @@ follow [semantic versioning](https://semver.org/).
 
 ## Unreleased
 
+- The 0.3.0 changelog is corrected: the growth of Perena's program was
+  within the existing loaded-bytes headroom. No published crate changed.
+- `dad-router-record` dials once an attempt and bounds the dial, the version
+  call and the opening of the subscription together. An endpoint that
+  accepts but closes or does not answer spends one attempt, and three
+  failed attempts in a row end the recording.
+
 ## 0.3.0 - 2026-12-27
 
 Forty-six more venues to try, four modules that are on with no setting, and

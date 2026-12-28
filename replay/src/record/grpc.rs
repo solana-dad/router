@@ -6,15 +6,19 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::Arc;
+use std::task::{Context, Poll};
 use std::time::{Duration, Instant};
 
 use dad_source_replay::{Ending, Exchange, Frame, Record, SessionMark};
 use dad_venue::Address;
+use hyper_util::client::legacy::connect::HttpConnector;
+use tokio::time::{timeout_at, Instant as Deadline};
 use tonic::codegen::http::uri::PathAndQuery;
+use tonic::codegen::http::Uri;
 use tonic::codegen::tokio_stream::wrappers::ReceiverStream;
-use tonic::codegen::Bytes;
+use tonic::codegen::{BoxFuture, Bytes, Service, StdError};
 use tonic::transport::{Channel, ClientTlsConfig, Endpoint};
-use tonic::Request;
+use tonic::{Request, Status};
 use yellowstone_grpc_proto::geyser::subscribe_update::UpdateOneof;
 use yellowstone_grpc_proto::geyser::{
     CommitmentLevel, SubscribeRequest, SubscribeRequestFilterAccounts,
@@ -30,6 +34,8 @@ use super::Put;
 pub const SUBSCRIBE: &str = "/geyser.Geyser/Subscribe";
 /// The method an endpoint says its version by.
 pub const GET_VERSION: &str = "/geyser.Geyser/GetVersion";
+/// The time to dial and open a session, including the first version call.
+pub const START_TIMEOUT: Duration = Duration::from_secs(10);
 /// A session with no message for this long is ended by the recorder.
 pub const SILENT: Duration = Duration::from_secs(30);
 /// A ping is sent this often, so that an endpoint keeps a quiet session.
@@ -56,6 +62,8 @@ pub struct Subscription {
     pub frames: Option<u64>,
     /// Stop after this long.
     pub until: Option<Duration>,
+    /// The time one attempt can take to open a session.
+    pub start_timeout: Duration,
     /// The wait before a new session.
     pub pause: Duration,
     /// Told each time a session begins.
@@ -130,11 +138,37 @@ pub fn want(
     }
 }
 
+/// Dials once. A channel left to itself dials again, with no pause and no
+/// end, an endpoint that accepts and closes before it is ready: a session
+/// is one connection, and another is the recorder's to start.
+struct Once(Option<HttpConnector>);
+
+impl Service<Uri> for Once {
+    type Response = <HttpConnector as Service<Uri>>::Response;
+    type Error = StdError;
+    type Future = BoxFuture<Self::Response, StdError>;
+
+    fn poll_ready(&mut self, cx: &mut Context<'_>) -> Poll<Result<(), StdError>> {
+        match &mut self.0 {
+            Some(http) => http.poll_ready(cx).map_err(Into::into),
+            None => Poll::Ready(Ok(())),
+        }
+    }
+
+    fn call(&mut self, uri: Uri) -> Self::Future {
+        let dialled = self.0.take().map(|mut http| http.call(uri));
+        Box::pin(async move {
+            match dialled {
+                Some(dialled) => Ok(dialled.await?),
+                None => Err("the endpoint closed the connection".into()),
+            }
+        })
+    }
+}
+
 async fn connect(endpoint: &str) -> Result<Channel, String> {
     let mut e = Endpoint::from_shared(endpoint.to_string())
         .map_err(|_| "the endpoint is not an address".to_string())?
-        .connect_timeout(Duration::from_secs(10))
-        .tcp_keepalive(Some(Duration::from_secs(30)))
         .http2_keep_alive_interval(Duration::from_secs(10))
         .keep_alive_timeout(Duration::from_secs(10))
         .keep_alive_while_idle(true);
@@ -143,7 +177,11 @@ async fn connect(endpoint: &str) -> Result<Channel, String> {
             .tls_config(ClientTlsConfig::new().with_webpki_roots())
             .map_err(|e| format!("TLS: {e}"))?;
     }
-    e.connect()
+    let mut http = HttpConnector::new();
+    http.enforce_http(false);
+    http.set_nodelay(true);
+    http.set_keepalive(Some(Duration::from_secs(30)));
+    e.connect_with_connector(Once(Some(http)))
         .await
         .map_err(|e| format!("the endpoint cannot be reached: {e}"))
 }
@@ -217,24 +255,32 @@ pub async fn record(sub: &Subscription, out: &Put) -> Result<Recorded, String> {
         Err(format!("the subscription failed to start: {why}"))
     };
     while another(&done) {
-        let channel = match connect(&sub.endpoint).await {
-            Ok(c) => c,
-            Err(e) => {
-                retry(&mut failures, &done, e).await?;
-                continue;
-            }
-        };
+        let deadline = Deadline::now() + sub.start_timeout;
+        let connected = timeout_at(deadline, connect(&sub.endpoint)).await;
+        let channel =
+            match connected.unwrap_or_else(|_| Err("the endpoint connection timed out".into())) {
+                Ok(c) => c,
+                Err(e) => {
+                    retry(&mut failures, &done, e).await?;
+                    continue;
+                }
+            };
         let mut grpc = tonic::client::Grpc::new(channel).max_decoding_message_size(MESSAGE_MOST);
         if !asked_version {
             asked_version = true;
-            grpc.ready().await.map_err(|e| e.to_string())?;
             let at_us = out.at_us();
             let asked = Instant::now();
             let path = PathAndQuery::from_static(GET_VERSION);
-            let (status, response) = match grpc
-                .unary(ask(Bytes::new(), sub.token.as_deref())?, path, Raw)
-                .await
-            {
+            let request = ask(Bytes::new(), sub.token.as_deref())?;
+            let version = timeout_at(deadline, async {
+                grpc.ready()
+                    .await
+                    .map_err(|e| Status::unavailable(e.to_string()))?;
+                grpc.unary(request, path, Raw).await
+            })
+            .await
+            .unwrap_or_else(|_| Err(Status::deadline_exceeded("GetVersion timed out")));
+            let (status, response) = match version {
                 Ok(r) => (0, r.into_inner().to_vec()),
                 Err(s) => (s.code() as u32, s.message().as_bytes().to_vec()),
             };
@@ -260,20 +306,30 @@ pub async fn record(sub: &Subscription, out: &Put) -> Result<Recorded, String> {
         tx.send(subscription)
             .await
             .map_err(|_| "the request stream closed".to_string())?;
-        grpc.ready().await.map_err(|e| e.to_string())?;
         let request = ask(ReceiverStream::new(rx), sub.token.as_deref())?;
         let path = PathAndQuery::from_static(SUBSCRIBE);
-        let mut stream = match grpc.streaming(request, path, Raw).await {
+        let opened = timeout_at(deadline, async {
+            grpc.ready()
+                .await
+                .map_err(|e| Status::unavailable(e.to_string()))?;
+            grpc.streaming(request, path, Raw).await
+        })
+        .await;
+        let opened = match opened {
+            Ok(result) => result.map_err(|s| (s, false)),
+            Err(_) => Err((Status::deadline_exceeded("Subscribe timed out"), true)),
+        };
+        let mut stream = match opened {
             Ok(r) => r.into_inner(),
-            Err(s) => {
-                // Refused: an end with no start.
+            Err((s, recorder)) => {
+                // Failed to open: an end with no start.
                 out.put(Record::Session(SessionMark {
                     at_us: out.at_us(),
                     session,
                     ended: Some(Ending {
                         code: s.code() as u32,
                         message: s.message().to_string(),
-                        recorder: false,
+                        recorder,
                     }),
                 }));
                 let why = format!("gRPC status {}: {}", s.code() as u32, s.message());

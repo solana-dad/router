@@ -118,6 +118,7 @@ fn run(a: Args) -> Result<PathBuf, String> {
         sessions: a.sessions,
         frames: a.frames,
         until: a.seconds.map(Duration::from_secs),
+        start_timeout: grpc::START_TIMEOUT,
         pause: Duration::from_secs(1),
         opened: Some(opened.clone()),
     });

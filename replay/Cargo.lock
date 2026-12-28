@@ -190,6 +190,7 @@ dependencies = [
  "dad-token",
  "dad-venue",
  "dad-wire",
+ "hyper-util",
  "tokio",
  "tokio-rustls",
  "tonic",
