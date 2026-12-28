@@ -377,12 +377,10 @@ counterpart. A missing refresh still leaves the stale record to fail.
 --live` requires `DAD_CONFORMANCE_RPC`. It first verifies the historical
 archive without a node, then holds all live identities (executable hash,
 deployment slot, loader and lengths) to the finalized node; a cache hit
-never replaces that read. A changed identity needs its own evidence. The
-Perena identity at slot 487033613 is held to the exact equivalent proof in
-[the Perena proof](https://github.com/solana-dad/router/issues/119#issuecomment-8155951470). For Crema at
-slot 486978040 the local bench must see `WithdrawOnly` (6046) from the exact
-program and no token movement from swaps. This is negative evidence, not
-an entry in `Info::proved` or a way to accept the program on a router.
+never replaces that read. A changed identity needs its own evidence: a
+proof of equivalence or an explicit negative proof on the local bench.
+A build that refuses swaps must be held to the program's own error and to
+no token movement, not entered in `Info::proved` or accepted by a router.
 
 ## What a maintainer does when the issue arrives
 
