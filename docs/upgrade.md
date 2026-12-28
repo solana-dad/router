@@ -382,6 +382,23 @@ proof of equivalence or an explicit negative proof on the local bench.
 A build that refuses swaps must be held to the program's own error and to
 no token movement, not entered in `Info::proved` or accepted by a router.
 
+`conformance/case-inventory.txt` pins the historical paths and bytes.
+`conformance/live-evidence.txt` pins the exact fresh recordings associated
+with the live evidence, separately from the folders being checked. Each
+case seal covers its manifest and every account file; changing a fixture
+requires an explicit evidence update, not just the same executable hash.
+
+The finalized check brackets full ELF reads with two single-request
+marker batches. Each batch reads every canonical ProgramData header (or
+immutable legacy executable account) at one finalized slot. The full read
+checks the upgradeable executable account's canonical ProgramData pointer;
+replacing its executable requires a deploy with a new slot. Between the
+batches, reads are bounded below by the last finalized context. A missing
+or older answer, changed deploy, size or header, or a roster too large for
+one request fails the check. This anchors program identities at the final
+reported slot, not the balances in recorded cases and not any update after
+that observation.
+
 ## What a maintainer does when the issue arrives
 
 1. **Read the issue**: the program, the module or modules that follow it,

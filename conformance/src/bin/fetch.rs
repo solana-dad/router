@@ -32,7 +32,9 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use dad_conformance::case::{Case, Program};
-use dad_conformance::fetch::{fetch, fetch_live, live_cases, Programs, Report};
+use dad_conformance::fetch::{
+    fetch, fetch_finalized, live_cases, verify_inventory, Programs, Report,
+};
 use dad_conformance::proof::{cases_dir, is_the_venues, names, programs_dir, request};
 use dad_conformance::prove::{pools, unhex, UPGRADE};
 use dad_conformance::rpc::{Rpc, UPGRADEABLE_LOADER};
@@ -181,16 +183,20 @@ fn run(live: bool) -> Result<(), String> {
     if !live {
         return report(fetch(chain, &historical, &programs)?);
     }
-    let chain = chain.ok_or("fetch --live requires DAD_CONFORMANCE_RPC")?;
+    let node = rpc
+        .as_ref()
+        .ok_or("fetch --live requires DAD_CONFORMANCE_RPC")?;
     if std::env::var_os(UPGRADE).is_some() {
         return Err(format!(
             "fetch --live cannot replace a recorded executable via {UPGRADE}"
         ));
     }
+    let live = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("live-cases");
+    verify_inventory(&historical, include_str!("../../case-inventory.txt"))?;
+    verify_inventory(&live, include_str!("../../live-evidence.txt"))?;
     // Check the retained executables before the network can populate any
     // files. Historical functional tests continue to use only these cases.
     report(fetch(None, &historical, &programs)?)?;
-    let live = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("live-cases");
     let view = live_cases(&historical, &live)?;
     for (address, program) in &view.changed {
         if !has_evidence(address, program) {
@@ -205,7 +211,7 @@ fn run(live: bool) -> Result<(), String> {
         "Checking {} cases against finalized programs",
         view.cases.len()
     );
-    report(fetch_live(chain, &view.cases, &programs)?)?;
+    report(fetch_finalized(node, &view.cases, &programs)?)?;
     crema_refuses_swaps(&view.cases, &historical, &programs)
 }
 
