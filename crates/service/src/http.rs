@@ -311,6 +311,7 @@ fn not_found(begun: Instant) -> Answer {
         code: None,
         account: None,
         accounts: None,
+        venue: None,
         measure: None,
         limit: None,
         against: None,

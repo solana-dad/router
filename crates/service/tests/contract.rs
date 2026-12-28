@@ -721,6 +721,39 @@ fn row_the_statuses_clients_branch_on() {
     );
 }
 
+/// **Row: a route sent back through a venue that does not serve the
+/// wallet** — 409 `declined` `venue_unavailable`, the venue named by the
+/// label its step carries, and nothing else said; the route is not
+/// changed.
+#[test]
+fn row_a_route_sent_back_names_the_venue_that_does_not_serve_the_wallet() {
+    let s = service(vec![coin_pool("a"), sol_usd()], &[]);
+    let q = call(
+        s.api,
+        "POST",
+        "/quote",
+        Some(&golden("quote-body.json", None)),
+    )
+    .json();
+    let a = post(
+        s.api,
+        "/swap-instructions",
+        &json!({"userPublicKey": dad_testkit::UNSERVED.to_string(), "quoteResponse": q}),
+    );
+    assert_eq!(a.status, 409, "{}", a.body);
+    let body = a.json();
+    assert_eq!(
+        body,
+        json!({
+            "error": "declined",
+            "reason": "venue_unavailable",
+            "quoteId": body["quoteId"],
+            "code": "venue_unavailable",
+            "venue": q["routePlan"][0]["swapInfo"]["label"],
+        })
+    );
+}
+
 /// **Row: the keys clients read of `/ready` and `/venues`** — `ready`,
 /// `reasons`, `red_pass`, `probation` beside them where there are some;
 /// `venues`, each row's `dex`, `buildable`, `servable`, `oracle.verdict`;

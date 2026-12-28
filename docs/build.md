@@ -38,6 +38,27 @@ fee, which only the program takes: a fee asked there is declined
 sign. Through the program, the payer is the only signer, and the trader
 must be the payer.
 
+## A venue that does not serve the wallet
+
+A venue may refuse a wallet, or price it apart from its quote: its module
+declines the leg `trader`. What the router does then depends on the plan:
+
+- **a pair** is quoted and built once more, for the same wallet and under
+  the same venues, limits and flags, with that venue left out of every
+  step. The answer is that route's, its `quoteId` and its amounts too. One
+  second try at most: where it gives no route, the first decline is the
+  answer;
+- **a quote sent back, or a ticket**, is declined and never changed.
+
+The decline is 409 and names the venue by its label, which `excludeDex`
+takes:
+
+```json
+{"error":"declined","reason":"venue_unavailable","quoteId":"5f3c2a1000000010","code":"venue_unavailable","venue":"Kit Vaults"}
+```
+
+No other decline is tried again.
+
 ## The order of a transaction
 
 1. **The compute budget**, in a version 0 message only: a version 1

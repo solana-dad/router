@@ -185,7 +185,7 @@ enum Event {
     /// A write of an account a subscription's route reads.
     Rung(String),
     /// A quote started for a subscription, answered.
-    Quoted(Run, Done),
+    Quoted(Run, Box<Done>),
 }
 
 /// A WebSocket frame's opcodes.
@@ -573,7 +573,7 @@ where
                 refuse(Code::RequestDeadline)
             }
         };
-        let _ = events.send(Event::Quoted(run, done)).await;
+        let _ = events.send(Event::Quoted(run, Box::new(done))).await;
     });
 }
 
@@ -863,7 +863,7 @@ impl Live {
                     self.connection.ring(&id, ms());
                     true
                 }
-                Event::Quoted(run, done) => self.answered(run, done, ms()).await,
+                Event::Quoted(run, done) => self.answered(run, *done, ms()).await,
             };
             if !sent {
                 return;
@@ -1035,7 +1035,7 @@ mod tests {
                 let Event::Quoted(run, done) = event else {
                     panic!("not the quote's answer");
                 };
-                let Done::Refused { reply, .. } = &done else {
+                let Done::Refused { reply, .. } = &*done else {
                     panic!("not a refusal");
                 };
                 assert_eq!(reply.status, status);
