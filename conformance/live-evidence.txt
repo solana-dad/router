@@ -1,0 +1,15 @@
+# Seals of the exact archived fresh recordings, also checked on public head 639decb3.
+# Equivalence recording source: https://github.com/solana-dad/router/issues/119#issuecomment-8155951470
+# Negative recording and gate witness: https://github.com/solana-dad/router/actions/runs/52336223717/job/161867866173
+case crema-bsol-sol 330ebe3471259e2143e7ac985258d8228b8ac184035b73a4af3a3140574c407a
+case crema-bsol-usdc 05a165e6d0ecdbe3daf4c3358d039cb495c424f65e2c4895cb553e62e36b13c5
+case crema-crm-usdc fb6ef15361a15f9c09b9cfba627b907bc981bfa58446c6e23c07dcc8fcb2dcfa
+case crema-no-liquidity dc58cecc5a457320e8982331abcdbf38774b4d95b5ab6fe22c090bb9a4679092
+case crema-sol-usdc a9f8571a616abcb80dde923d1d8be590379c8b29e1dd0c05c4bf298e00829a1c
+case crema-stsol-sol 749c502f314ac8ea6817a3be7e3f665257363a58ebf6aa8180939354f0daf0f3
+case perena-usdc-ausd 22a4b3a23c99dab011f9121d9acb9c401764a4a803f86d6555636d69f54cce46
+case perena-usdc-fdusd 6dbf195eeccded399562c9b33440aad32aaaa95d49bfedf582363eeb22fef8a3
+case perena-usdc-moveusd 4f83163eeb50a092166f9962aaf62a22f22c628d84d8655d0d78c02e31efdb58
+case perena-usdc-usdg 11d6f7828681e811c509b196e07731c37b965da7dc05b706c7c0cef29d4603ee
+case perena-usdc-usdt-pyusd 8a45948364c2f0eb505fd23aa075a95db154ced56ddcf3d6ddb6abc88be1ddf9
+case perena-usdc-wm 74272acf309d21357f22a7e378b0afe8c93a94c438b92684552ab53d359d2b89

@@ -279,29 +279,58 @@ impl Rpc {
     /// has built in, which has no executable to load; an error for one
     /// under a loader the bench does not load.
     pub fn program(&self, address: &Address) -> Result<Option<(Program, Vec<u8>)>, String> {
-        let one = |key: Address| -> Result<Option<Fetched>, String> {
-            Ok(self.accounts(&[key])?.1.into_iter().next().flatten())
-        };
-        let account = one(*address)?.ok_or_else(|| format!("{address}: not on chain"))?;
-        // An upgradeable program's account names its data account.
-        let data = match data_account_of(&account) {
-            Some(data_address) => Some(match one(data_address) {
-                Ok(found) => {
-                    found
-                        .ok_or_else(|| format!("{address}: its data account is not on chain"))?
-                        .data
-                }
-                // A node that does not answer for so long an account in
-                // one request: the account in slices.
-                Err(whole) => {
-                    sliced_through(&|method, params| self.call(method, params), &data_address)
-                        .map_err(|sliced| format!("{address}: {whole}; in slices: {sliced}"))?
-                }
-            }),
-            None => None,
-        };
-        read_program(&account, data.as_deref()).map_err(|why| format!("{address}: {why}"))
+        program_through(
+            &|method, params| self.call(method, params),
+            address,
+            self.commitment,
+            None,
+        )
     }
+}
+
+/// The ordinary ELF read, optionally held to the executable account and
+/// canonical ProgramData address used by the finalized scan.
+pub(crate) fn program_through(
+    call: &dyn Fn(&str, Value) -> Result<Value, String>,
+    address: &Address,
+    commitment: &str,
+    expected: Option<&Program>,
+) -> Result<Option<(Program, Vec<u8>)>, String> {
+    let one = |key: Address| -> Result<Option<Fetched>, String> {
+        Ok(accounts_at(call, &[key], commitment)?
+            .1
+            .into_iter()
+            .next()
+            .flatten())
+    };
+    let account = one(*address)?.ok_or_else(|| format!("{address}: not on chain"))?;
+    if let Some(expected) = expected {
+        if account.owner != expected.loader
+            || (expected.loader == UPGRADEABLE_LOADER
+                && (account.data.get(..4) != Some(&2u32.to_le_bytes())
+                    || data_account_of(&account) != expected.data_account(address)))
+        {
+            return Err(format!(
+                "{address}: program account does not point to the anchored deployment"
+            ));
+        }
+    }
+    // An upgradeable program's account names its data account.
+    let data = match data_account_of(&account) {
+        Some(data_address) => Some(match one(data_address) {
+            Ok(found) => {
+                found
+                    .ok_or_else(|| format!("{address}: its data account is not on chain"))?
+                    .data
+            }
+            // A node that does not answer for so long an account in
+            // one request: the account in slices.
+            Err(whole) => sliced_through(call, &data_address)
+                .map_err(|sliced| format!("{address}: {whole}; in slices: {sliced}"))?,
+        }),
+        None => None,
+    };
+    read_program(&account, data.as_deref()).map_err(|why| format!("{address}: {why}"))
 }
 
 /// The most bytes of an account asked for in one request, where a node
