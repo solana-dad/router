@@ -1159,6 +1159,9 @@ components:
           type: array
           items:
             type: string
+        venue:
+          type: string
+          description: "The venue a venue_unavailable decline is about: its label, as excludeDex takes it."
         measure:
           type: integer
         limit:
@@ -1322,3 +1325,4 @@ components:
         - chosen_unread
         - reread_busy
         - reread_unanswered
+        - venue_unavailable

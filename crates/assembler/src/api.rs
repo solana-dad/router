@@ -384,15 +384,16 @@ pub enum Declined {
 }
 
 impl Declined {
-    /// **Every label there is**: a leg's six ([`Decline::LABELS`]), then
+    /// **Every label there is**: a leg's seven ([`Decline::LABELS`]), then
     /// the assembler's own, in the order of the variants.
-    pub const LABELS: [&'static str; 19] = [
+    pub const LABELS: [&'static str; 20] = [
         Decline::LABELS[0],
         Decline::LABELS[1],
         Decline::LABELS[2],
         Decline::LABELS[3],
         Decline::LABELS[4],
         Decline::LABELS[5],
+        Decline::LABELS[6],
         "pool_missing",
         "token_program",
         "shared_account",
@@ -413,19 +414,19 @@ impl Declined {
     pub fn label(&self) -> &'static str {
         match self {
             Declined::Leg { why, .. } => why.label(),
-            Declined::PoolMissing(_) => Declined::LABELS[6],
-            Declined::TokenProgram(_) => Declined::LABELS[7],
-            Declined::SharedAccount(_) => Declined::LABELS[8],
-            Declined::WireLimit => Declined::LABELS[9],
-            Declined::Wire(_) => Declined::LABELS[10],
-            Declined::ProgramHopLimit => Declined::LABELS[11],
-            Declined::TransferGuard(_) => Declined::LABELS[12],
-            Declined::PlatformFee(_) => Declined::LABELS[13],
-            Declined::ComputeBudget => Declined::LABELS[14],
-            Declined::VenueNotAllowed(_) => Declined::LABELS[15],
-            Declined::RouterConfig(_) => Declined::LABELS[16],
-            Declined::Unbuildable(_) => Declined::LABELS[17],
-            Declined::NoCycle => Declined::LABELS[18],
+            Declined::PoolMissing(_) => Declined::LABELS[7],
+            Declined::TokenProgram(_) => Declined::LABELS[8],
+            Declined::SharedAccount(_) => Declined::LABELS[9],
+            Declined::WireLimit => Declined::LABELS[10],
+            Declined::Wire(_) => Declined::LABELS[11],
+            Declined::ProgramHopLimit => Declined::LABELS[12],
+            Declined::TransferGuard(_) => Declined::LABELS[13],
+            Declined::PlatformFee(_) => Declined::LABELS[14],
+            Declined::ComputeBudget => Declined::LABELS[15],
+            Declined::VenueNotAllowed(_) => Declined::LABELS[16],
+            Declined::RouterConfig(_) => Declined::LABELS[17],
+            Declined::Unbuildable(_) => Declined::LABELS[18],
+            Declined::NoCycle => Declined::LABELS[19],
         }
     }
 }
@@ -480,20 +481,21 @@ mod tests {
                 Decline::Recipient(_) => 3,
                 Decline::NotHeld(_) => 4,
                 Decline::Absent(_) => 5,
+                Decline::Trader(_) => 6,
             },
-            Declined::PoolMissing(_) => 6,
-            Declined::TokenProgram(_) => 7,
-            Declined::SharedAccount(_) => 8,
-            Declined::WireLimit => 9,
-            Declined::Wire(_) => 10,
-            Declined::ProgramHopLimit => 11,
-            Declined::TransferGuard(_) => 12,
-            Declined::PlatformFee(_) => 13,
-            Declined::ComputeBudget => 14,
-            Declined::VenueNotAllowed(_) => 15,
-            Declined::RouterConfig(_) => 16,
-            Declined::Unbuildable(_) => 17,
-            Declined::NoCycle => 18,
+            Declined::PoolMissing(_) => 7,
+            Declined::TokenProgram(_) => 8,
+            Declined::SharedAccount(_) => 9,
+            Declined::WireLimit => 10,
+            Declined::Wire(_) => 11,
+            Declined::ProgramHopLimit => 12,
+            Declined::TransferGuard(_) => 13,
+            Declined::PlatformFee(_) => 14,
+            Declined::ComputeBudget => 15,
+            Declined::VenueNotAllowed(_) => 16,
+            Declined::RouterConfig(_) => 17,
+            Declined::Unbuildable(_) => 18,
+            Declined::NoCycle => 19,
         }
     }
 
@@ -510,6 +512,7 @@ mod tests {
             leg(Decline::Recipient("pays only the signer")),
             leg(Decline::NotHeld(key(3))),
             leg(Decline::Absent(key(4))),
+            leg(Decline::Trader("not a wallet it serves")),
             Declined::PoolMissing(key(5)),
             Declined::TokenProgram(key(6)),
             Declined::SharedAccount(key(7)),
@@ -540,6 +543,7 @@ mod tests {
                 "recipient",
                 "not_held",
                 "absent",
+                "trader",
                 "pool_missing",
                 "token_program",
                 "shared_account",

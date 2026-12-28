@@ -639,6 +639,9 @@ impl Pool for Opened {
             (Some(direction), Some(output)) if output.mint == req.output => direction,
             _ => return Err(Decline::Layout("the mints are not the pool's")),
         };
+        if req.trader == crate::UNSERVED_TWICE {
+            return Err(Decline::Trader("not a wallet the curve serves"));
+        }
         wrong::leg(self.wrong, req, &[], |req| self.build(req, direction))
     }
 

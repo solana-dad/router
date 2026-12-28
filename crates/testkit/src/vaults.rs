@@ -785,6 +785,12 @@ impl Pool for Opened {
             Ok(way) if way.receives.mint == req.output => way,
             _ => return Err(Decline::Layout("the mints are not the pool's")),
         };
+        if [crate::UNSERVED, crate::UNSERVED_TWICE].contains(&req.trader) {
+            return Err(Decline::Trader("not a wallet the vaults serve"));
+        }
+        if req.trader == crate::MISCONFIGURED {
+            return Err(Decline::Config("the config is short"));
+        }
         let vaults = [self.state.base_vault, self.state.quote_vault];
         wrong::leg(self.wrong, req, &vaults, |req| self.build(req, &way))
     }

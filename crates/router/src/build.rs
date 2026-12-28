@@ -44,6 +44,16 @@
 //! the request acknowledges every flag (`acknowledge`), else 422
 //! `declined`, the flag, `not_acknowledged`.
 //!
+//! **A venue that does not serve the wallet** ([`Decline::Trader`]) is
+//! declined 409 `venue_unavailable`, the answer naming it. A pair is first
+//! tried again, once: the same request for the same wallet, quoted and
+//! built with that venue left out, on the venues, limits and flags it was
+//! asked with, within the same deadline. Where no other route is built the
+//! first decline is the answer, but for a failure of the router's own (a
+//! 5xx), which is said as it is. A route sent back or a ticket is never
+//! changed: its client quotes again without the venue, and chooses. No
+//! other decline is tried again.
+//!
 //! **What is known of the wallet** comes from this request alone, never
 //! from one before it: with `userAccounts`, what they say, and nothing
 //! is read; else (`build.read_wallet`, on by default) the route is built
@@ -91,7 +101,7 @@ use dad_api::priority::{self, Market as Price, Source};
 use dad_api::{plan, Code, PinnedRoutes, Plan};
 use dad_assembler::{BuildScratch, Built, Declined, NoFacts, Planned, Request, WalletFacts};
 use dad_search::guard::{Limits, Measured};
-use dad_search::market::{Edges, Market, Pinned, Reading};
+use dad_search::market::{Edges, Market, Pinned, Reading, VenueIx};
 use dad_search::route::{
     judge, walk, Answer, Ask, Fixed, Flags, Judged, NoAnswer, Route, Routes, Scratch, Step,
     Unjudged, VenueSet, ROUTE_WALK,
@@ -157,8 +167,8 @@ pub struct Building {
     pub built: Built,
     pub routes: PinnedRoutes,
     pub stamp: BuildStamp,
-    /// The calls this build made to the node for the wallet's accounts:
-    /// one at most; none with `userAccounts` paying the trader.
+    /// The calls the build answered made to the node for the wallet's
+    /// accounts: one at most; none with `userAccounts` paying the trader.
     pub reads: u32,
     /// A pair's quote, the one the routes built were served by: what
     /// `/quote` asked with its wallet answers beside the build.
@@ -176,6 +186,22 @@ enum Fail {
 impl From<Refused> for Fail {
     fn from(refused: Refused) -> Fail {
         Fail::Refused(refused)
+    }
+}
+
+/// **A build refused**, and the venue that does not serve its wallet where
+/// that is why.
+struct Unmade {
+    refused: Refused,
+    unserved: Option<VenueIx>,
+}
+
+impl From<Refused> for Unmade {
+    fn from(refused: Refused) -> Unmade {
+        Unmade {
+            refused,
+            unserved: None,
+        }
     }
 }
 
@@ -240,8 +266,34 @@ impl Router {
         });
     }
 
-    /// [`Router::build`], told to no one.
+    /// [`Router::build`], told to no one: a pair whose route crosses a
+    /// venue that does not serve the wallet is made once more without it.
     async fn making(&self, ask: &BuildAsk) -> Result<Building, Refused> {
+        let until =
+            Instant::now() + Duration::from_millis(u64::from(self.ctx.settings.request.build_ms));
+        let first = match self.attempt(ask, None, until).await {
+            Ok(made) => return Ok(made),
+            Err(first) => first,
+        };
+        let (Plan::Pair(_), Some(unserved)) = (&ask.plan, first.unserved) else {
+            return Err(first.refused);
+        };
+        // Held apart: a build's future is large, and few are made twice.
+        match Box::pin(self.attempt(ask, Some(unserved), until)).await {
+            Ok(made) => Ok(made),
+            Err(again) if again.refused.code.status() >= 500 => Err(again.refused),
+            Err(_) => Err(first.refused),
+        }
+    }
+
+    /// One build of `ask` within `until`, a pair's quoted on its venues but
+    /// `without`.
+    async fn attempt(
+        &self,
+        ask: &BuildAsk,
+        without: Option<VenueIx>,
+        until: Instant,
+    ) -> Result<Building, Unmade> {
         if let Err(refused) = self.serving() {
             if self.ctx.store.rent().is_err() {
                 self.ctx
@@ -249,15 +301,21 @@ impl Router {
                     .selfcheck
                     .rent_declined(self.ctx.store.head());
             }
-            return Err(refused);
+            return Err(refused.into());
         }
-        let until =
-            Instant::now() + Duration::from_millis(u64::from(self.ctx.settings.request.build_ms));
-        let chosen = self.chosen(ask, until).await?;
+        let chosen = self.chosen(ask, without, until).await?;
         flags::check(chosen.flags, ask.acknowledged)?;
         let failed = |fail: Fail| match fail {
-            Fail::Refused(refused) => refused,
-            Fail::Declined(declined) => dad_api::build::declined(&declined, &self.wire_venues()),
+            Fail::Refused(refused) => Unmade::from(refused),
+            Fail::Declined(declined) => {
+                let venues = self.wire_venues();
+                let mut refused = dad_api::build::declined(&declined, &venues);
+                let unserved = unserved(&declined, &chosen.steps);
+                if let Some(label) = unserved.and_then(|venue| venues.label(venue)) {
+                    refused.names().venue = Some(label.to_string());
+                }
+                Unmade { refused, unserved }
+            }
         };
         // From memory: the chain's price, and the blockhash where the
         // bytes are asked for.
@@ -348,7 +406,7 @@ impl Router {
         // A route that builds, and no blockhash to write its bytes on:
         // refused as today, after its declines.
         if ask.serialize && blockhash.is_none() {
-            return Err(Refused::new(Code::BlockhashUnavailable, ""));
+            return Err(Refused::new(Code::BlockhashUnavailable, "").into());
         }
         // Kept to be joined to what lands with its instructions.
         self.ctx.tasks.selfcheck.authored(
@@ -543,14 +601,23 @@ impl Router {
     }
 
     /// **The routes a plan builds**, each step by the pool the router
-    /// holds, and the flags they carry.
-    async fn chosen(&self, ask: &BuildAsk, until: Instant) -> Result<Chosen, Refused> {
+    /// holds, and the flags they carry; a pair's on its venues but
+    /// `without`.
+    async fn chosen(
+        &self,
+        ask: &BuildAsk,
+        without: Option<VenueIx>,
+        until: Instant,
+    ) -> Result<Chosen, Refused> {
         let venues = &self.wire_venues();
         match &ask.plan {
             Plan::Pair(_) => {
-                let Some(pair) = ask.pair() else {
+                let Some(mut pair) = ask.pair() else {
                     return Err(Refused::new(Code::Internal, "a pair with no ask"));
                 };
+                if let Some(venue) = without {
+                    pair.ask.venues = pair.ask.venues.without(venue);
+                }
                 // A request that names no fee wallet takes the policy's fee,
                 // priced into the quote as a fee it named would be.
                 let (pair, policy) = match ask.fee_wallet {
@@ -725,6 +792,21 @@ impl Router {
     pub fn chain_price(&self) -> Price {
         self.ctx.tasks.fresh.price()
     }
+}
+
+/// **The venue of `routes` that does not serve the wallet**, where that is
+/// why they were `declined`.
+fn unserved(declined: &Declined, routes: &[Route]) -> Option<VenueIx> {
+    let Declined::Leg {
+        route,
+        step,
+        why: Decline::Trader(_),
+    } = declined
+    else {
+        return None;
+    };
+    let route = routes.get(usize::from(*route))?;
+    route.steps.get(usize::from(*step)).map(|step| step.venue)
 }
 
 /// The length of a token program's multisig: a wallet of its own, which

@@ -119,6 +119,10 @@ pub enum Code {
     VenueUnverified,
     TokenProgramUnverified,
     PoolMissing,
+    /// A venue that does not serve the request's wallet at what it quotes
+    /// ([`Decline::Trader`]): the answer names the venue in `venue`, so that
+    /// the client can quote again without it (`excludeDex`).
+    VenueUnavailable,
     Satellite,
     Layout,
     TokenProgram,
@@ -168,9 +172,9 @@ pub enum Code {
     /// `venue_not_allowed`; this code answers the sentence for both.
     VenueNotAllowed,
     /// A venue that prices the signing wallet with a fee its quote did not
-    /// see. No module of this repository does, and the contract's `Decline`
-    /// has no word for it, so nothing maps here yet: the word is kept for a
-    /// build whose venue does, once its module can say it.
+    /// see. Nothing maps here: a module says it with [`Decline::Trader`],
+    /// answered [`Code::VenueUnavailable`], and the word is kept for the
+    /// clients that match it.
     DarkTrader,
     FeeOverLimit,
     ImpactOverLimit,
@@ -272,7 +276,7 @@ const fn red(code: &'static str) -> Row {
 
 impl Code {
     /// Every code, in the order of the variants.
-    pub const ALL: [Code; 89] = [
+    pub const ALL: [Code; 90] = [
         Code::BadRequest,
         Code::QuoteMismatch,
         Code::InvalidRouteTicket,
@@ -362,6 +366,7 @@ impl Code {
         Code::ChosenUnread,
         Code::RereadBusy,
         Code::RereadUnanswered,
+        Code::VenueUnavailable,
     ];
 
     /// **The code's words and status.** The match has no wildcard: a code
@@ -408,6 +413,7 @@ impl Code {
             Code::VenueUnverified => said(409, "venue_unverified"),
             Code::TokenProgramUnverified => said(409, "token_program_unverified"),
             Code::PoolMissing => declined(409, "pool_missing", "pool_missing"),
+            Code::VenueUnavailable => declined(409, "venue_unavailable", "venue_unavailable"),
             Code::Satellite => declined(409, "satellite", "satellite"),
             Code::Layout => declined(409, "layout", "layout"),
             Code::TokenProgram => declined(409, "token_program", "token_program"),
@@ -644,6 +650,7 @@ impl Code {
             Decline::Recipient(_) => Code::Recipient,
             Decline::NotHeld(_) => Code::NotHeld,
             Decline::Absent(_) => Code::Absent,
+            Decline::Trader(_) => Code::VenueUnavailable,
         }
     }
 }
@@ -933,6 +940,7 @@ mod tests {
             Code::ChosenUnread => 86,
             Code::RereadBusy => 87,
             Code::RereadUnanswered => 88,
+            Code::VenueUnavailable => 89,
         }
     }
 
@@ -955,7 +963,7 @@ mod tests {
     /// match (`error` and a `reason` that is a word) are today's, and a
     /// code once given does not change. One row a code, in the order of
     /// [`Code::ALL`].
-    const TABLE: [(Code, u16, &str, &str, &str); 89] = [
+    const TABLE: [(Code, u16, &str, &str, &str); 90] = [
         (
             Code::BadRequest,
             400,
@@ -1459,6 +1467,13 @@ mod tests {
             "stale",
             "reread_unanswered",
         ),
+        (
+            Code::VenueUnavailable,
+            409,
+            "declined",
+            "venue_unavailable",
+            "venue_unavailable",
+        ),
     ];
 
     #[test]
@@ -1847,6 +1862,14 @@ mod tests {
                 "declined",
                 "missing_account",
                 "absent",
+            ),
+            (
+                leg(Decline::Trader("x")),
+                "trader",
+                409,
+                "declined",
+                "venue_unavailable",
+                "venue_unavailable",
             ),
             (
                 Declined::PoolMissing(key(2)),

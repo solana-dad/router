@@ -12,6 +12,12 @@ follow [semantic versioning](https://semver.org/).
   call and the opening of the subscription together. An endpoint that
   accepts but closes or does not answer spends one attempt, and three
   failed attempts in a row end the recording.
+- A venue's module can say that the venue does not serve the wallet of a
+  request (`Decline::Trader`, a variant more to match). A build of a pair is
+  then tried once more without that venue; a quote sent back or a ticket is
+  never changed. The decline is 409 `venue_unavailable`, with the venue's
+  label in `venue` ([building a
+  route](docs/build.md#a-venue-that-does-not-serve-the-wallet)).
 
 ## 0.3.0 - 2026-12-27
 
