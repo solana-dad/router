@@ -26,6 +26,10 @@ follow [semantic versioning](https://semver.org/).
   (`Code::TraderUnread`, a variant more to match), apart from the venue's
   own refusal and naming no account ([building a
   route](docs/build.md#where-the-venues-word-on-the-wallet-is-not-known)).
+- `venues/rise` names the build its program runs since slot 487,404,258
+  (`8b8cec14…`), beside the one before it. Both trade alike. The module
+  declares the program at the length its account now has, 1,405,517 bytes,
+  from 1,402,661.
 
 ## 0.3.0 - 2026-12-27
 

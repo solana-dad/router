@@ -752,6 +752,8 @@ Also proved: amounts drawn at random on every market, 704 swaps paid and 136 ref
 
 Not proved: a launch, which the program trades by other instructions until it graduates; a market whose floor does not follow its trades, of which mainnet has none; and a collateral whose transfers can be stopped or taxed. The module opens none of them.
 
+The program was upgraded at slot 487,404,258. The proof of that build (`docs/upgrade.md`) found every piece alike: 119 trades on the seven markets as recorded and 119 on them recorded again, the module's own proofs, its decoder's, the routes' and the compute's, with no account, event or unit of compute moved. `tests/rise.rs` keeps the ladder on it: 69 swaps paid to the atom and 57 refused, on the states below and on those of `live-cases/`, recorded while it ran. Its account is 1,405,517 bytes, 2,856 more than the one before: the module declares the longer.
+
 | Case | Recorded at slot | What it is for |
 |---|---:|---|
 | `rise-deep` | 484,419,663 | the largest market, past its hinge |
@@ -765,6 +767,7 @@ Not proved: a launch, which the program trades by other instructions until it gr
 | Program | Deployed at slot | SHA-256 of the executable |
 |---|---:|---|
 | Rise | 481,811,416 | `5996ae8e2cb10cfea4fcdc95da67b467eb938434d6e1ace1528b1a3af3bf3b58` |
+| Rise | 487,404,258 | `8b8cec146f2042979d11e76734f5ac6c038fc8c784f89dde09e3293dc809f72e` |
 
 ### send.fun AMM
 
