@@ -34,6 +34,14 @@
 //! the way through. Neither count is a clock: a router nobody asks and the
 //! chain does not trade readmits nothing.
 //!
+//! **A red of a hole in the feed is looked at again once the hole is
+//! repaired.** A fill of a time the feed lost writes ([`Verdicts::observe_at`])
+//! may be measured against a state that lacks them, which says nothing sure
+//! of the module. It turns the venue red as any does: nothing is routed on
+//! what is not known. Where no fill of another time has passed a bar, the
+//! end of the repair ([`Verdicts::repaired`]) puts the venue on probation.
+//! A module that is wrong is red again at its next fill, for good.
+//!
 //! A venue told nothing is `nodata`, which is not green.
 
 use dad_venue::info::Kind;
@@ -152,6 +160,9 @@ pub struct Stats {
     pub breach: Option<Breach>,
     /// Fills in a row with no bar passed, since the last that passed one.
     pub clean_streak: u64,
+    /// Every bar passed since it was last clear was at a fill of a hole in
+    /// the feed.
+    pub of_a_hole: bool,
     /// Back in routes with `breach` still to answer for.
     pub on_probation: bool,
     /// Probations given, ever.
@@ -233,6 +244,12 @@ impl Verdicts {
     /// every starving red venue is owed. The bars passed, in the order of
     /// the axes: wire, model, drift.
     pub fn observe(&mut self, place: usize, m: &Measured) -> Vec<Breach> {
+        self.observe_at(place, m, false)
+    }
+
+    /// [`Verdicts::observe`], and whether the fill is `of_a_hole`: of a slot
+    /// no later than the end of the last repair of a hole in the feed.
+    pub fn observe_at(&mut self, place: usize, m: &Measured, of_a_hole: bool) -> Vec<Breach> {
         let mut out = Vec::new();
         let Some(bars) = self.bars(place) else {
             return out;
@@ -248,7 +265,7 @@ impl Verdicts {
         if let Some(b) = wire {
             s.wire_breaches += 1;
             out.push(b);
-            red(s, b, fills, refused);
+            red(s, b, of_a_hole, fills, refused);
         } else {
             if let Some((quoted, truth)) = m.model {
                 if let Some(bps) = signed_bps(quoted, truth) {
@@ -262,7 +279,7 @@ impl Verdicts {
                 }
                 if let Some(b) = model_breach(&bars, quoted, truth) {
                     out.push(b);
-                    red(s, b, fills, refused);
+                    red(s, b, of_a_hole, fills, refused);
                 }
             }
             if let Some((then, now)) = m.drift {
@@ -306,6 +323,27 @@ impl Verdicts {
             .filter(|s| s.on_probation)
             .count()
             .saturating_sub(before)
+    }
+
+    /// The venues red for fills of a hole in the feed alone, by place.
+    pub fn of_a_hole(&self) -> impl Iterator<Item = usize> + '_ {
+        let of = |s: &Stats| s.breach.is_some() && !s.on_probation && s.of_a_hole;
+        (self.venues.iter().enumerate()).filter_map(move |(at, s)| of(s).then_some(at))
+    }
+
+    /// **The holes in the feed are repaired**: the venues red for fills of
+    /// them alone are let back on probation. Whether any was.
+    pub fn repaired(&mut self) -> bool {
+        let mut any = false;
+        for s in &mut self.venues {
+            if s.breach.is_some() && !s.on_probation && s.of_a_hole {
+                s.on_probation = true;
+                s.clean_streak = 0;
+                s.readmissions += 1;
+                any = true;
+            }
+        }
+        any
     }
 
     /// Every red venue whose debt is paid, in fills elsewhere or in
@@ -356,7 +394,8 @@ fn wire_breach(w: Wire, s: &mut Stats) -> Option<Breach> {
 
 /// The venue turns red on `b`: a probation that ends so costs the next
 /// one twice; the debt is counted from now.
-fn red(s: &mut Stats, b: Breach, fills: u64, refused: u64) {
+fn red(s: &mut Stats, b: Breach, of_a_hole: bool, fills: u64, refused: u64) {
+    s.of_a_hole = of_a_hole && (s.breach.is_none() || s.of_a_hole);
     if s.on_probation {
         s.on_probation = false;
         s.failed_probations += 1;
@@ -570,5 +609,32 @@ mod tests {
         assert_eq!(v.verdict(V).label(), "probation");
         let idle = verdicts();
         assert_eq!(idle.verdict(V), Verdict::NoData);
+    }
+
+    /// **A red of a hole is looked at again once it is repaired**: back on
+    /// probation, green by the same clean fills. A bar passed at any other
+    /// time, before the hole or in the red it left, keeps the venue out.
+    #[test]
+    fn a_red_of_a_hole_alone_is_let_back_when_it_is_repaired() {
+        let mut v = verdicts();
+        assert_eq!(v.observe_at(V, &over(), true).len(), 1);
+        assert_eq!(v.verdict(V).label(), "red");
+        assert_eq!(v.of_a_hole().collect::<Vec<_>>(), [V]);
+        assert!(v.repaired());
+        assert_eq!(v.verdict(V).label(), "probation");
+        assert_eq!(v.of_a_hole().count(), 0);
+        for _ in 0..RECOVER_CLEAN {
+            v.observe(V, &clean());
+        }
+        assert_eq!(v.verdict(V), Verdict::Green);
+
+        for before in [true, false] {
+            let mut v = verdicts();
+            v.observe_at(V, &over(), !before);
+            v.observe_at(V, &over(), before);
+            assert_eq!(v.of_a_hole().count(), 0);
+            assert!(!v.repaired());
+            assert_eq!(v.verdict(V).label(), "red");
+        }
     }
 }

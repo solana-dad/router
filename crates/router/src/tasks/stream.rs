@@ -40,7 +40,7 @@ use dad_cells::Cell;
 use dad_ingest::{AccountWrite, Writer};
 use dad_metrics::Report;
 use dad_search::market::{Edges, Market, MintId, Pinned, PoolId};
-use dad_search::route::{Answer, Route, VenueSet};
+use dad_search::route::{Route, VenueSet};
 use dad_store::Put;
 use dad_venue::{Address, Walk};
 
@@ -465,11 +465,17 @@ impl Router {
             tip: asked.tip,
             ..Facts::default()
         };
+        let holes = self.ctx.tasks.selfcheck.held_for_a_hole();
         let held = self.held_out_of(&Asked {
             ask: asked.ask,
             facts,
         });
-        let mut answer: Result<Answer, _> = crate::quote::from_memory_kept(&self.ctx, &held);
+        let answer = crate::quote::from_memory_kept(&self.ctx, &held);
+        let answer = crate::profile::proven(&self.ctx, &held.ask, answer);
+        let mut answer = match self.lost_to_a_hole(&asked.ask, facts, holes, &answer) {
+            true => Err(dad_search::route::NoAnswer::Gated),
+            false => answer,
+        };
         if let Ok(found) = &mut answer {
             self.mark_unverified(&mut found.routes);
         }

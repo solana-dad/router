@@ -27,6 +27,7 @@ use dad_venue::{Accounts, Address, Held, Mode, Query, Venue, Walk};
 use crate::start::{begin, Inside};
 use crate::tasks::cold::tests::{clock, keys_of, kit, push, wait, USD};
 use crate::tasks::selfcheck::lock;
+use crate::tasks::selfcheck::tests::Node;
 use crate::{Extras, Module, Router, Settings};
 
 /// The kit's vaults' place among [`kit`]'s modules.
@@ -88,6 +89,17 @@ fn router_told(
     extras: Extras,
     set: impl FnOnce(&mut Settings),
 ) -> Router {
+    router_and_node(modules, spec, more, extras, set).0
+}
+
+/// [`router_told`], and the node it reads.
+fn router_and_node(
+    modules: Vec<Module>,
+    spec: &VaultsSpec,
+    more: &Chain,
+    extras: Extras,
+    set: impl FnOnce(&mut Settings),
+) -> (Router, Arc<Node>) {
     let mut settings = Settings::default();
     settings.selfcheck.sample = 1;
     // The kit's modules name no build of their programs: unverified
@@ -99,12 +111,12 @@ fn router_told(
     for (key, held) in more.iter() {
         node_chain.put(*key, held.clone());
     }
-    let node = Arc::new(crate::tasks::selfcheck::tests::Node::of(node_chain));
+    let node = Arc::new(Node::of(node_chain));
     let router = begin(
         modules,
         settings,
         Vec::new(),
-        node,
+        node.clone(),
         None,
         extras,
         Inside::default(),
@@ -122,7 +134,7 @@ fn router_told(
         r.store().get(&spec.state.quote_vault),
         Got::Present(..)
     )));
-    router
+    (router, node)
 }
 
 fn slots(router: &Router, from: u64, to: u64) {
@@ -714,6 +726,68 @@ fn a_red_recovers_in_clean_fills_and_stop_on_red_off_holds_nothing_out() {
     assert!(!held_out(&router));
     assert!(wait(&router, |r| r.ready().red_pass.len() == 1));
     assert!(warned(&router.ready(), Warning::HeldOut).is_empty());
+    router.stop();
+}
+
+/// A trade the chain made on `spec`'s pool and the feed lost.
+fn lost(spec: &mut VaultsSpec, amount: u64) {
+    let out = pays(spec, amount);
+    spec.reserves = [spec.reserves[0] + amount, spec.reserves[1] - out];
+}
+
+/// The feed says it lost writes from the slot `first` to `resume`.
+fn announced(router: &Router, first: u64, resume: u64) {
+    let gap = dad_source::Gap {
+        last: first - 1,
+        resume,
+        cause: dad_source::GapCause::Announced,
+    };
+    let _ = dad_source::Sink::push(&mut *router.ctx.queue.lock().unwrap(), Event::Gap(gap));
+}
+
+/// **Holes in a row judge no sound module wrong.** In each, a trade the
+/// feed gives, one it loses in the same slot, the hole said to end at that
+/// slot, and a trade of the next slot: the state the last found is not the
+/// one held, which the slot of the hole's end does not tell. None of these
+/// is judged; a trade after the holes, on a state of after them, is.
+///
+/// Red (a state of the hole's last slot taken for whole): past the bar,
+/// the venue red and held out.
+#[test]
+fn holes_in_a_row_hold_no_sound_venue_out() {
+    let mut spec = spec(30);
+    let router = router_of(kit(), &spec, |_| {});
+    warm(&router, &mut spec);
+    let mut n = 0;
+    let mut swap = |spec: &mut VaultsSpec, slot| {
+        n += 1;
+        trade_moving_fee(&router, spec, n, slot, 30 + (n % 2) as u16);
+    };
+    for hole in 0..6 {
+        let slot = 30 + 4 * hole;
+        swap(&mut spec, slot);
+        lost(&mut spec, 1 << 36);
+        announced(&router, slot, slot);
+        let whole = |r: &Router| {
+            let c = r.store().coverage();
+            c.covered_since >= slot && !c.repairing()
+        };
+        assert!(wait(&router, whole), "repaired");
+        swap(&mut spec, slot + 1);
+    }
+    for slot in 60..63 {
+        swap(&mut spec, slot);
+    }
+    slots(&router, 24, 70);
+    assert!(
+        wait(&router, |r| counted(r, "exact") >= 2),
+        "judged after the holes: {} exact, {} past the bar",
+        counted(&router, "exact"),
+        counted(&router, "breach")
+    );
+    assert_eq!(counted(&router, "breach"), 0, "{}", verdict(&router));
+    assert_eq!(verdict(&router), "green");
+    assert!(!held_out(&router));
     router.stop();
 }
 
@@ -1375,6 +1449,177 @@ fn a_red_venue_is_readmitted_by_the_requests_its_hold_cost() {
         "back in routes: {:?}",
         back.err()
     );
+    router.stop();
+}
+
+/// The pool of these tests, warm, a hole told that ends at `slot` and its
+/// repair unable to end: the node fails.
+fn broken(router: &Router, node: &Node, slot: u64) {
+    node.fail(true);
+    announced(router, slot, slot);
+    assert!(wait(router, |r| r.store().coverage().repairing()));
+}
+
+/// Two trades at `slot` and the next: the first writes every account of the
+/// pool, the second pays a hundredth less than the module says.
+fn short(router: &Router, spec: &mut VaultsSpec, n: u32, slot: u64) {
+    trade_moving_fee(router, spec, n, slot, 30 + (n % 2) as u16);
+    trade(
+        router,
+        spec,
+        n + 1,
+        slot + 1,
+        50_000_000,
+        |q| q - q / 100,
+        true,
+    );
+}
+
+/// **A venue out for a hole is `stale`, and looked at again after it**: red
+/// for a fill of the time of a repair, a request that lost its candidate to
+/// that is told to ask again; one whose own venues leave the pool out, and
+/// one of a pair no pool trades, are told what they were. Once the hole is
+/// repaired the venue is back on probation with no restart, and quoted. The
+/// same module short again on a whole feed is red, and `stale` no more.
+///
+/// Red (every red alike): `filtered_out`, and out after the repair.
+#[test]
+fn a_venue_out_for_a_hole_is_stale_and_back_once_it_is_repaired() {
+    use dad_search::route::{NoAnswer, Scratch, VenueSet};
+    let mut spec = spec(30);
+    let (router, node) = router_and_node(kit(), &spec, &Chain::new(), Extras::default(), |_| {});
+    warm(&router, &mut spec);
+    let mut s = Scratch::new();
+    let ours = asked(coin(), WRAPPED_SOL_MINT);
+    let not_asked = dad_search::route::Ask {
+        venues: VenueSet::ALL.without(dad_search::market::VenueIx(VAULTS as u16)),
+        ..ours
+    };
+    let no_pool = asked(USD, WRAPPED_SOL_MINT);
+    let none = format!("{:?}", router.quote(&no_pool, &mut s).err());
+
+    broken(&router, &node, 30);
+    short(&router, &mut spec, 1, 32);
+    slots(&router, 24, 40);
+    assert!(
+        wait(&router, |r| verdict(r) == "red"),
+        "{}",
+        verdict(&router)
+    );
+    assert!(held_out(&router));
+    let answer = router.quote(&ours, &mut s);
+    assert!(matches!(answer, Err(NoAnswer::Gated)), "{:?}", answer.err());
+    let answer = router.quote(&not_asked, &mut s);
+    assert!(
+        matches!(answer, Err(NoAnswer::FilteredOut)),
+        "{:?}",
+        answer.err()
+    );
+    let answer = router.quote(&no_pool, &mut s);
+    assert_eq!(format!("{:?}", answer.err()), none);
+
+    node.fail(false);
+    assert!(
+        wait(&router, |r| verdict(r) == "probation"),
+        "{}",
+        verdict(&router)
+    );
+    assert!(!router.store().coverage().repairing(), "before the repair");
+    assert!(!held_out(&router));
+    // Priced again: the kit has no config of the router to build on.
+    let back = router.quote(&ours, &mut s);
+    assert!(
+        !matches!(back, Err(NoAnswer::FilteredOut | NoAnswer::Gated)),
+        "{:?}",
+        back.err()
+    );
+
+    short(&router, &mut spec, 3, 50);
+    slots(&router, 41, 60);
+    assert!(
+        wait(&router, |r| verdict(r) == "red"),
+        "{}",
+        verdict(&router)
+    );
+    let answer = router.quote(&ours, &mut s);
+    assert!(
+        matches!(answer, Err(NoAnswer::FilteredOut)),
+        "{:?}",
+        answer.err()
+    );
+    router.stop();
+}
+
+/// **The request that lets the venue back is `stale` too**: a venue red for
+/// a hole is let back on probation by the requests its hold cost, as any
+/// red one, and each of them is told to ask again.
+///
+/// Red where the hold is looked at once the request is counted: the last is
+/// told `filtered_out`.
+#[test]
+fn each_request_a_hole_cost_is_stale() {
+    use dad_search::route::{NoAnswer, Scratch};
+    let mut spec = spec(30);
+    let (router, node) = router_and_node(kit(), &spec, &Chain::new(), Extras::default(), |_| {});
+    warm(&router, &mut spec);
+    broken(&router, &node, 30);
+    short(&router, &mut spec, 1, 32);
+    slots(&router, 24, 40);
+    assert!(wait(&router, |r| verdict(r) == "red"));
+    let mut s = Scratch::new();
+    for n in 0..dad_selfcheck::verdict::READMIT_REFUSED {
+        let answer = router.quote(&asked(coin(), WRAPPED_SOL_MINT), &mut s);
+        assert!(
+            matches!(answer, Err(NoAnswer::Gated)),
+            "request {n}: {:?}",
+            answer.err()
+        );
+    }
+    assert_eq!(verdict(&router), "probation");
+    assert!(router.store().coverage().repairing(), "the repair runs");
+    router.stop();
+}
+
+/// **A wrong module stays out through a hole**: red on a whole feed, a hole
+/// after it neither says its requests `stale`, nor lets it back when it is
+/// repaired, whatever its fills of that time say.
+#[test]
+fn a_venue_red_before_a_hole_stays_out_through_it() {
+    use dad_search::route::{NoAnswer, Scratch};
+    let mut spec = spec(30);
+    let (router, node) = router_and_node(kit(), &spec, &Chain::new(), Extras::default(), |_| {});
+    warm(&router, &mut spec);
+    short(&router, &mut spec, 1, 30);
+    slots(&router, 24, 35);
+    assert!(wait(&router, |r| verdict(r) == "red"));
+    let mut s = Scratch::new();
+    let ours = asked(coin(), WRAPPED_SOL_MINT);
+    let mut out = |when: &str| {
+        let answer = router.quote(&ours, &mut s);
+        assert!(
+            matches!(answer, Err(NoAnswer::FilteredOut)),
+            "{when}: {:?}",
+            answer.err()
+        );
+        assert_eq!(verdict(&router), "red", "{when}");
+        assert!(held_out(&router), "{when}");
+    };
+    out("before the hole");
+
+    broken(&router, &node, 40);
+    short(&router, &mut spec, 3, 42);
+    slots(&router, 36, 50);
+    assert!(wait(&router, |r| counted(r, "breach") == 2));
+    out("in the hole");
+    node.fail(false);
+    assert!(wait(&router, |r| !r.store().coverage().repairing()));
+    // The check's loop has passed since: it judged a trade of after it.
+    let judged = counted(&router, "exact");
+    trade_moving_fee(&router, &mut spec, 5, 54, 30);
+    trade_moving_fee(&router, &mut spec, 6, 55, 31);
+    slots(&router, 51, 60);
+    assert!(wait(&router, |r| counted(r, "exact") > judged));
+    out("after the hole");
     router.stop();
 }
 

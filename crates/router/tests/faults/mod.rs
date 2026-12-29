@@ -54,6 +54,7 @@
 //! out.
 
 mod fresh;
+mod holes;
 mod inputs;
 mod node;
 mod reads;

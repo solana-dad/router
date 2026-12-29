@@ -1284,6 +1284,14 @@ pub const GATED_READS: usize = 2;
 /// behind the feed) or more pools behind than the reads bring
 /// (`reread_gate`). The answer given back is the last search's. While the
 /// gate is down nothing is done but to look at it.
+///
+/// **"No route" is not said on a pool the hole may have made**: one a coin
+/// of the ask derives, on the ask's venues, read not on chain before the
+/// hole ([`Index::unproven`]). No search meets it, and the coin says it was
+/// looked for in full. It is read with the others, what a pool so found
+/// names in the read after, and the request is refused the same way where
+/// it cannot be. An absence read at or past the hole's end is one, and "no
+/// route" is then said as on a healthy feed. A route is served as it is.
 #[expect(
     clippy::result_large_err,
     reason = "the search's own answer, carried in place with no allocation"
@@ -1299,6 +1307,10 @@ pub(crate) async fn read_gated(
     }
     let profile = &ctx.tasks.profile;
     let mut asked_for: Vec<Address> = Vec::new();
+    // Of the pools the hole may have made: those it did not, and what
+    // those it made name.
+    let mut absent: Vec<Address> = Vec::new();
+    let mut named: Vec<Address> = Vec::new();
     for round in 0..=GATED_READS {
         let mut met = Vec::new();
         let answer = crate::quote::from_memory_gated(ctx, asked, &mut met);
@@ -1320,9 +1332,18 @@ pub(crate) async fn read_gated(
                 }
             }
         }
-        if behind == 0 {
+        let mut unproven = match no_route(&answer) {
+            true => unproven(ctx, &asked.ask),
+            false => Vec::new(),
+        };
+        unproven.retain(|key| !absent.contains(key));
+        // What one names is asked for once: what the chain has not of it, the
+        // search says.
+        named.retain(|key| !asked_for.contains(key));
+        if behind == 0 && unproven.is_empty() && named.is_empty() {
             return answer;
         }
+        keys.extend(unproven.iter().chain(&named));
         keys.sort_unstable();
         keys.dedup();
         keys.retain(|key| !asked_for.contains(key));
@@ -1333,12 +1354,84 @@ pub(crate) async fn read_gated(
         asked_for.extend(&keys);
         let reads = read_now(ctx, &keys, until).await?;
         profile.gated_reads.fetch_add(1, Ordering::Relaxed);
+        named.clear();
+        let covered = ctx.store.coverage().covered_since;
+        for read in reads.iter().filter(|read| unproven.contains(&read.key)) {
+            match &read.account {
+                Some(account) => named.extend(names(ctx, account)),
+                None if read.slot >= covered && !ctx.store.unverified(read.slot) => {
+                    absent.push(read.key);
+                }
+                None => {}
+            }
+        }
+        let mut asks = Vec::with_capacity(2);
+        if !unproven.is_empty() {
+            // One the store let go is wanted again by a look at its coin.
+            let mut look = dad_index::Look::new();
+            ctx.index
+                .look(&[asked.ask.input, asked.ask.output], &mut look);
+            asks.extend(look.work(&ctx.index).map(Post::Opened));
+        }
+        asks.push(Post::Read(reads));
         let timer = ctx.threads.timer();
-        if !crate::tasks::cold::land_by(ctx, &timer, vec![Post::Read(reads)], until).await {
+        if !crate::tasks::cold::land_by(ctx, &timer, asks, until).await {
             return Err(NoAnswer::RereadUnanswered);
         }
     }
     Err(NoAnswer::Gated)
+}
+
+/// The pools of the coins of `ask`, on its venues, that a hole may have
+/// made ([`Index::unproven`]).
+fn unproven(ctx: &Ctx, ask: &Ask) -> Vec<Address> {
+    let mut pools = Vec::new();
+    for coin in [ask.input, ask.output] {
+        ctx.index.unproven(&coin, ask.venues, &mut pools);
+    }
+    pools
+}
+
+/// The mints and the vaults the pool `account` names in its own bytes.
+fn names(ctx: &Ctx, account: &dad_venue::Account) -> Vec<Address> {
+    (ctx.registry.roles(&account.owner, &account.data))
+        .filter_map(|(venue, role)| venue.names(role, &account.data))
+        .flat_map(|pair| {
+            pair.mints
+                .into_iter()
+                .chain(pair.vaults.into_iter().flatten())
+        })
+        .collect()
+}
+
+/// **"No route" from memory alone, while a hole may have made a pool of the
+/// ask** (of no pool of the pair, or of an amount too small for the pools on
+/// the way): said `reread_gate`, as no read is made here. Any other answer is
+/// given back.
+#[expect(
+    clippy::result_large_err,
+    reason = "the search's own answer, carried in place with no allocation"
+)]
+pub(crate) fn proven(
+    ctx: &Ctx,
+    ask: &Ask,
+    answer: Result<Answer, NoAnswer>,
+) -> Result<Answer, NoAnswer> {
+    match no_route(&answer) && !unproven(ctx, ask).is_empty() {
+        true => Err(NoAnswer::Gated),
+        false => answer,
+    }
+}
+
+/// Whether `answer` says that no pool trades the pair.
+pub(crate) fn no_route(answer: &Result<Answer, NoAnswer>) -> bool {
+    matches!(
+        answer,
+        Err(NoAnswer::NoRoute
+            | NoAnswer::NothingToSell {
+                pools_of_pair: false,
+            })
+    )
 }
 
 /// The pools a search was not let through, [`REREAD_POOLS`] at most, by

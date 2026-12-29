@@ -39,6 +39,24 @@ follow [semantic versioning](https://semver.org/).
   ticket, as they answer its build. They answered with a new id of the
   request's own, which the log's `request` line still has ([building a
   route](docs/build.md#the-quoteid-of-the-two-declines)).
+- A hole in the feed no longer leaves a sound venue out of routes, nor has a
+  request told `no_route` for what the hole hid. A request that has a route
+  is answered as before ([how it works](docs/how-it-works.md)).
+  - Writes lost in the slot a hole ends at, after others of that slot had
+    come, are read again too. The state held of that slot was taken for
+    whole, a sound module judged on it, and its venue held out.
+  - A venue the self-check turned red on fills of the time of a hole alone is
+    back on probation once the hole is repaired. It waited for its clean
+    fills, or for fills of other venues. One that passed a bar at any other
+    time stays red as before.
+  - While such a venue is out, a request that finds no route without it, and
+    would have a candidate with it, is refused 422 `stale` in place of 404
+    `no_route` or 422 `filtered_out`.
+  - While a hole is repaired, "no route" is no longer said on a pool the
+    request's coins derive that was read not on chain before the hole. The
+    request reads it, and is answered with it, or refused 422 `stale` where
+    it cannot be read. A quote from memory and a stream read nothing and say
+    `stale`. A pool at an address no venue derives is found as before.
 - `venues/rise` names the build its program runs since slot 487,404,258
   (`8b8cec14…`), beside the one before it. Both trade alike. The module
   declares the program at the length its account now has, 1,405,517 bytes,

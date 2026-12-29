@@ -216,6 +216,11 @@ pub(crate) struct Accuracy {
     pub breaches: AtomicU64,
     /// The venues red and held out of routes now, a bit each by place.
     pub held_out: [AtomicU64; 4],
+    /// Those of them red for fills of a hole in the feed alone.
+    pub for_a_hole: [AtomicU64; 4],
+    /// The highest head seen while a hole was being repaired: a fill of a
+    /// slot no later is of a hole.
+    pub repairing_to: AtomicU64,
     pub stop_on_red: bool,
     /// What each venue's module says of its program's swaps, by place.
     pub calls: Vec<SwapCalls>,
@@ -385,6 +390,20 @@ impl Marks {
     }
 }
 
+/// The venues of `words`, a bit each by place.
+fn set_of(words: &[AtomicU64; 4]) -> dad_search::route::VenueSet {
+    let mut set = dad_search::route::VenueSet::NONE;
+    for (word, bits) in words.iter().enumerate() {
+        let mut bits = bits.load(Ordering::Relaxed);
+        while bits != 0 {
+            let at = bits.trailing_zeros();
+            bits &= bits - 1;
+            set = set.with(dad_search::market::VenueIx((word * 64) as u16 + at as u16));
+        }
+    }
+    set
+}
+
 /// What one pool of a job came to.
 pub(crate) struct Looked {
     pub place: usize,
@@ -408,31 +427,51 @@ pub(crate) struct Looked {
 impl Accuracy {
     /// The venues held out of routes for their fills.
     pub fn held_out(&self) -> dad_search::route::VenueSet {
-        let mut set = dad_search::route::VenueSet::NONE;
-        for (word, bits) in self.held_out.iter().enumerate() {
-            let mut bits = bits.load(Ordering::Relaxed);
-            while bits != 0 {
-                let at = bits.trailing_zeros();
-                bits &= bits - 1;
-                set = set.with(dad_search::market::VenueIx((word * 64) as u16 + at as u16));
-            }
-        }
-        set
+        set_of(&self.held_out)
     }
 
-    /// The set held out, as the verdicts now say.
+    /// Those of them held out for fills of a hole in the feed alone.
+    pub fn held_for_a_hole(&self) -> dad_search::route::VenueSet {
+        set_of(&self.for_a_hole)
+    }
+
+    /// The sets held out, as the verdicts now say.
     pub fn hold(&self, verdicts: &Verdicts) {
-        let mut bits = [0u64; 4];
-        if self.stop_on_red {
-            for (place, _) in verdicts.red() {
-                if place < 256 {
-                    bits[place / 64] |= 1 << (place % 64);
-                }
+        let bits = |places: &mut dyn Iterator<Item = usize>| {
+            let mut bits = [0u64; 4];
+            for place in places.filter(|place| self.stop_on_red && *place < 256) {
+                bits[place / 64] |= 1 << (place % 64);
             }
+            bits
+        };
+        let red = verdicts.red();
+        let red = bits(&mut red.iter().map(|(place, _)| *place));
+        let of_a_hole = bits(&mut verdicts.of_a_hole());
+        for (word, (red, of_a_hole)) in red.iter().zip(of_a_hole).enumerate() {
+            self.held_out[word].store(*red, Ordering::Relaxed);
+            self.for_a_hole[word].store(of_a_hole, Ordering::Relaxed);
         }
-        for (word, b) in bits.iter().enumerate() {
-            self.held_out[word].store(*b, Ordering::Relaxed);
+    }
+
+    /// **The feed's holes, looked at again**: how far a repair under way
+    /// has the head; and once none is, the venues red for fills of a hole
+    /// alone back on probation.
+    pub fn holes(&self, ctx: &Ctx) {
+        if ctx.store.coverage().repairing() {
+            (self.repairing_to).fetch_max(ctx.store.head(), Ordering::Relaxed);
+        } else if !self.held_for_a_hole().is_empty() {
+            let mut verdicts = lock(&self.verdicts);
+            verdicts.repaired();
+            self.hold(&verdicts);
         }
+    }
+
+    /// Whether a fill at `slot` is of a hole in the feed.
+    fn of_a_hole(&self, ctx: &Ctx, slot: u64) -> bool {
+        let coverage = ctx.store.coverage();
+        coverage.repairing()
+            || slot <= coverage.covered_since
+            || slot <= self.repairing_to.load(Ordering::Relaxed)
     }
 
     /// **Keeps the bars `looked` passed that the router acts on**: model
@@ -475,7 +514,8 @@ impl Accuracy {
         {
             let mut verdicts = lock(&self.verdicts);
             if !looked.measured.is_empty() {
-                breaches = verdicts.observe(place, &looked.measured);
+                let of_a_hole = self.of_a_hole(ctx, looked.slot);
+                breaches = verdicts.observe_at(place, &looked.measured, of_a_hole);
             }
             self.hold(&verdicts);
         }

@@ -52,6 +52,9 @@ pub(crate) struct Loop {
     /// The highest slot confirmed, and the highest the feed wrote.
     confirmed: u64,
     written: Option<u64>,
+    /// The highest slot a write or a balance of the feed came of, before
+    /// the event at hand.
+    came: u64,
     record: usize,
     since_look: u32,
     /// When a boundary last gave the inbox its slice
@@ -77,6 +80,7 @@ impl Loop {
             held_back: VecDeque::new(),
             confirmed: 0,
             written: None,
+            came: 0,
             since_look: 0,
             last_slice: Instant::now(),
         }
@@ -135,8 +139,19 @@ impl Loop {
 
     /// **A hole**: noted in the store, its repair planned, and a moment to
     /// publish.
+    ///
+    /// Its last slot may lack writes too ([`Gap::slots`]). Where the feed
+    /// gave writes of that slot before the hole was told, what they left may
+    /// lack those lost after them: the store follows the chain from the slot
+    /// after it. Else every write held of that slot comes after the hole; so
+    /// does it where a slot's parent never came, which is seen at the slot's
+    /// end, once its writes came.
     fn hole(&mut self, w: &mut Writer<'_>, g: &Gap, reread: bool) {
-        w.gap(g);
+        let begun = g.cause != GapCause::ParentMissing && self.came >= g.resume;
+        w.gap(&Gap {
+            resume: g.resume.saturating_add(u64::from(begun)),
+            ..*g
+        });
         if let Some(at) = GapCause::ALL.iter().position(|c| *c == g.cause) {
             self.plan.report.gaps[at] += 1;
         }
@@ -191,6 +206,7 @@ impl Loop {
                     }
                 }
                 self.written = Some(self.written.map_or(at, |s| s.max(at)));
+                self.came = self.came.max(at);
                 self.pending = Some((slot, cause));
             }
             Event::Transaction(tx) => {
@@ -206,6 +222,7 @@ impl Loop {
                 // Its place first: the writes it made that come after it
                 // are put at it, against the balances of the slot.
                 w.place(cause, tx.slot, tx.index);
+                self.came = self.came.max(at);
                 for b in &tx.balances {
                     if self.journal.is_gone(b.slot) {
                         self.plan.report.fork_writes_late += 1;

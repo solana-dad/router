@@ -13,6 +13,7 @@
 //! - a feed of record with no transaction says the check is off.
 
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use dad_api::{ReadyView, Warning};
@@ -43,6 +44,7 @@ use crate::{Extras, Router, Settings};
 pub(crate) struct Node {
     chain: Chain,
     calls: Mutex<Vec<Vec<Address>>>,
+    failing: AtomicBool,
 }
 
 impl Node {
@@ -51,7 +53,13 @@ impl Node {
         Node {
             chain,
             calls: Mutex::new(Vec::new()),
+            failing: AtomicBool::new(false),
         }
+    }
+
+    /// Whether it answers no read from here on.
+    pub(crate) fn fail(&self, failing: bool) {
+        self.failing.store(failing, Ordering::Relaxed);
     }
 }
 
@@ -66,6 +74,9 @@ impl Reader for Node {
 
     fn accounts<'a>(&'a self, keys: &'a [Address], _lane: Lane) -> Reading<'a, Vec<Read>> {
         self.calls.lock().unwrap().push(keys.to_vec());
+        if self.failing.load(Ordering::Relaxed) {
+            return Box::pin(async { Err(ReadError::Transient("down".to_string())) });
+        }
         let reads = keys
             .iter()
             .map(|key| Read {
@@ -136,6 +147,7 @@ fn router_of(
     let node = Arc::new(Node {
         chain: chain.clone(),
         calls: Mutex::new(Vec::new()),
+        failing: AtomicBool::new(false),
     });
     let router = begin(
         modules,
