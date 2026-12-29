@@ -1,5 +1,7 @@
 # Seals of the exact archived fresh recordings, also checked on public head 639decb3.
 # Equivalence recording source: https://github.com/solana-dad/router/issues/119#issuecomment-8155951470
+# Rise equivalence: https://github.com/solana-dad/router/issues/125, its cases recorded again with the same proof (`prove`, `fresh:rise`)
+# at slots 487427236 to 487427638.
 # Negative recording and gate witness: https://github.com/solana-dad/router/actions/runs/52336223717/job/161867866173
 case crema-bsol-sol 330ebe3471259e2143e7ac985258d8228b8ac184035b73a4af3a3140574c407a
 case crema-bsol-usdc 05a165e6d0ecdbe3daf4c3358d039cb495c424f65e2c4895cb553e62e36b13c5
@@ -13,3 +15,10 @@ case perena-usdc-moveusd 4f83163eeb50a092166f9962aaf62a22f22c628d84d8655d0d78c02
 case perena-usdc-usdg 11d6f7828681e811c509b196e07731c37b965da7dc05b706c7c0cef29d4603ee
 case perena-usdc-usdt-pyusd 8a45948364c2f0eb505fd23aa075a95db154ced56ddcf3d6ddb6abc88be1ddf9
 case perena-usdc-wm 74272acf309d21357f22a7e378b0afe8c93a94c438b92684552ab53d359d2b89
+case rise-deep 3193fa4584e773a511c8b96b56cfd53895e4de9463c190d065c7db5c3f56ffc1
+case rise-floor 63a9121590d36289d4ae7007d8a64ea93630b7fe76b5e1fbf6623c87676d2f44
+case rise-ramp 2ab62638d7d3f492e5043c99f12a12dcae31f6f171f495bee27ce418e516089f
+case rise-reserve 3bde7bc9a665077d51bbb97547143e5e124221bfd70f3a8bec520dab41054c42
+case rise-second d765e4eb7d4db16be6711e4e81ab06099244ff2bb2c560dcc24d0da50a10f9f1
+case rise-taxed 883c492b5c8bfd7a744919256fd9bbb500c84cf4debb687dc40271715b439158
+case rise-usdc 8959ace8921762d378e9be003e89af702977d5fc8b7a13020dd54fd1f35f8a95
