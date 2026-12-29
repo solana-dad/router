@@ -10,8 +10,11 @@
 
 use dad_assembler::Form;
 use dad_conformance::case::cases;
-use dad_conformance::proof::{cases_dir, programs_dir};
-use dad_conformance::route::{chain, land, public, routes_dir, rows_are_public, Ask, Market};
+use dad_conformance::proof::{cases_dir, programs_dir, sealed};
+use dad_conformance::route::{
+    chain, land, public, routes_dir, rows_are_public, Ask, Market, SWAP_CASE,
+};
+use dad_conformance::Case;
 use dad_search::route::Step;
 use dad_swap_admin::{differences, held_row, next_slot, row, slot_of, Deploy};
 use dad_token::address::WRAPPED_SOL_MINT;
@@ -279,6 +282,8 @@ fn a_row_added_to_the_config_carries_a_two_hop_route() {
 /// input, against both real executables on a local deploy. A
 /// Boop.fun sale pays out of a System account, which the swap program
 /// holds never to go down: with its row written it is still sent alone.
+/// Rise is run as `live-cases/` holds it, on the build it runs now: the
+/// bytes declared are held to the byte, and the module declares that one's.
 #[test]
 fn a_venues_row_carries_its_sale() {
     let cases: [(&str, &dyn Venue); 8] = [
@@ -295,7 +300,14 @@ fn a_venues_row_carries_its_sale() {
         ("rise-deep", &dad_venue_rise::MODULE),
     ];
     for (name, venue) in cases {
-        let mut market = Market::of(&[name]);
+        let mut market = if name == "rise-deep" {
+            let live = sealed("live-cases", include_str!("../live-evidence.txt"), name);
+            let swap = Case::load(&cases_dir().join(SWAP_CASE)).unwrap();
+            let live = live.into_iter().map(|(name, case, _)| (name, case));
+            Market::on(live.chain([(SWAP_CASE.to_string(), swap)]).collect())
+        } else {
+            Market::of(&[name])
+        };
         let reference = market.deploy(&[]);
         let (deploy, admin) = own_deploy(&mut market, &reference);
         let params = Params {
