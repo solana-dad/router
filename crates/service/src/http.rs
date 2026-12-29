@@ -48,7 +48,7 @@ use dad_api::parse::{self, Refused};
 use dad_api::paths::{self, Path, Port};
 use dad_api::quote::Stamp;
 use dad_api::shapes::{BuildRequest, ErrorBody, QuoteRequest, QuoteResponse};
-use dad_api::{Code, Dialect, English};
+use dad_api::{Code, Dialect, English, Plan};
 use dad_metrics::{Counter, Family, Histogram, Metric, Report};
 use dad_router::{Quoted, Router};
 use dad_venue::Address;
@@ -662,8 +662,28 @@ async fn built(
         }
         ops.surface()
             .declined(&ops.surface().build_declines, refused.code);
-        Box::new(refusal(path, &refused, dialect, Some(id), begun))
+        let answer = reply(&refused, dialect, Some(refused_id(ask, refused.code, id)));
+        let (status, code) = (refused.code.status(), Some(refused.code));
+        Box::new(answer.logged(line(path, status, code, Some(id), begun)))
     })
+}
+
+/// **The `quoteId` a refused build answers with**: where a venue does not
+/// serve the wallet, or could not say, that of the quote sent back or of
+/// the ticket, as its 200 has it. Any other refusal, a pair, and a plan
+/// with no id that reads answer `id`, the request's own, which the line
+/// of every one of them has.
+fn refused_id(ask: &BuildAsk, code: Code, id: u64) -> u64 {
+    if !matches!(code, Code::VenueUnavailable | Code::TraderUnread) {
+        return id;
+    }
+    let routes = match &ask.plan {
+        Plan::Pinned(routes) => routes,
+        Plan::Ticket(ticket) => &ticket.routes,
+        Plan::Pair(_) => return id,
+    };
+    let kept = routes.quote_id.as_deref();
+    kept.and_then(parse::read_quote_id).unwrap_or(id)
 }
 
 /// **A tip named only by its lamports, and no tip account** to send it
