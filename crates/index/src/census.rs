@@ -162,6 +162,26 @@ impl Index {
         out
     }
 
+    /// **How many of the pools it holds are behind the gate, of how many
+    /// looked at**: those with a published state that would trade, `most`
+    /// places at most, spread evenly over all of them. A status each,
+    /// nothing opened, priced or asked of the writer.
+    pub fn behind_the_gate(&self, most: u32) -> (u32, u32) {
+        let count = self.pool_count.load(Ordering::Acquire);
+        let step = count.div_ceil(most.max(1)).max(1) as usize;
+        let (mut gated, mut looked) = (0, 0);
+        for place in (0..count).step_by(step) {
+            let Some(state) = self.pools.get(place).and_then(|cell| cell.load()) else {
+                continue;
+            };
+            if let Status::Trades | Status::Narrowed = state.status {
+                looked += 1;
+                gated += u32::from(matches!(state.status(), Status::Gated));
+            }
+        }
+        (gated, looked)
+    }
+
     /// **What the index holds**, as a reader sees it ([`Census`]).
     pub fn census(&self) -> Census {
         // An ask, as a search is: the numbers it reads from the lists

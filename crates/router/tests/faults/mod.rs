@@ -44,6 +44,7 @@
 //! | a save that left accounts out, or held too little | [`snapshot::a_save_that_left_accounts_out_or_held_too_little_is_said`] | |
 //! | a snapshot that is no plain file | [`snapshot::a_snapshot_that_is_no_plain_file_does_not_hold_the_start`] | |
 //! | `store_unread` both ways: loaded and not read again | [`snapshot::a_loaded_pool_is_gated_and_quotes_nothing_until_read_again`] | |
+//! | `store_unread` both ways: holes in a row, none repaired before the next | [`stream::holes_in_a_row_that_refuse_every_quote_are_red_until_repaired`]; green: [`stream::one_hole_soon_repaired_leaves_the_router_ready`], [`stream::holes_in_a_row_each_repaired_leave_the_router_ready`], [`stream::holes_in_a_row_that_leave_a_pool_served_are_not_red`] | |
 //!
 //! Two faults of 10.5 are held elsewhere: **a structure unable to admit**
 //! by the router's own tests (`cannot_admit:<part>` both ways in
@@ -101,6 +102,9 @@ pub const SHORT: Times = Times {
     price_every: Duration::from_secs(20),
     blockhash_most_age: Duration::from_secs(20),
     stalled: Duration::from_secs(3),
+    // Twenty times shorter, as the node's slot it is read beside
+    // (`late_ask`).
+    blocked: Duration::from_millis(750),
     backoff_first: Duration::from_micros(2_500),
     backoff_most: Duration::from_millis(40),
     save_wait: Duration::from_millis(150),
