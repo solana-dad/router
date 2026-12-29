@@ -6,6 +6,10 @@
 
 mod world;
 
+use std::sync::atomic::Ordering;
+use std::time::{Duration, Instant};
+
+use dad_source::{GapCause, SlotStatus};
 use world::*;
 
 const USDC: &str = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
@@ -99,4 +103,77 @@ fn not_ready_keeps_its_order_of_keys() {
             a.body
         );
     }
+}
+
+/// **Holes in the feed one after another turn `/ready` to 503**, at the
+/// router's own time: a node that stays below each hole's end lifts no
+/// pool's gate, so every quote is 422 `reread_gate` while `/ready` still
+/// says 200, then `/ready` is 503 with `store_unread`, and the quote is
+/// answered so too; the node past the last hole, both are 200 again (red:
+/// `/ready` 200 for as long as the holes last).
+#[test]
+fn holes_in_a_row_turn_ready_to_503_and_back() {
+    const HOLES: u64 = 10;
+    let first = NODE_SLOT + 2;
+    let s = start_fed(
+        kit(),
+        vec![pool("a", coin("a"), SOL, [1_000 * E9, 1_000 * E9], 25)],
+        &[],
+        None,
+        true,
+        |script| {
+            (0..HOLES).fold(script.silent(Duration::from_secs(6)), |script, n| {
+                let (last, end) = (if n == 0 { 13 } else { first + 2 * n - 2 }, first + 2 * n);
+                script
+                    .gap(last, end, GapCause::Announced)
+                    .slot(end, None, SlotStatus::Processed)
+                    .silent(Duration::from_secs(2))
+            })
+        },
+    );
+    let path = format!(
+        "/quote?inputMint={SOL}&outputMint={}&amount=1000",
+        coin("a")
+    );
+    let quote = || call(s.api, "GET", &path, None);
+    let gated = until(|| quote().status == 422);
+    let began = Instant::now();
+    assert!(
+        gated && quote().body.contains("reread_gate"),
+        "{}",
+        quote().body
+    );
+    assert_eq!(get(s.metrics, "/ready").0, 200);
+
+    while get(s.metrics, "/ready").0 == 200 {
+        assert!(
+            began.elapsed() < Duration::from_secs(40),
+            "{}",
+            quote().body
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert!(
+        began.elapsed() > Duration::from_secs(12),
+        "{:?}",
+        began.elapsed()
+    );
+    for port in [s.api, s.metrics] {
+        let (status, body) = get(port, "/ready");
+        assert_eq!(status, 503, "{body}");
+        let body: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(body["ready"], false);
+        assert_eq!(body["codes"], serde_json::json!(["store_unread"]), "{body}");
+    }
+    let refused = quote();
+    assert_eq!(refused.status, 503, "{}", refused.body);
+    assert_eq!(refused.json()["error"], "not_ready");
+
+    s.node.slot.store(first + 2 * HOLES, Ordering::Relaxed);
+    assert!(
+        until(|| get(s.metrics, "/ready").0 == 200),
+        "{}",
+        get(s.metrics, "/ready").1
+    );
+    assert!(until(|| quote().status == 200), "{}", quote().body);
 }
