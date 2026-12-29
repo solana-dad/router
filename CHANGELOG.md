@@ -37,9 +37,10 @@ follow [semantic versioning](https://semver.org/).
 - `/ready` is red (`store_unread`, 503) where holes in the feed come one
   after another and nearly no pool can be quoted for 15 s. It stayed green
   while every quote was refused `reread_gate`, since the repair went on and
-  was never done. It is green again as soon as pools are served; one hole
-  soon repaired, or a part of the pools behind the gate, does not turn it
-  ([readiness](docs/readiness.md#reds)).
+  was never done. It is green again as soon as pools are served or the
+  repair is done, and at the latest 15 s after the node can be read past the
+  hole's end again; one hole soon repaired, or a part of the pools behind the
+  gate, does not turn it ([readiness](docs/readiness.md#reds)).
 - `/swap` and `/swap-instructions` answer `venue_unavailable` and
   `trader_unread` with the `quoteId` of the quote sent back or of the
   ticket, as they answer its build. They answered with a new id of the
