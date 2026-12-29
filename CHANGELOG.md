@@ -18,6 +18,14 @@ follow [semantic versioning](https://semver.org/).
   never changed. The decline is 409 `venue_unavailable`, with the venue's
   label in `venue` ([building a
   route](docs/build.md#a-venue-that-does-not-serve-the-wallet)).
+- A venue's module can name the trader's accounts it must know to say
+  whether the venue serves the wallet (`Pool::trader_needs`, none by
+  default). A build reads them in its one call, with `userAccounts` too,
+  and where one was not read it builds no leg of that pool: a pair is tried
+  once more without the venue, and the decline is 503 `trader_unread`
+  (`Code::TraderUnread`, a variant more to match), apart from the venue's
+  own refusal and naming no account ([building a
+  route](docs/build.md#where-the-venues-word-on-the-wallet-is-not-known)).
 
 ## 0.3.0 - 2026-12-27
 

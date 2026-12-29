@@ -177,6 +177,9 @@ impl English {
             Code::DirectoryBusy => "directory busy",
             Code::StreamCapacity => "the router is at its stream capacity",
             Code::Rpc => "destinationTokenAccount could not be read from the node",
+            Code::TraderUnread => {
+                "what a venue of the route must know of this wallet was not read: ask again"
+            }
             Code::ReadFailed => "satellite account missing: the node's read failed",
             Code::RouterConfig => "the swap program's config cannot be used",
             Code::Internal => "internal error",

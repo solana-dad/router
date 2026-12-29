@@ -2,18 +2,30 @@
 //! kit's made-up venues: a pair is built once more without it, for the same
 //! wallet and under the same limits, or declined naming it; a route already
 //! chosen is declined and never changed; no other decline is tried again.
+//!
+//! **And a venue whose word on the wallet is not known**
+//! (`Pool::trader_needs`): the account it must know is read for the build,
+//! there and not on chain are both answers, and where no read answers it
+//! the venue is left out the same way, or the build declined apart from the
+//! venue's refusal, naming no account.
 
 mod world;
+
+use std::sync::atomic::Ordering;
+use std::time::{Duration, Instant};
 
 use dad_api::parse::Refused;
 use dad_api::{Code, English, Plan};
 use dad_router::build::Building;
-use dad_router::Kind;
+use dad_router::{Kind, Settings};
 use dad_search::market::VenueIx;
 use dad_testkit::accounts::Chain;
 use dad_testkit::curve::CurveSpec;
 use dad_testkit::vaults::VaultsSpec;
-use dad_testkit::{KIT_CURVE, KIT_VAULTS, MISCONFIGURED, UNSERVED, UNSERVED_TWICE};
+use dad_testkit::{
+    standing, JUDGED, JUDGED_BY_NONE, JUDGED_TWICE, KIT_CURVE, KIT_VAULTS, MISCONFIGURED, UNSERVED,
+    UNSERVED_TWICE,
+};
 use dad_venue::{Address, Venue};
 use serde_json::{json, Value};
 use world::*;
@@ -29,15 +41,16 @@ fn x() -> Address {
 /// A router holding a pool of the coin that pays best, on the vaults, and,
 /// where `curve`, the coin's curve, which pays a little less.
 fn world_of(curve: bool) -> World {
-    world_on(curve, |_| {})
+    world_on(curve, settings(), |_| {})
 }
 
-/// [`world_of`], the node set by `node` before the router starts.
-fn world_on(curve: bool, node: impl FnOnce(&Node)) -> World {
+/// [`world_of`] on `settings`, the node set by `node` before the router
+/// starts.
+fn world_on(curve: bool, settings: Settings, node: impl FnOnce(&Node)) -> World {
     let pool = VaultsSpec::canonical(x(), [41_000_000_000_000_000, 1_000 * E9]);
     let curves = curve.then(|| CurveSpec::new(x())).into_iter().collect();
     let (pools, more) = (vec![pool], Chain::new());
-    let w = world_node(kit(), pools, curves, &more, settings(), &kit(), None, node);
+    let w = world_node(kit(), pools, curves, &more, settings, &kit(), None, node);
     let asked = w.quote_ask(pair(json!({})));
     block_on(w.router.quote_request(&asked)).expect("served");
     assert!(w.settled(&asked), "what the quote reads behind it landed");
@@ -84,17 +97,26 @@ fn crossed(building: &Building) -> Vec<dad_venue::VenueId> {
 
 /// `refused` is the 409 that names `venue` and nothing else.
 fn names_the_venue(refused: &Refused, venue: &dyn Venue) {
-    assert_eq!(refused.code, Code::VenueUnavailable, "{refused:?}");
+    names(refused, 409, "venue_unavailable", venue);
+}
+
+/// `refused` is the 503 of a wallet `venue` could not judge, which names
+/// the venue and nothing else: no wallet and no account.
+fn names_the_unread(refused: &Refused, venue: &dyn Venue) {
+    names(refused, 503, "trader_unread", venue);
+}
+
+fn names(refused: &Refused, status: u16, code: &str, venue: &dyn Venue) {
     let reply = refused.reply(&English, Some("00000000000000ab"));
-    assert_eq!(reply.status, 409);
+    assert_eq!(reply.status, status, "{refused:?}");
     let body: Value = serde_json::from_slice(&reply.to_vec()).unwrap();
     assert_eq!(
         body,
         json!({
             "error": "declined",
-            "reason": "venue_unavailable",
+            "reason": code,
             "quoteId": "00000000000000ab",
-            "code": "venue_unavailable",
+            "code": code,
             "venue": venue.info().label,
         })
     );
@@ -230,8 +252,191 @@ fn another_route_past_a_limit_is_not_built() {
 /// transaction asked for with no blockhash held is 503, not the venue's.
 #[test]
 fn a_failure_of_the_routers_own_is_said_as_it_is() {
-    let w = world_on(true, |node| *node.hash.lock().unwrap() = None);
+    let w = world_on(true, settings(), |node| *node.hash.lock().unwrap() = None);
     let refused = build(&w, UNSERVED, json!({ "serialize": true })).unwrap_err();
     assert_eq!(refused.code, Code::BlockhashUnavailable, "{refused:?}");
     w.router.stop();
+}
+
+/// The ways a read does not answer the account a venue must know.
+#[derive(Debug, Clone, Copy)]
+enum Unread {
+    /// The node fails.
+    Fails,
+    /// The node takes no call now.
+    Busy,
+    /// The answer lacks the account.
+    Missing,
+    /// The answer is of a slot far behind the head.
+    Stale,
+    /// The answer comes after the build's deadline.
+    Late,
+}
+
+const UNREAD: [Unread; 5] = [
+    Unread::Fails,
+    Unread::Busy,
+    Unread::Missing,
+    Unread::Stale,
+    Unread::Late,
+];
+
+/// The node of `w` answers `wallet`'s standing no more, `how`.
+fn unread(w: &World, wallet: Address, how: Unread) {
+    let key = standing(&wallet);
+    match how {
+        Unread::Fails => w.node.fail.store(true, Ordering::Relaxed),
+        Unread::Busy => w.node.busy.store(true, Ordering::Relaxed),
+        Unread::Missing => *w.node.omits.lock().unwrap() = Some(key),
+        Unread::Stale => {
+            let head = w.router.store().head();
+            w.node.at.store(
+                head - dad_router::build::NEED_BEHIND_MOST - 1,
+                Ordering::Relaxed,
+            );
+        }
+        Unread::Late => *w.node.lag_after.lock().unwrap() = (key, 30_000),
+    }
+}
+
+/// What a request says of the wallet: nothing, and its accounts, the
+/// standing among them as not on chain.
+fn said(wallet: Address) -> [Value; 2] {
+    let accounts = json!({ standing(&wallet).to_string(): "absent" });
+    [json!({}), json!({ "userAccounts": accounts })]
+}
+
+/// The settings of a build held to 600 ms.
+fn short() -> Settings {
+    let mut settings = settings();
+    settings.request.build_ms = 600;
+    settings
+}
+
+/// **There and not on chain are both answers**: read in the build's one
+/// call, whatever the request says of the account and with
+/// `build.read_wallet` off; not on chain, the venue's route is built, and
+/// there, the venue does not serve the wallet.
+#[test]
+fn an_account_a_venue_must_know_is_judged_as_it_was_read() {
+    for read_wallet in [true, false] {
+        let mut settings = settings();
+        settings.build.read_wallet = read_wallet;
+        let w = world_on(true, settings, |_| {});
+        for more in said(JUDGED) {
+            let (from, calls) = (w.journal.records().len(), w.node.calls().len());
+            let built = build(&w, JUDGED, more).expect("built");
+            assert_eq!(crossed(&built), [KIT_VAULTS.info().id]);
+            assert_eq!(built.reads, 1);
+            assert_eq!(asked_since(&w, from), [(true, true)]);
+            let calls = w.node.calls()[calls..].to_vec();
+            assert_eq!(calls.len(), 1, "{calls:?}");
+            assert!(calls[0].contains(&standing(&JUDGED)), "{calls:?}");
+        }
+        w.node.put(standing(&JUDGED), clock(1));
+        for more in said(JUDGED) {
+            let from = w.journal.records().len();
+            let built = build(&w, JUDGED, more.clone()).expect("built on the curve");
+            assert_eq!(crossed(&built), [KIT_CURVE.info().id]);
+            assert_eq!(asked_since(&w, from), [(true, true), (true, false)]);
+            let mut alone = more;
+            alone["includeDex"] = json!(KIT_VAULTS.info().label);
+            names_the_venue(&build(&w, JUDGED, alone).unwrap_err(), &KIT_VAULTS);
+        }
+        w.router.stop();
+    }
+}
+
+/// **An account no read answered is not known**, however it was not and
+/// whatever the request says of it: the pair is built once more without
+/// the venue, within the build's deadline, and with no other route the
+/// decline is not the venue's refusal.
+#[test]
+fn an_account_no_read_answered_is_neither_served_nor_refused() {
+    for how in UNREAD {
+        for read_wallet in [true, false] {
+            let mut settings = short();
+            settings.build.read_wallet = read_wallet;
+            let w = world_on(true, settings, |_| {});
+            unread(&w, JUDGED, how);
+            for more in said(JUDGED) {
+                let (from, begun) = (w.journal.records().len(), Instant::now());
+                let built = build(&w, JUDGED, more.clone())
+                    .unwrap_or_else(|refused| panic!("{how:?}: {refused:?}"));
+                assert_eq!(crossed(&built), [KIT_CURVE.info().id], "{how:?}");
+                assert_eq!(asked_since(&w, from), [(true, true), (true, false)]);
+                assert!(begun.elapsed() < Duration::from_millis(600), "{how:?}");
+                let mut alone = more;
+                alone["includeDex"] = json!(KIT_VAULTS.info().label);
+                let begun = Instant::now();
+                names_the_unread(&build(&w, JUDGED, alone).unwrap_err(), &KIT_VAULTS);
+                assert!(begun.elapsed() < Duration::from_millis(600), "{how:?}");
+            }
+            w.router.stop();
+        }
+    }
+}
+
+/// **The router holds a module to it**: a pool that names an account and
+/// builds its leg without it is not built through where it was not read.
+#[test]
+fn a_leg_built_without_the_account_it_must_know_is_not_taken() {
+    let w = world_of(false);
+    build(&w, JUDGED_BY_NONE, json!({})).expect("built on what was read");
+    unread(&w, JUDGED_BY_NONE, Unread::Fails);
+    for more in said(JUDGED_BY_NONE) {
+        names_the_unread(&build(&w, JUDGED_BY_NONE, more).unwrap_err(), &KIT_VAULTS);
+    }
+    w.router.stop();
+}
+
+/// **One second try, where the other venue is not known to serve the wallet
+/// either**: two quotes, and the answer is still that it is not known.
+#[test]
+fn a_second_venue_not_known_is_the_end_of_it() {
+    let w = world_of(true);
+    unread(&w, JUDGED_TWICE, Unread::Fails);
+    let from = w.journal.records().len();
+    names_the_unread(&build(&w, JUDGED_TWICE, json!({})).unwrap_err(), &KIT_CURVE);
+    assert_eq!(asked_since(&w, from), [(true, true), (true, false)]);
+    w.router.stop();
+}
+
+/// **A route already chosen is not changed for a read that did not
+/// answer**: a route sent back, and a ticket, are declined, with no quote
+/// made, though the curve would serve the wallet; once the read answers,
+/// the same route is built.
+#[test]
+fn a_route_already_chosen_waits_for_the_read() {
+    for how in UNREAD {
+        let w = world_on(true, short(), |_| {});
+        let routes = build(&w, WALLET, json!({})).expect("built").routes;
+        let mut body = pair(json!({}));
+        body["userPublicKey"] = json!(JUDGED.to_string());
+        let mut ask = w.build_ask(body).expect("reads");
+        let ticket = dad_api::Ticket {
+            version: 2,
+            routes: routes.clone(),
+            flags: dad_search::route::Flags::NONE,
+            measured: None,
+            expires_at_unix: u64::MAX,
+        };
+        for plan in [Plan::Pinned(routes), Plan::Ticket(ticket)] {
+            ask.plan = plan;
+            let from = w.journal.records().len();
+            let known = block_on(w.router.build(&ask)).expect("built on what was read");
+            assert_eq!(crossed(&known), [KIT_VAULTS.info().id]);
+            let at = w.node.at.load(Ordering::Relaxed);
+            unread(&w, JUDGED, how);
+            names_the_unread(&block_on(w.router.build(&ask)).unwrap_err(), &KIT_VAULTS);
+            assert_eq!(w.journal.records().len(), from, "no quote was made");
+            // The node answers again.
+            w.node.fail.store(false, Ordering::Relaxed);
+            w.node.busy.store(false, Ordering::Relaxed);
+            *w.node.omits.lock().unwrap() = None;
+            w.node.at.store(at, Ordering::Relaxed);
+            *w.node.lag_after.lock().unwrap() = (Address::default(), 0);
+        }
+        w.router.stop();
+    }
 }

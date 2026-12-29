@@ -139,6 +139,8 @@ pub struct Node {
     /// The slot the next read of a key is answered at, once, in place of
     /// [`at`]. Spent by that read.
     pub once_slot: Mutex<Vec<(Address, u64)>>,
+    /// An account its answers leave out, where a test sets one.
+    pub omits: Mutex<Option<Address>>,
     /// An immediate read that names this key, after its [`once_slot`] was
     /// spent, waits this many milliseconds before it answers. `(default, 0)`:
     /// it does not.
@@ -195,6 +197,7 @@ impl Node {
             callers: Mutex::new(Vec::new()),
             pause: Mutex::new(None),
             once_slot: Mutex::new(Vec::new()),
+            omits: Mutex::new(None),
             lag_after: Mutex::new((Address::default(), 0)),
             busy: AtomicBool::new(false),
         })
@@ -286,8 +289,10 @@ impl Reader for Node {
         let chain = self.chain.lock().unwrap();
         let slot = self.at.load(Ordering::Relaxed);
         let mut once = self.once_slot.lock().unwrap();
+        let omits = *self.omits.lock().unwrap();
         let reads: Vec<Read> = keys
             .iter()
+            .filter(|key| omits != Some(**key))
             .map(|key| {
                 let answered = once
                     .iter()

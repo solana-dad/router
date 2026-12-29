@@ -91,6 +91,34 @@ pub const UNSERVED_TWICE: Address = accounts::address("kit wallet the curve does
 /// [`Decline::Config`](dad_venue::Decline::Config).
 pub const MISCONFIGURED: Address = accounts::address("kit wallet a config is short for");
 
+/// **A wallet [`KitVaults`] serves only while its [`standing`] is not on
+/// chain**: the pool must know that account
+/// ([`Pool::trader_needs`]).
+pub const JUDGED: Address = accounts::address("kit wallet the vaults judge");
+/// **A wallet both [`KitVaults`] and [`KitCurve`] judge so**.
+pub const JUDGED_TWICE: Address = accounts::address("kit wallet the curve judges too");
+/// **A wallet [`KitVaults`] must judge and does not**: the pool names its
+/// [`standing`], and its leg is built whether or not it is held.
+pub const JUDGED_BY_NONE: Address = accounts::address("kit wallet judged unseen");
+
+/// The account of `trader`'s that, there, has the kit's venues refuse it.
+pub fn standing(trader: &Address) -> Address {
+    let mut bytes = trader.to_bytes();
+    bytes[31] ^= 0xa5;
+    Address::new_from_array(bytes)
+}
+
+/// `trader`'s [`standing`] as a leg finds it, for a venue that judges it:
+/// not on chain, the venue serves the wallet.
+fn judged(trader: &Address, accounts: &dyn Accounts) -> Result<(), dad_venue::Decline> {
+    let standing = standing(trader);
+    match accounts.get(&standing) {
+        dad_venue::Held::Absent => Ok(()),
+        dad_venue::Held::Present(_) => Err(dad_venue::Decline::Trader("the wallet is refused")),
+        dad_venue::Held::NotHeld => Err(dad_venue::Decline::NotHeld(standing)),
+    }
+}
+
 /// The slippage of a request made by [`exact_in`], in basis points.
 pub const SLIPPAGE_BPS: u32 = 100;
 

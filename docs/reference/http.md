@@ -268,7 +268,7 @@ One row a venue, in the order of their identifiers; always answered, before the 
 | `transactionsFeeLamports` | integer | no |  |
 | `txVersion` | integer | no | 1, or nothing; 0 is not served. |
 | `unwrapSol` | boolean | no |  |
-| `userAccounts` | object | no | What the client knows of its own accounts, by address: then nothing is read for the wallet. |
+| `userAccounts` | object | no | What the client knows of its own accounts, by address: then nothing is read for the wallet, but an account a venue of the route must know to say whether it serves it. |
 | `userPublicKey` | string | yes | The wallet that trades and pays (alias wallet). |
 | `wallet` | string | no |  |
 | `wrapAndUnwrapSol` | boolean | no | On where it is not named (alias unwrapSol). |
@@ -310,7 +310,7 @@ One row a venue, in the order of their identifiers; always answered, before the 
 
 Every code an answer can carry: one word a cause, beside the reason clients have always read.
 
-`bad_request`, `quote_mismatch`, `invalid_route_ticket`, `route_ticket_mismatch`, `bad_recipient`, `zero_amount`, `platform_fee`, `bad_address`, `no_instructions`, `bad_data`, `missing_budget`, `invalid_message`, `no_pool`, `nothing_to_sell`, `no_cycle`, `not_found`, `method_not_allowed`, `route_expired`, `venue_red`, `venue_unverified`, `pool_missing`, `satellite`, `layout`, `token_program`, `shared_account`, `body_too_large`, `message_too_large`, `fetching`, `discovering`, `reread_gate`, `not_held`, `absent`, `no_depth`, `inactive`, `unsupported`, `degenerate`, `approx`, `unservable`, `incoherent`, `unbuildable`, `filtered_out`, `transfer_guard`, `low_liquidity`, `exact_out_shape`, `wire_limit`, `wire`, `recipient`, `program_hop_limit`, `compute_budget`, `venue_not_allowed`, `dark_trader`, `fee_over_limit`, `impact_over_limit`, `impact_unknown`, `migrating`, `work_spent`, `not_acknowledged`, `store_cold`, `feed_silent`, `feed_refused`, `clock_missing`, `rent_unreadable`, `swap_config_unusable`, `swap_paused`, `swap_program_unverified`, `programs_unread`, `reread_stalled`, `memory_cap_too_small`, `cannot_admit`, `overloaded`, `request_deadline`, `log_behind`, `blockhash_unavailable`, `cold_path_busy`, `cold_path_budget`, `directory_busy`, `stream_capacity`, `rpc`, `read_failed`, `router_config`, `internal`, `reread_limit`, `token_program_unverified`, `store_unread`, `store_behind`, `chosen_unread`, `reread_busy`, `reread_unanswered`, `venue_unavailable`
+`bad_request`, `quote_mismatch`, `invalid_route_ticket`, `route_ticket_mismatch`, `bad_recipient`, `zero_amount`, `platform_fee`, `bad_address`, `no_instructions`, `bad_data`, `missing_budget`, `invalid_message`, `no_pool`, `nothing_to_sell`, `no_cycle`, `not_found`, `method_not_allowed`, `route_expired`, `venue_red`, `venue_unverified`, `pool_missing`, `satellite`, `layout`, `token_program`, `shared_account`, `body_too_large`, `message_too_large`, `fetching`, `discovering`, `reread_gate`, `not_held`, `absent`, `no_depth`, `inactive`, `unsupported`, `degenerate`, `approx`, `unservable`, `incoherent`, `unbuildable`, `filtered_out`, `transfer_guard`, `low_liquidity`, `exact_out_shape`, `wire_limit`, `wire`, `recipient`, `program_hop_limit`, `compute_budget`, `venue_not_allowed`, `dark_trader`, `fee_over_limit`, `impact_over_limit`, `impact_unknown`, `migrating`, `work_spent`, `not_acknowledged`, `store_cold`, `feed_silent`, `feed_refused`, `clock_missing`, `rent_unreadable`, `swap_config_unusable`, `swap_paused`, `swap_program_unverified`, `programs_unread`, `reread_stalled`, `memory_cap_too_small`, `cannot_admit`, `overloaded`, `request_deadline`, `log_behind`, `blockhash_unavailable`, `cold_path_busy`, `cold_path_budget`, `directory_busy`, `stream_capacity`, `rpc`, `read_failed`, `router_config`, `internal`, `reread_limit`, `token_program_unverified`, `store_unread`, `store_behind`, `chosen_unread`, `reread_busy`, `reread_unanswered`, `venue_unavailable`, `trader_unread`
 
 ### Costs
 
@@ -352,7 +352,7 @@ Every code an answer can carry: one word a cause, beside the reason clients have
 | `measure` | integer | no |  |
 | `quoteId` | string | no |  |
 | `reason` | string | no | The word or sentence clients branch on; it does not change. |
-| `venue` | string | no | The venue a venue_unavailable decline is about: its label, as excludeDex takes it. |
+| `venue` | string | no | The venue a venue_unavailable or trader_unread decline is about: its label, as excludeDex takes it. |
 
 ### Fetching
 

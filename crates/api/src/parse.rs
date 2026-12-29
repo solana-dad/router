@@ -100,7 +100,8 @@ pub struct Named {
     pub account: Option<Address>,
     /// The accounts a `fetching` decline is reading.
     pub accounts: Vec<Address>,
-    /// The label of the venue a `venue_unavailable` decline is about.
+    /// The label of the venue a `venue_unavailable` or `trader_unread`
+    /// decline is about.
     pub venue: Option<String>,
     /// A limit's decline: the measure and the limit.
     pub over: Option<Over>,

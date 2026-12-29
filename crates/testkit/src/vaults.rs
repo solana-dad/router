@@ -780,13 +780,23 @@ impl Pool for Opened {
         }
     }
 
-    fn leg(&self, req: &LegReq, _accounts: &dyn Accounts, _clock: &Clock) -> Result<Leg, Decline> {
+    fn trader_needs(&self, trader: &Address) -> Vec<Address> {
+        match [crate::JUDGED, crate::JUDGED_TWICE, crate::JUDGED_BY_NONE].contains(trader) {
+            true => vec![crate::standing(trader)],
+            false => Vec::new(),
+        }
+    }
+
+    fn leg(&self, req: &LegReq, accounts: &dyn Accounts, _clock: &Clock) -> Result<Leg, Decline> {
         let way = match self.way(&req.input) {
             Ok(way) if way.receives.mint == req.output => way,
             _ => return Err(Decline::Layout("the mints are not the pool's")),
         };
         if [crate::UNSERVED, crate::UNSERVED_TWICE].contains(&req.trader) {
             return Err(Decline::Trader("not a wallet the vaults serve"));
+        }
+        if [crate::JUDGED, crate::JUDGED_TWICE].contains(&req.trader) {
+            crate::judged(&req.trader, accounts)?;
         }
         if req.trader == crate::MISCONFIGURED {
             return Err(Decline::Config("the config is short"));

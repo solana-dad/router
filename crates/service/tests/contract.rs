@@ -13,6 +13,7 @@
 
 mod world;
 
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use dad_api::parse::{quote_id, Refused};
@@ -752,6 +753,79 @@ fn row_a_route_sent_back_names_the_venue_that_does_not_serve_the_wallet() {
             "venue": q["routePlan"][0]["swapInfo"]["label"],
         })
     );
+}
+
+/// **Row: a venue whose word on the wallet was not read** — 503 `declined`
+/// `trader_unread`, never the 409 of a venue that refuses the wallet: the
+/// venue named by the label its step carries, and no wallet or account,
+/// in the answer and in the log. A read that hangs is answered so within
+/// `request.build_ms`, not `request_deadline`. The route sent back is not
+/// changed: once the node answers it is built, or, the account there,
+/// refused by the venue.
+#[test]
+fn row_a_wallet_a_venue_could_not_judge_is_said_apart_from_its_refusal() {
+    let s = service(
+        vec![coin_pool("a"), sol_usd()],
+        &[("DAD_ROUTER_REQUEST_BUILD_MS", "1000")],
+    );
+    let quote = golden("quote-body.json", None);
+    let q = call(s.api, "POST", "/quote", Some(&quote)).json();
+    let (wallet, standing) = (
+        dad_testkit::JUDGED.to_string(),
+        dad_testkit::standing(&dad_testkit::JUDGED).to_string(),
+    );
+    let sent = json!({"userPublicKey": wallet, "quoteResponse": q});
+    let mut said = sent.clone();
+    said["userAccounts"] = json!({ standing.as_str(): "absent" });
+    let mut fresh: Value = serde_json::from_str(&quote).unwrap();
+    fresh["userPublicKey"] = json!(wallet);
+    let unread = |path: &str, body: &Value| {
+        let a = post(s.api, path, body);
+        assert_eq!(a.status, 503, "{}", a.body);
+        let answer = a.json();
+        assert_eq!(
+            answer,
+            json!({
+                "error": "declined",
+                "reason": "trader_unread",
+                "quoteId": answer["quoteId"],
+                "code": "trader_unread",
+                "venue": q["routePlan"][0]["swapInfo"]["label"],
+            })
+        );
+    };
+    let asked = [
+        ("/swap-instructions", &sent),
+        ("/swap-instructions", &said),
+        ("/swap-instructions", &fresh),
+        ("/quote", &fresh),
+    ];
+    s.node.fail.store(true, Ordering::Relaxed);
+    for (path, body) in asked {
+        unread(path, body);
+    }
+    s.node.fail.store(false, Ordering::Relaxed);
+    s.node.delay_ms.store(3_000, Ordering::Relaxed);
+    for (path, body) in asked {
+        unread(path, body);
+    }
+    s.node.delay_ms.store(0, Ordering::Relaxed);
+    for (path, body) in asked {
+        let a = post(s.api, path, body);
+        assert_eq!(a.status, 200, "{}", a.body);
+    }
+    let there = dad_testkit::accounts::account(USD, vec![1], 1);
+    let key = dad_testkit::standing(&dad_testkit::JUDGED);
+    s.node.chain.lock().unwrap().put(key, there);
+    for (path, body) in asked {
+        let a = post(s.api, path, body);
+        assert_eq!(a.status, 409, "{}", a.body);
+        assert_eq!(a.json()["code"], "venue_unavailable", "{}", a.body);
+    }
+    for line in s.lines.lines() {
+        assert!(!line.contains(&standing), "{line}");
+        assert!(!line.contains(&wallet), "{line}");
+    }
 }
 
 /// **Row: the keys clients read of `/ready` and `/venues`** — `ready`,

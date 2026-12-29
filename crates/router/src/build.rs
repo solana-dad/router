@@ -51,12 +51,28 @@
 //! asked with, within the same deadline. Where no other route is built the
 //! first decline is the answer, but for a failure of the router's own (a
 //! 5xx), which is said as it is. A route sent back or a ticket is never
-//! changed: its client quotes again without the venue, and chooses. No
-//! other decline is tried again.
+//! changed: its client quotes again without the venue, and chooses.
+//!
+//! **A venue whose word on the wallet is not known.** A pool names the
+//! trader's accounts its leg must know to say whether its venue serves the
+//! wallet ([`dad_venue::Pool::trader_needs`]). Each is read for the build,
+//! in its one call, whatever `userAccounts` says and with
+//! `build.read_wallet` off too; not on chain is an answer. Where one was
+//! not read (the call failed or came late, its answer lacks the account,
+//! or is of a slot more than [`NEED_BEHIND_MOST`] behind the head), no leg
+//! of that pool is built: 503 `trader_unread`, the answer naming the venue
+//! and no account. It is not the venue's refusal, and asking again may
+//! pass. A pair is tried again without the venue as above, the one second
+//! try there is; a route sent back or a ticket is not changed. The call
+//! waits half the time the build has left at most, so that the second try,
+//! or the answer, has the rest.
+//!
+//! No other decline is tried again.
 //!
 //! **What is known of the wallet** comes from this request alone, never
 //! from one before it: with `userAccounts`, what they say, and nothing
-//! is read; else (`build.read_wallet`, on by default) the route is built
+//! is read but what a venue must know of the trader (above); else
+//! (`build.read_wallet`, on by default) the route is built
 //! once with nothing known, which names every account it asks about, any
 //! account a leg needed that the router does not hold, and the trader's
 //! own accounts the legs read (a venue's account of the trader's volume,
@@ -89,7 +105,8 @@
 //! [`PRICE_EVERY`]). Where no blockhash is held with enough of its life
 //! left ([`BLOCKHASH_LEAST_LEFT`]), a route that builds is
 //! answered 503 `blockhash_unavailable`. A build with `userAccounts` of
-//! coins the router holds, paying the trader, makes no call to the node.
+//! coins the router holds, paying the trader, makes no call to the node,
+//! but where a venue of its route must know an account of the trader's.
 
 use std::time::{Duration, Instant};
 
@@ -126,6 +143,11 @@ pub use dad_api::build::BuildAsk;
 /// The most steps of the search of the pair a route this build did not
 /// quote trades, which its wait asks: a pinned route's pair reference's.
 const PAIR_STEPS: u8 = 3;
+
+/// **How far behind the head a read of an account a leg must know may
+/// be**, in slots, counted from the head when it is asked: past it the
+/// node is behind, and what it says of the account is not known now.
+pub const NEED_BEHIND_MOST: u64 = 8;
 
 /// **The least price a compute unit a build asks of the chain**
 /// (`prioritizationFeeLamports: "auto"`), in micro-lamports: today's
@@ -168,19 +190,22 @@ pub struct Building {
     pub routes: PinnedRoutes,
     pub stamp: BuildStamp,
     /// The calls the build answered made to the node for the wallet's
-    /// accounts: one at most; none with `userAccounts` paying the trader.
+    /// accounts: one at most; none with `userAccounts` paying the trader,
+    /// where no venue must know an account of the trader's.
     pub reads: u32,
     /// A pair's quote, the one the routes built were served by: what
     /// `/quote` asked with its wallet answers beside the build.
     pub quoted: Option<Box<Quoted>>,
 }
 
-/// **Why a build was not made**: refused before the assembler, or
-/// declined by it.
+/// **Why a build was not made**: refused before the assembler, declined by
+/// it, or through a venue that must know an account of the trader's no
+/// read answered.
 #[derive(Debug)]
 enum Fail {
     Refused(Refused),
     Declined(Declined),
+    Unread(VenueIx),
 }
 
 impl From<Refused> for Fail {
@@ -189,18 +214,19 @@ impl From<Refused> for Fail {
     }
 }
 
-/// **A build refused**, and the venue that does not serve its wallet where
-/// that is why.
+/// **A build refused**, and the venue a second try leaves out: the one that
+/// does not serve its wallet, or whose word on it is not known, where that
+/// is why.
 struct Unmade {
     refused: Refused,
-    unserved: Option<VenueIx>,
+    without: Option<VenueIx>,
 }
 
 impl From<Refused> for Unmade {
     fn from(refused: Refused) -> Unmade {
         Unmade {
             refused,
-            unserved: None,
+            without: None,
         }
     }
 }
@@ -267,7 +293,8 @@ impl Router {
     }
 
     /// [`Router::build`], told to no one: a pair whose route crosses a
-    /// venue that does not serve the wallet is made once more without it.
+    /// venue that does not serve the wallet, or that is not known to, is
+    /// made once more without it.
     async fn making(&self, ask: &BuildAsk) -> Result<Building, Refused> {
         let until =
             Instant::now() + Duration::from_millis(u64::from(self.ctx.settings.request.build_ms));
@@ -275,11 +302,11 @@ impl Router {
             Ok(made) => return Ok(made),
             Err(first) => first,
         };
-        let (Plan::Pair(_), Some(unserved)) = (&ask.plan, first.unserved) else {
+        let (Plan::Pair(_), Some(without)) = (&ask.plan, first.without) else {
             return Err(first.refused);
         };
         // Held apart: a build's future is large, and few are made twice.
-        match Box::pin(self.attempt(ask, Some(unserved), until)).await {
+        match Box::pin(self.attempt(ask, Some(without), until)).await {
             Ok(made) => Ok(made),
             Err(again) if again.refused.code.status() >= 500 => Err(again.refused),
             Err(_) => Err(first.refused),
@@ -305,17 +332,20 @@ impl Router {
         }
         let chosen = self.chosen(ask, without, until).await?;
         flags::check(chosen.flags, ask.acknowledged)?;
-        let failed = |fail: Fail| match fail {
-            Fail::Refused(refused) => Unmade::from(refused),
-            Fail::Declined(declined) => {
-                let venues = self.wire_venues();
-                let mut refused = dad_api::build::declined(&declined, &venues);
-                let unserved = unserved(&declined, &chosen.steps);
-                if let Some(label) = unserved.and_then(|venue| venues.label(venue)) {
-                    refused.names().venue = Some(label.to_string());
-                }
-                Unmade { refused, unserved }
+        let failed = |fail: Fail| {
+            let venues = self.wire_venues();
+            let (mut refused, without) = match fail {
+                Fail::Refused(refused) => return Unmade::from(refused),
+                Fail::Declined(declined) => (
+                    dad_api::build::declined(&declined, &venues),
+                    unserved(&declined, &chosen.steps),
+                ),
+                Fail::Unread(venue) => (Refused::new(Code::TraderUnread, ""), Some(venue)),
+            };
+            if let Some(label) = without.and_then(|venue| venues.label(venue)) {
+                refused.names().venue = Some(label.to_string());
             }
+            Unmade { refused, without }
         };
         // From memory: the chain's price, and the blockhash where the
         // bytes are asked for.
@@ -331,12 +361,13 @@ impl Router {
         };
         let none = wallet::Read::default();
         let another = (ask.recipient != ask.trader).then_some(ask.recipient);
+        let needs = self.of_pools(&chosen.steps, |pool| pool.trader_needs(&ask.trader));
         let (built, reads) = if !ask.user_accounts.is_empty() {
-            let reads = self.recipient_alone(another, until).await?;
-            (with(&wallet::Said(&ask.user_accounts), &none)?, reads)
+            let (read, reads) = self.read_alone(another, &needs, until).await?;
+            (with(&wallet::Said(&ask.user_accounts), &read)?, reads)
         } else if !self.ctx.settings.build.read_wallet {
-            let reads = self.recipient_alone(another, until).await?;
-            (with(&NoFacts, &none)?, reads)
+            let (read, reads) = self.read_alone(another, &needs, until).await?;
+            (with(&NoFacts, &read)?, reads)
         } else {
             // Built once with nothing known: what it asks about, and an
             // account a leg did not find, is what is read.
@@ -344,15 +375,21 @@ impl Router {
                 let asked = wallet::Asked::default();
                 let first = self.assemble(ask, &chosen, priority, blockhash, &asked, &none);
                 let mut keys = asked.keys();
-                if let Err(Fail::Declined(Declined::Leg {
-                    why: Decline::NotHeld(account),
-                    ..
-                })) = &first
-                {
-                    // The build stopped at that leg, before it asked
+                let stopped = match &first {
+                    Err(Fail::Declined(Declined::Leg {
+                        why: Decline::NotHeld(account),
+                        ..
+                    })) => {
+                        keys.push(*account);
+                        true
+                    }
+                    Err(Fail::Unread(_)) => true,
+                    _ => false,
+                };
+                if stopped {
+                    // The build stopped at a leg, before it asked
                     // about every account of the wallet: those of the
                     // route's mints are read in the same call.
-                    keys.push(*account);
                     for wallet in self.wallet_accounts(ask, &chosen.steps) {
                         if !keys.contains(&wallet) {
                             keys.push(wallet);
@@ -362,9 +399,11 @@ impl Router {
                     return Err(failed(fail));
                 }
                 // The trader's own accounts the legs read (a venue's
-                // account of the trader's volume): read in the same call,
-                // so that a leg knows whether each is there.
-                for key in self.trader_reads(ask, &chosen.steps) {
+                // account of the trader's volume), and those they must
+                // know: read in the same call, so that a leg knows whether
+                // each is there.
+                let reads = self.of_pools(&chosen.steps, |pool| pool.trader_reads(&ask.trader));
+                for key in reads.into_iter().chain(needs.iter().copied()) {
                     if !keys.contains(&key) {
                         keys.push(key);
                     }
@@ -381,7 +420,7 @@ impl Router {
             if keys.is_empty() {
                 (first.map_err(failed)?, 0)
             } else {
-                let read = self.read_once(&keys, until).await;
+                let read = self.read_once(&keys, &needs, until).await;
                 if let Some(recipient) = another {
                     recipient_is_a_wallet(read.as_ref(), &recipient)?;
                 }
@@ -495,6 +534,15 @@ impl Router {
                 ..fee
             }));
         let pins = self.pins(&chosen.steps)?;
+        // An account a leg must know is known by this build's read alone:
+        // where that did not answer it, no leg is asked for.
+        let steps = chosen.steps.iter().flat_map(|r| r.steps.iter());
+        for (step, pin) in steps.zip(pins.iter().flatten()) {
+            let needs = pin.held().pool.trader_needs(&ask.trader);
+            if needs.iter().any(|key| !read.0.contains_key(key)) {
+                return Err(Fail::Unread(step.venue));
+            }
+        }
         let request = Request {
             trader: ask.trader,
             recipient: ask.recipient,
@@ -551,16 +599,21 @@ impl Router {
         }
     }
 
-    /// **The trader's own accounts the pools of `routes` read**
-    /// ([`dad_venue::Pool::trader_reads`]), each once.
-    fn trader_reads(&self, ask: &BuildAsk, routes: &[Route]) -> Vec<Address> {
+    /// **The accounts `named` of the pools of `routes`**
+    /// ([`dad_venue::Pool::trader_reads`],
+    /// [`dad_venue::Pool::trader_needs`]), each once.
+    fn of_pools(
+        &self,
+        routes: &[Route],
+        named: impl Fn(&dyn dad_venue::Pool) -> Vec<Address>,
+    ) -> Vec<Address> {
         let mut out = Vec::new();
         let index = &*self.ctx.index;
         for step in routes.iter().flat_map(|r| r.steps.iter()) {
             let Some(pin) = index.pool(step.pool_id) else {
                 continue;
             };
-            for key in pin.held().pool.trader_reads(&ask.trader) {
+            for key in named(pin.held().pool) {
                 if !out.contains(&key) {
                     out.push(key);
                 }
@@ -745,30 +798,61 @@ impl Router {
         Ok(pins)
     }
 
-    /// **`keys` read in one call** on the immediate lane, handed to the
-    /// writer as any read, within `until`; `None` where it failed or came
-    /// late.
-    /// **Another recipient's account, read alone**, where the build reads
-    /// nothing else of the wallet (`userAccounts`, or `build.read_wallet`
-    /// off): the calls it made, none where the trader is paid.
-    async fn recipient_alone(
+    /// **Another recipient's account and those the legs must know**
+    /// (`needs`), read alone in one call, where the build reads nothing
+    /// else of the wallet (`userAccounts`, or `build.read_wallet` off):
+    /// what it found of `needs`, and the calls it made, none where the
+    /// trader is paid and nothing is needed.
+    async fn read_alone(
         &self,
         another: Option<Address>,
+        needs: &[Address],
         until: Instant,
-    ) -> Result<u32, Refused> {
-        let Some(recipient) = another else {
-            return Ok(0);
-        };
-        let read = self.read_once(&[recipient], until).await;
-        recipient_is_a_wallet(read.as_ref(), &recipient)?;
-        Ok(1)
+    ) -> Result<(wallet::Read, u32), Refused> {
+        let mut keys = needs.to_vec();
+        keys.extend(another.filter(|key| !needs.contains(key)));
+        if keys.is_empty() {
+            return Ok((wallet::Read::default(), 0));
+        }
+        let read = self.read_once(&keys, needs, until).await;
+        if let Some(recipient) = another {
+            recipient_is_a_wallet(read.as_ref(), &recipient)?;
+        }
+        let mut read = read.unwrap_or_default();
+        read.0.retain(|key, _| needs.contains(key));
+        Ok((read, 1))
     }
 
-    async fn read_once(&self, keys: &[Address], until: Instant) -> Option<wallet::Read> {
+    /// **`keys` read in one call** on the immediate lane, handed to the
+    /// writer as any read, within `until`; `None` where it failed or came
+    /// late. With `needs` among them, within half the time left, and one
+    /// of those read more than [`NEED_BEHIND_MOST`] behind the head is
+    /// left out, as one not answered.
+    async fn read_once(
+        &self,
+        keys: &[Address],
+        needs: &[Address],
+        until: Instant,
+    ) -> Option<wallet::Read> {
+        let until = if needs.is_empty() {
+            until
+        } else {
+            let now = Instant::now();
+            now + until.saturating_duration_since(now) / 2
+        };
+        let head = self.ctx.store.head();
         let timer = self.ctx.threads.timer();
         let mut reading = self.ctx.reader.accounts(keys, Lane::Immediate);
         let reads = within(&mut reading, &timer, until).await?.ok()?;
-        let read = wallet::Read::of(&reads);
+        let mut read = wallet::Read::of(&reads);
+        for old in reads
+            .iter()
+            .filter(|r| r.slot.saturating_add(NEED_BEHIND_MOST) < head)
+        {
+            if needs.contains(&old.key) {
+                read.0.remove(&old.key);
+            }
+        }
         self.post_reads(reads);
         Some(read)
     }

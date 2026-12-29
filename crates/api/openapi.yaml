@@ -815,7 +815,7 @@ components:
             type: string
         userAccounts:
           type: object
-          description: "What the client knows of its own accounts, by address: then nothing is read for the wallet."
+          description: "What the client knows of its own accounts, by address: then nothing is read for the wallet, but an account a venue of the route must know to say whether it serves it."
         maxFeeBps:
           type: integer
         maxImpactBps:
@@ -1161,7 +1161,7 @@ components:
             type: string
         venue:
           type: string
-          description: "The venue a venue_unavailable decline is about: its label, as excludeDex takes it."
+          description: "The venue a venue_unavailable or trader_unread decline is about: its label, as excludeDex takes it."
         measure:
           type: integer
         limit:
@@ -1326,3 +1326,4 @@ components:
         - reread_busy
         - reread_unanswered
         - venue_unavailable
+        - trader_unread
