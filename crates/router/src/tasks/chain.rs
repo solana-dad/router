@@ -277,6 +277,11 @@ impl Chain {
         }
     }
 
+    /// The slot of the node's last answer; 0: none yet.
+    pub(crate) fn node_slot(&self) -> u64 {
+        self.node_slot.load(Ordering::Acquire)
+    }
+
     /// Reads `keys` from the node and, where `put`, posts what it answers
     /// to the writer; else its slot alone is kept, and the `Clock` stays the
     /// feed's. Whether it answered.

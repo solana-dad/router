@@ -49,6 +49,9 @@ pub(crate) struct Times {
     /// A repair with a backlog and no progress for this long:
     /// `reread_stalled` ([`repair::STALLED`]).
     pub stalled: Duration,
+    /// Nearly every pool behind the gate, and no read that lifts it, for
+    /// this long: `store_unread` ([`crate::ready::BLOCKED`]).
+    pub blocked: Duration,
     /// A read that failed waits this long before it is asked again, doubled
     /// after each failure in a row up to `backoff_most`
     /// ([`repair::BACKOFF_FIRST`], [`repair::BACKOFF_MOST`]).
@@ -80,6 +83,7 @@ impl Default for Times {
             price_every: fresh::PRICE_EVERY,
             blockhash_most_age: fresh::BLOCKHASH_MOST_AGE,
             stalled: repair::STALLED,
+            blocked: crate::ready::BLOCKED,
             backoff_first: repair::BACKOFF_FIRST,
             backoff_most: repair::BACKOFF_MOST,
             save_wait: snapshot::SAVE_WAIT,
@@ -111,7 +115,8 @@ mod tests {
     /// how far the chain is once the feed is quiet a second, `store_behind`
     /// with no slot from either for 3.2 s, the clock asked
     /// once a second at most, a blockhash every 2 s and served 20 s at
-    /// most, the chain's price every 20 s, `reread_stalled` at 300 s, a failed read
+    /// most, the chain's price every 20 s, `reread_stalled` at 300 s, `store_unread`
+    /// after 15 s of a gate that refuses nearly every quote, a failed read
     /// asked again after 250 ms doubling to 4 s, a stop's snapshot waited
     /// for 15 s, the deploy read again every minute.
     #[test]
@@ -126,6 +131,7 @@ mod tests {
         assert_eq!(t.price_every, Duration::from_secs(20));
         assert_eq!(t.blockhash_most_age, Duration::from_secs(20));
         assert_eq!(t.stalled, Duration::from_secs(300));
+        assert_eq!(t.blocked, Duration::from_secs(15));
         assert_eq!(t.save_wait, Duration::from_secs(15));
         assert_eq!(t.deploy_every, Duration::from_secs(60));
         let waits: Vec<u128> = (1..=7).map(|n| t.backoff(n).as_millis()).collect();
