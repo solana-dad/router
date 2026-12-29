@@ -107,13 +107,28 @@ static RULES: [FloorRule; 1] = [FloorRule {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct KitVaults {
     wrong: Option<Wrong>,
+    /// Whether it judges every wallet, and not [`crate::JUDGED`] and the
+    /// like alone.
+    judges: bool,
 }
 
 /// The honest module: what a registry is handed.
 pub static KIT_VAULTS: KitVaults = KitVaults::HONEST;
 
+/// **The honest module, of a venue that judges every wallet** by its
+/// [`crate::standing`]: each pool names it for whoever asks, and has no leg
+/// for a wallet whose own is not held. It is [`KIT_VAULTS`] otherwise, its
+/// number too: a registry takes one of the two.
+pub static KIT_JUDGES: KitVaults = KitVaults {
+    judges: true,
+    ..KitVaults::HONEST
+};
+
 impl KitVaults {
-    pub const HONEST: KitVaults = KitVaults { wrong: None };
+    pub const HONEST: KitVaults = KitVaults {
+        wrong: None,
+        judges: false,
+    };
 
     /// The wrongs the contract's checks catch on a pool of the venue:
     /// every one ([`Wrong::NoScan`] on a pool that is not derived).
@@ -121,7 +136,10 @@ impl KitVaults {
 
     /// The module with one wrong answer, and every other its own.
     pub const fn twin(wrong: Wrong) -> KitVaults {
-        KitVaults { wrong: Some(wrong) }
+        KitVaults {
+            wrong: Some(wrong),
+            ..KitVaults::HONEST
+        }
     }
 
     pub const fn wrong(&self) -> Option<Wrong> {
@@ -395,7 +413,7 @@ impl Venue for KitVaults {
         Ok(Arc::new(Opened {
             at: *at,
             state,
-            wrong: self.wrong,
+            venue: *self,
             worked: Worked::NONE,
         }))
     }
@@ -422,7 +440,7 @@ fn pool_state(role: Role, data: &[u8]) -> Option<VaultsState> {
 struct Opened {
     at: Candidate,
     state: VaultsState,
-    wrong: Option<Wrong>,
+    venue: KitVaults,
     worked: Worked<Read>,
 }
 
@@ -469,6 +487,19 @@ fn sent_for(fee: &Option<TransferFeeConfig>, left: u64, epoch: u64) -> Option<u6
 }
 
 impl Opened {
+    /// Whether the venue judges `trader` by its [`crate::standing`].
+    fn judges(&self, trader: &Address) -> bool {
+        self.venue.judges || [crate::JUDGED, crate::JUDGED_TWICE].contains(trader)
+    }
+
+    /// The way `req` crosses the pool, its mints the pool's.
+    fn crossed(&self, req: &LegReq) -> Result<Way, Decline> {
+        match self.way(&req.input) {
+            Ok(way) if way.receives.mint == req.output => Ok(way),
+            _ => Err(Decline::Layout("the mints are not the pool's")),
+        }
+    }
+
     fn side(mint: Address, token_program: Address) -> Side {
         Side {
             mint,
@@ -730,7 +761,7 @@ impl Pool for Opened {
                 walk_steps: None,
             })
         };
-        wrong::quote(self.wrong, q.mode, honest())
+        wrong::quote(self.venue.wrong, q.mode, honest())
     }
 
     /// The rate of the two vaults and the fee, and what each mint
@@ -748,7 +779,7 @@ impl Pool for Opened {
             mode: Mode::ExactIn,
             ..*q
         };
-        if wrong::spot_by_depth(self.wrong, || self.quote(&exact_in).err()) {
+        if wrong::spot_by_depth(self.venue.wrong, || self.quote(&exact_in).err()) {
             return Err(Refusal::NoDepth);
         }
         let (x, y) = (held.reserve_in, held.reserve_out);
@@ -759,7 +790,8 @@ impl Pool for Opened {
         if x == 0 || y == 0 || !trades(&held.fee_in) || !trades(&held.fee_out) {
             return Err(Refusal::NoDepth);
         }
-        let kept = u128::from(BPS - u64::from(wrong::spot_fee(self.wrong, self.state.fee_bps)));
+        let kept =
+            u128::from(BPS - u64::from(wrong::spot_fee(self.venue.wrong, self.state.fee_bps)));
         let (n, d) = (u128::from(y) * kept, u128::from(x) * u128::from(BPS));
         match q.mode {
             Mode::ExactIn => {
@@ -781,34 +813,36 @@ impl Pool for Opened {
     }
 
     fn trader_needs(&self, trader: &Address) -> Vec<Address> {
-        match [crate::JUDGED, crate::JUDGED_TWICE, crate::JUDGED_BY_NONE].contains(trader) {
+        match self.judges(trader) || *trader == crate::JUDGED_BY_NONE {
             true => vec![crate::standing(trader)],
             false => Vec::new(),
         }
     }
 
-    fn leg(&self, req: &LegReq, accounts: &dyn Accounts, _clock: &Clock) -> Result<Leg, Decline> {
-        let way = match self.way(&req.input) {
-            Ok(way) if way.receives.mint == req.output => way,
-            _ => return Err(Decline::Layout("the mints are not the pool's")),
-        };
+    fn leg(&self, req: &LegReq, accounts: &dyn Accounts, clock: &Clock) -> Result<Leg, Decline> {
+        self.crossed(req)?;
         if [crate::UNSERVED, crate::UNSERVED_TWICE].contains(&req.trader) {
             return Err(Decline::Trader("not a wallet the vaults serve"));
         }
-        if [crate::JUDGED, crate::JUDGED_TWICE].contains(&req.trader) {
+        if self.judges(&req.trader) {
             crate::judged(&req.trader, accounts)?;
         }
+        self.leg_shape(req, accounts, clock)
+    }
+
+    /// The leg, the wallet not judged.
+    fn leg_shape(&self, req: &LegReq, _: &dyn Accounts, _: &Clock) -> Result<Leg, Decline> {
+        let way = self.crossed(req)?;
         if req.trader == crate::MISCONFIGURED {
             return Err(Decline::Config("the config is short"));
         }
         let vaults = [self.state.base_vault, self.state.quote_vault];
-        wrong::leg(self.wrong, req, &vaults, |req| self.build(req, &way))
+        wrong::leg(self.venue.wrong, req, &vaults, |req| self.build(req, &way))
     }
 
     /// The pool from its account again: nothing is derived to keep.
     fn reopen(&self, accounts: &dyn Accounts) -> Option<Result<Arc<dyn Pool>, Refusal>> {
-        let venue = KitVaults { wrong: self.wrong };
-        Some(venue.open(&self.at, accounts))
+        Some(self.venue.open(&self.at, accounts))
     }
 
     fn work_out(&mut self, accounts: &dyn Accounts) {

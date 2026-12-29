@@ -20,13 +20,13 @@ use dad_search::market::{Market, Pinned};
 use dad_search::route::{quote, Answer, Ask, Buildable, NoAnswer, Route, Scratch, Step, VenueSet};
 use dad_testkit::accounts::{address, Chain, Mint};
 use dad_testkit::curve::CurveSpec;
-use dad_testkit::vaults::VaultsSpec;
+use dad_testkit::vaults::{KitVaults, VaultsSpec};
 use dad_testkit::walk::WalkSpec;
-use dad_testkit::{CLOCK, KIT_CURVE, KIT_VAULTS, KIT_WALK};
+use dad_testkit::{standing, CLOCK, KIT_CURVE, KIT_JUDGES, KIT_VAULTS, KIT_WALK};
 use dad_token::address::{TOKEN_2022_PROGRAM, TOKEN_PROGRAM, WRAPPED_SOL_MINT};
 use dad_tx::exact_out::Head;
 use dad_tx::wire::Version;
-use dad_venue::{Address, LegReq, Mode, Pool, Query, Registry, Venue, Walk};
+use dad_venue::{Address, Decline, LegReq, Mode, Pool, Query, Registry, Venue, Walk};
 use dad_wire::admin::Params;
 use dad_wire::config::{ConfigMut, CANONICAL_T22_DENIED, CONFIG_LEN};
 use dad_wire::consts::PROGRAM_ID;
@@ -85,6 +85,11 @@ impl Corpus {
 }
 
 fn corpus() -> Corpus {
+    corpus_on(&KIT_VAULTS)
+}
+
+/// The corpus, its pools of vaults opened by `module`.
+fn corpus_on(module: &KitVaults) -> Corpus {
     let mut chain = Chain::new();
     chain.put(F, Mint::spl(6).with_fee(70, 1_000_000_000).account());
     let e12 = 1_000_000_000_000u64;
@@ -93,7 +98,7 @@ fn corpus() -> Corpus {
         let spec =
             VaultsSpec::new(address(name), base, quote, held).programs(program, TOKEN_PROGRAM);
         spec.put(chain);
-        pools.push((name, KIT_VAULTS.open(&spec.candidate(), &*chain).unwrap()));
+        pools.push((name, module.open(&spec.candidate(), &*chain).unwrap()));
     };
     vaults(&mut chain, "x/s", X, S, [4 * e12, e12], TOKEN_PROGRAM);
     vaults(&mut chain, "x/s two", X, S, [3 * e12, e12], TOKEN_PROGRAM);
@@ -1153,4 +1158,90 @@ fn a_walking_leg_that_does_not_price_at_the_cap_is_declined() {
         )
     );
     assert!(exact_out_limit(&c, &deploy, &pools, &steps, 0).is_ok());
+}
+
+/// **A venue that judges every wallet costs what its legs cost**: on every
+/// route of the corpus and every ask, at the keys a message has and past
+/// them, its shape is the one of the same venue judging none, or declined
+/// with the same word, its legs kept or not. A build is another matter: with
+/// the wallet's account not held it is declined `not_held` for whoever asks,
+/// a shape's made-up wallet too, and with it read not on chain it is the
+/// other venue's build.
+#[test]
+fn a_venue_that_judges_every_wallet_is_measured_and_not_built() {
+    let (plain, judges) = (corpus(), corpus_on(&KIT_JUDGES));
+    let mut read = corpus_on(&KIT_JUDGES);
+    read.chain.gone(standing(&WALLET));
+    let deploy = deploy(&[&KIT_VAULTS, &KIT_WALK, &KIT_CURVE]);
+    let (mut shaped, mut declined, mut unjudged) = (0, 0, 0);
+    for routes in ROUTES {
+        let steps: Vec<Vec<Step>> = routes
+            .iter()
+            .map(|(pools, input, amount)| priced(&plain, pools, *input, *amount))
+            .collect();
+        let crosses = |c: &Corpus, name: &str| c.pool(name).info().id == KIT_JUDGES.info().id;
+        let vaults = routes
+            .iter()
+            .any(|(pools, ..)| pools.iter().any(|name| crosses(&plain, name)));
+        let on = |c: &Corpus, asked: &Asked, reserve_keys: u8| {
+            let planned: Vec<Vec<PlannedStep<'_>>> = routes
+                .iter()
+                .zip(&steps)
+                .map(|((pools, ..), steps)| {
+                    let steps = pools.iter().zip(steps);
+                    steps
+                        .map(|(name, step)| PlannedStep {
+                            pool: c.pool(name),
+                            accounts: &c.chain,
+                            step,
+                        })
+                        .collect()
+                })
+                .collect();
+            let planned: Vec<Planned<'_>> = planned
+                .iter()
+                .map(|steps| Planned {
+                    steps,
+                    share_bps: if routes.len() == 1 { 10_000 } else { 5_000 },
+                })
+                .collect();
+            let req = ShapeRequest {
+                reserve_keys,
+                ..shape_request(asked, &deploy)
+            };
+            let shape = shape(&planned, &req);
+            let mut scratch = BuildScratch::new();
+            assert_eq!(
+                shape_with(&planned, &req, &Keeping::new(), &mut scratch),
+                shape
+            );
+            (
+                shape,
+                build(&planned, &build_request(asked, &deploy), &mut scratch),
+            )
+        };
+        for asked in every_ask() {
+            for reserve_keys in [0, 60] {
+                let (want, built) = on(&plain, &asked, reserve_keys);
+                let (got, blind) = on(&judges, &asked, reserve_keys);
+                assert_eq!(got, want, "{asked:?}");
+                match got {
+                    Ok(_) => shaped += 1,
+                    Err(_) => declined += 1,
+                }
+                assert_eq!(on(&read, &asked, reserve_keys).1, built, "{asked:?}");
+                if vaults && built.is_ok() {
+                    let Err(Declined::Leg { why, .. }) = blind else {
+                        panic!("{asked:?}: built for a wallet not judged");
+                    };
+                    assert_eq!(why, Decline::NotHeld(standing(&WALLET)));
+                    unjudged += 1;
+                }
+            }
+        }
+    }
+    assert!(
+        shaped > 100 && declined > 100 && unjudged > 100,
+        "{shaped} shaped, {declined} declined, {unjudged} unjudged"
+    );
 }
