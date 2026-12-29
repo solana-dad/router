@@ -75,7 +75,7 @@ use dad_api::{ReadyView, Said, Warning};
 use dad_assembler::{Declined, Priority, Request, WalletFacts};
 use dad_cells::Cell;
 use dad_metrics::Report;
-use dad_search::market::{Edges, Market, Pinned, VenueIx};
+use dad_search::market::{Edges, Market, Pinned, Status, VenueIx};
 use dad_search::route::{Fixed, Route, Routes, Step};
 use dad_selfcheck::bars::FLOOR_UNITS;
 use dad_source::{Lane, ReadError, Simulated};
@@ -630,7 +630,7 @@ enum Did {
     /// The pool quotes no swap of the kind.
     Excused,
     /// Nothing: the wallet cannot trade it, the module does not quote it
-    /// now, or the build is declined.
+    /// now, its state is not known whole, or the build is declined.
     Unfit,
 }
 
@@ -1136,7 +1136,8 @@ enum Made {
 }
 
 /// **`swap` quoted on the pool as it is now and built** as any build is,
-/// `read` what the wallet holds.
+/// `read` what the wallet holds. Not on a state the feed may have lost a
+/// write of: the pool may pay another price, and the swap fail for it.
 fn made(ctx: &Ctx, swap: &Swap, read: Option<&wallet::Read>) -> Made {
     let index = &*ctx.index;
     let unfit = Made::Not(Did::Unfit);
@@ -1155,6 +1156,9 @@ fn made(ctx: &Ctx, swap: &Swap, read: Option<&wallet::Read>) -> Made {
         return unfit;
     };
     let held = pin.held();
+    if *held.status == Status::Gated {
+        return unfit;
+    }
     let quote = |amount, mode| {
         let query = Query {
             accounts: held.accounts,

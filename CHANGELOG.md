@@ -46,6 +46,16 @@ follow [semantic versioning](https://semver.org/).
   ticket, as they answer its build. They answered with a new id of the
   request's own, which the log's `request` line still has ([building a
   route](docs/build.md#the-quoteid-of-the-two-declines)).
+- A coin the router found no pool of is looked for again once a hole in the
+  feed is repaired, at most once a minute. A pool made in the hole at an
+  address no venue derives is read by no repair, and the coin was answered
+  404 `no_route` for the rest of the ten minutes it is remembered.
+  `dad_cold::discover::Discoveries::begin` takes the end of the last hole
+  repaired.
+- The router's own proof of a build (`verify.own_proof`) tries no swap on a
+  pool whose state a hole in the feed may have changed. The swap was priced
+  on the state held, and where it failed for that it counted against the
+  pool, and could have the build refused.
 - `venues/rise` names the build its program runs since slot 487,404,258
   (`8b8cec14…`), beside the one before it. Both trade alike. The module
   declares the program at the length its account now has, 1,405,517 bytes,

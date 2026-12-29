@@ -178,7 +178,8 @@
 //! a mint of which the index holds no pool, is looked at again: the mint is
 //! discovered by the provider's lookup and the build's sources within the
 //! deadline, else by scans in the background, the request told it is
-//! being discovered; a mint found empty is remembered ten minutes.
+//! being discovered; a mint found empty is remembered ten minutes, or one
+//! where a hole in the feed was repaired since.
 //!
 //! **What nobody's request reads** ([`asked`]): the accounts the index
 //! asks to be read (a pool the feed brought that misses its mint, the

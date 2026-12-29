@@ -56,7 +56,7 @@
 
 mod fresh;
 mod inputs;
-mod node;
+pub(crate) mod node;
 mod reads;
 mod snapshot;
 mod stream;
