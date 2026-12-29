@@ -17,6 +17,7 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use dad_api::parse::{quote_id, Refused};
+use dad_api::ticket::{open, Secret};
 use dad_api::{Code, English};
 use dad_search::market::VenueIx;
 use dad_search::route::{Dust, Fetching, NoAnswer, PoolRefusal, Unpriced};
@@ -950,11 +951,12 @@ fn row_a_wallet_refused_is_answered_with_the_id_of_its_quote() {
     let mut gone = q.clone();
     gone["routePlan"][0]["swapInfo"]["ammKey"] =
         json!(Address::new_from_array([9; 32]).to_string());
-    // Plans refused as they are read: a ticket not of the secret, one of
-    // another amount, a quote with no route.
-    let mut forged = q["routeTicket"].as_str().unwrap().to_string();
-    let last = if forged.pop() == Some('0') { '1' } else { '0' };
-    forged.push(last);
+    // Plans refused as they are read: the same ticket signed with another
+    // secret, one of another amount, a quote with no route.
+    let key = |key: &str| Secret::new(key.as_bytes()).unwrap();
+    let ticket = q["routeTicket"].as_str().unwrap();
+    let signed = open(ticket, &key(secret), 0).expect("the router's own");
+    let forged = key("another-made-up-secret").issue(&signed).unwrap();
     let mut other = with("routeTicket", &q["routeTicket"], dad_testkit::UNSERVED);
     other["amount"] = json!("7");
     let mut empty = q.clone();
