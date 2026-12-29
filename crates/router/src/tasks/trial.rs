@@ -1189,6 +1189,7 @@ fn made(ctx: &Ctx, swap: &Swap, read: Option<&wallet::Read>) -> Made {
     let Some(read) = read else {
         let mut keys = vec![swap.wallet, from, to];
         keys.extend(held.pool.trader_reads(&swap.wallet));
+        keys.extend(held.pool.trader_needs(&swap.wallet));
         return Made::Reads(keys);
     };
     let slippage_bps = match held.pool.prices_caller() {

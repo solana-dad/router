@@ -160,6 +160,24 @@ module answers them from its descriptor, before it reads anything.
 out and look for another route: a module answers it only where the venue's
 own rule for that wallet is what stops the leg.
 
+Where that rule reads an account of the trader's (one whose being there, or
+whose bytes, has the venue refuse the wallet), the pool names it in
+`Pool::trader_needs(trader)`, none by default. The leg then finds one of
+three things:
+
+| The account | The leg |
+|---|---|
+| there | Judged by its bytes: a leg, or `trader`. |
+| not on chain | Known too: a leg, or `trader`. |
+| not held | `not_held`. Never a leg, and never `trader`: nobody knows. |
+
+The router reads the accounts named for each build, never takes what the
+request says of them for a read, and builds no leg of a pool whose account
+was not read, whatever its module would answer: 503 `trader_unread`
+([building a route](build.md#where-the-venues-word-on-the-wallet-is-not-known)).
+An account a leg can do without (one it only budgets for) belongs in
+`Pool::trader_reads`.
+
 ### The spot price
 
 `Pool::at_spot` takes a quote's query and answers an amount: what the

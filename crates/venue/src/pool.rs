@@ -504,6 +504,20 @@ pub trait Pool: Send + Sync {
         Vec::new()
     }
 
+    /// **The trader's own accounts a leg must know** to say whether the
+    /// venue serves the wallet: an account whose being there, or whose
+    /// bytes, is what refuses it. None by default.
+    ///
+    /// An account there and one read not on chain are both known, and the
+    /// module judges them: a leg, or [`Decline::Trader`]. One not held is
+    /// neither, and its leg is [`Decline::NotHeld`]: never a leg, and
+    /// never [`Decline::Trader`]. A caller that builds for a wallet reads
+    /// each of them for that build, whatever it was told of the wallet,
+    /// and builds no leg of the pool where one was not read.
+    fn trader_needs(&self, _trader: &Address) -> Vec<Address> {
+        Vec::new()
+    }
+
     /// **Whether `key`, one of [`Pool::reads`], is an account many pools
     /// read whose writes by the others leave this pool's price where it
     /// was**: a vault a program keeps for every pool of a mint, the

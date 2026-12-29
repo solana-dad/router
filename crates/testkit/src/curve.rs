@@ -633,7 +633,14 @@ impl Pool for Opened {
         }))
     }
 
-    fn leg(&self, req: &LegReq, _accounts: &dyn Accounts, _clock: &Clock) -> Result<Leg, Decline> {
+    fn trader_needs(&self, trader: &Address) -> Vec<Address> {
+        match *trader == crate::JUDGED_TWICE {
+            true => vec![crate::standing(trader)],
+            false => Vec::new(),
+        }
+    }
+
+    fn leg(&self, req: &LegReq, accounts: &dyn Accounts, _clock: &Clock) -> Result<Leg, Decline> {
         let pair = self.pair();
         let direction = match (pair.direction(&req.input), pair.other(&req.input)) {
             (Some(direction), Some(output)) if output.mint == req.output => direction,
@@ -641,6 +648,9 @@ impl Pool for Opened {
         };
         if req.trader == crate::UNSERVED_TWICE {
             return Err(Decline::Trader("not a wallet the curve serves"));
+        }
+        if req.trader == crate::JUDGED_TWICE {
+            crate::judged(&req.trader, accounts)?;
         }
         wrong::leg(self.wrong, req, &[], |req| self.build(req, direction))
     }

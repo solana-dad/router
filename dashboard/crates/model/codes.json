@@ -24,6 +24,7 @@
   "token_program_unverified": ["The token's program runs a build the router does not accept.", "See the router's readiness, and update the router."],
   "pool_missing": ["A pool of the route is no longer held.", "Quote again."],
   "venue_unavailable": ["A venue of the route does not serve this wallet.", "Quote again without this venue."],
+  "trader_unread": ["What a venue of the route must know of this wallet was not read.", "Ask again. If it stays, look at the node."],
   "satellite": ["An account the route reads does not carry what it needs.", "Quote again."],
   "layout": ["A pool's account does not read as its venue's, or not this way.", "Quote again; if it stays, the venue changed: update the router."],
   "token_program": ["The mint's token program is not known.", "Ask again once the mint is read."],

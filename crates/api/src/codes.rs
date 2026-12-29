@@ -232,6 +232,12 @@ pub enum Code {
     /// A build's read of the accounts its legs need failed: retrying may
     /// pass. Its reason is the sentence of what is missing.
     ReadFailed,
+    /// An account of the trader's a venue of the route must know, to say
+    /// whether it serves the wallet, was not read
+    /// ([`dad_venue::Pool::trader_needs`]): not the venue's refusal
+    /// ([`Code::VenueUnavailable`]), and asking again may pass. The answer
+    /// names the venue in `venue`, never the account.
+    TraderUnread,
     RouterConfig,
     // 500.
     Internal,
@@ -276,7 +282,7 @@ const fn red(code: &'static str) -> Row {
 
 impl Code {
     /// Every code, in the order of the variants.
-    pub const ALL: [Code; 90] = [
+    pub const ALL: [Code; 91] = [
         Code::BadRequest,
         Code::QuoteMismatch,
         Code::InvalidRouteTicket,
@@ -367,6 +373,7 @@ impl Code {
         Code::RereadBusy,
         Code::RereadUnanswered,
         Code::VenueUnavailable,
+        Code::TraderUnread,
     ];
 
     /// **The code's words and status.** The match has no wildcard: a code
@@ -515,6 +522,7 @@ impl Code {
                 "read_failed",
                 Body::Envelope,
             ),
+            Code::TraderUnread => declined(503, "trader_unread", "trader_unread"),
             Code::RouterConfig => declined(503, "router_config", "router_config"),
             Code::Internal => said(500, "internal"),
         }
@@ -941,6 +949,7 @@ mod tests {
             Code::RereadBusy => 87,
             Code::RereadUnanswered => 88,
             Code::VenueUnavailable => 89,
+            Code::TraderUnread => 90,
         }
     }
 
@@ -963,7 +972,7 @@ mod tests {
     /// match (`error` and a `reason` that is a word) are today's, and a
     /// code once given does not change. One row a code, in the order of
     /// [`Code::ALL`].
-    const TABLE: [(Code, u16, &str, &str, &str); 90] = [
+    const TABLE: [(Code, u16, &str, &str, &str); 91] = [
         (
             Code::BadRequest,
             400,
@@ -1473,6 +1482,13 @@ mod tests {
             "declined",
             "venue_unavailable",
             "venue_unavailable",
+        ),
+        (
+            Code::TraderUnread,
+            503,
+            "declined",
+            "trader_unread",
+            "trader_unread",
         ),
     ];
 

@@ -774,8 +774,8 @@ pub struct ErrorBody {
     /// The accounts a `fetching` decline is reading.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub accounts: Option<Vec<String>>,
-    /// The venue a `venue_unavailable` decline is about: the label routes
-    /// carry, and `excludeDex` takes.
+    /// The venue a `venue_unavailable` or `trader_unread` decline is
+    /// about: the label routes carry, and `excludeDex` takes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub venue: Option<String>,
     /// A limit's decline: the trade's measure and the limit, in basis

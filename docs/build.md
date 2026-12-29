@@ -57,7 +57,39 @@ takes:
 {"error":"declined","reason":"venue_unavailable","quoteId":"5f3c2a1000000010","code":"venue_unavailable","venue":"Kit Vaults"}
 ```
 
-No other decline is tried again.
+### Where the venue's word on the wallet is not known
+
+Some venues can only say whether they serve a wallet from an account of
+that wallet's: its module names it (`Pool::trader_needs`). The build reads
+each in its one call to the node, whatever `userAccounts` says of it and
+with `build.read_wallet` off too. An account that is there and one that is
+not on chain are both answers, and the module judges them: the leg is
+built, or declined `trader` as above.
+
+A read that failed, came late, lacks the account, or is of a slot more
+than 8 behind the head is no answer, and no leg of that pool is built on
+it:
+
+- **a pair** is quoted and built once more without the venue, as above. It
+  is the same one second try: a build is never made a third time;
+- **a quote sent back, or a ticket**, is declined and never changed.
+
+The decline is 503, apart from the venue's own refusal: the same request
+may pass once the node answers. It names the venue, and neither the wallet
+nor the account:
+
+```json
+{"error":"declined","reason":"trader_unread","quoteId":"5f3c2a1000000011","code":"trader_unread","venue":"Kit Vaults"}
+```
+
+A build is held to `request.build_ms` as ever. Where a venue of its route
+must know an account, the call waits half the time left at most, so that
+the second try, or the answer, has the rest.
+
+No other decline is tried again. Where the second try gives no route the
+first decline is the answer, unless the second failed with a 5xx, which is
+said as it is (a second venue that could not be judged is one), or found
+that the recipient the request names is not a wallet, 400 `bad_recipient`.
 
 ## The order of a transaction
 
@@ -480,7 +512,8 @@ for either on its path: a build told the wallet's accounts
 (`userAccounts`) that asks for its bytes makes no call to the node, once
 the router holds its coins (a pair's quote fetches a coin it never saw
 on its own path), unless it pays another recipient, whose account it
-reads (below).
+reads (below), or crosses a venue that must know an account of the
+trader's (above).
 
 - **The blockhash** is the newest the router holds: each block's, as the
   feed's block meta brings it, or, where the feed brings none (or none for
@@ -531,6 +564,12 @@ a token program that is not a multisig (a token account, a mint) is
 refused, 400 `bad_recipient`: the output would land in an associated
 account it owns, out of the wallet's reach. Where that read fails or comes
 late, the build is refused 503 `rpc` rather than paid blind.
+
+Where that call did not answer an account a venue of the route must know
+either, the decline is that venue's, `trader_unread` ([above](#where-the-venues-word-on-the-wallet-is-not-known)):
+a pair then has its one second try, which reads the recipient itself. It
+builds only where the recipient is found a wallet. Not read there either,
+the answer is 503 `rpc`; found a token account, 400 `bad_recipient`.
 
 ## Proved on the programs
 
