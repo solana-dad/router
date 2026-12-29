@@ -68,6 +68,12 @@ use crate::venue::{Named, Venue};
 ///    minimum is asked holds none, and nothing else in a transaction that
 ///    sends it alone does.
 ///
+/// Where the pool names accounts it must know of the trader
+/// ([`Pool::trader_needs`]), the swap is asked once more with none of them
+/// held: its leg is declined `not_held` on one of them, and the leg a
+/// search measures ([`Pool::leg_shape`]) is built, counting no less than
+/// the trader's own.
+///
 /// And where the leg names an address that holds lamports alone, or
 /// nothing, a creation it declares there over nothing it declares over
 /// the lamports too ([`funded`]), for `req`'s payer and for `another`.
@@ -266,8 +272,82 @@ pub fn descriptor(
         }
     }
 
+    // 5. The trader's accounts the pool must know, none of them held.
+    unjudged(pool, req, &own, accounts, clock)?;
+
     // An address that holds lamports alone, or nothing.
     funded(pool, req, another, accounts, clock).map(|_| ())
+}
+
+/// `accounts`, but that `keys` are not held.
+struct Without<'a> {
+    accounts: &'a dyn Accounts,
+    keys: &'a [Address],
+}
+
+impl Accounts for Without<'_> {
+    fn get(&self, key: &Address) -> Held {
+        match self.keys.contains(key) {
+            true => Held::NotHeld,
+            false => self.accounts.get(key),
+        }
+    }
+}
+
+/// **A wallet not known is measured and never built for**: `own` is the
+/// leg of `req` on `accounts`.
+fn unjudged(
+    pool: &dyn Pool,
+    req: &LegReq,
+    own: &Leg,
+    accounts: &dyn Accounts,
+    clock: &Clock,
+) -> Result<(), String> {
+    let name = pool.info().name;
+    let keys = pool.trader_needs(&req.trader);
+    if keys.is_empty() {
+        return Ok(());
+    }
+    let without = Without {
+        accounts,
+        keys: &keys,
+    };
+    match pool.leg(req, &without, clock) {
+        Err(Decline::NotHeld(key)) if keys.contains(&key) => {}
+        other => {
+            return Err(format!(
+                "{name}: with no account the pool must know of the trader held, the leg is \
+                 declined as not_held on one of them, and this one is {}",
+                other.map_or_else(|d| d.to_string(), |_| "built".to_string())
+            ))
+        }
+    }
+    let shape = pool.leg_shape(req, &without, clock).map_err(|d| {
+        format!(
+            "{name}: the leg a search measures is declined for an account of the trader's, and no \
+             route through the pool can be quoted: {d}"
+        )
+    })?;
+    let counts = |leg: &Leg| {
+        let ixs = || leg.before.iter().chain([&leg.swap]);
+        [
+            ("instructions", ixs().count() as u64),
+            ("accounts", ixs().map(|ix| ix.accounts.len() as u64).sum()),
+            ("bytes of data", ixs().map(|ix| ix.data.len() as u64).sum()),
+            ("token accounts", leg.token_accounts.len() as u64),
+            ("lamports of rent", leg.payer_rent),
+            ("compute units", u64::from(leg.compute_units)),
+        ]
+    };
+    for ((what, measured), (_, built)) in counts(&shape).into_iter().zip(counts(own)) {
+        if measured < built {
+            return Err(format!(
+                "{name}: the leg a search measures counts {measured} {what}, and the trader's own \
+                 has {built}"
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// **The rent a leg pays ahead is of its own rent, and is paid by its

@@ -576,8 +576,8 @@ fn a_policy_fee_is_quoted_as_it_is_built() {
     w.router.stop();
 }
 
-/// The wallet a leg of [`NEEDY`] reads an account of, which the router
-/// does not follow: for any other wallet than the shape's made-up one.
+/// The account of `trader`'s a leg of [`NEEDY`] reads, which the router
+/// does not follow. The leg a search measures reads none.
 fn needed(trader: &Address) -> Address {
     let mut bytes = trader.to_bytes();
     bytes[0] ^= 0x5a;
@@ -664,13 +664,19 @@ impl dad_venue::Pool for NeedyPool {
         accounts: &dyn dad_venue::Accounts,
         clock: &dad_venue::Clock,
     ) -> Result<dad_venue::Leg, dad_venue::Decline> {
-        if req.trader != dad_assembler::WALLET {
-            let account = needed(&req.trader);
-            if !matches!(accounts.get(&account), dad_venue::Held::Present(_)) {
-                return Err(dad_venue::Decline::NotHeld(account));
-            }
+        let account = needed(&req.trader);
+        if !matches!(accounts.get(&account), dad_venue::Held::Present(_)) {
+            return Err(dad_venue::Decline::NotHeld(account));
         }
         self.0.leg(req, accounts, clock)
+    }
+    fn leg_shape(
+        &self,
+        req: &dad_venue::LegReq,
+        accounts: &dyn dad_venue::Accounts,
+        clock: &dad_venue::Clock,
+    ) -> Result<dad_venue::Leg, dad_venue::Decline> {
+        self.0.leg_shape(req, accounts, clock)
     }
     fn reopen(
         &self,
@@ -821,12 +827,18 @@ impl dad_venue::Pool for KeepsPool {
         clock: &dad_venue::Clock,
     ) -> Result<dad_venue::Leg, dad_venue::Decline> {
         // What the build read of the trader's account reaches the leg.
-        if req.trader != dad_assembler::WALLET {
-            SEEN.lock()
-                .unwrap()
-                .push(accounts.get(&needed(&req.trader)));
-        }
+        SEEN.lock()
+            .unwrap()
+            .push(accounts.get(&needed(&req.trader)));
         self.0.leg(req, accounts, clock)
+    }
+    fn leg_shape(
+        &self,
+        req: &dad_venue::LegReq,
+        accounts: &dyn dad_venue::Accounts,
+        clock: &dad_venue::Clock,
+    ) -> Result<dad_venue::Leg, dad_venue::Decline> {
+        self.0.leg_shape(req, accounts, clock)
     }
     fn reopen(
         &self,

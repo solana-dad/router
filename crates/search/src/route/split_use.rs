@@ -568,8 +568,9 @@ fn said<M: Market>(search: &Search<'_, M>, route: &Candidate) -> Whole {
     route.said(search.p.prices, search.ask.input, search.ask.output)
 }
 
-/// **The accounts the legs of `route` write**, built for `wallet`: `None`
-/// where a leg does not build.
+/// **The accounts the legs of `route` write**, measured for `wallet`, one
+/// nobody has ([`dad_venue::Pool::leg_shape`]): `None` where a leg does not
+/// build.
 fn writes<M: Market>(
     search: &Search<'_, M>,
     route: &Route,
@@ -593,7 +594,10 @@ fn writes<M: Market>(
             walk_steps: step.walk_steps,
             walk: step.walk,
         };
-        let leg = held.pool.leg(&req, held.accounts, search.p.clock).ok()?;
+        let leg = held
+            .pool
+            .leg_shape(&req, held.accounts, search.p.clock)
+            .ok()?;
         let metas = leg
             .before
             .iter()
@@ -880,6 +884,12 @@ mod tests {
         let paid: u64 = answer.routes.iter().map(|r| r.steps[0].amount_out).sum();
         assert_eq!((taken, paid), (answer.amount_in, answer.amount_out));
         repriced(&market, &answer);
+        // A venue that judges every wallet is split the same: what its legs
+        // write is measured, for a wallet nobody can judge.
+        assert_eq!(
+            kit::quote(&kit.judging_market(), &asked).unwrap().routes,
+            answer.routes
+        );
         // Not asked: one route.
         asked.split = false;
         assert_eq!(kit::quote(&market, &asked).unwrap().routes.len(), 1);

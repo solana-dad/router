@@ -26,6 +26,14 @@ follow [semantic versioning](https://semver.org/).
   (`Code::TraderUnread`, a variant more to match), apart from the venue's
   own refusal and naming no account ([building a
   route](docs/build.md#where-the-venues-word-on-the-wallet-is-not-known)).
+- A venue's module that must judge every wallet can be quoted: a search
+  measures a leg with `Pool::leg_shape`, for wallets nobody has, and a build
+  asks `Pool::leg` as before. The default is `leg`, and a module that names
+  `Pool::trader_needs` answers both; until now each of its routes was
+  declined `not_held` before a wallet was known. What a build answers does
+  not change. `check::descriptor` holds a pool that names such accounts to
+  it, and the test kit has a venue that does (`KIT_JUDGES`)
+  ([the contract](docs/module-contract.md#a-leg-measured-before-there-is-a-wallet)).
 - `/swap` and `/swap-instructions` answer `venue_unavailable` and
   `trader_unread` with the `quoteId` of the quote sent back or of the
   ticket, as they answer its build. They answered with a new id of the
