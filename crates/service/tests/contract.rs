@@ -748,7 +748,7 @@ fn row_a_route_sent_back_names_the_venue_that_does_not_serve_the_wallet() {
         json!({
             "error": "declined",
             "reason": "venue_unavailable",
-            "quoteId": body["quoteId"],
+            "quoteId": q["quoteId"],
             "code": "venue_unavailable",
             "venue": q["routePlan"][0]["swapInfo"]["label"],
         })
@@ -782,13 +782,14 @@ fn row_a_wallet_a_venue_could_not_judge_is_said_apart_from_its_refusal() {
     let unread = |path: &str, body: &Value| {
         let a = post(s.api, path, body);
         assert_eq!(a.status, 503, "{}", a.body);
-        let answer = a.json();
+        let mut answer = a.json();
+        let id = answer.as_object_mut().unwrap().remove("quoteId").unwrap();
+        assert_eq!(id == q["quoteId"], body["quoteResponse"].is_object());
         assert_eq!(
             answer,
             json!({
                 "error": "declined",
                 "reason": "trader_unread",
-                "quoteId": answer["quoteId"],
                 "code": "trader_unread",
                 "venue": q["routePlan"][0]["swapInfo"]["label"],
             })
@@ -825,6 +826,158 @@ fn row_a_wallet_a_venue_could_not_judge_is_said_apart_from_its_refusal() {
     for line in s.lines.lines() {
         assert!(!line.contains(&standing), "{line}");
         assert!(!line.contains(&wallet), "{line}");
+    }
+}
+
+/// `body` posted to `path`: its status, its body, and the id the log's
+/// one line of that request has, which is the request's own.
+fn asked(s: &Service, path: &str, body: &Value) -> (u16, Value, String) {
+    let of_path = format!("\"path\":\"{path}\"");
+    let lines = || {
+        let mut lines = s.lines.of("request");
+        lines.retain(|line| line.contains(&of_path));
+        lines
+    };
+    let before = lines().len();
+    let a = post(s.api, path, body);
+    assert!(until(|| lines().len() > before), "no line of {path}");
+    let lines = lines();
+    assert_eq!(lines.len(), before + 1, "{lines:?}");
+    let line: Value = serde_json::from_str(&lines[before]).unwrap();
+    assert_eq!(line["status"], a.status, "{line}");
+    let answer = a.json();
+    if let Some(code) = answer.get("code") {
+        assert_eq!(&line["code"], code, "{line}");
+    }
+    let own = line["quoteId"].as_str().expect("an id").to_string();
+    (a.status, answer, own)
+}
+
+/// **Row: a refusal for the wallet names the quote it is of** — the
+/// `quoteId` a client sent back, or its ticket was signed with, on the 409
+/// `venue_unavailable` and the 503 `trader_unread` as on the 200, on both
+/// paths, whole answers held; the log keeps the request's own id, and no
+/// other quote is made. A quote with no id that reads, a pair, a plan
+/// refused as it is read, another decline and `/quote` answer the
+/// request's own, as before (red: a client that checks the id takes the
+/// refusal of its quote for another's).
+#[test]
+fn row_a_wallet_refused_is_answered_with_the_id_of_its_quote() {
+    let secret = "a-made-up-secret-for-these-tests-only";
+    let s = service(
+        vec![coin_pool("a"), sol_usd()],
+        &[("DAD_ROUTER_TICKET_SECRET", secret)],
+    );
+    let pair = golden("quote-body.json", None);
+    let q = call(s.api, "POST", "/quote", Some(&pair)).json();
+    let sent = q["quoteId"].as_str().unwrap();
+    let label = &q["routePlan"][0]["swapInfo"]["label"];
+    let mut renamed = q.clone();
+    renamed["quoteId"] = json!("5F3C2A10000000C7");
+    let with = |key: &str, plan: &Value, wallet: Address| {
+        let mut body = json!({"userPublicKey": wallet.to_string()});
+        body[key] = plan.clone();
+        body
+    };
+    let plans = [
+        ("quoteResponse", &q, sent),
+        ("quoteResponse", &renamed, "5f3c2a10000000c7"),
+        ("routeTicket", &q["routeTicket"], sent),
+    ];
+    let refusals = [
+        (dad_testkit::UNSERVED, 409, "venue_unavailable"),
+        (dad_testkit::JUDGED, 503, "trader_unread"),
+    ];
+    let paths = ["/swap", "/swap-instructions"];
+    // The harness quotes as it starts: this one's line is the last.
+    let its = |line: &String| line.contains(sent);
+    assert!(until(|| s.lines.of("quote").last().is_some_and(its)));
+    let quotes = s.lines.of("quote");
+    s.node.fail.store(true, Ordering::Relaxed);
+    for path in paths {
+        for (key, plan, id) in plans {
+            for (wallet, status, word) in refusals {
+                let (got, body, own) = asked(&s, path, &with(key, plan, wallet));
+                assert_eq!(got, status, "{path} {key}: {body}");
+                assert_eq!(
+                    body,
+                    json!({
+                        "error": "declined",
+                        "reason": word,
+                        "quoteId": id,
+                        "code": word,
+                        "venue": label,
+                    }),
+                    "{path} {key}"
+                );
+                assert_ne!(own, id, "{path} {key}: the log's");
+            }
+        }
+    }
+    assert_eq!(s.lines.of("quote"), quotes, "no other quote is made");
+
+    // The request's own id: no id that reads, and a pair.
+    let own_id = |path: &str, body: &Value, status: u16, word: &str| {
+        let (got, answer, own) = asked(&s, path, body);
+        assert_eq!(got, status, "{path}: {answer}");
+        let key = if status == 400 { "error" } else { "reason" };
+        assert_eq!(answer[key], word, "{path}: {answer}");
+        assert_eq!(answer["quoteId"], own.as_str(), "{path}: {answer}");
+        assert_ne!(own, sent, "{path}");
+    };
+    let ids = [
+        json!(null),
+        json!(""),
+        json!("not hex"),
+        json!("15f3c2a10000000c7"),
+    ];
+    for path in paths {
+        for (wallet, status, word) in refusals {
+            for id in &ids {
+                let mut q = q.clone();
+                q["quoteId"] = id.clone();
+                own_id(path, &with("quoteResponse", &q, wallet), status, word);
+            }
+            let mut fresh: Value = serde_json::from_str(&pair).unwrap();
+            fresh["userPublicKey"] = json!(wallet.to_string());
+            own_id(path, &fresh, status, word);
+            own_id("/quote", &fresh, status, word);
+        }
+    }
+    s.node.fail.store(false, Ordering::Relaxed);
+
+    // Another decline of a quote accepted.
+    let mut gone = q.clone();
+    gone["routePlan"][0]["swapInfo"]["ammKey"] =
+        json!(Address::new_from_array([9; 32]).to_string());
+    // Plans refused as they are read: a ticket not of the secret, one of
+    // another amount, a quote with no route.
+    let mut forged = q["routeTicket"].as_str().unwrap().to_string();
+    let last = if forged.pop() == Some('0') { '1' } else { '0' };
+    forged.push(last);
+    let mut other = with("routeTicket", &q["routeTicket"], dad_testkit::UNSERVED);
+    other["amount"] = json!("7");
+    let mut empty = q.clone();
+    empty["routePlan"] = json!([]);
+    for path in paths {
+        own_id(
+            path,
+            &with("quoteResponse", &gone, WALLET),
+            409,
+            "pool_missing",
+        );
+        let forged = with("routeTicket", &json!(forged), dad_testkit::UNSERVED);
+        own_id(path, &forged, 400, "invalid_route_ticket");
+        own_id(path, &other, 400, "route_ticket_mismatch");
+        let empty = with("quoteResponse", &empty, dad_testkit::UNSERVED);
+        own_id(path, &empty, 400, "bad_request");
+        // And the 200, as it was.
+        for (key, plan, id) in plans {
+            let (status, built, _) = asked(&s, path, &with(key, plan, dad_testkit::JUDGED));
+            assert_eq!(status, 200, "{path} {key}: {built}");
+            assert_eq!(built["quoteId"], id, "{path} {key}");
+            assert_eq!(built["outAmount"], q["outAmount"], "{path} {key}");
+        }
     }
 }
 

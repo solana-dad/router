@@ -350,7 +350,7 @@ Every code an answer can carry: one word a cause, beside the reason clients have
 | `error` | string | no |  |
 | `limit` | integer | no |  |
 | `measure` | integer | no |  |
-| `quoteId` | string | no |  |
+| `quoteId` | string | no | The request's own id. On a venue_unavailable or trader_unread refusal of a build of a quoteResponse or a routeTicket, that quote's id, as the build's 200 has it. |
 | `reason` | string | no | The word or sentence clients branch on; it does not change. |
 | `venue` | string | no | The venue a venue_unavailable or trader_unread decline is about: its label, as excludeDex takes it. |
 
