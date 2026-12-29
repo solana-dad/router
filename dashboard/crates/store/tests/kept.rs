@@ -37,16 +37,9 @@ fn folder(name: &str) -> PathBuf {
     at
 }
 
-/// Opens the store of a folder whose last store is on its way out.
-async fn open(limits: &Limits) -> Store {
-    for _ in 0..500 {
-        match Store::open(limits.clone()) {
-            Ok(store) => return store,
-            Err(why) => assert!(why.contains("another dashboard"), "{why}"),
-        }
-        tokio::time::sleep(Duration::from_millis(10)).await;
-    }
-    panic!("the folder is still held");
+/// Opens the store of a folder nobody has, or whose last store was dropped.
+fn open(limits: &Limits) -> Store {
+    Store::open(limits.clone()).expect("opens at once")
 }
 
 /// Event `n`: a quote, and two steps of it.
@@ -71,7 +64,7 @@ async fn a_store_that_dies_goes_on_from_its_files_and_keeps_every_event_once() {
         folder: Some(folder("dies")),
         ..Limits::default()
     };
-    let store = open(&limits).await;
+    let store = open(&limits);
     assert_eq!(store.cursor("r"), None);
     (1..=500).for_each(|n| store.put("r", "a", &event(n)));
     store.lost("r", "a", Lost { from: 501, to: 510 });
@@ -84,7 +77,7 @@ async fn a_store_that_dies_goes_on_from_its_files_and_keeps_every_event_once() {
     assert!(two.contains("another dashboard"), "{two}");
     drop(store);
 
-    let store = open(&limits).await;
+    let store = open(&limits);
     let cursor = store.cursor("r");
     assert_eq!(cursor, Some(("a".to_string(), 510)), "the loss too");
     (511..=700).for_each(|n| store.put("r", "a", &event(n)));
@@ -122,7 +115,7 @@ async fn a_store_that_dies_goes_on_from_its_files_and_keeps_every_event_once() {
     assert_eq!(numbers(&store, moods).await, [691, 1]);
     store.flush();
     drop(store);
-    let store = open(&limits).await;
+    let store = open(&limits);
     assert_eq!(numbers(&store, moods).await, [691, 1], "from files alone");
 }
 
@@ -134,7 +127,7 @@ async fn the_ceilings_of_memory_and_disk_hold_and_the_oldest_rows_go() {
         disk: 3 << 20,
         ..Limits::default()
     };
-    let store = open(&limits).await;
+    let store = open(&limits);
     let (mut memory, mut disk) = (0, 0);
     for n in 1..=200_000 {
         store.put("r", "a", &event(n));
@@ -179,7 +172,7 @@ async fn where_a_new_stream_is_goes_to_a_file_at_once() {
         folder: Some(folder("new")),
         ..Limits::default()
     };
-    let store = open(&limits).await;
+    let store = open(&limits);
     store.put("r", "a", &event(7));
     let began = Instant::now();
     while store.storage().disk_bytes == 0 {
@@ -187,7 +180,7 @@ async fn where_a_new_stream_is_goes_to_a_file_at_once() {
         tokio::time::sleep(Duration::from_millis(5)).await;
     }
     drop(store);
-    let store = open(&limits).await;
+    let store = open(&limits);
     assert_eq!(store.cursor("r"), Some(("a".to_string(), 7)));
 }
 
@@ -213,7 +206,7 @@ async fn a_folder_that_cannot_be_written_is_told_and_rows_go_on() {
         folder: Some(folder("full")),
         ..Limits::default()
     };
-    let store = open(&limits).await;
+    let store = open(&limits);
     // A file where the parts would be written: what a full disk does.
     let writing = limits.folder.expect("one").join("writing");
     std::fs::write(&writing, "").expect("a file");
@@ -255,7 +248,7 @@ async fn a_moment_goes_to_another_process_whole() {
         folder: Some(folder("moment")),
         ..Limits::default()
     };
-    let store = open(&limits).await;
+    let store = open(&limits);
     (1..=500).for_each(|n| store.put("r", "a", &event(n)));
     store.flush();
     (501..=600).for_each(|n| store.put("r", "a", &event(n)));

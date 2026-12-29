@@ -159,8 +159,13 @@ impl Part {
     }
 
     /// **One part of several**, one after another: the same rows, in files
-    /// of `folder`.
-    pub fn one(folder: &Folder, parts: &[Part], schemas: &Schemas) -> Result<Part, String> {
+    /// of `folder`. Given up once `closing`: they stay as they are.
+    pub fn one(
+        folder: &Folder,
+        parts: &[Part],
+        schemas: &Schemas,
+        closing: &AtomicBool,
+    ) -> Result<Part, String> {
         let (Some(first), Some(last)) = (parts.first(), parts.last()) else {
             return Err("a part of nothing".to_string());
         };
@@ -185,7 +190,12 @@ impl Part {
             memory: None,
             files: None,
         };
-        part.files = Some(Arc::new(folder.write(&part, parts, schemas)?));
+        part.files = Some(Arc::new(folder.write(
+            &part,
+            parts,
+            schemas,
+            Some(closing),
+        )?));
         Ok(part)
     }
 }
@@ -196,7 +206,15 @@ pub(crate) type Schemas = BTreeMap<String, SchemaRef>;
 /// The folder of a store's files, this process's alone.
 pub(crate) struct Folder {
     at: PathBuf,
-    _lock: File,
+    lock: File,
+}
+
+impl Drop for Folder {
+    /// Said, not left to the file's end: a process being started on another
+    /// thread has the file too, until it is its own program.
+    fn drop(&mut self) {
+        let _ = self.lock.unlock();
+    }
 }
 
 impl Folder {
@@ -221,7 +239,7 @@ impl Folder {
         }
         let folder = Folder {
             at: at.to_path_buf(),
-            _lock: lock,
+            lock,
         };
         let _ = fs::remove_dir_all(folder.at.join("writing"));
         fs::create_dir_all(folder.at.join("rows")).map_err(said)?;
@@ -255,8 +273,15 @@ impl Folder {
         Ok((folder, parts, next.unwrap_or(1), unread))
     }
 
-    /// Writes `of`, one after another, as the files of `part`.
-    pub fn write(&self, part: &Part, of: &[Part], schemas: &Schemas) -> Result<Files, String> {
+    /// Writes `of`, one after another, as the files of `part`; given up in
+    /// the middle once `stop` is set.
+    pub fn write(
+        &self,
+        part: &Part,
+        of: &[Part],
+        schemas: &Schemas,
+        stop: Option<&AtomicBool>,
+    ) -> Result<Files, String> {
         let said = |e: &dyn std::fmt::Display| format!("{}: {e}", self.at.display());
         let writing = self.at.join("writing");
         let _ = fs::remove_dir_all(&writing);
@@ -278,7 +303,12 @@ impl Folder {
             let to = ArrowWriter::try_new(&file, schema.clone(), Some(how));
             let mut to = to.map_err(|e| said(&e))?;
             for p in of {
-                p.each(name, |b| to.write(&fit(b, schema)).map_err(|e| said(&e)))?;
+                p.each(name, |b| {
+                    if stop.is_some_and(|s| s.load(Ordering::Relaxed)) {
+                        return Err("the store is closing".to_string());
+                    }
+                    to.write(&fit(b, schema)).map_err(|e| said(&e))
+                })?;
             }
             to.close().map_err(|e| said(&e))?;
             file.sync_all().map_err(|e| said(&e))?;

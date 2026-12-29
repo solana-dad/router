@@ -26,6 +26,10 @@ follow [semantic versioning](https://semver.org/).
   (`Code::TraderUnread`, a variant more to match), apart from the venue's
   own refusal and naming no account ([building a
   route](docs/build.md#where-the-venues-word-on-the-wallet-is-not-known)).
+- The dashboard's folder can be opened again as soon as its last `Store` is
+  dropped, in the same process too. The drop waits for the archive to write
+  the parts already closed, and only then gives the folder back; a pass that
+  was running held it until its end.
 
 ## 0.3.0 - 2026-12-27
 

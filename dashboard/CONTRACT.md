@@ -182,6 +182,10 @@ are the contract; the rest is its own.
   `<data>/rows/*/quotes.parquet` is the whole of `quotes`, but for the last
   minute. A column that is not in an older file has no value there.
 - One dashboard has the folder: a second one says so and does not start.
+- The last `Store` to be dropped waits until the parts already closed are
+  written and gives up one being made of others, which stay as they are:
+  its folder can then be opened again at once, in the same process too. Rows
+  in no closed part are not written: `flush()` before it does that.
 
 **A query's `$` words** are values, never text put in the SQL:
 
