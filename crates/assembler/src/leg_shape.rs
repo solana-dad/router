@@ -5,7 +5,7 @@
 //! token accounts, and those are one key each whoever owns them.
 //!
 //! A [`LegShape`] is one such leg, kept: its module built it once
-//! ([`dad_venue::Pool::leg`]) on a pool state, for a direction, a mode,
+//! ([`dad_venue::Pool::leg_shape`]) on a pool state, for a direction, a mode,
 //! the last leg paying another wallet or not, and the arrays and turns of
 //! a pool that walks. A caller that keeps one for each state it holds
 //! (a pool's two directions; a walking pool's by its turns) hands them to
@@ -13,6 +13,10 @@
 //! read with no leg built; without one, a leg is built for the route.
 //! The amounts are not part of a leg's shape: they move the numbers in
 //! its instruction, never its accounts or its length.
+//!
+//! No venue is asked whether it serves a made-up wallet: nothing is read of
+//! it, so nobody knows. A shape measures; the build of a real wallet asks
+//! [`dad_venue::Pool::leg`], and never takes a shape's leg for its own.
 
 use dad_venue::{Accounts, Address, Clock, Decline, Leg, LegReq, Pool};
 
@@ -47,7 +51,7 @@ impl LegShape {
     ) -> Result<LegShape, Decline> {
         Ok(LegShape {
             req: *req,
-            leg: pool.leg(req, accounts, clock)?,
+            leg: pool.leg_shape(req, accounts, clock)?,
         })
     }
 

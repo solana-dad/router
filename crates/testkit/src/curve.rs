@@ -640,18 +640,24 @@ impl Pool for Opened {
         }
     }
 
-    fn leg(&self, req: &LegReq, accounts: &dyn Accounts, _clock: &Clock) -> Result<Leg, Decline> {
-        let pair = self.pair();
-        let direction = match (pair.direction(&req.input), pair.other(&req.input)) {
-            (Some(direction), Some(output)) if output.mint == req.output => direction,
-            _ => return Err(Decline::Layout("the mints are not the pool's")),
-        };
+    fn leg(&self, req: &LegReq, accounts: &dyn Accounts, clock: &Clock) -> Result<Leg, Decline> {
+        let leg = self.leg_shape(req, accounts, clock)?;
         if req.trader == crate::UNSERVED_TWICE {
             return Err(Decline::Trader("not a wallet the curve serves"));
         }
         if req.trader == crate::JUDGED_TWICE {
             crate::judged(&req.trader, accounts)?;
         }
+        Ok(leg)
+    }
+
+    /// The leg, the wallet not judged.
+    fn leg_shape(&self, req: &LegReq, _: &dyn Accounts, _: &Clock) -> Result<Leg, Decline> {
+        let pair = self.pair();
+        let direction = match (pair.direction(&req.input), pair.other(&req.input)) {
+            (Some(direction), Some(output)) if output.mint == req.output => direction,
+            _ => return Err(Decline::Layout("the mints are not the pool's")),
+        };
         wrong::leg(self.wrong, req, &[], |req| self.build(req, direction))
     }
 

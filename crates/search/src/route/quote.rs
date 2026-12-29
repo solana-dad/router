@@ -1985,7 +1985,7 @@ pub(super) mod kit {
     use dad_testkit::curve::{CurveSpec, CurveState};
     use dad_testkit::vaults::VaultsSpec;
     use dad_testkit::walk::WalkSpec;
-    use dad_testkit::{CLOCK, KIT_CURVE, KIT_VAULTS, KIT_WALK};
+    use dad_testkit::{CLOCK, KIT_CURVE, KIT_JUDGES, KIT_VAULTS, KIT_WALK};
     use dad_token::address::WRAPPED_SOL_MINT;
     use dad_venue::{
         Accounts, Address, After, Candidate, Clock, Decline, Info, Leg, LegReq, Named, Pair, Pool,
@@ -2335,6 +2335,18 @@ pub(super) mod kit {
             let registry = Registry::new([
                 &KIT_CURVE as &'static dyn Venue,
                 &LYING_VAULTS as &'static dyn Venue,
+                &NARROW_WALK as &'static dyn Venue,
+            ])
+            .unwrap();
+            self.market_of(&registry, Arc::new(self.chain.clone()))
+        }
+
+        /// The same, its pools of vaults a venue's that judges every wallet
+        /// ([`KIT_JUDGES`]).
+        pub(crate) fn judging_market(&self) -> MemoryMarket {
+            let registry = Registry::new([
+                &KIT_CURVE as &'static dyn Venue,
+                &KIT_JUDGES as &'static dyn Venue,
                 &NARROW_WALK as &'static dyn Venue,
             ])
             .unwrap();

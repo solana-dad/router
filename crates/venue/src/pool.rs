@@ -514,6 +514,9 @@ pub trait Pool: Send + Sync {
     /// never [`Decline::Trader`]. A caller that builds for a wallet reads
     /// each of them for that build, whatever it was told of the wallet,
     /// and builds no leg of the pool where one was not read.
+    ///
+    /// A pool that names any answers [`Pool::leg_shape`] too: a search
+    /// measures its routes before there is a wallet to judge.
     fn trader_needs(&self, _trader: &Address) -> Vec<Address> {
         Vec::new()
     }
@@ -676,6 +679,30 @@ pub trait Pool: Send + Sync {
 
     /// The venue's own instruction for a swap. See [`crate::leg`].
     fn leg(&self, req: &LegReq, accounts: &dyn Accounts, clock: &Clock) -> Result<Leg, Decline>;
+
+    /// **The leg a search measures**, for wallets nobody has: what
+    /// [`Pool::leg`] builds for a wallet the venue serves, whoever `req`
+    /// names, with nothing said of whether it serves this one. Its
+    /// accounts, instructions, budget and rent are that leg's, the most
+    /// one has where an account not held moves them; every decline that is
+    /// not about the wallet is too.
+    ///
+    /// It is read for what a route costs and writes, and never sent: a
+    /// caller that builds for a wallet asks [`Pool::leg`]. The default is
+    /// [`Pool::leg`], right for a pool that names no
+    /// [`Pool::trader_needs`]. One that does leaves out here the judgement
+    /// of the wallet, and that alone: no account it names there is held,
+    /// so its leg is [`Decline::NotHeld`], and with the default no route
+    /// through the pool could be quoted. A pool that wraps another passes
+    /// this on with [`Pool::trader_needs`].
+    fn leg_shape(
+        &self,
+        req: &LegReq,
+        accounts: &dyn Accounts,
+        clock: &Clock,
+    ) -> Result<Leg, Decline> {
+        self.leg(req, accounts, clock)
+    }
 
     /// **The pool again, from what its account holds now**: what
     /// [`Venue::open`](crate::Venue::open) answers on the same accounts
