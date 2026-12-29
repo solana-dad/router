@@ -19,13 +19,14 @@ use dad_api::{Code, English, Plan};
 use dad_router::build::Building;
 use dad_router::{Kind, Settings};
 use dad_search::market::VenueIx;
-use dad_testkit::accounts::Chain;
+use dad_testkit::accounts::{address, token_account, Chain};
 use dad_testkit::curve::CurveSpec;
 use dad_testkit::vaults::VaultsSpec;
 use dad_testkit::{
     standing, JUDGED, JUDGED_BY_NONE, JUDGED_TWICE, KIT_CURVE, KIT_VAULTS, MISCONFIGURED, UNSERVED,
     UNSERVED_TWICE,
 };
+use dad_token::address::TOKEN_PROGRAM;
 use dad_venue::{Address, Venue};
 use serde_json::{json, Value};
 use world::*;
@@ -438,5 +439,170 @@ fn a_route_already_chosen_waits_for_the_read() {
             *w.node.lag_after.lock().unwrap() = (Address::default(), 0);
         }
         w.router.stop();
+    }
+}
+
+/// Another wallet the output is paid to.
+const NAMED: Address = address("unserved recipient named");
+
+/// Each way a request and the settings leave the trader's accounts to be
+/// read or not, the output paid to [`NAMED`].
+fn paid_to_another(mut each: impl FnMut(&World, &Value)) {
+    for read_wallet in [true, false] {
+        let mut settings = short();
+        settings.build.read_wallet = read_wallet;
+        for mut more in said(JUDGED) {
+            let w = world_on(true, settings.clone(), |_| {});
+            more["destinationTokenAccount"] = json!(NAMED.to_string());
+            each(&w, &more);
+            w.router.stop();
+        }
+    }
+}
+
+/// `more`, on the vaults alone.
+fn alone(more: &Value) -> Value {
+    let mut alone = more.clone();
+    alone["includeDex"] = json!(KIT_VAULTS.info().label);
+    alone
+}
+
+/// `built` pays the coin to [`NAMED`] and nothing to the trader.
+fn pays_the_other(built: &Building) {
+    let names = |wallet: &Address| {
+        let account = dad_token::pda::ata(wallet, &TOKEN_PROGRAM, &x()).unwrap();
+        let mut metas = built.built.instructions.iter().flat_map(|ix| &ix.accounts);
+        metas.any(|meta| meta.pubkey == account)
+    };
+    assert!(names(&NAMED) && !names(&JUDGED));
+}
+
+/// A read that names the trader's standing alone fails, or never ends: a
+/// second try, which does not need it, is answered.
+fn first_read_unanswered(w: &World, late: bool) {
+    let key = standing(&JUDGED);
+    match late {
+        true => *w.node.lag_after.lock().unwrap() = (key, 30_000),
+        false => *w.node.fails_for.lock().unwrap() = Some(key),
+    }
+}
+
+/// **Another recipient, the call answered**: the account the venue must
+/// know and the recipient are read together, and the venue is judged as
+/// for the trader paid.
+#[test]
+fn another_recipient_is_paid_where_the_read_answers() {
+    paid_to_another(|w, more| {
+        let calls = w.node.calls().len();
+        let built = build(w, JUDGED, more.clone()).expect("built");
+        assert_eq!(crossed(&built), [KIT_VAULTS.info().id]);
+        pays_the_other(&built);
+        let calls = w.node.calls()[calls..].to_vec();
+        assert_eq!(calls.len(), 1, "{calls:?}");
+        assert!(calls[0].contains(&NAMED) && calls[0].contains(&standing(&JUDGED)));
+        w.node.put(standing(&JUDGED), clock(1));
+        let built = build(w, JUDGED, more.clone()).expect("built on the curve");
+        assert_eq!(crossed(&built), [KIT_CURVE.info().id]);
+        pays_the_other(&built);
+        names_the_venue(&build(w, JUDGED, alone(more)).unwrap_err(), &KIT_VAULTS);
+    });
+}
+
+/// **Another recipient, the call not answered**: neither it nor the account
+/// the venue must know is known. The pair is tried once more without the
+/// venue, and built where that try reads the recipient itself; with no
+/// other route the decline is the venue's unread account.
+#[test]
+fn another_recipient_does_not_keep_a_pair_from_its_second_try() {
+    for late in [false, true] {
+        paid_to_another(|w, more| {
+            first_read_unanswered(w, late);
+            let (from, calls) = (w.journal.records().len(), w.node.calls().len());
+            let built = build(w, JUDGED, more.clone()).expect("built on the curve");
+            assert_eq!(crossed(&built), [KIT_CURVE.info().id]);
+            pays_the_other(&built);
+            assert_eq!(asked_since(w, from), [(true, true), (true, false)]);
+            let calls = w.node.calls()[calls..].to_vec();
+            assert_eq!(calls.len(), 2, "{calls:?}");
+            assert!(calls.iter().all(|keys| keys.contains(&NAMED)), "{calls:?}");
+            names_the_unread(&build(w, JUDGED, alone(more)).unwrap_err(), &KIT_VAULTS);
+        });
+    }
+}
+
+/// **A second try pays no recipient it did not read**: not read there
+/// either, 503 `rpc`, a failure of the router's own said as it is; a token
+/// account, 400 `bad_recipient`. Two quotes, and nothing built.
+#[test]
+fn a_second_try_never_pays_another_recipient_blind() {
+    for late in [false, true] {
+        paid_to_another(|w, more| {
+            first_read_unanswered(w, late);
+            *w.node.omits.lock().unwrap() = Some(NAMED);
+            let from = w.journal.records().len();
+            let refused = build(w, JUDGED, more.clone()).unwrap_err();
+            assert_eq!(refused.code, Code::Rpc, "{refused:?}");
+            assert_eq!(asked_since(w, from), [(true, true), (true, false)]);
+            *w.node.omits.lock().unwrap() = None;
+            w.node
+                .put(NAMED, token_account(&x(), &NAMED, 5, &TOKEN_PROGRAM));
+            let from = w.journal.records().len();
+            let refused = build(w, JUDGED, more.clone()).unwrap_err();
+            assert_eq!(refused.code, Code::BadRecipient, "{refused:?}");
+            assert_eq!(asked_since(w, from), [(true, true), (true, false)]);
+        });
+    }
+}
+
+/// **What is known of the recipient alone is said as ever, and not tried
+/// again**: a token account, though the venue's account was not read, 400
+/// `bad_recipient`; a recipient not read, where the venue's account was or
+/// no venue must know one, 503 `rpc`.
+#[test]
+fn a_recipient_refused_or_not_read_is_not_the_venues() {
+    let once = |w: &World, wallet: Address, more: &Value, code: Code| {
+        let from = w.journal.records().len();
+        let refused = build(w, wallet, more.clone()).unwrap_err();
+        assert_eq!(refused.code, code, "{refused:?}");
+        assert_eq!(asked_since(w, from), [(true, true)]);
+    };
+    paid_to_another(|w, more| {
+        *w.node.omits.lock().unwrap() = Some(NAMED);
+        once(w, JUDGED, more, Code::Rpc);
+        *w.node.omits.lock().unwrap() = Some(standing(&JUDGED));
+        w.node
+            .put(NAMED, token_account(&x(), &NAMED, 5, &TOKEN_PROGRAM));
+        once(w, JUDGED, more, Code::BadRecipient);
+        w.node.fail.store(true, Ordering::Relaxed);
+        once(w, WALLET, more, Code::Rpc);
+    });
+}
+
+/// **A route already chosen, paid to another recipient**: a route sent
+/// back, and a ticket, whose call is not answered are declined for the
+/// venue's unread account, with no quote made and nothing changed.
+#[test]
+fn a_route_already_chosen_paid_to_another_is_not_changed() {
+    for late in [false, true] {
+        paid_to_another(|w, more| {
+            let routes = build(w, WALLET, json!({})).expect("built").routes;
+            let mut body = pair(more.clone());
+            body["userPublicKey"] = json!(JUDGED.to_string());
+            let mut ask = w.build_ask(body).expect("reads");
+            let ticket = dad_api::Ticket {
+                version: 2,
+                routes: routes.clone(),
+                flags: dad_search::route::Flags::NONE,
+                measured: None,
+                expires_at_unix: u64::MAX,
+            };
+            first_read_unanswered(w, late);
+            for plan in [Plan::Pinned(routes), Plan::Ticket(ticket)] {
+                ask.plan = plan;
+                let from = w.journal.records().len();
+                names_the_unread(&block_on(w.router.build(&ask)).unwrap_err(), &KIT_VAULTS);
+                assert_eq!(w.journal.records().len(), from, "no quote was made");
+            }
+        });
     }
 }

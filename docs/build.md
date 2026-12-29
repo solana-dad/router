@@ -88,7 +88,8 @@ the second try, or the answer, has the rest.
 
 No other decline is tried again. Where the second try gives no route the
 first decline is the answer, unless the second failed with a 5xx, which is
-said as it is: a second venue that could not be judged is one.
+said as it is (a second venue that could not be judged is one), or found
+that the recipient the request names is not a wallet, 400 `bad_recipient`.
 
 ## The order of a transaction
 
@@ -563,6 +564,12 @@ a token program that is not a multisig (a token account, a mint) is
 refused, 400 `bad_recipient`: the output would land in an associated
 account it owns, out of the wallet's reach. Where that read fails or comes
 late, the build is refused 503 `rpc` rather than paid blind.
+
+Where that call did not answer an account a venue of the route must know
+either, the decline is that venue's, `trader_unread` ([above](#where-the-venues-word-on-the-wallet-is-not-known)):
+a pair then has its one second try, which reads the recipient itself. It
+builds only where the recipient is found a wallet. Not read there either,
+the answer is 503 `rpc`; found a token account, 400 `bad_recipient`.
 
 ## Proved on the programs
 

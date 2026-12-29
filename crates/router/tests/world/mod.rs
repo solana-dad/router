@@ -139,6 +139,8 @@ pub struct Node {
     /// The slot the next read of a key is answered at, once, in place of
     /// [`at`]. Spent by that read.
     pub once_slot: Mutex<Vec<(Address, u64)>>,
+    /// An immediate read that names this key fails, where a test sets one.
+    pub fails_for: Mutex<Option<Address>>,
     /// An account its answers leave out, where a test sets one.
     pub omits: Mutex<Option<Address>>,
     /// An immediate read that names this key, after its [`once_slot`] was
@@ -197,6 +199,7 @@ impl Node {
             callers: Mutex::new(Vec::new()),
             pause: Mutex::new(None),
             once_slot: Mutex::new(Vec::new()),
+            fails_for: Mutex::new(None),
             omits: Mutex::new(None),
             lag_after: Mutex::new((Address::default(), 0)),
             busy: AtomicBool::new(false),
@@ -282,7 +285,9 @@ impl Reader for Node {
         let own = keys.iter().all(|k| self.own.contains(k));
         if !own {
             self.calls.lock().unwrap().push(keys.to_vec());
-            if self.fail.load(Ordering::Relaxed) {
+            let fails = matches!(lane, Lane::Immediate)
+                && (self.fails_for.lock().unwrap()).is_some_and(|key| keys.contains(&key));
+            if fails || self.fail.load(Ordering::Relaxed) {
                 return Box::pin(async { Err(ReadError::Transient("the node failed".into())) });
             }
         }
