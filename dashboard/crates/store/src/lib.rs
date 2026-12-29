@@ -87,6 +87,10 @@ impl Default for Limits {
 /// The last one to be dropped waits until the closed rows are in files and
 /// nothing writes there any more: its folder can then be opened again at
 /// once. Rows that are in no closed part go with it ([`Store::flush`]).
+///
+/// That drop blocks the thread it is on, with no timeout: a slow or stuck
+/// disk, or an archive thread that is held up, can keep it waiting without
+/// bound.
 #[derive(Clone)]
 pub struct Store(Arc<Open>);
 
