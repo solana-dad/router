@@ -842,7 +842,7 @@ fn a_stopped_pools_last_state_behind_the_gate_is_no_reference() {
 }
 
 /// Runs `f` to its end on this thread.
-fn block_on<F: std::future::Future>(f: F) -> F::Output {
+pub(super) fn block_on<F: std::future::Future>(f: F) -> F::Output {
     use std::task::{Context, Poll, Wake, Waker};
     struct Unpark(std::thread::Thread);
     impl Wake for Unpark {

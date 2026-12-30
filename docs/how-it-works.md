@@ -27,7 +27,11 @@ and sends.
   puts every write into the store in the chain's order, each account with
   the slot it was written at, and notes every hole the feed left; a
   repair reads what a hole may have changed from the node. Nothing a read
-  returns replaces a newer write.
+  returns replaces a newer write. Until the repair is done a request reads
+  itself the pools it meets that the hole may have changed. One that finds
+  no route also reads those the hole may have made at an address its coins
+  derive, and is refused `stale`, not `no_route`, where it cannot. One that
+  has a route is answered on it, whatever a pool not known yet would pay.
 - **The index** (`dad-index`). Each pool the router follows is
   republished, between two transactions, as one state of one moment that
   readers load without a lock, and the pools are joined into a graph of

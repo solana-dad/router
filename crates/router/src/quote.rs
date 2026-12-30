@@ -368,15 +368,21 @@ impl Router {
         reason = "the search's own answer, carried in place with no allocation"
     )]
     pub fn quote(&self, ask: &Ask, s: &mut Scratch) -> Result<Answer, NoAnswer> {
+        let holes = self.ctx.tasks.selfcheck.held_for_a_hole();
         let asked = self.held_out_of(&Asked {
             ask: *ask,
             facts: Facts::default(),
         });
-        let mut answer = from_memory(&self.ctx, &asked, s);
+        let answer = from_memory(&self.ctx, &asked, s);
+        let mut answer = crate::profile::proven(&self.ctx, &asked.ask, answer);
         self.marked(&mut answer);
         self.hold_tokens(&mut answer);
+        let lost = self.lost_to_a_hole(ask, Facts::default(), holes, &answer);
         self.refused_held_out(ask, &answer);
-        answer
+        match lost {
+            true => Err(NoAnswer::Gated),
+            false => answer,
+        }
     }
 
     /// **A quote that may read what the router does not hold**: the
@@ -418,6 +424,7 @@ impl Router {
     ) -> Result<Answer, NoAnswer> {
         let until =
             Instant::now() + Duration::from_millis(u64::from(self.ctx.settings.request.cold_ms));
+        let holes = self.ctx.tasks.selfcheck.held_for_a_hole();
         let mut asked = self.held_out_of(&Asked { ask: *ask, facts });
         let mut answer = crate::tasks::cold::fetched(&self.ctx, &asked, kind, until).await;
         // A route is not served where it steps through a venue a wait held
@@ -448,8 +455,46 @@ impl Router {
         };
         self.marked(&mut answer);
         self.hold_tokens(&mut answer);
+        let lost = self.lost_to_a_hole(ask, facts, holes, &answer);
         self.refused_held_out(ask, &answer);
-        answer
+        match lost {
+            true => Err(NoAnswer::Gated),
+            false => answer,
+        }
+    }
+
+    /// **Whether a hole in the feed took the candidate** of `ask`, answered
+    /// that no pool trades the pair: of the venues it allows, one is out for
+    /// fills of a hole alone (or was in `holes`, taken before the search, and
+    /// is let back since), and the search with it back answers something
+    /// else. The request is then refused `reread_gate`, and what that search
+    /// found is not served. A venue the ask leaves out, or out for any other
+    /// reason, is not put back.
+    pub(crate) fn lost_to_a_hole(
+        &self,
+        ask: &Ask,
+        facts: Facts,
+        holes: VenueSet,
+        answer: &Result<Answer, NoAnswer>,
+    ) -> bool {
+        let none = |answer: &Result<Answer, NoAnswer>| {
+            crate::profile::no_route(answer) || matches!(answer, Err(NoAnswer::FilteredOut))
+        };
+        let now = self.ctx.tasks.selfcheck.held_for_a_hole();
+        if (holes.is_empty() && now.is_empty()) || !none(answer) {
+            return false;
+        }
+        let (unverified, out) = (self.held().held_out, self.held_out());
+        let mut asked = self.held_out_of(&Asked { ask: *ask, facts });
+        let mut back = false;
+        for venue in (0..VenueSet::PLACES).map(VenueIx) {
+            let of_a_hole = now.has(venue) || (holes.has(venue) && !out.has(venue));
+            if of_a_hole && ask.venues.has(venue) && !unverified.has(venue) {
+                asked.ask.venues = asked.ask.venues.with(venue);
+                back = true;
+            }
+        }
+        back && !none(&from_memory_kept(&self.ctx, &asked))
     }
 
     /// **A request the hold cost**: answered no route (or every pool of

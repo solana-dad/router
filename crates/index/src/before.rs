@@ -252,6 +252,8 @@ struct Kept {
     /// The end of the latest hole in the feed the store knew of at this
     /// boundary ([`dad_store::Coverage::covered_since`]).
     covered: u64,
+    /// How many holes it had been told ([`dad_store::Store::holes_told`]).
+    holes: u64,
     /// The accounts of the state before the store held unverified at
     /// this boundary ([`dad_store::Store::unverified`]): written below the
     /// end of a hole whose repair had not read them again (a start's, after
@@ -947,6 +949,7 @@ impl Keeping {
             found,
             clock: store.clock(),
             covered: store.coverage().covered_since,
+            holes: store.holes_told(),
             unverified,
             moved,
             bytes,
@@ -1089,6 +1092,7 @@ pub struct Before {
     /// The slot of the boundary the state was published at, or the
     /// earlier one the slot's chain of publishes started on.
     published: u64,
+    holes: u64,
     lives: Vec<(Address, Live)>,
     clock: Option<Clock>,
     outside: AtomicBool,
@@ -1117,6 +1121,27 @@ impl Before {
     /// published.
     pub fn state_slot(&self) -> u64 {
         self.state.state_slot
+    }
+
+    /// **How many holes in the feed the store had been told of at the
+    /// fill's boundary**: the state may lack a write one told since lost
+    /// ([`dad_store::Store::lost_since`]).
+    pub fn holes(&self) -> u64 {
+        self.holes
+    }
+
+    /// **The slot the account of the state written longest ago was written
+    /// at**, of all it reads: the vaults the transaction's balances show
+    /// aside, which are as it found them.
+    pub fn oldest(&self) -> u64 {
+        let own = |b: &&Bound| matches!(b.bind, Bind::Own(_) | Bind::Absent);
+        let own = (self.state.bound.iter().filter(own)).map(|b| (b.key, b.slot));
+        let lives = self.lives.iter().map(|(k, live)| (*k, live.slot));
+        own.chain(lives)
+            .filter(|(k, _)| !self.shown.iter().any(|(v, _)| v == k))
+            .map(|(_, slot)| slot)
+            .min()
+            .unwrap_or(self.published)
     }
 
     /// **The slot of the boundary the state was published at**, or,
@@ -1541,6 +1566,7 @@ impl Index {
             state,
             shown: shown_vaults,
             published,
+            holes: kept.holes,
             lives: kept.lives.clone(),
             // The clock of the fill's own slot, where a boundary found it
             // since: a transaction can come before its slot's clock.
@@ -3455,6 +3481,7 @@ mod tests {
             found: Vec::new(),
             clock: None,
             covered: 0,
+            holes: 0,
             unverified: Vec::new(),
             moved: None,
             bytes,

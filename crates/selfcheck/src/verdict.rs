@@ -34,6 +34,14 @@
 //! the way through. Neither count is a clock: a router nobody asks and the
 //! chain does not trade readmits nothing.
 //!
+//! **A red of a hole in the feed waits for a fill to show the venue right**
+//! ([`Verdicts::doubted`]). Every bar it passed was at a fill whose state
+//! before may lack a write the feed lost, and had not said yet: which says
+//! nothing sure of the module, nor for it. No debt paid elsewhere lets the
+//! venue back; the first fill of its own judged with no bar passed does, on
+//! probation. One that passes a bar on a state that is whole is a red as any.
+//! A venue nobody trades then is a red as any too, once its caller says so.
+//!
 //! A venue told nothing is `nodata`, which is not green.
 
 use dad_venue::info::Kind;
@@ -152,6 +160,9 @@ pub struct Stats {
     pub breach: Option<Breach>,
     /// Fills in a row with no bar passed, since the last that passed one.
     pub clean_streak: u64,
+    /// Every bar passed since it was last clear was at a fill whose state
+    /// before a hole in the feed may have left short.
+    pub of_a_hole: bool,
     /// Back in routes with `breach` still to answer for.
     pub on_probation: bool,
     /// Probations given, ever.
@@ -277,6 +288,10 @@ impl Verdicts {
         s.breaches += out.len() as u64;
         if out.is_empty() {
             s.clean_streak += 1;
+            if s.of_a_hole && m.model.is_some() {
+                readmitted(s);
+                s.clean_streak = 1;
+            }
             if s.breach.is_some() && s.clean_streak >= RECOVER_CLEAN {
                 s.breach = None;
                 s.on_probation = false;
@@ -308,12 +323,39 @@ impl Verdicts {
             .saturating_sub(before)
     }
 
+    /// The venues red for a hole in the feed alone, by place.
+    pub fn of_a_hole(&self) -> impl Iterator<Item = usize> + '_ {
+        (self.venues.iter().enumerate()).filter_map(|(at, s)| s.of_a_hole.then_some(at))
+    }
+
+    /// **Whether the red of the venue at `place` is a hole's**: every bar it
+    /// passed since it was last clear was at a fill whose state before may
+    /// lack a write the feed lost. No longer one, it is a red as any, its
+    /// debt counted from now. One found so on probation is out again, unless
+    /// a fill of its own showed it right: what let it back was a debt paid
+    /// elsewhere, before the hole was told.
+    pub fn doubted(&mut self, place: usize, of_a_hole: bool) {
+        let (fills, refused) = (self.fills, self.refused);
+        let Some(s) = self.venues.get_mut(place) else {
+            return;
+        };
+        let shown = s.on_probation && (!of_a_hole || s.clean_streak != 0);
+        if s.breach.is_none() || shown || s.of_a_hole == of_a_hole {
+            return;
+        }
+        s.on_probation = false;
+        s.of_a_hole = of_a_hole;
+        s.all_fills_at_breach = fills;
+        s.refused_at_breach = refused;
+    }
+
     /// Every red venue whose debt is paid, in fills elsewhere or in
-    /// requests refused, let back on probation.
+    /// requests refused, let back on probation; one red for a hole alone
+    /// waits for its own fill.
     fn readmit(&mut self) {
         let (fills, refused) = (self.fills, self.refused);
         for s in &mut self.venues {
-            if s.breach.is_none() || s.on_probation {
+            if s.breach.is_none() || s.on_probation || s.of_a_hole {
                 continue;
             }
             let doublings = s.failed_probations.min(u64::from(READMIT_DOUBLINGS));
@@ -322,9 +364,7 @@ impl Verdicts {
             let in_refusals =
                 refused.saturating_sub(s.refused_at_breach) >= READMIT_REFUSED << doublings;
             if in_fills || in_refusals {
-                s.on_probation = true;
-                s.clean_streak = 0;
-                s.readmissions += 1;
+                readmitted(s);
             }
         }
     }
@@ -354,9 +394,19 @@ fn wire_breach(w: Wire, s: &mut Stats) -> Option<Breach> {
     None
 }
 
+/// The red venue is back on probation.
+fn readmitted(s: &mut Stats) {
+    s.of_a_hole = false;
+    s.on_probation = true;
+    s.clean_streak = 0;
+    s.readmissions += 1;
+}
+
 /// The venue turns red on `b`: a probation that ends so costs the next
-/// one twice; the debt is counted from now.
+/// one twice; the debt is counted from now. The module's, until its caller
+/// says the fill may be a hole's.
 fn red(s: &mut Stats, b: Breach, fills: u64, refused: u64) {
+    s.of_a_hole = false;
     if s.on_probation {
         s.on_probation = false;
         s.failed_probations += 1;
@@ -570,5 +620,65 @@ mod tests {
         assert_eq!(v.verdict(V).label(), "probation");
         let idle = verdicts();
         assert_eq!(idle.verdict(V), Verdict::NoData);
+    }
+
+    /// **A red of a hole is let back by its own clean fill alone**, on
+    /// probation, and by the same clean fills as any to green: not by what is
+    /// judged elsewhere, nor by requests refused. Once it is not a hole's any
+    /// more, by a bar passed again or by its caller's word, it is a red as
+    /// any, what it owes counted from there.
+    #[test]
+    fn a_red_of_a_hole_waits_for_a_clean_fill_of_its_own() {
+        let doubted = || {
+            let mut v = verdicts();
+            v.observe(V, &over());
+            v.doubted(V, true);
+            for _ in 0..4 * READMIT_REFUSED {
+                v.observe(OTHER, &clean());
+                assert_eq!(v.refused(), 0);
+            }
+            assert_eq!(v.verdict(V).label(), "red");
+            assert_eq!(v.of_a_hole().collect::<Vec<_>>(), [V]);
+            v
+        };
+        let mut v = doubted();
+        v.observe(V, &clean());
+        assert_eq!(v.verdict(V).label(), "probation");
+        assert_eq!(v.of_a_hole().count(), 0);
+        for _ in 1..RECOVER_CLEAN {
+            assert_eq!(v.verdict(V).label(), "probation");
+            v.observe(V, &clean());
+        }
+        assert_eq!(v.verdict(V), Verdict::Green);
+
+        let (mut again, mut said) = (doubted(), doubted());
+        again.observe(V, &over());
+        said.doubted(V, false);
+        for mut v in [again, said] {
+            assert_eq!(v.of_a_hole().count(), 0);
+            for _ in 1..READMIT_REFUSED {
+                assert_eq!(v.refused(), 0);
+            }
+            assert_eq!(v.refused(), 1);
+        }
+        let mut v = verdicts();
+        v.doubted(V, true);
+        assert_eq!(v.of_a_hole().count(), 0, "not red");
+
+        // Let back by requests before the hole was told, it is out again;
+        // not once a fill of its own showed it right.
+        for own in [0, 1] {
+            let mut v = verdicts();
+            v.observe(V, &over());
+            for _ in 0..READMIT_REFUSED {
+                v.refused();
+            }
+            assert_eq!(v.verdict(V).label(), "probation");
+            for _ in 0..own {
+                v.observe(V, &clean());
+            }
+            v.doubted(V, true);
+            assert_eq!(v.of_a_hole().count(), 1 - own);
+        }
     }
 }
