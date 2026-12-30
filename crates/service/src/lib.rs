@@ -12,7 +12,8 @@
 //!    before anything else, so `/health` answers at once and `/ready` stays
 //!    red until the router has started; and, where `listen.events` names
 //!    it, the port of the events ([`events`]);
-//! 4. **the signals** ([`signals`]): `SIGTERM` or `SIGINT` stops the service;
+//! 4. **the signals** ([`signals`]): `SIGTERM` or `SIGINT` stops the service,
+//!    `SIGUSR1` has the snapshot saved;
 //! 5. **the sources** the settings name ([`sources`]): the node reader, the
 //!    feed and an optional standby feed, retried until they answer;
 //! 6. **the router** ([`dad_router::Router::start`]) with the build's modules
@@ -452,6 +453,15 @@ fn serving(
     let ops = Arc::new(Ops::new(log.clone()));
     ops.know_venues(parts.modules.iter().map(|m| m.venue()).collect());
     ops.know_aliases(std::mem::take(&mut parts.aliases));
+    if given.signals {
+        let ops = ops.clone();
+        let save = move || match ops.router() {
+            Some(router) if router.save_snapshot() => "asked",
+            Some(_) => "no_state_dir",
+            None => "not_started",
+        };
+        signals::on_snapshot(&rt, log, save).map_err(|e| Fatal::Thread(e.to_string()))?;
+    }
     let most = settings.listen.max_connections as usize;
     let servers = [
         rt.spawn(ops::serve(api, Port::Api, ops.clone(), halt.clone(), most)),

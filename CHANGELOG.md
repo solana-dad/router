@@ -146,6 +146,10 @@ follow [semantic versioning](https://semver.org/).
   slot of the oldest, and everything held was read again. One written once
   the session had begun is still in the hole. `Sink` has a method more,
   `push_startup`, which a sink may leave as it is.
+- `SIGUSR1` has the snapshot saved at once, whatever `snapshot.every_s` is
+  (`Router::save_snapshot`). A router started beside another from a copy of
+  a fresh file has a short hole to repair. The signal ended the process
+  until now ([the snapshot](docs/snapshot.md)).
 
 ## 0.3.0 - 2026-12-27
 
