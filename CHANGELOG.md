@@ -60,7 +60,8 @@ follow [semantic versioning](https://semver.org/).
     module right on a whole state, with no restart. The end of the repair
     does not bring it back, nor do refused requests. With no trade judged for
     150 slots after the repair it is a red as any. A bar passed on a whole
-    state is one too, during a repair as at any other time.
+    state is one too, during a repair as at any other time, and so is one on
+    a state whose every account was written past a hole told later.
   - While such a venue is out, a request that finds no route without it, and
     would have a candidate with it, is refused 422 `stale` in place of 404
     `no_route` or 422 `filtered_out`.

@@ -1585,6 +1585,76 @@ fn a_fill_short_on_a_whole_state_is_red_through_a_repair() {
     router.stop();
 }
 
+/// **A state written past a hole lacks none of it, however late the hole is
+/// told**: every account written at the slot 32, a fill short at 33, and then
+/// the hole that ended at 31. The red is the module's through the repair and
+/// after it, and trades it gets right bring nothing back.
+///
+/// Red (the trade's slot looked at, not its state's): `stale`, and on
+/// probation at the first of them.
+#[test]
+fn a_fill_short_on_a_state_written_past_a_hole_told_late_is_red() {
+    let mut spec = spec(30);
+    let (router, node) = router_and_node(kit(), &spec, &Chain::new(), Extras::default(), |_| {});
+    warm(&router, &mut spec);
+    node.fail(true);
+    trade_moving_fee(&router, &mut spec, 1, 32, 31);
+    trade(&router, &mut spec, 2, 33, 50_000_000, |q| q - q / 100, true);
+    slots(&router, 24, 36);
+    turns(&router, "red");
+    announced(&router, 31, 31);
+    assert!(wait(&router, |r| r.store().coverage().repairing()));
+    let stands = |router: &Router| {
+        router.ctx.tasks.selfcheck.accuracy.holes(&router.ctx);
+        let said = (verdict(router), told_of(router, ALL));
+        assert_eq!((said.0.as_str(), said.1), ("red", "filtered_out"));
+    };
+    stands(&router);
+    repaired(&router, &node, &spec, 38);
+    stands(&router);
+    let exact = counted(&router, "exact");
+    for (n, slot) in [(3, 40), (4, 41), (5, 42)] {
+        trade(&router, &mut spec, n, slot, 50_000_000, |q| q, true);
+    }
+    slots(&router, 37, 50);
+    assert!(wait(&router, |r| counted(r, "exact") > exact));
+    stands(&router);
+    router.stop();
+}
+
+/// **One account of the state written before the hole is enough**: the same
+/// fill, short, and the same hole told late, on a pool whose accounts were
+/// all last written before it, or its own account alone, its vaults past it.
+/// What the hole lost may be a write of that account: the red is the hole's,
+/// and a trade that shows the module right on a whole state lifts it.
+///
+/// Red (the newest account's slot looked at): `filtered_out`.
+#[test]
+fn a_fill_short_on_a_state_with_an_account_older_than_a_hole_is_the_holes() {
+    for vaults_since in [false, true] {
+        let mut spec = spec(30);
+        let (router, node) =
+            router_and_node(kit(), &spec, &Chain::new(), Extras::default(), |_| {});
+        warm(&router, &mut spec);
+        node.fail(true);
+        trade_moving_fee(&router, &mut spec, 1, 24, 31);
+        if vaults_since {
+            trade(&router, &mut spec, 2, 32, 50_000_000, |q| q, true);
+        }
+        trade(&router, &mut spec, 3, 33, 50_000_000, |q| q - q / 100, true);
+        slots(&router, 24, 36);
+        turns(&router, "red");
+        announced(&router, 31, 31);
+        assert!(wait(&router, |r| told_of(r, ALL) == "stale"));
+        repaired(&router, &node, &spec, 38);
+        trade(&router, &mut spec, 4, 40, 50_000_000, |q| q, true);
+        trade(&router, &mut spec, 5, 41, 50_000_000, |q| q, true);
+        slots(&router, 37, 50);
+        turns(&router, "probation");
+        router.stop();
+    }
+}
+
 /// **A hole and a wrong module on one venue: the module's red stands.** Red
 /// for a hole first, then short on a whole state: it is told `filtered_out`
 /// from there. Red for the module first, a hole told since that lost a write
