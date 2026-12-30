@@ -40,9 +40,10 @@ use crate::tasks::cold::tests::{
 };
 use crate::{Extras, Router, Settings};
 
-/// A node of a made-up chain at [`NODE_SLOT`], counting its calls.
+/// A node of a made-up chain at [`NODE_SLOT`], or where a test puts it
+/// ([`Node::at`]), counting its calls.
 pub(crate) struct Node {
-    chain: Chain,
+    chain: Mutex<(u64, Chain)>,
     calls: Mutex<Vec<Vec<Address>>>,
     failing: AtomicBool,
 }
@@ -51,10 +52,21 @@ impl Node {
     /// A node of `chain`, no call made yet.
     pub(crate) fn of(chain: Chain) -> Node {
         Node {
-            chain,
+            chain: Mutex::new((NODE_SLOT, chain)),
             calls: Mutex::new(Vec::new()),
             failing: AtomicBool::new(false),
         }
+    }
+
+    /// The node answers what `chain` holds, at `slot`, from here on.
+    pub(crate) fn at(&self, slot: u64, chain: Chain) {
+        *self.chain.lock().unwrap() = (slot, chain);
+    }
+
+    /// How many calls asked for `key`.
+    pub(crate) fn asked_of(&self, key: &Address) -> usize {
+        let calls = self.calls.lock().unwrap();
+        calls.iter().filter(|keys| keys.contains(key)).count()
     }
 
     /// Whether it answers no read from here on.
@@ -77,12 +89,13 @@ impl Reader for Node {
         if self.failing.load(Ordering::Relaxed) {
             return Box::pin(async { Err(ReadError::Transient("down".to_string())) });
         }
+        let at = self.chain.lock().unwrap();
         let reads = keys
             .iter()
             .map(|key| Read {
                 key: *key,
-                slot: NODE_SLOT,
-                account: match Accounts::get(&self.chain, key) {
+                slot: at.0,
+                account: match Accounts::get(&at.1, key) {
                     Held::Present(a) => Some(a),
                     _ => None,
                 },
@@ -144,11 +157,7 @@ fn router_of(
     // The kit's modules name no build of their programs: unverified
     // for good, they are quoted as an operator's `warn` has them.
     settings.verify.on_unverified = crate::settings::OnUnverified::Warn;
-    let node = Arc::new(Node {
-        chain: chain.clone(),
-        calls: Mutex::new(Vec::new()),
-        failing: AtomicBool::new(false),
-    });
+    let node = Arc::new(Node::of(chain.clone()));
     let router = begin(
         modules,
         settings,

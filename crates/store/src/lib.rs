@@ -88,7 +88,7 @@ pub use api::{
     UnitId, Writer, AHEAD, BALANCES, CLOCK_BEHIND, DATA, DATA_BYTES, FAR_AGES, PARTS, ROWS, SHARDS,
     STATE_AGES, STATE_LEAST, WAITING, WAIT_SLOTS,
 };
-pub use coverage::DEAD;
+pub use coverage::{DEAD, HOLES};
 pub use dad_token::rent::NoRate;
 pub use dad_venue::{Account, Address, Clock, Role};
 pub use fresh::{STAMPED, UNITS};

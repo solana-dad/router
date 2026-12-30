@@ -735,6 +735,9 @@ fn a_cold_quote_does_not_serve_a_venue_held_out_during_its_freshness_read() {
     settings.request.cold_ms = 6_000;
     let (w, cold, _, vaults) = light_cold(settings, kit(), false);
     *w.node.once_slot.lock().unwrap() = vec![(cold.key, 11)];
+    // Past the last slot of the start's hole, which the node could be
+    // running still: what is not on chain is absent from there.
+    w.node.at.store(41, Ordering::Relaxed);
     let answer = quote_while_reread(&w, cold.key, vaults);
     assert!(
         matches!(

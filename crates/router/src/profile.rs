@@ -1355,7 +1355,7 @@ pub(crate) async fn read_gated(
         let reads = read_now(ctx, &keys, until).await?;
         profile.gated_reads.fetch_add(1, Ordering::Relaxed);
         named.clear();
-        let covered = ctx.store.coverage().covered_since;
+        let covered = ctx.store.coverage().read_from();
         for read in reads.iter().filter(|read| unproven.contains(&read.key)) {
             match &read.account {
                 Some(account) => named.extend(names(ctx, account)),
@@ -2312,7 +2312,7 @@ impl Light {
         let named = self.named_at(ctx, &keys);
         // An account made in a hole of the feed was not fed: none it names
         // is absent below the end of the last hole.
-        let covered = ctx.store.coverage().covered_since;
+        let covered = ctx.store.coverage().read_from();
         let mut stale = Vec::new();
         let mut kept = Vec::with_capacity(reads.len());
         for (read, at) in reads.into_iter().zip(named) {

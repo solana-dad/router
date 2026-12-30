@@ -29,9 +29,10 @@
 //! writer has read them again ([`Writer::alive`]), at most [`DEAD`] at a
 //! time; past that the writer makes a hole of them instead.
 
+use std::collections::VecDeque;
 use std::ops::Range;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use dad_cells::Cell;
 use dad_source::Gap;
@@ -44,6 +45,9 @@ use crate::row::State;
 /// the writer's journal holds.
 pub const DEAD: usize = 256;
 
+/// **The holes told last that are remembered** ([`Store::lost_since`]).
+pub const HOLES: usize = 256;
+
 impl Coverage {
     /// Whether a repair runs: a hole's end the repair did not reach.
     pub fn repairing(&self) -> bool {
@@ -54,6 +58,17 @@ impl Coverage {
     /// hole**: a repair runs, and `slot` is below the hole's end.
     pub fn unverified(&self, slot: u64) -> bool {
         self.repairing() && slot < self.covered_since
+    }
+
+    /// **The slot from which a node's answer lacks nothing a hole lost**:
+    /// the one after the last hole's end, 0 with no hole. A node may answer
+    /// at a slot it is running still, and what the hole's last slot wrote
+    /// after the answer the feed may have lost.
+    pub fn read_from(&self) -> u64 {
+        match self.covered_since {
+            0 => 0,
+            end => end.saturating_add(1),
+        }
     }
 }
 
@@ -67,6 +82,9 @@ pub(crate) struct Cover {
     /// Whether one is: what the writer's hot path looks at, with no read
     /// of the cell (whose first read on a thread registers it).
     any_dead: AtomicBool,
+    /// How many holes were told, and the first slot each of the last
+    /// [`HOLES`] of them may have lost a write of.
+    told: Mutex<(u64, VecDeque<u64>)>,
 }
 
 impl Cover {
@@ -79,6 +97,12 @@ impl Cover {
 
     pub fn gap(&self, g: &Gap) {
         self.covered_since.fetch_max(g.resume, Ordering::AcqRel);
+        let mut told = self.told.lock().unwrap_or_else(PoisonError::into_inner);
+        if told.1.len() == HOLES {
+            told.1.pop_front();
+        }
+        told.0 += 1;
+        told.1.push_back(g.last.saturating_add(1));
     }
 
     fn repaired(&self, to: u64) {
@@ -129,6 +153,25 @@ impl Store {
     /// kept and not served: what reads it reads it again first.
     pub fn unverified(&self, slot: u64) -> bool {
         self.cover.get().unverified(slot) || self.cover.is_dead(slot)
+    }
+
+    /// **How many holes in the feed were told**, ever.
+    pub fn holes_told(&self) -> u64 {
+        let told = self.cover.told.lock();
+        told.unwrap_or_else(PoisonError::into_inner).0
+    }
+
+    /// **Whether a hole told after the first `told` of them
+    /// ([`Store::holes_told`]) may have lost a write of a slot up to
+    /// `slot`**: what was read of the store at `told` may lack it. A hole is
+    /// told once the feed resumes, after writes that came past it. `None`
+    /// where more than [`HOLES`] were told since.
+    pub fn lost_since(&self, told: u64, slot: u64) -> Option<bool> {
+        let held = self.cover.told.lock();
+        let held = held.unwrap_or_else(PoisonError::into_inner);
+        let since = usize::try_from(held.0.saturating_sub(told)).ok()?;
+        let from = held.1.len().checked_sub(since)?;
+        Some(held.1.range(from..).any(|first| *first <= slot))
     }
 
     /// **Whether `slot` is one the chain left** whose writes are not read
