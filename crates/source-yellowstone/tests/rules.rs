@@ -272,6 +272,33 @@ fn a_long_hole_is_said_whole_past_an_old_write() {
     );
 }
 
+/// **The accounts a start is given are not where it begins**: the first
+/// session of a router opens with each account's last write, said to be so.
+/// The first slot after them shows no hole, where one from the oldest write
+/// had the whole store read again at each start.
+#[test]
+fn the_state_a_first_session_opens_with_makes_no_hole() {
+    let mut l = Slots::new();
+    l.opened();
+    for old in [200_000, 999_000, 1_000_020] {
+        assert_eq!(l.write(old, true), None);
+    }
+    assert_eq!(l.slot(&processed(1_000_040, 1_000_039)), [None, None]);
+    // A write of the session is one of the tip, as ever.
+    assert_eq!(l.write(1_000_041, false), None);
+    l.closed(GapCause::Detached, None);
+    l.opened();
+    assert_eq!(l.write(1_000_050, true), None, "it ends no hole either");
+    assert_eq!(
+        l.write(1_000_060, false),
+        Some(Gap {
+            last: 1_000_040,
+            resume: 1_000_060,
+            cause: GapCause::Detached
+        })
+    );
+}
+
 /// **The hole of a detach** is from the head, the highest slot seen
 /// processed, to the next session's first slot, said as that slot comes.
 #[test]

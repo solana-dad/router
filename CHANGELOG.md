@@ -134,6 +134,13 @@ follow [semantic versioning](https://semver.org/).
   slot, the hole was said from that write's slot: past 600 slots everything
   held is read again, with quotes refused `reread_gate` meanwhile. The hole
   now runs from the last whole slot before the session ended.
+- A start no longer reads everything again for the accounts a provider sends
+  as the session opens (`is_startup`), each at the slot of its last write.
+  The oldest of them was taken for where the first session began, and what
+  lies between it and the tip for a hole: a start from a fresh snapshot was
+  never repaired by its blocks. Such an account now neither begins a session
+  nor ends a hole. `AccountUpdate` has a field more, `startup`, and
+  `Slots::write` takes it.
 
 ## 0.3.0 - 2026-12-27
 

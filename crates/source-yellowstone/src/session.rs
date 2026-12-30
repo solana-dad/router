@@ -322,6 +322,16 @@ impl Slots {
         }
     }
 
+    /// **An account written**, at `slot`: an event at the tip ([`Slots::tip`]),
+    /// unless it is the account as it was when the session began (`startup`),
+    /// which neither begins the session nor ends a hole.
+    pub fn write(&mut self, slot: u64, startup: bool) -> Option<Gap> {
+        if startup {
+            return None;
+        }
+        self.tip(slot)
+    }
+
     /// **A slot's update**: the hole it ends where it is at the tip
     /// ([`Slots::tip`]), and the hole it shows where its parent is a slot
     /// of this session, within the slots remembered, that never came. A

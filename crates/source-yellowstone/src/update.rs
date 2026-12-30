@@ -53,6 +53,9 @@ pub struct AccountUpdate {
     pub write: AccountWrite,
     /// The provider's counter of writes; 0 where it gives none.
     pub write_version: u64,
+    /// The account as it was when the session began (`is_startup`), at the
+    /// slot of its last write, however old: no news of the tip.
+    pub startup: bool,
     /// The number of the subscription whose filter of accounts by key
     /// matched it ([`crate::request::keys_filter`]), where the update
     /// names one: the provider had applied that subscription when it
@@ -241,12 +244,13 @@ fn gap_notice(label: &[u8]) -> Option<Gap> {
 
 fn account(buf: &[u8]) -> Result<AccountUpdate, Unreadable> {
     let mut info = Merged::default();
-    let mut slot = 0;
+    let (mut slot, mut startup) = (0, false);
     let mut fields = Fields::new(buf);
     while let Some((n, v)) = fields.next()? {
         match n {
             1 => info.add(v.bytes()?)?,
             2 => slot = v.u64()?,
+            3 => startup = v.u64()? != 0,
             _ => {}
         }
     }
@@ -288,6 +292,7 @@ fn account(buf: &[u8]) -> Result<AccountUpdate, Unreadable> {
             cause,
         },
         write_version,
+        startup,
         keys: None,
     })
 }
