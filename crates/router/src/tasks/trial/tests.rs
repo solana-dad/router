@@ -629,3 +629,92 @@ fn the_file_holds_what_was_proved() {
     std::fs::remove_dir_all(&dir).expect("removed");
     assert!(load(&path, &ids, &[0x2a, 0x2c]).0.is_empty());
 }
+
+/// **A pool behind the gate is not tried**: the chain moved it in a hole of
+/// the feed the repair has not come to, and our swap, priced on the state
+/// held, would fail for it. It says nothing of the build; once the pool is
+/// read again, the swap is built on what it holds now and runs.
+///
+/// Red (built on the state held): the pool failed.
+#[test]
+fn a_pool_a_hole_may_have_moved_is_not_tried() {
+    use crate::faults::node::hand;
+    use crate::faults::*;
+    use crate::tasks::cold::tests::block_on;
+    use dad_source::{Event, Why};
+    use dad_testkit::accounts::Chain;
+    use dad_testkit::vaults::VaultsSpec;
+
+    let spec = VaultsSpec::canonical(coin(9), [2_000_000_000, 1_000_000_000]);
+    let mut moved = spec;
+    moved.reserves = [1_800_000_000, 1_111_111_112];
+    // The accounts of the pool at `slot`, its own first, and their writer.
+    let written = |spec: &VaultsSpec, slot| {
+        let mut chain = Chain::new();
+        spec.put(&mut chain);
+        let mut accounts: Vec<_> = chain.iter().map(|(k, a)| (*k, a.clone())).collect();
+        accounts.sort_by_key(|(k, _)| *k != spec.key);
+        let keys: Vec<Address> = accounts.iter().map(|(k, _)| *k).collect();
+        let mut out: Vec<Event> = accounts.iter().map(|(k, a)| write(*k, a, slot)).collect();
+        out.push(transaction(slot, &keys));
+        out
+    };
+    let swap = Swap {
+        place: 1,
+        pool: spec.key,
+        wallet: key(0x71),
+        input: WRAPPED_SOL_MINT,
+        output: coin(9),
+        amount: 1_000_000,
+        mode: Mode::ExactIn,
+    };
+    let payer = dad_venue::Account {
+        owner: SYSTEM_PROGRAM,
+        lamports: 1_000_000_000_000,
+        data: Vec::new().into(),
+    };
+    let (feed, hands) = hand(abilities());
+    let router = start(Box::new(feed), hands.node.clone(), settings());
+    let mut before = genesis();
+    before.extend(written(&spec, FIRST));
+    before.push(write(swap.wallet, &payer, FIRST));
+    before.extend(slots(FIRST + 1, FIRST + 10, |_| Vec::new()));
+    hands.all(before);
+    settles(&router, &hands.node, 30);
+    let is = |status: Status| {
+        let pools = router.index().census().pools;
+        let of = pools.iter().find(|p| p.key == spec.key);
+        of.is_some_and(|p| p.status == status)
+    };
+    let ran = |err: Option<&str>| Simulated {
+        slot: FIRST + 30,
+        err: err.map(str::to_string),
+        logs: Vec::new(),
+        units: Some(1),
+    };
+    let tries = || block_on(async { tried(&router.ctx, &swap, 1).await.expect("it answers") });
+    // The start is a hole of its own: its repair done, the pool trades.
+    let repaired = || !router.store().coverage().repairing();
+    assert!(within(60, || repaired() && is(Status::Trades)));
+    hands.node.runs(ran(None));
+    assert_eq!(tries(), Did::Ran);
+
+    let keys = [spec.key, spec.state.base_vault, spec.state.quote_vault];
+    hands.node.not_reached(&keys);
+    hands.say(Event::Closed(Why::Ended));
+    let mut lost = written(&moved, FIRST + 12);
+    lost.extend(slots(FIRST + 11, FIRST + 20, |_| Vec::new()));
+    lost.into_iter().for_each(|e| hands.lose(e));
+    hands.say(opened(2, None));
+    hands.all(slots(FIRST + 21, FIRST + 30, |_| Vec::new()));
+    assert!(within(60, || is(Status::Gated)), "behind the gate");
+    hands.node.runs(ran(Some("less than the least it takes")));
+    assert_eq!(tries(), Did::Unfit);
+
+    hands.node.not_reached(&[]);
+    let again = within(60, || repaired() && is(Status::Trades));
+    assert!(again, "read again");
+    hands.node.runs(ran(None));
+    assert_eq!(tries(), Did::Ran);
+    router.stop();
+}

@@ -7,8 +7,9 @@
 //! no pool in the index and is not known absent (a mint not on chain has
 //! no pool: it is never asked for). For each:
 //!
-//! - **found empty lately** (ten minutes): there is no route, and nothing
-//!   is asked;
+//! - **found empty lately** (ten minutes; a minute where a hole in the feed
+//!   was repaired since, in which the chain may have made its pool): there is
+//!   no route, and nothing is asked;
 //! - **being discovered** by another request, or too many at once: the
 //!   request is told the mint is being discovered (`cold_unresolved`,
 //!   `discovering`);
@@ -503,7 +504,8 @@ async fn one(ctx: &Arc<Ctx>, coin: Address, asked: &Asked, until: Instant) -> En
     let Some(discoveries) = discovery.discoveries() else {
         return Ended::Empty;
     };
-    let ticket = match discoveries.begin(coin, Instant::now()) {
+    let repaired = ctx.store.coverage().reread_done_to;
+    let ticket = match discoveries.begin(coin, Instant::now(), repaired) {
         Begun::Lead(ticket) => ticket,
         Begun::Empty => return Ended::Empty,
         Begun::Running | Begun::Full => return Ended::Discovering,

@@ -26,6 +26,13 @@
 //! nothing because a source failed is remembered by no one: a failure is
 //! not an answer.
 //!
+//! **A hole in the feed ends that memory early.** The chain may have made a
+//! pool of the mint in it, which no repair brings: a repair reads again what
+//! the router holds. Once a repair is done that was not when the discovery
+//! began, the mint is discovered again at the next request, but not within
+//! [`AGAIN`] (a minute) of the last: holes that follow one another ask no
+//! more of the provider than that.
+//!
 //! One discovery at a time a mint ([`Discoveries::begin`]): a second
 //! request while one runs is told the mint is being discovered. What is
 //! held is bounded, a fixed part of the ledger of bytes ([`PART`]): an
@@ -52,6 +59,10 @@ use dad_venue::{Address, Registry, Role};
 
 /// **How long a mint discovered empty is remembered**: ten minutes.
 pub const REMEMBERED: Duration = Duration::from_secs(600);
+
+/// **How long it is remembered whatever the feed lost**: a minute. Past it,
+/// one found empty before a hole was repaired is discovered again.
+pub const AGAIN: Duration = Duration::from_secs(60);
 
 /// **The most scans that run at once**, for the whole router.
 pub const SCANS: usize = 2;
@@ -346,8 +357,9 @@ impl Round {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Entry {
     Running,
-    /// Remembered empty until then.
-    Empty(Instant),
+    /// Remembered empty until then, found so as the repairs were done to
+    /// this slot.
+    Empty(Instant, u64),
 }
 
 /// **What the discoveries did.**
@@ -415,18 +427,23 @@ impl Discoveries {
 
     /// **Begins the discovery of `mint` at `now`**, unless one runs or it
     /// was found empty and is remembered at `now` ([`Ticket::end`]).
-    pub fn begin(self: &Arc<Self>, mint: Address, now: Instant) -> Begun {
+    /// `repaired` is the end of the feed's last hole whose repair is done
+    /// (`dad_store::Coverage::reread_done_to`): one found empty at another
+    /// is remembered for [`AGAIN`] alone.
+    pub fn begin(self: &Arc<Self>, mint: Address, now: Instant, repaired: u64) -> Begun {
         let mut held = lock(&self.held);
         match held.mints.get(&mint).copied() {
             Some(Entry::Running) => {
                 held.stats.joined += 1;
                 return Begun::Running;
             }
-            Some(Entry::Empty(until)) if now < until => {
+            Some(Entry::Empty(until, of))
+                if now < until && (of == repaired || until - now > REMEMBERED - AGAIN) =>
+            {
                 held.stats.remembered += 1;
                 return Begun::Empty;
             }
-            Some(Entry::Empty(until)) => {
+            Some(Entry::Empty(until, _)) => {
                 held.ending.remove(&(until, mint));
                 held.mints.remove(&mint);
                 self.ledger.credit(self.part, 1, ENTRY_BYTES);
@@ -444,6 +461,7 @@ impl Discoveries {
         Begun::Lead(Ticket {
             of: self.clone(),
             mint,
+            repaired,
             ended: false,
         })
     }
@@ -464,14 +482,14 @@ impl Discoveries {
         true
     }
 
-    fn end(&self, mint: Address, verdict: Option<Verdict>, until: Instant) {
+    fn end(&self, mint: Address, verdict: Option<Verdict>, until: Instant, repaired: u64) {
         let mut held = lock(&self.held);
         if held.mints.get(&mint) != Some(&Entry::Running) {
             return;
         }
         match verdict {
             Some(Verdict::Empty) => {
-                held.mints.insert(mint, Entry::Empty(until));
+                held.mints.insert(mint, Entry::Empty(until, repaired));
                 held.ending.insert((until, mint));
                 held.stats.ended_empty += 1;
             }
@@ -505,6 +523,7 @@ impl Discoveries {
 pub struct Ticket {
     of: Arc<Discoveries>,
     mint: Address,
+    repaired: u64,
     ended: bool,
 }
 
@@ -525,7 +544,7 @@ impl Ticket {
     pub fn end(mut self, round: &Round, until: Instant) -> Verdict {
         let verdict = round.verdict();
         self.ended = true;
-        self.of.end(self.mint, Some(verdict), until);
+        self.of.end(self.mint, Some(verdict), until, self.repaired);
         verdict
     }
 }
@@ -533,7 +552,7 @@ impl Ticket {
 impl Drop for Ticket {
     fn drop(&mut self) {
         if !self.ended {
-            self.of.end(self.mint, None, Instant::now());
+            self.of.end(self.mint, None, Instant::now(), self.repaired);
         }
     }
 }
@@ -656,35 +675,35 @@ mod tests {
         let d = discoveries(64);
         let t0 = Instant::now();
         let (a, b, c) = (key(1), key(2), key(3));
-        let Begun::Lead(ticket) = d.begin(a, t0) else {
+        let Begun::Lead(ticket) = d.begin(a, t0, 0) else {
             panic!("the first leads");
         };
-        assert!(matches!(d.begin(a, t0), Begun::Running));
+        assert!(matches!(d.begin(a, t0, 0), Begun::Running));
         assert_eq!(ticket.end(&Round::new(), t0 + REMEMBERED), Verdict::Empty);
         let later = t0 + REMEMBERED - Duration::from_secs(1);
-        assert!(matches!(d.begin(a, later), Begun::Empty));
+        assert!(matches!(d.begin(a, later, 0), Begun::Empty));
         assert!(
-            matches!(d.begin(a, t0 + REMEMBERED), Begun::Lead(_)),
+            matches!(d.begin(a, t0 + REMEMBERED, 0), Begun::Lead(_)),
             "its time over, the mint is discovered again"
         );
 
-        let Begun::Lead(ticket) = d.begin(b, t0) else {
+        let Begun::Lead(ticket) = d.begin(b, t0, 0) else {
             panic!()
         };
         let mut failed = Round::new();
         failed.failed();
         assert_eq!(ticket.end(&failed, t0), Verdict::Failed);
         assert!(
-            matches!(d.begin(b, t0), Begun::Lead(_)),
+            matches!(d.begin(b, t0, 0), Begun::Lead(_)),
             "a failure is not kept"
         );
 
-        let Begun::Lead(ticket) = d.begin(c, t0) else {
+        let Begun::Lead(ticket) = d.begin(c, t0, 0) else {
             panic!()
         };
         drop(ticket);
         assert!(
-            matches!(d.begin(c, t0), Begun::Lead(_)),
+            matches!(d.begin(c, t0, 0), Begun::Lead(_)),
             "a dropped one ends"
         );
         let s = d.stats();
@@ -695,6 +714,30 @@ mod tests {
         assert_eq!((s.running, s.empty), (0, 0), "{s:?}");
     }
 
+    /// **A repair done since ends the memory of an empty one, a minute after
+    /// it was found at the soonest**; one done before it began does not.
+    #[test]
+    fn a_mint_found_empty_before_a_repair_is_discovered_again_once_a_minute() {
+        let d = discoveries(64);
+        let (t0, a) = (Instant::now(), key(1));
+        let secs = Duration::from_secs;
+        let lead = |at, repaired| match d.begin(a, at, repaired) {
+            Begun::Lead(ticket) => ticket.end(&Round::new(), at + REMEMBERED),
+            begun => panic!("{begun:?}"),
+        };
+        lead(t0, 10);
+        assert!(matches!(d.begin(a, t0 + secs(599), 10), Begun::Empty));
+        assert!(matches!(d.begin(a, t0 + secs(59), 20), Begun::Empty));
+        lead(t0 + secs(60), 20);
+        // Holes in a row: once a minute, however many are repaired.
+        for slot in 21..80 {
+            let at = t0 + secs(60 + slot - 21);
+            assert!(matches!(d.begin(a, at, slot), Begun::Empty), "{slot}");
+        }
+        lead(t0 + secs(120), 80);
+        assert!(matches!(d.begin(a, t0 + secs(700), 80), Begun::Empty));
+    }
+
     /// **The bound holds, and never lets go a discovery that runs**: the
     /// remembered empty whose time ends first go first; with every place
     /// running, a new one is not begun.
@@ -703,7 +746,7 @@ mod tests {
         let d = discoveries(3);
         let t0 = Instant::now();
         for n in 0..3u32 {
-            let Begun::Lead(t) = d.begin(key(n), t0 + Duration::from_secs(u64::from(n))) else {
+            let Begun::Lead(t) = d.begin(key(n), t0 + Duration::from_secs(u64::from(n)), 0) else {
                 panic!()
             };
             t.end(
@@ -711,24 +754,24 @@ mod tests {
                 t0 + REMEMBERED + Duration::from_secs(u64::from(n)),
             );
         }
-        let Begun::Lead(running) = d.begin(key(10), t0) else {
+        let Begun::Lead(running) = d.begin(key(10), t0, 0) else {
             panic!()
         };
         // The first to end, key(0), went.
-        assert!(matches!(d.begin(key(0), t0), Begun::Lead(_)));
-        assert!(matches!(d.begin(key(2), t0), Begun::Empty));
+        assert!(matches!(d.begin(key(0), t0, 0), Begun::Lead(_)));
+        assert!(matches!(d.begin(key(2), t0, 0), Begun::Empty));
         let s = d.stats();
         assert_eq!(s.evicted, 2, "{s:?}");
         assert!(s.bytes <= s.bound);
         let _held = [running];
         let mut leads = Vec::new();
         for n in 20..22u32 {
-            if let Begun::Lead(t) = d.begin(key(n), t0) {
+            if let Begun::Lead(t) = d.begin(key(n), t0, 0) {
                 leads.push(t);
             }
         }
         assert_eq!(d.ledger.report().part(PART.name).unwrap().refused, 0);
-        assert!(matches!(d.begin(key(40), t0), Begun::Full));
+        assert!(matches!(d.begin(key(40), t0, 0), Begun::Full));
         assert_eq!(d.ledger.report().part(PART.name).unwrap().refused, 1);
         assert!(d.stats().bytes <= d.stats().bound);
     }

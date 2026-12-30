@@ -377,6 +377,62 @@ fn nothing_found_is_discovering_once_then_remembered() {
     router.stop();
 }
 
+/// **A coin found empty before a hole is discovered again once it is
+/// repaired.** The chain makes the coin's first pool in slots the feed
+/// loses, at an address no venue derives: the repair reads again what the
+/// router holds, and brings none of it. The next request discovers the coin,
+/// and is priced through the pool once it is found.
+///
+/// Red (remembered whatever was lost): no route, and nothing asked, for the
+/// ten minutes.
+#[test]
+fn a_coin_found_empty_before_a_hole_is_discovered_again_after_it() {
+    let coin = address("coin with a pool made in a hole");
+    let mut on_chain = chain(&[]);
+    on_chain.put(coin, Mint::spl(6).account());
+    let prov = Arc::new(Prov::new(
+        on_chain,
+        Abilities {
+            program_scan: true,
+            ..Abilities::baseline()
+        },
+    ));
+    // Under ten minutes by more than the minute it is remembered for in any
+    // case.
+    let router = router(prov.clone(), Extras::default(), Duration::from_secs(500));
+    let first = block_on(router.quote_cold(&ask(coin)));
+    assert!(discovering(&first), "{first:?}");
+    assert!(wait(&router, |r| stats(r).ended_empty == 1));
+    let again = block_on(router.quote_cold(&ask(coin)));
+    assert!(matches!(again, Err(NoAnswer::NoRoute)), "{again:?}");
+
+    let made = pool_of(coin);
+    made.put(&mut prov.chain.lock().unwrap());
+    {
+        let gap = dad_source::Gap {
+            last: 100,
+            resume: 110,
+            cause: dad_source::GapCause::Announced,
+        };
+        let mut queue = router.ctx.queue.lock().unwrap();
+        let _ = dad_source::Sink::push(&mut *queue, dad_source::Event::Gap(gap));
+    }
+    assert!(wait(&router, |r| {
+        let c = r.store().coverage();
+        c.covered_since == 110 && !c.repairing()
+    }));
+    assert!(matches!(router.store().get(&made.key), Got::NotHeld));
+    let after = block_on(router.quote_cold(&ask(coin)));
+    assert!(discovering(&after), "{after:?}");
+    assert!(wait(&router, |r| noted(r, &coin) == [made.key]));
+    let priced = || {
+        let answer = block_on(router.quote_cold(&ask(coin)));
+        answer.is_ok_and(|a| pools(&a) == [made.key])
+    };
+    assert!(at_last(priced));
+    router.stop();
+}
+
 /// **A lookup that fails keeps what a source of the build found, and the
 /// pool is quoted within the request.** The provider's lookup of a mint's
 /// pools fails; a source of the build knows the coin's pool, and a pool
