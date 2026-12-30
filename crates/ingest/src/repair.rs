@@ -1006,9 +1006,20 @@ mod tests {
 
     /// A start from a snapshot over a store of `below` accounts at slot 10
     /// and 5 at slot 79, resuming from slot 77 to the feed's first slot,
-    /// 80, every block empty and every account read at 90: the blocks
-    /// read, the accounts read, and the report.
+    /// 80 ([`repaired`]).
     fn start(below: u32) -> (Vec<u64>, Vec<Address>, Report) {
+        let gap = Gap {
+            last: 77,
+            resume: 80,
+            cause: GapCause::Started,
+        };
+        repaired(below, &gap)
+    }
+
+    /// `gap` repaired over a store of `below` accounts at slot 10 and 5 at
+    /// slot 79, every block empty and every account read 10 slots past the
+    /// hole's end: the blocks read, the accounts read, and the report.
+    fn repaired(below: u32, gap: &Gap) -> (Vec<u64>, Vec<Address>, Report) {
         let (ledger, _) = Ledger::new(None, &PARTS).unwrap();
         let store = Store::new(Arc::new(ledger), &[OWNER], 4);
         let mut w = store.writer().unwrap();
@@ -1030,16 +1041,11 @@ mod tests {
         let (inbox, _) = inbox();
         let repairs = inbox.repairs();
         let mut plan = Plan::new(inbox.desk.clone(), true);
-        let gap = Gap {
-            last: 77,
-            resume: 80,
-            cause: GapCause::Started,
-        };
-        plan.hole(&gap, w.store(), false);
+        plan.hole(gap, w.store(), false);
         let mut blocks = Vec::new();
         let mut accounts = Vec::new();
         for _ in 0..1_000 {
-            plan.refill(&mut w, 100);
+            plan.refill(&mut w, gap.resume + 20);
             let mut any = false;
             while let Some(job) = repairs.try_next() {
                 any = true;
@@ -1054,7 +1060,7 @@ mod tests {
                             .iter()
                             .map(|k| Read {
                                 key: *k,
-                                slot: 90,
+                                slot: gap.resume + 10,
                                 account: None,
                             })
                             .collect();
@@ -1153,5 +1159,27 @@ mod tests {
         assert_eq!(report.start_reread, 1);
         assert_eq!(report.repaired_by_blocks, 0);
         assert_eq!(report.repaired_by_reread, 1);
+    }
+
+    /// **A detach too long for its blocks has everything read again**: a
+    /// slot past [`BLOCK_SLOTS`], every account the store holds below its
+    /// end, each once, and no block. At [`BLOCK_SLOTS`] it is the blocks.
+    #[test]
+    fn a_detach_too_long_for_its_blocks_reads_everything_again() {
+        let detach = |slots: u64| Gap {
+            last: 79,
+            resume: 79 + slots,
+            cause: GapCause::Detached,
+        };
+        let (blocks, accounts, report) = repaired(6_000, &detach(BLOCK_SLOTS + 1));
+        assert!(blocks.is_empty());
+        let mut held: Vec<Address> = (0..6_005).map(numbered).collect();
+        held.sort_unstable();
+        assert_eq!(accounts, held);
+        assert_eq!(report.repaired_by_reread, 1);
+        let (blocks, accounts, report) = repaired(6_000, &detach(BLOCK_SLOTS));
+        assert_eq!(blocks.len() as u64, BLOCK_SLOTS);
+        assert!(accounts.is_empty());
+        assert_eq!(report.repaired_by_blocks, 1);
     }
 }

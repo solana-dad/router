@@ -303,7 +303,11 @@ impl Slots {
     /// it begins; the first past an open hole ends it, from the hole's
     /// last whole slot to this one.
     pub fn tip(&mut self, slot: u64) -> Option<Gap> {
-        self.first.get_or_insert(slot);
+        // An account's last write, sent as a session opens at the slot it was
+        // written at: older than the hole, it begins no session.
+        if !matches!(self.open, Some((last, _)) if slot <= last) {
+            self.first.get_or_insert(slot);
+        }
         self.tip = Some(self.tip.map_or(slot, |t| t.max(slot)));
         match self.open {
             Some((last, cause)) if slot > last => {

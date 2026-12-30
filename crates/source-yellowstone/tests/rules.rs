@@ -212,6 +212,66 @@ fn a_parent_older_than_the_slots_remembered_is_not_judged() {
     );
 }
 
+/// **An account's old state does not open a hole of its age**: a provider
+/// that sends each account's last write as a session opens sends it at the
+/// slot it was written at, days before the hole. The first slot after it
+/// names a parent the session never saw: the hole is the detach's alone.
+#[test]
+fn an_old_write_at_a_sessions_start_makes_no_hole_of_its_age() {
+    let mut l = Slots::new();
+    l.opened();
+    for n in 1_000_000..=1_000_010 {
+        l.one(&processed(n, n - 1));
+    }
+    l.closed(GapCause::Detached, None);
+    l.opened();
+    assert_eq!(l.tip(200_000), None, "an old write ends no hole");
+    assert_eq!(
+        l.slot(&processed(1_000_040, 1_000_039)),
+        [
+            Some(Gap {
+                last: 1_000_010,
+                resume: 1_000_040,
+                cause: GapCause::Detached
+            }),
+            None
+        ]
+    );
+}
+
+/// **A real hole is said whole, however long**: the same old write before
+/// it, and 5,000 slots lost. The hole runs from the last whole slot to the
+/// first of the session, no shorter for the write; and what the session
+/// loses after it is said as in any other.
+#[test]
+fn a_long_hole_is_said_whole_past_an_old_write() {
+    let mut l = Slots::new();
+    l.opened();
+    for n in 1_000_000..=1_000_010 {
+        l.one(&processed(n, n - 1));
+    }
+    l.closed(GapCause::Detached, None);
+    l.opened();
+    assert_eq!(l.tip(200_000), None, "an old write ends no hole");
+    assert_eq!(
+        l.tip(1_005_010),
+        Some(Gap {
+            last: 1_000_010,
+            resume: 1_005_010,
+            cause: GapCause::Detached
+        })
+    );
+    assert_eq!(l.one(&processed(1_005_010, 1_005_009)), None);
+    assert_eq!(
+        l.one(&processed(1_005_013, 1_005_012)),
+        Some(Gap {
+            last: 1_005_010,
+            resume: 1_005_013,
+            cause: GapCause::ParentMissing
+        })
+    );
+}
+
 /// **The hole of a detach** is from the head, the highest slot seen
 /// processed, to the next session's first slot, said as that slot comes.
 #[test]
