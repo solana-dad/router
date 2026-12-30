@@ -251,42 +251,37 @@ fn trade_through(
     trade_seen(router, spec, n, slot, amount, paid, with_tx, route, |_| {})
 }
 
-/// [`trade_through`], the transaction as `edit` leaves it.
-#[expect(clippy::too_many_arguments, reason = "trade_through's, and the edit")]
-fn trade_seen(
-    router: &Router,
+/// [`trade_seen`], nothing pushed: the writes of the pool's vaults, the
+/// transaction, and what was paid.
+fn swapped(
     spec: &mut VaultsSpec,
     n: u32,
     slot: u64,
     amount: u64,
     paid: impl Fn(u64) -> u64,
-    with_tx: bool,
     route: Option<Address>,
     edit: impl FnOnce(&mut TxSeen),
-) -> u64 {
+) -> (Vec<Event>, TxSeen, u64) {
     let out = paid(pays(spec, amount));
     spec.reserves = [spec.reserves[0] + amount, spec.reserves[1] - out];
     let chain = chain_of(spec);
     let sig = signature(n);
     let mut cause = [0u8; 8];
     cause.copy_from_slice(&sig[..8]);
-    let mut queue = router.ctx.queue.lock().unwrap();
+    let mut writes = Vec::new();
     for key in [spec.state.base_vault, spec.state.quote_vault] {
         let Held::Present(a) = Accounts::get(&chain, &key) else {
             panic!("a vault");
         };
-        let _ = dad_source::Sink::push(
-            &mut *queue,
-            Event::Account(AccountWrite {
-                key,
-                owner: a.owner,
-                lamports: a.lamports,
-                data: a.data,
-                slot,
-                order: WriteOrder::UNKNOWN,
-                cause: Some(cause),
-            }),
-        );
+        writes.push(Event::Account(AccountWrite {
+            key,
+            owner: a.owner,
+            lamports: a.lamports,
+            data: a.data,
+            slot,
+            order: WriteOrder::UNKNOWN,
+            cause: Some(cause),
+        }));
     }
     let (mut keys, mut instructions) = swap_ix(spec);
     if let Some(route) = route {
@@ -341,6 +336,27 @@ fn trade_seen(
         ],
     };
     edit(&mut tx);
+    (writes, tx, out)
+}
+
+/// [`trade_through`], the transaction as `edit` leaves it.
+#[expect(clippy::too_many_arguments, reason = "trade_through's, and the edit")]
+fn trade_seen(
+    router: &Router,
+    spec: &mut VaultsSpec,
+    n: u32,
+    slot: u64,
+    amount: u64,
+    paid: impl Fn(u64) -> u64,
+    with_tx: bool,
+    route: Option<Address>,
+    edit: impl FnOnce(&mut TxSeen),
+) -> u64 {
+    let (writes, tx, out) = swapped(spec, n, slot, amount, paid, route, edit);
+    let mut queue = router.ctx.queue.lock().unwrap();
+    for write in writes {
+        let _ = dad_source::Sink::push(&mut *queue, write);
+    }
     if with_tx {
         let _ = dad_source::Sink::push(&mut *queue, Event::Transaction(tx));
     }
@@ -1622,37 +1638,85 @@ fn a_fill_short_on_a_state_written_past_a_hole_told_late_is_red() {
     router.stop();
 }
 
-/// **One account of the state written before the hole is enough**: the same
-/// fill, short, and the same hole told late, on a pool whose accounts were
-/// all last written before it, or its own account alone, its vaults past it.
-/// What the hole lost may be a write of that account: the red is the hole's,
-/// and a trade that shows the module right on a whole state lifts it.
+/// The pool of the slot 24, its vaults written again at 32 and a fill at 33
+/// past the bar, then the hole told that ended at 31: `lost`, the pool's fee
+/// moved in it, else the fill was short. Red, and `stale` until it is
+/// repaired.
+fn red_on_an_older_account(lost: bool) -> (Router, Arc<Node>, VaultsSpec) {
+    let mut spec = spec(30);
+    let (router, node) = router_and_node(kit(), &spec, &Chain::new(), Extras::default(), |_| {});
+    warm(&router, &mut spec);
+    node.fail(true);
+    trade_moving_fee(&router, &mut spec, 1, 24, 31);
+    if lost {
+        spec = spec.fee(60);
+    }
+    let short = u64::from(!lost);
+    trade(&router, &mut spec, 2, 32, 50_000_000, |q| q, true);
+    trade(
+        &router,
+        &mut spec,
+        3,
+        33,
+        50_000_000,
+        |q| q - short * (q / 100),
+        true,
+    );
+    slots(&router, 24, 36);
+    turns(&router, "red");
+    announced(&router, 31, 31);
+    assert!(wait(&router, |r| told_of(r, ALL) == "stale"));
+    (router, node, spec)
+}
+
+/// **One account of the state written before the hole is enough for the
+/// doubt, and its repair ends it**: the pool's own account is older than the
+/// hole, its vaults are not. Where the hole lost a write of it the red is the
+/// hole's, and a trade that shows the module right lifts it. Where the
+/// account is read again as it was, nothing was lost: the red is the
+/// module's, and trades it gets right bring nothing back.
 ///
-/// Red (the newest account's slot looked at): `filtered_out`.
+/// Red (the account's slot alone looked at): on probation both ways.
 #[test]
-fn a_fill_short_on_a_state_with_an_account_older_than_a_hole_is_the_holes() {
-    for vaults_since in [false, true] {
-        let mut spec = spec(30);
-        let (router, node) =
-            router_and_node(kit(), &spec, &Chain::new(), Extras::default(), |_| {});
-        warm(&router, &mut spec);
-        node.fail(true);
-        trade_moving_fee(&router, &mut spec, 1, 24, 31);
-        if vaults_since {
-            trade(&router, &mut spec, 2, 32, 50_000_000, |q| q, true);
-        }
-        trade(&router, &mut spec, 3, 33, 50_000_000, |q| q - q / 100, true);
-        slots(&router, 24, 36);
-        turns(&router, "red");
-        announced(&router, 31, 31);
-        assert!(wait(&router, |r| told_of(r, ALL) == "stale"));
+fn an_account_older_than_a_hole_is_doubted_until_it_is_read_again() {
+    for lost in [true, false] {
+        let (router, node, mut spec) = red_on_an_older_account(lost);
         repaired(&router, &node, &spec, 38);
-        trade(&router, &mut spec, 4, 40, 50_000_000, |q| q, true);
-        trade(&router, &mut spec, 5, 41, 50_000_000, |q| q, true);
+        let word = if lost { "stale" } else { "filtered_out" };
+        assert!(wait(&router, |r| told_of(r, ALL) == word), "{word}");
+        let exact = counted(&router, "exact");
+        for (n, slot) in [(4, 40), (5, 41), (6, 42)] {
+            trade(&router, &mut spec, n, slot, 50_000_000, |q| q, true);
+        }
         slots(&router, 37, 50);
-        turns(&router, "probation");
+        assert!(wait(&router, |r| counted(r, "exact") >= exact + 2));
+        turns(&router, if lost { "probation" } else { "red" });
         router.stop();
     }
+}
+
+/// **An account that moved since is not known to be as it was**: every
+/// account of the state older than the hole, and the fill short. The vaults
+/// it moved are not what it was judged on, whatever the hole lost: the red
+/// stays the hole's.
+#[test]
+fn a_state_all_older_than_a_hole_stays_the_holes() {
+    let mut spec = spec(30);
+    let (router, node) = router_and_node(kit(), &spec, &Chain::new(), Extras::default(), |_| {});
+    warm(&router, &mut spec);
+    node.fail(true);
+    trade_moving_fee(&router, &mut spec, 1, 24, 31);
+    trade(&router, &mut spec, 2, 33, 50_000_000, |q| q - q / 100, true);
+    slots(&router, 24, 36);
+    turns(&router, "red");
+    announced(&router, 31, 31);
+    assert!(wait(&router, |r| told_of(r, ALL) == "stale"));
+    repaired(&router, &node, &spec, 38);
+    trade(&router, &mut spec, 3, 40, 50_000_000, |q| q, true);
+    trade(&router, &mut spec, 4, 41, 50_000_000, |q| q, true);
+    slots(&router, 37, 50);
+    turns(&router, "probation");
+    router.stop();
 }
 
 /// **A hole and a wrong module on one venue: the module's red stands.** Red
@@ -3128,5 +3192,65 @@ fn a_trade_of_a_pools_second_pair_is_judged_on_it() {
         + counted(r, "no_fill")
         == 1));
     assert_eq!(counted(&router, "exact"), 1);
+    router.stop();
+}
+
+/// **A trade told late is not judged**: the feed gives the accounts in time,
+/// each as its slot left it, and no transaction for 15 slots, then all of
+/// them at once. Two trades of the slot 30 moved the pool, and the second is
+/// told first: the state before it is the one the first found. It is counted
+/// `late`, and the venue stays as it was. Trades told in time are judged as
+/// ever: one exact, and one short, which holds the venue out.
+///
+/// Red (judged as it comes): past the bar, a sound venue held out.
+#[test]
+fn a_trade_told_after_the_head_passed_it_is_not_judged() {
+    let mut spec = spec(30);
+    let router = router_of(kit(), &spec, |_| {});
+    warm(&router, &mut spec);
+    let mut trades: Vec<TxSeen> = Vec::new();
+    for n in [1, 2] {
+        let (writes, tx, _) = swapped(&mut spec, n, 30, 5_000_000_000, |q| q, None, |_| {});
+        trades.push(tx);
+        if n == 2 {
+            let mut queue = router.ctx.queue.lock().unwrap();
+            for write in writes {
+                let _ = dad_source::Sink::push(&mut *queue, write);
+            }
+        }
+    }
+    slots(&router, 24, 45);
+    assert!(wait(&router, |r| r.store().head() == 45));
+    let looked = |r: &Router| {
+        let of = [
+            "late",
+            "breach",
+            "within",
+            "exact",
+            "other_writer",
+            "not_kept",
+        ];
+        of.map(|outcome| counted(r, outcome))
+    };
+    for (told, tx) in trades.into_iter().rev().enumerate() {
+        let mut queue = router.ctx.queue.lock().unwrap();
+        let _ = dad_source::Sink::push(&mut *queue, Event::Transaction(tx));
+        drop(queue);
+        let all = |r: &Router| looked(r).iter().sum::<i64>() == told as i64 + 1;
+        assert!(wait(&router, all), "{:?}", looked(&router));
+    }
+    assert_eq!(looked(&router), [2, 0, 0, 0, 0, 0]);
+    assert_eq!(verdict(&router), "nodata");
+    assert!(!held_out(&router));
+
+    // The first in time finds a state the late ones published again.
+    trade(&router, &mut spec, 3, 47, 50_000_000, |q| q, true);
+    trade(&router, &mut spec, 4, 48, 50_000_000, |q| q, true);
+    slots(&router, 46, 52);
+    turns(&router, "green");
+    trade(&router, &mut spec, 5, 54, 50_000_000, |q| q - q / 100, true);
+    slots(&router, 53, 60);
+    turns(&router, "red");
+    assert!(held_out(&router));
     router.stop();
 }

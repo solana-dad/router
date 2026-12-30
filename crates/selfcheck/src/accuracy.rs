@@ -387,6 +387,10 @@ pub enum Abstain {
     /// chosen, a key the provider did not take): a write of it that never
     /// came is told by nothing, and the state may be older than the trade.
     Unfollowed,
+    /// The transaction came when the head was already as far past its slot
+    /// as the check waits for the slot's others: one of them, told later
+    /// still, may have moved the pool before it.
+    Late,
     /// No clock held at the fill's boundary.
     NoClock,
     /// The module answered no number on the state before, either way.
@@ -437,10 +441,11 @@ pub enum Abstain {
 
 impl Abstain {
     /// Every label but those of the state before, which the router gives.
-    pub const LABELS: [&'static str; 22] = [
+    pub const LABELS: [&'static str; 23] = [
         "no_fill",
         "twice",
         "unfollowed",
+        "late",
         "no_clock",
         "refused:not_held",
         "refused:absent",
@@ -488,6 +493,7 @@ impl Abstain {
             Abstain::Twice => "twice",
             Abstain::Before(why) => why,
             Abstain::Unfollowed => "unfollowed",
+            Abstain::Late => "late",
             Abstain::NoClock => "no_clock",
             Abstain::Refused(why) => match why.as_bytes() {
                 b"not_held" => "refused:not_held",

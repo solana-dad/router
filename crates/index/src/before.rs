@@ -1130,18 +1130,22 @@ impl Before {
         self.holes
     }
 
-    /// **The slot the account of the state written longest ago was written
-    /// at**, of all it reads: the vaults the transaction's balances show
-    /// aside, which are as it found them.
-    pub fn oldest(&self) -> u64 {
+    /// **Every account the state reads, and the slot it was written at**:
+    /// the vaults the transaction's balances show aside, which are as it
+    /// found them. What each held is [`Accounts::get`]'s.
+    pub fn written(&self) -> impl Iterator<Item = (Address, u64)> + '_ {
         let own = |b: &&Bound| matches!(b.bind, Bind::Own(_) | Bind::Absent);
         let own = (self.state.bound.iter().filter(own)).map(|b| (b.key, b.slot));
         let lives = self.lives.iter().map(|(k, live)| (*k, live.slot));
         own.chain(lives)
             .filter(|(k, _)| !self.shown.iter().any(|(v, _)| v == k))
-            .map(|(_, slot)| slot)
-            .min()
-            .unwrap_or(self.published)
+    }
+
+    /// **The slot the account of the state written longest ago was written
+    /// at** ([`Before::written`]).
+    pub fn oldest(&self) -> u64 {
+        let slots = self.written().map(|(_, slot)| slot);
+        slots.min().unwrap_or(self.published)
     }
 
     /// **The slot of the boundary the state was published at**, or,

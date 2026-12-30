@@ -39,7 +39,7 @@ use dad_source::TxSeen;
 use dad_store::{Got, Store};
 use dad_token::address::{TOKEN_2022_PROGRAM, TOKEN_PROGRAM};
 use dad_venue::info::VenueId;
-use dad_venue::{Address, Mode, Query, Registry, Role, Walk};
+use dad_venue::{Accounts, Address, Held, Mode, Query, Registry, Role, Walk};
 
 use crate::ctx::Ctx;
 use crate::profile::Following;
@@ -67,6 +67,9 @@ pub(crate) enum Job {
         pools: Vec<(usize, Address)>,
         authored: Option<Authored>,
         following: Option<Following>,
+        /// Whether the head was [`SETTLE`](super::SETTLE) slots past it
+        /// when it came.
+        late: bool,
     },
     /// A trade a provider decoded, of the venue at its place, and what
     /// the feed followed when it came.
@@ -414,6 +417,8 @@ pub(crate) struct Looked {
     /// What a hole in the feed told since may have lost of the state before;
     /// `None` where there is none.
     pub found: Option<Found>,
+    /// The accounts of the state before, where the fill was not exact on it.
+    pub read: Vec<ReadAt>,
     /// The model's axis: judged, not judged and why, or not a pool whose
     /// state before is kept.
     pub model: Option<Result<Judged, Abstain>>,
@@ -470,13 +475,74 @@ impl Found {
     }
 }
 
-/// A bar passed at a fill of `slot`, on the state `found`.
+/// **An account of a state before**, as it was judged on: the slot it was
+/// written at, and what it held ([`dad_index::fingerprint`]).
+#[derive(Debug, Clone)]
+pub(crate) struct ReadAt {
+    key: Address,
+    slot: u64,
+    held: u64,
+    /// Whether a hole told since may have lost a write of it.
+    doubted: bool,
+}
+
+/// A bar passed at a fill of `slot`, with `holes` told when its state before
+/// was read, and that state's accounts.
 #[derive(Debug)]
 struct Passed {
     slot: u64,
-    found: Found,
-    /// Whether a hole told since may have lost a write of the state.
+    holes: u64,
+    read: Vec<ReadAt>,
+    /// Whether a hole lost a write of one, or it is not known that none did.
     lost: bool,
+}
+
+impl Passed {
+    /// **What the holes told since lost of the state.** Of an account written
+    /// before the end of one, that is not known until the hole is repaired:
+    /// it is then held as the chain has it, and where it is as it was judged
+    /// on, the hole lost nothing of it. One that differs may have moved in
+    /// the hole or since.
+    fn look(&mut self, store: &Store, told: u64, repairing: bool) {
+        for account in &mut self.read {
+            let lost = store.lost_since(self.holes, account.slot, self.slot);
+            account.doubted |= lost == Some(true);
+            if account.doubted && !repairing {
+                account.doubted = false;
+                self.lost |= held_now(store, &account.key) != Some(account.held);
+            }
+        }
+        self.holes = told;
+    }
+
+    /// Whether it may be a hole's, as far as is known.
+    fn of_a_hole(&self) -> bool {
+        self.lost || self.read.iter().any(|account| account.doubted)
+    }
+}
+
+/// What the store holds at `key` now, as [`ReadAt::held`] says it.
+fn held_now(store: &Store, key: &Address) -> Option<u64> {
+    match store.get(key) {
+        Got::Present(account, ..) => Some(dad_index::fingerprint(&Held::Present(account))),
+        Got::Absent(_) => Some(dad_index::fingerprint(&Held::Absent)),
+        Got::NotHeld => None,
+    }
+}
+
+/// The accounts `before` reads, where `judged` on it was not exact: kept with
+/// a bar passed.
+fn read_of(before: &Before, judged: &Result<Judged, Abstain>) -> Vec<ReadAt> {
+    if !judged.as_ref().is_ok_and(|j| !j.exact()) {
+        return Vec::new();
+    }
+    let read = |(key, slot): (Address, u64)| ReadAt {
+        key,
+        slot,
+        held: dad_index::fingerprint(&before.get(&key)),
+        doubted: false,
+    };
+    before.written().map(read).collect()
 }
 
 impl Accuracy {
@@ -521,20 +587,20 @@ impl Accuracy {
     /// **Tells the verdicts which reds are a hole's**: every bar passed was
     /// at a fill a hole told since may have lost a write before. The hole is
     /// told once the feed resumes: a fill looked at after it is not judged on
-    /// such a state ([`whole`]). [`QUIET`] slots after the repair with none
+    /// such a state ([`whole`]). Its repair says whether it lost one
+    /// ([`Passed::look`]): where it lost none, the red is the module's. [`QUIET`] slots after the repair with none
     /// judged, the red is as any.
     fn doubt(&self, ctx: &Ctx, verdicts: &mut Verdicts) {
         let (store, told) = (&*ctx.store, ctx.store.holes_told());
         let (head, repairing) = (store.head(), store.coverage().repairing());
         lock(&self.reds).retain(|&place, red| {
             for p in red.passed.iter_mut().filter(|p| !p.lost) {
-                p.lost = p.found.lost(store, p.slot) == Some(true);
-                p.found.holes = told;
+                p.look(store, told, repairing);
             }
             if matches!(verdicts.verdict(place), Verdict::Green | Verdict::NoData) {
                 return false;
             }
-            let of_a_hole = !red.sure && red.passed.iter().all(|p| p.lost);
+            let of_a_hole = !red.sure && red.passed.iter().all(Passed::of_a_hole);
             verdicts.doubted(place, of_a_hole);
             if !of_a_hole || matches!(verdicts.verdict(place), Verdict::Probation(_)) {
                 red.since = None;
@@ -561,7 +627,8 @@ impl Accuracy {
             match looked.found.filter(|_| b.axis == Axis::Model) {
                 Some(found) if red.passed.len() < PASSED_KEPT => red.passed.push(Passed {
                     slot: looked.slot,
-                    found,
+                    holes: found.holes,
+                    read: looked.read.clone(),
                     lost: false,
                 }),
                 _ => red.sure = true,
@@ -609,6 +676,8 @@ impl Accuracy {
         {
             let mut verdicts = lock(&self.verdicts);
             if !looked.measured.is_empty() {
+                // Before the fill says anything of a red: whose it is.
+                self.doubt(ctx, &mut verdicts);
                 breaches = verdicts.observe(place, &looked.measured);
                 self.passed(looked, &breaches);
             }
@@ -914,7 +983,9 @@ pub(crate) fn judged_on(
 }
 
 /// **Each pool of a transaction's job**, looked at: see the
-/// [module](self).
+/// [module](self). Of one that came `late` no state before is known: the
+/// look waits for the head to pass a slot so that the slot's other
+/// transactions are told by then, and those of a late one may not be.
 pub(crate) fn look_tx(
     ctx: &Ctx,
     acc: &Accuracy,
@@ -922,6 +993,7 @@ pub(crate) fn look_tx(
     pools: &[(usize, Address)],
     authored: Option<&Authored>,
     following: Option<&Following>,
+    late: bool,
 ) -> Vec<Looked> {
     let mut signature = [0u8; 8];
     signature.copy_from_slice(&tx.signature[..8]);
@@ -939,6 +1011,9 @@ pub(crate) fn look_tx(
         // The state before first: without it no fill is judged, and its
         // pair is what the balances are read on.
         let before = kept.then(|| {
+            if late {
+                return Err(Abstain::Late);
+            }
             before_shown(ctx, acc, &panicked, place, &pool, tx, signature)
                 .and_then(|before| followed(before, following))
                 .and_then(|before| whole(ctx, before, tx.slot))
@@ -992,6 +1067,7 @@ pub(crate) fn look_tx(
             open_derived(ctx, &panicked, place, &pool, tx);
         }
         let shows = Cell::new(false);
+        let read = Cell::new(Vec::new());
         let model = before.map(|before| {
             let before = before?;
             match fills.as_slice() {
@@ -1003,6 +1079,7 @@ pub(crate) fn look_tx(
                         .flatten();
                     let called = called.as_ref().map(CallSeen::called);
                     let judged = model(acc, tx.slot, &before, fill, called.as_ref());
+                    read.set(read_of(&before, &judged));
                     if let (true, Some(clock)) = (ctx.tasks.trial.on(), before.clock()) {
                         let shown = guarded(&panicked, || {
                             let pool = before.pool();
@@ -1027,6 +1104,7 @@ pub(crate) fn look_tx(
                 slot: tx.slot,
                 signature: Sig::Tx(tx.signature),
                 found,
+                read: Vec::new(),
                 model: Some(Err(Abstain::Panicked)),
                 source: None,
                 measured: Measured::default(),
@@ -1046,6 +1124,7 @@ pub(crate) fn look_tx(
             slot: tx.slot,
             signature: Sig::Tx(tx.signature),
             found,
+            read: read.take(),
             model,
             source: fills.first().map(|f| f.source.label()),
             measured,
@@ -1287,11 +1366,14 @@ pub(crate) fn look_provided(
         .and_then(|before| followed(before, following))
         .and_then(|before| whole(ctx, before, p.slot));
     let found = before.as_ref().ok().map(Found::of);
+    let mut read = Vec::new();
     let model = before.and_then(|before| {
         if p.legs_on_pool > 1 {
             Err(Abstain::Twice)
         } else {
-            model(acc, p.slot, &before, &p.fill, None)
+            let judged = model(acc, p.slot, &before, &p.fill, None);
+            read = read_of(&before, &judged);
+            judged
         }
     });
     Some(Looked {
@@ -1300,6 +1382,7 @@ pub(crate) fn look_provided(
         slot: p.slot,
         signature: Sig::Prefix(p.signature),
         found,
+        read,
         measured: Measured {
             model: model.ok().map(|j| j.compared()),
             ..Measured::default()
