@@ -91,6 +91,10 @@ follow [semantic versioning](https://semver.org/).
   a hole told later could have lost a write of an old account. The repair
   reads that account again: where it is as it was when the trade was judged,
   the hole lost nothing of it, and the red is the module's.
+- A reader of the dashboard's store that outlives it (a `Moment` held on, a
+  query cut short) no longer deletes files past the disk's ceiling once the
+  folder is given back: another `Store` could have opened it and counted
+  them as its own. They stay, and the next `Store` holds them to its ceiling.
 - `venues/rise` names the build its program runs since slot 487,404,258
   (`8b8cec14…`), beside the one before it. Both trade alike. The module
   declares the program at the length its account now has, 1,405,517 bytes,
