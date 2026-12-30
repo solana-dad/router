@@ -91,6 +91,10 @@ follow [semantic versioning](https://semver.org/).
   a hole told later could have lost a write of an old account. The repair
   reads that account again: where it is as it was when the trade was judged,
   the hole lost nothing of it, and the red is the module's.
+- The dashboard's folder can be opened again as soon as its last `Store` is
+  dropped, in the same process too. The drop waits for the archive to write
+  the parts already closed, and only then gives the folder back; a pass that
+  was running held it until its end.
 - `/ready` is 503 `store_unread` where a repair reads again everything held
   and more than half of the pools stay behind the gate for 15 s, until half
   are served. It said ready for as long as that took, minutes where much is

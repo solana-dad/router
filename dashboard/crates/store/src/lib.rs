@@ -22,10 +22,13 @@ mod rows;
 
 use std::collections::BTreeMap;
 use std::future::Future;
+use std::ops::Deref;
 use std::path::PathBuf;
 use std::pin::Pin;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{sync_channel, SyncSender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use dash_model::event::{Event, Lost};
@@ -80,18 +83,58 @@ impl Default for Limits {
 }
 
 /// **The store**, one for the process: a clone is the same one.
+///
+/// The last one to be dropped waits until the closed rows are in files and
+/// nothing writes there any more: its folder can then be opened again at
+/// once. Rows that are in no closed part go with it ([`Store::flush`]).
+///
+/// That drop blocks the thread it is on, with no timeout: a slow or stuck
+/// disk, or an archive thread that is held up, can keep it waiting without
+/// bound.
 #[derive(Clone)]
-pub struct Store(Arc<Shared>);
+pub struct Store(Arc<Open>);
+
+/// What the clones of a store hold together. The archive's thread has no
+/// part in it, so the last clone is never dropped there.
+struct Open {
+    shared: Arc<Shared>,
+    /// Wakes the archive; it ends when this is gone.
+    wake: Option<SyncSender<()>>,
+    archive: Option<JoinHandle<()>>,
+}
+
+impl Deref for Open {
+    type Target = Shared;
+
+    fn deref(&self) -> &Shared {
+        &self.shared
+    }
+}
+
+impl Drop for Open {
+    fn drop(&mut self) {
+        self.shared.closing.store(true, Ordering::Relaxed);
+        self.wake = None;
+        #[cfg(test)]
+        self.shared.steps.tell("waits");
+        // The folder is given back with `shared`, when nobody writes in it.
+        if let Some(archive) = self.archive.take() {
+            let _ = archive.join();
+        }
+    }
+}
 
 struct Shared {
     limits: Limits,
     state: Mutex<State>,
     status: Mutex<BTreeMap<String, Status>>,
     archive: Mutex<Archive>,
-    /// Wakes the archive; it ends with the store.
-    wake: SyncSender<()>,
+    /// The last [`Store`] is on its way out: no parts are made one.
+    closing: AtomicBool,
     engine: Engine,
     threads: Option<Runtime>,
+    #[cfg(test)]
+    steps: archive::Steps,
 }
 
 impl Drop for Shared {
@@ -168,16 +211,22 @@ impl Store {
             state: Mutex::new(state),
             status: Mutex::new(BTreeMap::new()),
             archive: Mutex::new(Archive(folder)),
-            wake,
+            closing: AtomicBool::new(false),
             engine,
             threads,
+            #[cfg(test)]
+            steps: Default::default(),
         });
-        let kept = Arc::downgrade(&shared);
-        std::thread::Builder::new()
+        let kept = shared.clone();
+        let archive = std::thread::Builder::new()
             .name("archive".to_string())
             .spawn(move || archive::keep(&kept, &woken))
             .map_err(|e| e.to_string())?;
-        Ok(Store(shared))
+        Ok(Store(Arc::new(Open {
+            shared,
+            wake: Some(wake),
+            archive: Some(archive),
+        })))
     }
 
     /// **A table a source fills.** One already there takes the columns it
@@ -240,7 +289,9 @@ impl Store {
             state.close();
         }
         if state.hold(&self.0.limits) || new {
-            let _ = self.0.wake.try_send(());
+            if let Some(wake) = &self.0.wake {
+                let _ = wake.try_send(());
+            }
         }
     }
 
