@@ -91,6 +91,13 @@ follow [semantic versioning](https://semver.org/).
   a hole told later could have lost a write of an old account. The repair
   reads that account again: where it is as it was when the trade was judged,
   the hole lost nothing of it, and the red is the module's.
+- `/ready` is 503 `store_unread` where a repair reads again everything held
+  and more than half of the pools stay behind the gate for 15 s, until half
+  are served. It said ready for as long as that took, minutes where much is
+  held, while nearly every quote was refused `reread_gate`. A hole repaired
+  by its blocks, or read again within that time, is not red, as before. Once
+  red, `store_unread` is 15 s away again as soon as pools are served: it was
+  back at the next hole. `dad_ingest::Report` has a field more, `rereading`.
 - A reader of the dashboard's store that outlives it (a `Moment` held on, a
   query cut short) no longer deletes files past the disk's ceiling once the
   folder is given back: another `Store` could have opened it and counted

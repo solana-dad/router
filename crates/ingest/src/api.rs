@@ -151,6 +151,9 @@ pub struct Report {
     pub returned: u64,
     /// What waits to be read for a repair (keys, and blocks), now.
     pub backlog: u64,
+    /// Whether the hole being repaired is so by reading again everything
+    /// held below its end ([`How::Reread`]), now.
+    pub rereading: bool,
     /// How long a repair with a backlog has made no progress, now: past
     /// [`crate::repair::STALLED`], the repair is stalled.
     pub stalled: Duration,

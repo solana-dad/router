@@ -838,6 +838,7 @@ impl Plan {
     pub fn publish(&mut self) {
         let backlog = self.backlog();
         self.report.backlog = backlog;
+        self.report.rereading = self.hole.as_ref().is_some_and(|h| h.how == How::Reread);
         if backlog == 0 {
             self.backlog_since = None;
         } else if self.backlog_since.is_none() {
