@@ -109,7 +109,9 @@ pub(crate) mod fills;
 
 use fills::{Accuracy, Job, Jobs, Tally};
 
-/// **The slots the head goes past a trade before it is looked at.**
+/// **The slots the head goes past a trade before it is looked at**: the
+/// others of its slot are told by then. One that comes later than that is
+/// not judged ([`fills::Job::Tx`]).
 pub const SETTLE: u64 = 2;
 
 /// **How many violations of one venue `/venues` says**, the newest.
@@ -545,6 +547,7 @@ impl Task for SelfCheck {
             pools,
             authored,
             following: self.following(),
+            late: w.store().head() >= tx.slot.saturating_add(SETTLE),
         });
     }
 
@@ -763,9 +766,10 @@ impl SelfCheck {
                 pools,
                 authored,
                 following,
+                late,
             } => {
-                let following = following.as_ref();
-                fills::look_tx(ctx, &self.accuracy, tx, pools, authored.as_ref(), following)
+                let (authored, following) = (authored.as_ref(), following.as_ref());
+                fills::look_tx(ctx, &self.accuracy, tx, pools, authored, following, *late)
             }
             Job::Provided(place, p, following) => {
                 fills::look_provided(ctx, *place, p, following.as_ref())

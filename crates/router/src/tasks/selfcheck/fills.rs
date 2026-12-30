@@ -67,6 +67,9 @@ pub(crate) enum Job {
         pools: Vec<(usize, Address)>,
         authored: Option<Authored>,
         following: Option<Following>,
+        /// Whether the head was [`SETTLE`](super::SETTLE) slots past it
+        /// when it came.
+        late: bool,
     },
     /// A trade a provider decoded, of the venue at its place, and what
     /// the feed followed when it came.
@@ -914,7 +917,9 @@ pub(crate) fn judged_on(
 }
 
 /// **Each pool of a transaction's job**, looked at: see the
-/// [module](self).
+/// [module](self). Of one that came `late` no state before is known: the
+/// look waits for the head to pass a slot so that the slot's other
+/// transactions are told by then, and those of a late one may not be.
 pub(crate) fn look_tx(
     ctx: &Ctx,
     acc: &Accuracy,
@@ -922,6 +927,7 @@ pub(crate) fn look_tx(
     pools: &[(usize, Address)],
     authored: Option<&Authored>,
     following: Option<&Following>,
+    late: bool,
 ) -> Vec<Looked> {
     let mut signature = [0u8; 8];
     signature.copy_from_slice(&tx.signature[..8]);
@@ -939,6 +945,9 @@ pub(crate) fn look_tx(
         // The state before first: without it no fill is judged, and its
         // pair is what the balances are read on.
         let before = kept.then(|| {
+            if late {
+                return Err(Abstain::Late);
+            }
             before_shown(ctx, acc, &panicked, place, &pool, tx, signature)
                 .and_then(|before| followed(before, following))
                 .and_then(|before| whole(ctx, before, tx.slot))
