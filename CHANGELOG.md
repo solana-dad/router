@@ -98,6 +98,10 @@ follow [semantic versioning](https://semver.org/).
   by its blocks, or read again within that time, is not red, as before. Once
   red, `store_unread` is 15 s away again as soon as pools are served: it was
   back at the next hole. `dad_ingest::Report` has a field more, `rereading`.
+- A reader of the dashboard's store that outlives it (a `Moment` held on, a
+  query cut short) no longer deletes files past the disk's ceiling once the
+  folder is given back: another `Store` could have opened it and counted
+  them as its own. They stay, and the next `Store` holds them to its ceiling.
 - `venues/rise` names the build its program runs since slot 487,404,258
   (`8b8cec14…`), beside the one before it. Both trade alike. The module
   declares the program at the length its account now has, 1,405,517 bytes,

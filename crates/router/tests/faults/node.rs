@@ -45,6 +45,8 @@ struct Held {
 struct Faults {
     /// Every call answers after this.
     slow: Option<Duration>,
+    /// No call answers until this many were out at once ([`together`]).
+    together: u32,
     /// Every call answers limited, asking to wait so many ms, for so long
     /// from the first call made after it was set (then the end is known).
     limited: Option<(Option<Instant>, Duration, u64)>,
@@ -160,6 +162,12 @@ impl Node {
         lock(&self.faults).slow = Some(delay);
     }
 
+    /// No call answers until `calls` were out at once, or [`TOGETHER`] is
+    /// over: a machine slow to make them is waited for, not measured.
+    pub fn slow_until(&self, calls: u32) {
+        lock(&self.faults).together = calls;
+    }
+
     /// Every call answers limited for `time`, asking to wait `wait_ms`,
     /// from the first call made after this: a router slow to ask meets the
     /// whole of it.
@@ -269,7 +277,7 @@ impl Node {
         self.calls.fetch_add(1, Ordering::Relaxed);
         let now = self.out.fetch_add(1, Ordering::AcqRel) + 1;
         self.most_out.fetch_max(now, Ordering::AcqRel);
-        let (delay, refused) = {
+        let (delay, least, refused) = {
             let mut faults = lock(&self.faults);
             let refused = match faults.limited.as_mut() {
                 Some((until, time, wait_ms)) => {
@@ -285,7 +293,7 @@ impl Node {
                 }
                 None
             });
-            (faults.slow, refused)
+            (faults.slow, faults.together, refused)
         };
         if matches!(refused, Some(ReadError::Limited { .. })) {
             self.limited.fetch_add(1, Ordering::Relaxed);
@@ -301,6 +309,7 @@ impl Node {
             if let Some(d) = delay {
                 Delay::new(d).await;
             }
+            together(&self.most_out, least).await;
             self.out.fetch_sub(1, Ordering::AcqRel);
             if let Some(e) = refused {
                 return Err(e);
@@ -409,18 +418,32 @@ impl Reader for Node {
     }
 }
 
+/// The longest a call waits for others to be out with it.
+const TOGETHER: Duration = Duration::from_secs(10);
+
+/// Until `most` calls were out at once reaches `least`, or [`TOGETHER`] is
+/// over.
+async fn together(most: &AtomicU32, least: u32) {
+    let until = Instant::now() + TOGETHER;
+    while most.load(Ordering::Acquire) < least && Instant::now() < until {
+        Delay::new(Duration::from_millis(5)).await;
+    }
+}
+
 /// **A reader that counts the calls out at once** of the one it wraps:
-/// the played provider's.
+/// the played provider's. None answers until `least` were.
 pub struct Counted<R> {
     pub inner: R,
     out: AtomicU32,
     most: AtomicU32,
+    least: u32,
 }
 
 impl<R> Counted<R> {
-    pub fn new(inner: R) -> Counted<R> {
+    pub fn new(inner: R, least: u32) -> Counted<R> {
         Counted {
             inner,
+            least,
             out: AtomicU32::new(0),
             most: AtomicU32::new(0),
         }
@@ -437,6 +460,7 @@ impl<R: Reader> Counted<R> {
         self.most.fetch_max(now, Ordering::AcqRel);
         Box::pin(async move {
             let got = r.await;
+            together(&self.most, self.least).await;
             self.out.fetch_sub(1, Ordering::AcqRel);
             got
         })

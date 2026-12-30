@@ -173,6 +173,53 @@ async fn the_ceilings_of_memory_and_disk_hold_and_the_oldest_rows_go() {
     assert!((10_000..200_000).contains(&kept[0]), "{}", kept[0]);
 }
 
+/// **What a store gave up is not deleted under the next one**: a reader that
+/// outlives its store leaves the files to whoever opened the folder since.
+/// One that ends before the store takes them with it.
+#[tokio::test]
+async fn a_reader_that_outlives_its_store_deletes_nothing_of_the_next() {
+    let limits = Limits {
+        folder: Some(folder("outlives")),
+        // Less than a part is taken to need: each one written gives up those
+        // before it.
+        disk: 64 << 10,
+        ..Limits::default()
+    };
+    let rows = limits.folder.clone().expect("one").join("rows");
+    let parts = || std::fs::read_dir(&rows).expect("it").count();
+    let store = open(&limits).await;
+    let read = |store: &Store| store.moment("select * from quotes");
+    let kept = "select count(*), min(event), max(event) from quotes";
+    store.put("r", "a", &event(1));
+    store.flush();
+    let first = read(&store);
+    store.put("r", "a", &event(2));
+    store.flush();
+    assert_eq!(
+        numbers(&store, kept).await,
+        [1, 2, 2],
+        "the first is given up"
+    );
+    assert_eq!(parts(), 2, "its reader has it still");
+    drop(first);
+    assert_eq!(parts(), 1, "and it goes with its reader");
+
+    let second = read(&store);
+    store.put("r", "a", &event(3));
+    store.flush();
+    assert_eq!(numbers(&store, kept).await, [1, 3, 3], "the second is too");
+    drop(store);
+    let store = open(&limits).await;
+    assert_eq!(numbers(&store, kept).await, [2, 2, 3], "both are its own");
+    drop(second);
+    assert_eq!(numbers(&store, kept).await, [2, 2, 3], "and stay");
+    // They are held to the ceiling as any.
+    store.put("r", "a", &event(4));
+    store.flush();
+    assert_eq!(numbers(&store, kept).await, [1, 4, 4]);
+    assert_eq!(parts(), 1);
+}
+
 #[tokio::test]
 async fn where_a_new_stream_is_goes_to_a_file_at_once() {
     let limits = Limits {

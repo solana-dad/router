@@ -182,6 +182,9 @@ are the contract; the rest is its own.
   `<data>/rows/*/quotes.parquet` is the whole of `quotes`, but for the last
   minute. A column that is not in an older file has no value there.
 - One dashboard has the folder: a second one says so and does not start.
+- Files past the disk's ceiling go with the last `Moment` that reads them.
+  One that outlives its `Store` deletes nothing: they stay in the folder, and
+  the next `Store` has their rows and holds them to its own ceiling.
 
 **A query's `$` words** are values, never text put in the SQL:
 

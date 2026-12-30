@@ -18,7 +18,7 @@ use std::collections::BTreeMap;
 use std::fs::{self, File, TryLockError};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, PoisonError, RwLock};
 
 use dash_model::table::Table;
 use datafusion::arrow::array::RecordBatch;
@@ -61,11 +61,17 @@ pub(crate) struct Batches {
     pub bytes: usize,
 }
 
-/// A part's folder. One that is given up goes with its last reader.
+/// The lock of a store's folder, none once the store has let go of it.
+type Lock = Arc<RwLock<Option<File>>>;
+
+/// A part's folder. One that is given up goes with its last reader, or, where
+/// that one outlives the store, stays: another store may have it by then, and
+/// holds it to its own ceiling.
 pub(crate) struct Files {
     pub folder: PathBuf,
     pub bytes: u64,
     gone: AtomicBool,
+    lock: Lock,
 }
 
 impl Files {
@@ -81,7 +87,11 @@ impl Files {
 impl Drop for Files {
     fn drop(&mut self) {
         if self.gone.load(Ordering::Relaxed) {
-            let _ = fs::remove_dir_all(&self.folder);
+            // Held until they are gone: no store opens the folder meanwhile.
+            let lock = self.lock.read().unwrap_or_else(PoisonError::into_inner);
+            if lock.is_some() {
+                let _ = fs::remove_dir_all(&self.folder);
+            }
         }
     }
 }
@@ -196,7 +206,14 @@ pub(crate) type Schemas = BTreeMap<String, SchemaRef>;
 /// The folder of a store's files, this process's alone.
 pub(crate) struct Folder {
     at: PathBuf,
-    _lock: File,
+    lock: Lock,
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let mut lock = self.lock.write().unwrap_or_else(PoisonError::into_inner);
+        *lock = None;
+    }
 }
 
 impl Folder {
@@ -221,7 +238,7 @@ impl Folder {
         }
         let folder = Folder {
             at: at.to_path_buf(),
-            _lock: lock,
+            lock: Arc::new(RwLock::new(Some(lock))),
         };
         let _ = fs::remove_dir_all(folder.at.join("writing"));
         fs::create_dir_all(folder.at.join("rows")).map_err(said)?;
@@ -244,7 +261,7 @@ impl Folder {
                 let _ = fs::remove_dir_all(&path);
                 continue;
             }
-            match read(first, last, &path) {
+            match read(first, last, &path, &folder.lock) {
                 Ok(part) => {
                     covered = last;
                     parts.push(part);
@@ -302,11 +319,12 @@ impl Folder {
             folder,
             bytes,
             gone: AtomicBool::new(false),
+            lock: self.lock.clone(),
         })
     }
 }
 
-fn read(first: u64, last: u64, folder: &Path) -> Result<Part, String> {
+fn read(first: u64, last: u64, folder: &Path, lock: &Lock) -> Result<Part, String> {
     let page = fs::read(folder.join("part.json")).map_err(|e| e.to_string())?;
     let mut bytes = page.len() as u64;
     let page: Page = serde_json::from_slice(&page).map_err(|e| e.to_string())?;
@@ -320,6 +338,7 @@ fn read(first: u64, last: u64, folder: &Path) -> Result<Part, String> {
         folder: folder.to_path_buf(),
         bytes,
         gone: AtomicBool::new(false),
+        lock: lock.clone(),
     };
     for s in &page.tables {
         s.table.check()?;
