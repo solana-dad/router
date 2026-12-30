@@ -10,7 +10,8 @@
 //! puts in the
 //! hole it made ([`GapCause::Overflow`]), before the first event it takes
 //! again: from below the lowest slot it dropped a write of (an account, a
-//! transaction, or a slot processed: what comes at the stream's tip) to
+//! transaction, or a slot processed: what comes at the stream's tip, an
+//! account as it was when the session began left out) to
 //! the slot of that event, and never below the slot after the highest it
 //! dropped a write of: the first event taken again may be an older slot's
 //! news, a slot confirmed or finalized slots after its writes. A
@@ -92,15 +93,13 @@ struct Cut {
 }
 
 impl Cut {
-    fn dropped(self, e: &Event) -> Cut {
-        match tip_of(e) {
-            Some(s) => Cut {
-                lost: Some(
-                    self.lost
-                        .map_or((s, s), |(low, high)| (low.min(s), high.max(s))),
-                ),
-            },
-            None => self,
+    /// The writes of `low..=high` dropped.
+    fn with(self, low: u64, high: u64) -> Cut {
+        Cut {
+            lost: Some(
+                self.lost
+                    .map_or((low, high), |(l, h)| (l.min(low), h.max(high))),
+            ),
         }
     }
 }
@@ -114,6 +113,9 @@ pub(crate) struct Lane<T> {
     /// Since when it answered full, with nothing taken since.
     full_since: Option<Instant>,
     cut: Option<Cut>,
+    /// The highest slot of the accounts a session began with that a cut
+    /// dropped, until the next event at the stream's tip.
+    began: Option<u64>,
 }
 
 /// **A lane between threads**: a lock, and the bell it rings.
@@ -134,6 +136,7 @@ impl<T> Shared<T> {
                 closed: false,
                 full_since: None,
                 cut: None,
+                began: None,
             }),
             bell: Mutex::new(bell),
             cut: AtomicU64::new(0),
@@ -326,8 +329,36 @@ pub(crate) fn tip_of(e: &Event) -> Option<u64> {
 
 impl Sink for QueueSink {
     fn push(&mut self, e: Event) -> Pushed {
+        self.give(e, false)
+    }
+
+    fn push_startup(&mut self, e: Event) -> Pushed {
+        self.give(e, true)
+    }
+}
+
+impl<T> Lane<T> {
+    /// `e` dropped by `cut`. An account as it was when the session began
+    /// (`startup`) begins no hole: what the store holds of it is as new, or
+    /// in the hole said as the session's first event at the tip comes. Only
+    /// where it was written at that event's slot or later is it in none.
+    fn dropped(&mut self, cut: Cut, e: &Event, startup: bool) {
+        self.cut = Some(match tip_of(e) {
+            Some(s) if startup => {
+                self.began = self.began.max(Some(s));
+                cut
+            }
+            Some(s) => cut.with(s, self.began.take().map_or(s, |b| b.max(s))),
+            None => cut,
+        });
+    }
+}
+
+impl QueueSink {
+    fn give(&mut self, e: Event, startup: bool) -> Pushed {
         let bytes = bytes_of(&e);
         let slot = slot_of(&e);
+        let mut hole = Cut { lost: None };
         let mut lane = self.shared.lane();
         if let Some(cut) = lane.cut {
             // A slot said dead goes in as a session's end does: what the
@@ -336,23 +367,15 @@ impl Sink for QueueSink {
             match slot.filter(|_| !dead) {
                 // Still over half its bound: dropped.
                 Some(_) if lane.bytes > self.bound / 2 => {
-                    lane.cut = Some(cut.dropped(&e));
+                    lane.dropped(cut, &e, startup);
                     drop(lane);
                     self.shared.cut.fetch_add(1, Ordering::Relaxed);
                     return Pushed::Taken;
                 }
                 // Room again: the hole it made, then the event.
-                Some(s) => {
+                Some(_) => {
                     lane.cut = None;
-                    if let Some((low, high)) = cut.lost {
-                        let gap = Event::Gap(Gap {
-                            last: low.saturating_sub(1),
-                            resume: s.max(high.saturating_add(1)),
-                            cause: GapCause::Overflow,
-                        });
-                        lane.items.push_back((gap, 128));
-                        lane.bytes += 128;
-                    }
+                    hole = cut;
                 }
                 // A session's opening or end, a hole the feed says, a slot
                 // said dead: in.
@@ -366,12 +389,26 @@ impl Sink for QueueSink {
             }
             // Full for as long as it may be: the cut begins with this one.
             lane.full_since = None;
-            lane.cut = Some(Cut { lost: None }.dropped(&e));
+            lane.dropped(Cut { lost: None }, &e, startup);
             drop(lane);
             self.shared.cut.fetch_add(1, Ordering::Relaxed);
             return Pushed::Taken;
         }
         lane.full_since = None;
+        if let Some(s) = tip_of(&e).filter(|_| !startup) {
+            if let Some(began) = lane.began.take().filter(|began| *began >= s) {
+                hole = hole.with(s, began);
+            }
+        }
+        if let (Some((low, high)), Some(s)) = (hole.lost, slot) {
+            let gap = Event::Gap(Gap {
+                last: low.saturating_sub(1),
+                resume: s.max(high.saturating_add(1)),
+                cause: GapCause::Overflow,
+            });
+            lane.items.push_back((gap, 128));
+            lane.bytes += 128;
+        }
         lane.items.push_back((e, bytes));
         lane.bytes += bytes;
         drop(lane);
@@ -522,5 +559,93 @@ mod tests {
             })
         );
         assert_eq!(rest[2], finalized(979));
+    }
+
+    /// The queue filled, cut with `dropped` (each whether the session began
+    /// with it), and with room again: what is taken once `then` came.
+    fn cut_of(held: [u64; 3], dropped: &[(u64, bool)], then: u64) -> Vec<Event> {
+        let (queue, mut sink) = queue(600);
+        for slot in held {
+            assert_eq!(sink.push(account(1, slot)), Pushed::Taken);
+        }
+        let mut give = |(slot, startup)| {
+            if startup {
+                sink.push_startup(account(2, slot))
+            } else {
+                sink.push(account(2, slot))
+            }
+        };
+        assert!(matches!(give(dropped[0]), Pushed::Full(_)));
+        std::thread::sleep(CUT_AFTER + Duration::from_millis(50));
+        for d in dropped {
+            assert_eq!(give(*d), Pushed::Taken);
+        }
+        assert_eq!(queue.cut(), dropped.len() as u64);
+        assert!(queue.lanes[0].take().is_ok());
+        assert!(queue.lanes[0].take().is_ok());
+        assert_eq!(give((then, false)), Pushed::Taken);
+        taken(&queue)
+            .into_iter()
+            .filter(|e| matches!(e, Event::Gap(_)))
+            .collect()
+    }
+
+    fn overflow(last: u64, resume: u64) -> Vec<Event> {
+        vec![Event::Gap(Gap {
+            last,
+            resume,
+            cause: GapCause::Overflow,
+        })]
+    }
+
+    /// **An account a session began with begins no hole** (red: the hole was
+    /// said from 799, and everything held read again): it runs from the
+    /// lowest live write dropped, and there is none where none was.
+    #[test]
+    fn an_account_a_session_began_with_begins_no_hole() {
+        assert_eq!(
+            cut_of(
+                [5_000; 3],
+                &[(5_001, false), (800, true), (4_998, false)],
+                5_003
+            ),
+            overflow(4_997, 5_003)
+        );
+        assert_eq!(cut_of([5_000; 3], &[(800, true), (900, true)], 5_003), []);
+    }
+
+    /// **A state read once the session had begun is in the hole**: written at
+    /// the slot of the first live event or later, it may be all that is told
+    /// of that write.
+    #[test]
+    fn a_state_newer_than_the_first_live_event_is_in_the_hole() {
+        assert_eq!(
+            cut_of([700; 3], &[(800, true), (5_004, true)], 5_003),
+            overflow(5_002, 5_005)
+        );
+        assert_eq!(
+            cut_of([700; 3], &[(5_004, true), (5_003, false)], 5_010),
+            overflow(5_002, 5_010)
+        );
+    }
+
+    /// **A live write dropped is said however old it is**: the newest of its
+    /// account, it may come long after its slot.
+    #[test]
+    fn a_live_write_dropped_is_said_however_late() {
+        assert_eq!(
+            cut_of([5_000; 3], &[(4_935, false)], 5_001),
+            overflow(4_934, 5_001)
+        );
+    }
+
+    /// **Slots a provider made up hide no hole**: two far past the tip leave
+    /// those dropped at the tip said.
+    #[test]
+    fn slots_made_up_hide_no_hole() {
+        assert_eq!(
+            cut_of([9_000_000, 9_000_000, 5_000], &[(5_001, false)], 5_002),
+            overflow(5_000, 5_002)
+        );
     }
 }

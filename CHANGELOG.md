@@ -141,6 +141,11 @@ follow [semantic versioning](https://semver.org/).
   never repaired by its blocks. Such an account now neither begins a session
   nor ends a hole. `AccountUpdate` has a field more, `startup`, and
   `Slots::write` takes it.
+- Nor do those accounts begin the hole of what a feed's full queue drops, or
+  of a session cut because the router took nothing: it was said from the
+  slot of the oldest, and everything held was read again. One written once
+  the session had begun is still in the hole. `Sink` has a method more,
+  `push_startup`, which a sink may leave as it is.
 
 ## 0.3.0 - 2026-12-27
 

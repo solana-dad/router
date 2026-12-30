@@ -675,6 +675,16 @@ pub(crate) struct FeedSink {
 
 impl Sink for FeedSink {
     fn push(&mut self, e: Event) -> Pushed {
+        self.give(e, false)
+    }
+
+    fn push_startup(&mut self, e: Event) -> Pushed {
+        self.give(e, true)
+    }
+}
+
+impl FeedSink {
+    fn give(&mut self, e: Event, startup: bool) -> Pushed {
         // Noted before the queue has it, which the writer may apply
         // before the push returns.
         if !self.refused {
@@ -688,7 +698,13 @@ impl Sink for FeedSink {
             }
         }
         // Only a feed pushes, one at a time: this lock is always free.
-        let pushed = lock(&self.queue).push(e);
+        let mut queue = lock(&self.queue);
+        let pushed = if startup {
+            queue.push_startup(e)
+        } else {
+            queue.push(e)
+        };
+        drop(queue);
         self.refused = matches!(pushed, Pushed::Full(_));
         pushed
     }

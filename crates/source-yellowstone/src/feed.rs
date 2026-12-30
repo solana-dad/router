@@ -15,7 +15,7 @@ use dad_venue::Address;
 use crate::net::{Connection, Endpoint, Next, Read, Status, Stream};
 use crate::request::{self, Fit};
 use crate::session::{news, Backoff, Clocks, Slots, Timing};
-use crate::update::Update;
+use crate::update::{AccountUpdate, Update};
 use crate::version::{self, GET_VERSION};
 
 /// The subscription's method.
@@ -221,6 +221,7 @@ impl Feed for Yellowstone {
             session: 0,
             ping: 0,
             awaited: None,
+            first_asked: 0,
             narrowed: false,
             refused: false,
             too_large: Vec::new(),
@@ -308,6 +309,8 @@ struct Driver {
     /// no update named its filter of accounts by key: the first that
     /// does says the provider applied it.
     awaited: Option<u64>,
+    /// The number of the subscription the session opened with.
+    first_asked: u64,
     keys_most: u32,
     owners_most: u32,
     narrowed: bool,
@@ -492,17 +495,28 @@ impl Driver {
 
     /// Pushes `e`, waiting while the router takes nothing, as long as the
     /// timing lets it.
-    async fn push(&mut self, mut e: Event) -> Result<(), Halt> {
+    async fn push(&mut self, e: Event) -> Result<(), Halt> {
+        self.give(e, false).await
+    }
+
+    /// Pushes `e`, an account as it was when the session began where
+    /// `startup` ([`Driver::is_past`]): not taken, it lowers no hole.
+    async fn give(&mut self, mut e: Event, startup: bool) -> Result<(), Halt> {
         let began = Instant::now();
         loop {
-            match self.sink.push(e) {
+            let pushed = if startup {
+                self.sink.push_startup(e)
+            } else {
+                self.sink.push(e)
+            };
+            match pushed {
                 Pushed::Taken => return Ok(()),
                 Pushed::Full(back) => {
                     if self.stop.is_stopped() {
                         return Err(Halt::Stopped);
                     }
                     if began.elapsed() >= self.timing.full {
-                        return Err(Halt::Cut(slot_of(&back)));
+                        return Err(Halt::Cut(slot_of(&back).filter(|_| !startup)));
                     }
                     e = back;
                     tokio::time::sleep(Duration::from_millis(1)).await;
@@ -544,6 +558,7 @@ impl Driver {
                     self.awaited = None;
                     self.want.answered(version);
                 }
+                let past = self.is_past(&a);
                 let mut w = a.write;
                 if self.abilities.write_order && a.write_version != 0 {
                     w.order = WriteOrder::new(self.session, a.write_version).unwrap_or_default();
@@ -551,7 +566,7 @@ impl Driver {
                 if let Some(gap) = self.slots.write(w.slot, a.startup) {
                     self.push(Event::Gap(gap)).await?;
                 }
-                self.push(Event::Account(w)).await
+                self.give(Event::Account(w), past).await
             }
             Update::Transaction(tx) => {
                 let slot = tx.slot;
@@ -584,6 +599,18 @@ impl Driver {
         }
     }
 
+    /// Whether losing `a` loses nothing the router would not read anyway:
+    /// an account as it was when the session began, at a slot before those
+    /// the session streams (what was written since is in the hole its first
+    /// slot ends), or of a key added since, which the light profile reads
+    /// from the node once the provider answered for it. The full profile
+    /// adds none to an open session: one that did, and did not read it, would
+    /// lose that write here with nothing said.
+    fn is_past(&self, a: &AccountUpdate) -> bool {
+        a.startup
+            && (self.slots.before(a.write.slot) || a.keys.is_some_and(|n| n > self.first_asked))
+    }
+
     /// Follows an opened session until it ends.
     async fn follow(
         &mut self,
@@ -592,6 +619,7 @@ impl Driver {
         mut asked: u64,
         mut keys: usize,
     ) -> Ending {
+        self.first_asked = asked;
         let t = self.timing;
         let mut clocks = Clocks::new(t, Instant::now());
         let mut reads: Vec<Read> = Vec::new();
@@ -664,7 +692,9 @@ impl Driver {
                             // lowest slot of it.
                             let rest = pieces
                                 .filter_map(|p| match p {
-                                    Read::Update(Update::Account(a)) => Some(a.write.slot),
+                                    Read::Update(Update::Account(a)) => {
+                                        (!self.is_past(&a)).then_some(a.write.slot)
+                                    }
                                     Read::Update(Update::Transaction(tx)) => Some(tx.slot),
                                     _ => None,
                                 })

@@ -22,6 +22,14 @@ pub enum Pushed {
 /// that runs it.
 pub trait Sink: Send {
     fn push(&mut self, e: Event) -> Pushed;
+
+    /// **Pushes an account as it was when the session began**: its last
+    /// write, at the slot it was written at, however old. Where the sink
+    /// drops it nothing written since is lost, and no hole begins there. A
+    /// sink that makes no difference takes it for any other write.
+    fn push_startup(&mut self, e: Event) -> Pushed {
+        self.push(e)
+    }
 }
 
 /// A stream of what the chain writes.
