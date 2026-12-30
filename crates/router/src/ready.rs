@@ -18,7 +18,7 @@
 //! | Code | Red while |
 //! |---|---|
 //! | `store_cold` | no account the feed pushed was applied since the start (a read from the node, or a snapshot's record, does not count) |
-//! | `store_unread` | what the store held at the start (a snapshot's records) is not read again yet: the repair of the first hole is not done; or, later on, holes kept nearly every pool behind the gate, with no read that lifts it, for [`BLOCKED`] |
+//! | `store_unread` | what the store held at the start (a snapshot's records) is not read again yet: the repair of the first hole is not done; or, later on and for [`BLOCKED`], holes kept nearly every pool behind the gate, with no read that lifts it, or a repair that reads everything again kept most of them there |
 //! | `memory_cap_too_small` | the store forgets what was written or used less than [`CUTOFF_LEAST`] slots ago ([`dad_store::Store::cutoff`]) |
 //! | `cannot_admit:<part>` | a part of the ledger counted a refusal (a module's tap included) |
 //! | `internal` | a task of the router, or work it gave a blocking thread, panicked; or the verdict is stale |
@@ -79,11 +79,15 @@ pub const WARMING: usize = 4_096;
 /// within 10 s at 400 ms a slot, and its slot is known within
 /// `LATE_ASK`, 2 s. Past those 12 s it is
 /// not one hole being repaired; three more are for a busy machine.
+///
+/// Nor is a repair that reads everything again red sooner: where little is
+/// held it is done by then.
 pub const BLOCKED: Duration = Duration::from_secs(15);
 
 /// **The router serves while one pool in this many is not behind the
 /// gate.** Red refuses every quote, those of the pools served too, so it is
-/// said only where there are next to none.
+/// said only where there are next to none; or, while everything is read
+/// again, where most are not.
 pub const SERVED_ONE_IN: u32 = 20;
 
 /// The most pools one verdict looks at for that, spread over all of them.
@@ -244,9 +248,11 @@ enum Seen {
     /// No hole is being repaired, or enough pools are served.
     Served,
     /// Nearly every pool is behind the gate, and a request that reads one
-    /// lifts it: the node is past the hole's end.
+    /// lifts it: the node is past the hole's end, and the repair reads what
+    /// the hole's blocks wrote, soon done.
     Readable,
-    /// Nearly every pool is behind the gate, and no read lifts it.
+    /// Nearly every pool is behind the gate, and no read lifts it; or most
+    /// are, and the repair reads everything again.
     Blocked,
 }
 
@@ -268,12 +274,13 @@ impl Gate {
     /// up to `least`, and any other takes as much off, so that a moment
     /// between two holes does not start it again, nor do holes repaired in
     /// less time than lies between them ever add up. Red ends at once
-    /// where pools are served; where they could be read and none is yet,
-    /// once all of it is taken off, so that it does not come and go with
-    /// each hole.
+    /// where pools are served, and is then as far off as at first; where
+    /// they could be read and none is yet, once all of it is taken off, so
+    /// that it does not come and go with each hole.
     fn look(&mut self, seen: Seen, since: Duration, least: Duration) -> bool {
         self.owed = match seen {
             Seen::Blocked => self.owed.saturating_add(since).min(least),
+            Seen::Served if self.red => Duration::ZERO,
             _ => self.owed.saturating_sub(since),
         };
         self.red =
@@ -287,14 +294,25 @@ impl Gate {
 /// said so of its slot, or answered the repair past it since the last look
 /// (`read`). The pools are looked at only where that can turn the verdict:
 /// no read lifts the gate, or time is `owed`.
-fn seen(ctx: &Ctx, read: bool, owed: bool) -> (Seen, (u32, u32)) {
+///
+/// **While everything held is read again (`rereading`) a request's own reads
+/// are not counted on**: they bring [`crate::profile::REREAD_POOLS`] pools
+/// each, twice, and a request whose search meets more is refused, as nearly
+/// all are that go through a coin many pools trade. Such a repair lasts
+/// minutes where much is held. There a router serves where half of its
+/// pools are.
+fn seen(ctx: &Ctx, read: bool, rereading: bool, owed: bool) -> (Seen, (u32, u32)) {
     let c = ctx.store.coverage();
-    let readable = read || ctx.tasks.chain.node_slot() >= c.covered_since;
+    let readable = !rereading && (read || ctx.tasks.chain.node_slot() >= c.covered_since);
     if !c.repairing() || (readable && !owed) {
         return (Seen::Served, (0, 0));
     }
     let (gated, looked) = ctx.index.behind_the_gate(LOOKED);
-    let seen = match (nearly_all(gated, looked), readable) {
+    let behind = match rereading {
+        true => most(gated, looked),
+        false => nearly_all(gated, looked),
+    };
+    let seen = match (behind, readable) {
         (false, _) => Seen::Served,
         (true, true) => Seen::Readable,
         (true, false) => Seen::Blocked,
@@ -307,6 +325,11 @@ fn nearly_all(gated: u32, looked: u32) -> bool {
     looked > 0 && looked.saturating_sub(gated).saturating_mul(SERVED_ONE_IN) < looked
 }
 
+/// Whether more than half of `looked` are `gated`.
+fn most(gated: u32, looked: u32) -> bool {
+    looked.saturating_sub(gated) < gated
+}
+
 /// **`store_unread` of a router that served before**: the gate refused
 /// nearly every quote for [`BLOCKED`], and pools are not served since.
 fn kept_behind(ctx: &Ctx) -> Option<Said<Code>> {
@@ -315,15 +338,15 @@ fn kept_behind(ctx: &Ctx) -> Option<Said<Code>> {
         .gate
         .lock()
         .unwrap_or_else(PoisonError::into_inner);
-    let reads = ctx.repairs.report().reads;
-    let read = std::mem::replace(&mut gate.reads, reads) != reads;
+    let report = ctx.repairs.report();
+    let read = std::mem::replace(&mut gate.reads, report.reads) != report.reads;
     let now = Instant::now();
     // A task that waited long looked at nothing meanwhile.
     let since = (gate.looked.replace(now))
         .map_or(Duration::ZERO, |last| now.duration_since(last))
         .min(ctx.ready.every.saturating_mul(2));
     let owed = !gate.owed.is_zero();
-    let (seen, (gated, looked)) = seen(ctx, read, owed);
+    let (seen, (gated, looked)) = seen(ctx, read, report.rereading, owed);
     let red = gate.look(seen, since, ctx.times.blocked);
     red.then(|| {
         said(
@@ -633,8 +656,8 @@ mod tests {
     use dad_store::Coverage;
 
     use super::{
-        held_at_start_unread, near_bounds, nearly_all, standing, too_small, Gate, Seen, BLOCKED,
-        EVERY, FULL_BY_DESIGN, LATE, STALE,
+        held_at_start_unread, most, near_bounds, nearly_all, standing, too_small, Gate, Seen,
+        BLOCKED, EVERY, FULL_BY_DESIGN, LATE, STALE,
     };
 
     /// **The time a gate refuses nearly every quote, both ways at its
@@ -659,6 +682,10 @@ mod tests {
         assert!((1..60).all(|_| look(&mut gate, Readable)));
         assert!(!look(&mut gate, Readable));
         assert!(!look(&mut gate, Blocked), "it starts again");
+        let mut gate = red();
+        assert!(!look(&mut gate, Served));
+        assert!((1..60).all(|_| !look(&mut gate, Blocked)), "and here");
+        assert!(look(&mut gate, Blocked));
 
         let of_three = |blocked: u32| {
             let mut gate = Gate::default();
@@ -687,6 +714,15 @@ mod tests {
         assert!(!nearly_all(0, 0));
         assert!(!nearly_all(1, 1_000));
         assert!(nearly_all(1, 1));
+    }
+
+    /// While everything is read again, half of the pools served is enough.
+    #[test]
+    fn half_the_pools_served_is_a_router_that_serves_while_it_rereads() {
+        assert!(!most(512, 1_024));
+        assert!(most(513, 1_024));
+        assert!(!most(0, 0));
+        assert!(most(1, 1));
     }
 
     /// **`bound_near` only where the bound is a limit**: a fixed part that
