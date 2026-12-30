@@ -46,6 +46,30 @@ follow [semantic versioning](https://semver.org/).
   ticket, as they answer its build. They answered with a new id of the
   request's own, which the log's `request` line still has ([building a
   route](docs/build.md#the-quoteid-of-the-two-declines)).
+- A hole in the feed no longer leaves a sound venue out of routes, nor has a
+  request told `no_route` for what the hole hid. A request that has a route
+  is answered as before ([how it works](docs/how-it-works.md)).
+  - Writes lost in the slot a hole ends at are read again too, and what the
+    node answers at that slot, which it may be running still, is read again
+    at a later one. Such a state was taken for whole until it was next
+    written, a sound module judged on it, and its venue held out.
+  - A trade whose state a hole told after it may have left short is not
+    judged.
+  - A venue red only for trades judged on such a state, before the feed said
+    the hole, comes back on probation at the first trade that shows its
+    module right on a whole state, with no restart. The end of the repair
+    does not bring it back, nor do refused requests. With no trade judged for
+    150 slots after the repair it is a red as any. A bar passed on a whole
+    state is one too, during a repair as at any other time, and so is one on
+    a state whose every account was written past a hole told later.
+  - While such a venue is out, a request that finds no route without it, and
+    would have a candidate with it, is refused 422 `stale` in place of 404
+    `no_route` or 422 `filtered_out`.
+  - While a hole is repaired, "no route" is no longer said on a pool the
+    request's coins derive that was read not on chain before the hole. The
+    request reads it, and is answered with it, or refused 422 `stale` where
+    it cannot be read. A quote from memory and a stream read nothing and say
+    `stale`. A pool at an address no venue derives is found as before.
 - A coin the router found no pool of is looked for again once a hole in the
   feed is repaired, at most once a minute. A pool made in the hole at an
   address no venue derives is read by no repair, and the coin was answered

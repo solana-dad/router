@@ -693,7 +693,9 @@ fn a_pool_a_hole_may_have_moved_is_not_tried() {
         units: Some(1),
     };
     let tries = || block_on(async { tried(&router.ctx, &swap, 1).await.expect("it answers") });
-    assert!(within(60, || is(Status::Trades)));
+    // The start is a hole of its own: its repair done, the pool trades.
+    let repaired = || !router.store().coverage().repairing();
+    assert!(within(60, || repaired() && is(Status::Trades)));
     hands.node.runs(ran(None));
     assert_eq!(tries(), Did::Ran);
 
@@ -710,7 +712,8 @@ fn a_pool_a_hole_may_have_moved_is_not_tried() {
     assert_eq!(tries(), Did::Unfit);
 
     hands.node.not_reached(&[]);
-    assert!(within(60, || is(Status::Trades)), "read again");
+    let again = within(60, || repaired() && is(Status::Trades));
+    assert!(again, "read again");
     hands.node.runs(ran(None));
     assert_eq!(tries(), Did::Ran);
     router.stop();

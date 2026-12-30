@@ -48,7 +48,8 @@
 
 use std::sync::Arc;
 
-use dad_search::market::{Looked, Market, Status};
+use dad_search::market::{Looked, Market, Status, VenueIx};
+use dad_search::route::VenueSet;
 use dad_store::Got;
 use dad_venue::{Address, Candidate, Refusal, Role};
 
@@ -206,6 +207,35 @@ impl Index {
         }
         second.clear();
         look.second = second;
+    }
+
+    /// **The pools of `coin` a hole in the feed may have made**, into
+    /// `out`: those it derives on `venues`, and those a curve of it
+    /// migrates into, read not on chain at a slot the store does not verify
+    /// now ([`dad_store::Store::unverified`]), or let go by it. They are in
+    /// no list, so no search meets them, and the coin says it was looked
+    /// for in full, as it was before the hole. None while the gate is down
+    /// ([`Index::gate_up`]), nor of a coin no request looked at, which says
+    /// so itself.
+    pub fn unproven(&self, coin: &Address, venues: VenueSet, out: &mut Vec<Address>) {
+        if !self.gate_up() {
+            return;
+        }
+        let Some(memo) = self.derived.get(coin) else {
+            return;
+        };
+        let store = &*self.reads.store;
+        let successors = memo.successors.as_deref().unwrap_or_default();
+        for cand in memo.cands.iter().chain(successors) {
+            let unproven = match store.get(&cand.pool) {
+                Got::Absent(slot) => store.unverified(slot),
+                Got::NotHeld => true,
+                Got::Present(..) => false,
+            };
+            if unproven && venues.has(VenueIx(cand.place)) && !out.contains(&cand.pool) {
+                out.push(cand.pool);
+            }
+        }
     }
 
     /// Looks at the pools `coin` derives; where `first`, notes the coins

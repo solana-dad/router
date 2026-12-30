@@ -34,7 +34,7 @@ use dad_search::market::{Edges, Market, Pinned};
 use dad_selfcheck::accuracy::{self, Abstain, CallSeen, Fill, Judged, Provided, SwapCalls};
 use dad_selfcheck::bars::{model_breach, Axis, Breach, FLOOR_UNITS};
 use dad_selfcheck::ledger::{Authored, LegRecord};
-use dad_selfcheck::verdict::{Measured, Verdicts, Wire};
+use dad_selfcheck::verdict::{Measured, Verdict, Verdicts, Wire};
 use dad_source::TxSeen;
 use dad_store::{Got, Store};
 use dad_token::address::{TOKEN_2022_PROGRAM, TOKEN_PROGRAM};
@@ -216,6 +216,10 @@ pub(crate) struct Accuracy {
     pub breaches: AtomicU64,
     /// The venues red and held out of routes now, a bit each by place.
     pub held_out: [AtomicU64; 4],
+    /// Those of them red for a hole in the feed alone.
+    pub for_a_hole: [AtomicU64; 4],
+    /// What turned each venue that is not clear red, by place.
+    pub reds: Mutex<BTreeMap<usize, Red>>,
     pub stop_on_red: bool,
     /// What each venue's module says of its program's swaps, by place.
     pub calls: Vec<SwapCalls>,
@@ -385,6 +389,20 @@ impl Marks {
     }
 }
 
+/// The venues of `words`, a bit each by place.
+fn set_of(words: &[AtomicU64; 4]) -> dad_search::route::VenueSet {
+    let mut set = dad_search::route::VenueSet::NONE;
+    for (word, bits) in words.iter().enumerate() {
+        let mut bits = bits.load(Ordering::Relaxed);
+        while bits != 0 {
+            let at = bits.trailing_zeros();
+            bits &= bits - 1;
+            set = set.with(dad_search::market::VenueIx((word * 64) as u16 + at as u16));
+        }
+    }
+    set
+}
+
 /// What one pool of a job came to.
 pub(crate) struct Looked {
     pub place: usize,
@@ -393,6 +411,9 @@ pub(crate) struct Looked {
     pub pool: Address,
     pub slot: u64,
     pub signature: Sig,
+    /// What a hole in the feed told since may have lost of the state before;
+    /// `None` where there is none.
+    pub found: Option<Found>,
     /// The model's axis: judged, not judged and why, or not a pool whose
     /// state before is kept.
     pub model: Option<Result<Judged, Abstain>>,
@@ -405,33 +426,146 @@ pub(crate) struct Looked {
     pub trade: Option<Trade>,
 }
 
+/// **The slots after a hole's repair in which a venue red for it is still
+/// expected to trade**: none judged in them, nothing is to show it right, and
+/// it is let back as any red venue nobody trades.
+pub(crate) const QUIET: u64 = 150;
+
+/// The most bars passed kept of a venue: past them its red is the module's.
+const PASSED_KEPT: usize = 64;
+
+/// **What turned a venue red**, since it was last clear.
+#[derive(Debug, Default)]
+pub(crate) struct Red {
+    passed: Vec<Passed>,
+    /// Whether one was passed with no doubt of the state before.
+    sure: bool,
+    /// The head when it was found red for a hole, or at the last look with a
+    /// hole being repaired.
+    since: Option<u64>,
+}
+
+/// **What says whether a state before is whole** once a hole is told: how
+/// many had been when it was read ([`Before::holes`]), and the slot its
+/// account written longest ago is of ([`Before::oldest`]). The trade's own
+/// slot does not: a state written past a hole lacks none of it.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Found {
+    holes: u64,
+    oldest: u64,
+}
+
+impl Found {
+    fn of(before: &Before) -> Found {
+        Found {
+            holes: before.holes(),
+            oldest: before.oldest(),
+        }
+    }
+
+    /// Whether a hole told since may have lost a write of it before a trade
+    /// of `slot`; `None` where that is not known any more.
+    fn lost(self, store: &Store, slot: u64) -> Option<bool> {
+        store.lost_since(self.holes, self.oldest, slot)
+    }
+}
+
+/// A bar passed at a fill of `slot`, on the state `found`.
+#[derive(Debug)]
+struct Passed {
+    slot: u64,
+    found: Found,
+    /// Whether a hole told since may have lost a write of the state.
+    lost: bool,
+}
+
 impl Accuracy {
     /// The venues held out of routes for their fills.
     pub fn held_out(&self) -> dad_search::route::VenueSet {
-        let mut set = dad_search::route::VenueSet::NONE;
-        for (word, bits) in self.held_out.iter().enumerate() {
-            let mut bits = bits.load(Ordering::Relaxed);
-            while bits != 0 {
-                let at = bits.trailing_zeros();
-                bits &= bits - 1;
-                set = set.with(dad_search::market::VenueIx((word * 64) as u16 + at as u16));
-            }
-        }
-        set
+        set_of(&self.held_out)
     }
 
-    /// The set held out, as the verdicts now say.
+    /// Those of them held out for a hole in the feed alone.
+    pub fn held_for_a_hole(&self) -> dad_search::route::VenueSet {
+        set_of(&self.for_a_hole)
+    }
+
+    /// The sets held out, as the verdicts now say.
     pub fn hold(&self, verdicts: &Verdicts) {
-        let mut bits = [0u64; 4];
-        if self.stop_on_red {
-            for (place, _) in verdicts.red() {
-                if place < 256 {
-                    bits[place / 64] |= 1 << (place % 64);
-                }
+        let bits = |places: &mut dyn Iterator<Item = usize>| {
+            let mut bits = [0u64; 4];
+            for place in places.filter(|place| self.stop_on_red && *place < 256) {
+                bits[place / 64] |= 1 << (place % 64);
             }
+            bits
+        };
+        let red = verdicts.red();
+        let red = bits(&mut red.iter().map(|(place, _)| *place));
+        let of_a_hole = bits(&mut verdicts.of_a_hole());
+        for (word, (red, of_a_hole)) in red.iter().zip(of_a_hole).enumerate() {
+            self.held_out[word].store(*red, Ordering::Relaxed);
+            self.for_a_hole[word].store(of_a_hole, Ordering::Relaxed);
         }
-        for (word, b) in bits.iter().enumerate() {
-            self.held_out[word].store(*b, Ordering::Relaxed);
+    }
+
+    /// **The feed's holes, looked at again**: which red venues are red for
+    /// one alone, and which of those nobody has traded since.
+    pub fn holes(&self, ctx: &Ctx) {
+        if !lock(&self.reds).is_empty() {
+            let mut verdicts = lock(&self.verdicts);
+            self.doubt(ctx, &mut verdicts);
+            self.hold(&verdicts);
+        }
+    }
+
+    /// **Tells the verdicts which reds are a hole's**: every bar passed was
+    /// at a fill a hole told since may have lost a write before. The hole is
+    /// told once the feed resumes: a fill looked at after it is not judged on
+    /// such a state ([`whole`]). [`QUIET`] slots after the repair with none
+    /// judged, the red is as any.
+    fn doubt(&self, ctx: &Ctx, verdicts: &mut Verdicts) {
+        let (store, told) = (&*ctx.store, ctx.store.holes_told());
+        let (head, repairing) = (store.head(), store.coverage().repairing());
+        lock(&self.reds).retain(|&place, red| {
+            for p in red.passed.iter_mut().filter(|p| !p.lost) {
+                p.lost = p.found.lost(store, p.slot) == Some(true);
+                p.found.holes = told;
+            }
+            if matches!(verdicts.verdict(place), Verdict::Green | Verdict::NoData) {
+                return false;
+            }
+            let of_a_hole = !red.sure && red.passed.iter().all(|p| p.lost);
+            verdicts.doubted(place, of_a_hole);
+            if !of_a_hole || matches!(verdicts.verdict(place), Verdict::Probation(_)) {
+                red.since = None;
+                return true;
+            }
+            let since = red.since.get_or_insert(head);
+            if repairing {
+                *since = head;
+            }
+            let quiet = head.saturating_sub(*since) > QUIET;
+            if quiet {
+                verdicts.doubted(place, false);
+            }
+            !quiet
+        });
+    }
+
+    /// A bar passed by `looked` is noted: sure, where it is not one of the
+    /// model on a state before.
+    fn passed(&self, looked: &Looked, breaches: &[Breach]) {
+        for b in breaches.iter().filter(|b| b.axis != Axis::Drift) {
+            let mut reds = lock(&self.reds);
+            let red = reds.entry(looked.place).or_default();
+            match looked.found.filter(|_| b.axis == Axis::Model) {
+                Some(found) if red.passed.len() < PASSED_KEPT => red.passed.push(Passed {
+                    slot: looked.slot,
+                    found,
+                    lost: false,
+                }),
+                _ => red.sure = true,
+            }
         }
     }
 
@@ -476,7 +610,9 @@ impl Accuracy {
             let mut verdicts = lock(&self.verdicts);
             if !looked.measured.is_empty() {
                 breaches = verdicts.observe(place, &looked.measured);
+                self.passed(looked, &breaches);
             }
+            self.doubt(ctx, &mut verdicts);
             self.hold(&verdicts);
         }
         self.breaches
@@ -712,6 +848,15 @@ fn followed(before: Before, following: Option<&Following>) -> Result<Before, Abs
     }
 }
 
+/// **The state before, where no hole told since the trade came may have lost
+/// a write of it**: at the trade's boundary the feed had not said it.
+fn whole(ctx: &Ctx, before: Before, slot: u64) -> Result<Before, Abstain> {
+    match Found::of(&before).lost(&ctx.store, slot) {
+        Some(false) => Ok(before),
+        _ => Err(Abstain::Before(NoBefore::OtherWriter.label())),
+    }
+}
+
 /// **The model's axis on `fill`** at `slot`: the module's quote on the
 /// state the transaction found, where both are of the chain the cluster
 /// kept ([`Marks::kept`]). A module that panics on the state is counted
@@ -796,7 +941,9 @@ pub(crate) fn look_tx(
         let before = kept.then(|| {
             before_shown(ctx, acc, &panicked, place, &pool, tx, signature)
                 .and_then(|before| followed(before, following))
+                .and_then(|before| whole(ctx, before, tx.slot))
         });
+        let found = (before.as_ref()).and_then(|b| Some(Found::of(b.as_ref().ok()?)));
         let pair = match &before {
             Some(Ok(b)) => guarded(&panicked, || {
                 let pair = b.pool().pair();
@@ -879,6 +1026,7 @@ pub(crate) fn look_tx(
                 pool,
                 slot: tx.slot,
                 signature: Sig::Tx(tx.signature),
+                found,
                 model: Some(Err(Abstain::Panicked)),
                 source: None,
                 measured: Measured::default(),
@@ -897,6 +1045,7 @@ pub(crate) fn look_tx(
             pool,
             slot: tx.slot,
             signature: Sig::Tx(tx.signature),
+            found,
             model,
             source: fills.first().map(|f| f.source.label()),
             measured,
@@ -1135,7 +1284,9 @@ pub(crate) fn look_provided(
             });
     let before = before
         .map_err(|why| Abstain::Before(why.label()))
-        .and_then(|before| followed(before, following));
+        .and_then(|before| followed(before, following))
+        .and_then(|before| whole(ctx, before, p.slot));
+    let found = before.as_ref().ok().map(Found::of);
     let model = before.and_then(|before| {
         if p.legs_on_pool > 1 {
             Err(Abstain::Twice)
@@ -1148,6 +1299,7 @@ pub(crate) fn look_provided(
         pool: p.fill.pool,
         slot: p.slot,
         signature: Sig::Prefix(p.signature),
+        found,
         measured: Measured {
             model: model.ok().map(|j| j.compared()),
             ..Measured::default()

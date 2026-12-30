@@ -421,7 +421,7 @@ pub(crate) async fn look(ctx: &Arc<Ctx>) -> Looked {
                 // is absent below the end of the last hole, whatever the
                 // slot it was asked at; that end as it is now, past the
                 // read, so a hole and its repair done meanwhile count.
-                let covered = store.coverage().covered_since;
+                let covered = store.coverage().read_from();
                 for (read, ask) in reads.into_iter().zip(&reading) {
                     if read.account.is_none() && read.slot < ask.slot.max(covered) {
                         stale.push(*ask);
