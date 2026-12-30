@@ -77,6 +77,10 @@ follow [semantic versioning](https://semver.org/).
   the head is two slots past it is now counted `late` in
   `dad_router_selfcheck_fills_total`; `dad_selfcheck::accuracy::Abstain` has
   a variant more, `Late`.
+- A venue red for a trade its module got wrong is no longer let back because
+  a hole told later could have lost a write of an old account. The repair
+  reads that account again: where it is as it was when the trade was judged,
+  the hole lost nothing of it, and the red is the module's.
 - `venues/rise` names the build its program runs since slot 487,404,258
   (`8b8cec14…`), beside the one before it. Both trade alike. The module
   declares the program at the length its account now has, 1,405,517 bytes,

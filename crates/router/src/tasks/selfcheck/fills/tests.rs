@@ -1638,37 +1638,85 @@ fn a_fill_short_on_a_state_written_past_a_hole_told_late_is_red() {
     router.stop();
 }
 
-/// **One account of the state written before the hole is enough**: the same
-/// fill, short, and the same hole told late, on a pool whose accounts were
-/// all last written before it, or its own account alone, its vaults past it.
-/// What the hole lost may be a write of that account: the red is the hole's,
-/// and a trade that shows the module right on a whole state lifts it.
+/// The pool of the slot 24, its vaults written again at 32 and a fill at 33
+/// past the bar, then the hole told that ended at 31: `lost`, the pool's fee
+/// moved in it, else the fill was short. Red, and `stale` until it is
+/// repaired.
+fn red_on_an_older_account(lost: bool) -> (Router, Arc<Node>, VaultsSpec) {
+    let mut spec = spec(30);
+    let (router, node) = router_and_node(kit(), &spec, &Chain::new(), Extras::default(), |_| {});
+    warm(&router, &mut spec);
+    node.fail(true);
+    trade_moving_fee(&router, &mut spec, 1, 24, 31);
+    if lost {
+        spec = spec.fee(60);
+    }
+    let short = u64::from(!lost);
+    trade(&router, &mut spec, 2, 32, 50_000_000, |q| q, true);
+    trade(
+        &router,
+        &mut spec,
+        3,
+        33,
+        50_000_000,
+        |q| q - short * (q / 100),
+        true,
+    );
+    slots(&router, 24, 36);
+    turns(&router, "red");
+    announced(&router, 31, 31);
+    assert!(wait(&router, |r| told_of(r, ALL) == "stale"));
+    (router, node, spec)
+}
+
+/// **One account of the state written before the hole is enough for the
+/// doubt, and its repair ends it**: the pool's own account is older than the
+/// hole, its vaults are not. Where the hole lost a write of it the red is the
+/// hole's, and a trade that shows the module right lifts it. Where the
+/// account is read again as it was, nothing was lost: the red is the
+/// module's, and trades it gets right bring nothing back.
 ///
-/// Red (the newest account's slot looked at): `filtered_out`.
+/// Red (the account's slot alone looked at): on probation both ways.
 #[test]
-fn a_fill_short_on_a_state_with_an_account_older_than_a_hole_is_the_holes() {
-    for vaults_since in [false, true] {
-        let mut spec = spec(30);
-        let (router, node) =
-            router_and_node(kit(), &spec, &Chain::new(), Extras::default(), |_| {});
-        warm(&router, &mut spec);
-        node.fail(true);
-        trade_moving_fee(&router, &mut spec, 1, 24, 31);
-        if vaults_since {
-            trade(&router, &mut spec, 2, 32, 50_000_000, |q| q, true);
-        }
-        trade(&router, &mut spec, 3, 33, 50_000_000, |q| q - q / 100, true);
-        slots(&router, 24, 36);
-        turns(&router, "red");
-        announced(&router, 31, 31);
-        assert!(wait(&router, |r| told_of(r, ALL) == "stale"));
+fn an_account_older_than_a_hole_is_doubted_until_it_is_read_again() {
+    for lost in [true, false] {
+        let (router, node, mut spec) = red_on_an_older_account(lost);
         repaired(&router, &node, &spec, 38);
-        trade(&router, &mut spec, 4, 40, 50_000_000, |q| q, true);
-        trade(&router, &mut spec, 5, 41, 50_000_000, |q| q, true);
+        let word = if lost { "stale" } else { "filtered_out" };
+        assert!(wait(&router, |r| told_of(r, ALL) == word), "{word}");
+        let exact = counted(&router, "exact");
+        for (n, slot) in [(4, 40), (5, 41), (6, 42)] {
+            trade(&router, &mut spec, n, slot, 50_000_000, |q| q, true);
+        }
         slots(&router, 37, 50);
-        turns(&router, "probation");
+        assert!(wait(&router, |r| counted(r, "exact") >= exact + 2));
+        turns(&router, if lost { "probation" } else { "red" });
         router.stop();
     }
+}
+
+/// **An account that moved since is not known to be as it was**: every
+/// account of the state older than the hole, and the fill short. The vaults
+/// it moved are not what it was judged on, whatever the hole lost: the red
+/// stays the hole's.
+#[test]
+fn a_state_all_older_than_a_hole_stays_the_holes() {
+    let mut spec = spec(30);
+    let (router, node) = router_and_node(kit(), &spec, &Chain::new(), Extras::default(), |_| {});
+    warm(&router, &mut spec);
+    node.fail(true);
+    trade_moving_fee(&router, &mut spec, 1, 24, 31);
+    trade(&router, &mut spec, 2, 33, 50_000_000, |q| q - q / 100, true);
+    slots(&router, 24, 36);
+    turns(&router, "red");
+    announced(&router, 31, 31);
+    assert!(wait(&router, |r| told_of(r, ALL) == "stale"));
+    repaired(&router, &node, &spec, 38);
+    trade(&router, &mut spec, 3, 40, 50_000_000, |q| q, true);
+    trade(&router, &mut spec, 4, 41, 50_000_000, |q| q, true);
+    slots(&router, 37, 50);
+    turns(&router, "probation");
+    router.stop();
 }
 
 /// **A hole and a wrong module on one venue: the module's red stands.** Red
