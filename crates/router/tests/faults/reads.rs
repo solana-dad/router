@@ -160,12 +160,14 @@ fn repair(abilities: Abilities, fault: impl FnOnce(&Hands)) -> (Router, Hands, I
 /// `clock_stops` names slots, the chain writes no clock in them: from the
 /// hole to past a restart, a router asks the provider for the clock at
 /// every turn, and so asks what a restarting provider waits to refuse
-/// whether or not a repair is under way.
+/// whether or not a repair is under way. No call answers until `least` were
+/// out at once.
 fn played(
     name: &str,
     faults: &[Fault],
     step_us: u64,
     clock_stops: Option<(u64, u64)>,
+    least: u32,
 ) -> (
     Router,
     Arc<Counted<dad_source_replay::ReplayReader>>,
@@ -198,7 +200,7 @@ fn played(
             speed: NonZeroU32::MIN,
         })
         .start();
-    let reader = Arc::new(Counted::new(reader));
+    let reader = Arc::new(Counted::new(reader, least));
     let router = start(Box::new(feed), reader.clone(), settings());
     (router, reader, chain)
 }
@@ -221,10 +223,14 @@ fn said_until(
 
 /// **Reads 5 s to first byte**: the repair reads eight calls at once and
 /// ends; a slow node is never stalled. Red where the reads go one at a
-/// time: one call out at once.
+/// time: one call out at once. No call answers until eight are out, so that
+/// a machine slow to make them says nothing of the router.
 #[test]
 fn slow_reads_are_read_eight_at_a_time_and_the_repair_ends() {
-    let (router, hands, _) = repair(no_blocks(), |h| h.node.slow(Duration::from_millis(50)));
+    let (router, hands, _) = repair(no_blocks(), |h| {
+        h.node.slow(Duration::from_millis(50));
+        h.node.slow_until(8);
+    });
     let (stalled, done) = said_until(&router, Code::RereadStalled, 20, || {
         differs_of(&router, &hands.node, &every()).is_none()
     });
@@ -246,6 +252,7 @@ fn slow_reads_are_read_eight_at_a_time_and_the_repair_ends() {
         }],
         200,
         None,
+        8,
     );
     settles_of(&router, &chain, &every(), 20);
     assert!(reader.most_out() >= 8, "{} out at once", reader.most_out());
@@ -327,6 +334,7 @@ fn limited_for_105_s_is_never_stalled_and_never_asked_in_a_loop() {
         }],
         200,
         None,
+        0,
     );
     let mut stalled = None;
     let done = within(AT_LAST.as_secs(), || {
@@ -368,6 +376,7 @@ fn a_repair_with_no_progress_for_300_s_is_stalled_until_the_node_answers() {
         }],
         200,
         None,
+        0,
     );
     assert!(within(15, || says(&router, Code::RereadStalled)));
     assert!(within(15, || !says(&router, Code::RereadStalled)));
@@ -395,6 +404,7 @@ fn reads_that_fail_six_times_are_asked_again() {
         }],
         200,
         Some((HOLE.0, HOLE.1 + 5)),
+        0,
     );
     settles_of(&router, &chain, &every(), 20);
     router.stop();
@@ -471,6 +481,7 @@ fn a_provider_that_restarts_during_a_repair_loses_nothing() {
         ],
         2_000,
         Some((HOLE.0, HOLE.1 + 8)),
+        0,
     );
     settles_of(&router, &chain, &every(), 20);
     router.stop();
