@@ -110,6 +110,17 @@ follow [semantic versioning](https://semver.org/).
   (`8b8cec14…`), beside the one before it. Both trade alike. The module
   declares the program at the length its account now has, 1,405,517 bytes,
   from 1,402,661.
+- A repair that reads again everything held gives way while the writer is
+  behind the feed: while the queue holds an eighth of its bound or more, it
+  has 1 ms a second, and its 20 ms in 120 again once the queue holds less.
+  Under a feed that left it no sixth of the writer the queue filled, the
+  feed was cut, and the hole of that cut had everything read again from the
+  start, which filled it again.
+- Holes in the feed one after another are repaired by their blocks where the
+  slots they lack are 600 at most, less the blocks already read. They were
+  counted from the start of the first to the end of the last, with what the
+  feed gave between them, and a few short ones minutes apart had everything
+  held read again.
 
 ## 0.3.0 - 2026-12-27
 

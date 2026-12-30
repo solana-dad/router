@@ -115,9 +115,11 @@ impl Loop {
         }
     }
 
-    /// Whether the feed of record has events waiting.
-    pub(crate) fn feed_waits(&self) -> bool {
-        !self.queue.lanes[self.record].is_empty()
+    /// Whether the feed of record has events waiting, and whether so many
+    /// that the writer is behind it ([`crate::queue::BEHIND_AT`]).
+    pub(crate) fn feed_waits(&self) -> (bool, bool) {
+        let held = self.queue.lanes[self.record].held();
+        (held.is_some(), held.is_some_and(|b| b > self.queue.behind))
     }
 
     /// The next event of the feed of record: `Err(true)` where none is

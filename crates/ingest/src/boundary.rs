@@ -30,6 +30,14 @@
 //! time. With one millisecond a second, a writer the feed keeps busy read
 //! a start's store again at a thousand accounts a second, and never ended
 //! it: the router stayed not ready.
+//!
+//! **Unless the writer is behind the feed**: where the queue holds an
+//! eighth of its bound ([`crate::QUEUE_BYTES`]), the inbox is back to
+//! [`INBOX_SLICE`] until it holds less. A feed that takes five sixths of
+//! the writer or more left no sixth to give: the queue filled, the feed was
+//! cut, and the hole of the cut had everything read again from the start,
+//! which filled it again. So a repair takes what the feed leaves, and all
+//! of it: the queue stays about that eighth, not empty, until it is done.
 
 use std::time::{Duration, Instant};
 
@@ -53,9 +61,10 @@ pub const REREAD_SLICE: Duration = Duration::from_millis(20);
 pub const REREAD_EVERY: Duration = Duration::from_millis(100);
 
 /// **The inbox's slice, and the longest the feed keeps it waiting**:
-/// those of a hole read again while one is.
-pub(crate) fn share(rereading: bool) -> (Duration, Duration) {
-    if rereading {
+/// those of a hole read again while one is and the writer is not `behind`
+/// the feed.
+pub(crate) fn share(rereading: bool, behind: bool) -> (Duration, Duration) {
+    if rereading && !behind {
         (REREAD_SLICE, REREAD_EVERY)
     } else {
         (INBOX_SLICE, FEED_FIRST_MOST)
@@ -81,15 +90,16 @@ impl Loop {
 
     /// **A boundary**: what is pending is told, then, where the feed has
     /// nothing waiting or kept the inbox waiting [`FEED_FIRST_MOST`]
-    /// ([`REREAD_EVERY`] while a hole is read again), what the inbox holds
-    /// is applied, each ask between boundaries of its own, for
-    /// [`INBOX_SLICE`] at most ([`REREAD_SLICE`]). Nothing is pending after
-    /// it.
+    /// ([`REREAD_EVERY`] while a hole is read again and the writer is not
+    /// behind), what the inbox holds is applied, each ask between boundaries
+    /// of its own, for [`INBOX_SLICE`] at most ([`REREAD_SLICE`]). Nothing
+    /// is pending after it.
     pub(crate) fn boundary<F: Follower>(&mut self, w: &mut Writer<'_>, f: &mut F) {
         self.tell(w, f);
         let c = w.store().coverage();
-        let (slice, most) = share(c.reread_done_to < c.covered_since);
-        if self.feed_waits() && self.last_slice.elapsed() < most {
+        let (waits, behind) = self.feed_waits();
+        let (slice, most) = share(c.reread_done_to < c.covered_since, behind);
+        if waits && self.last_slice.elapsed() < most {
             return;
         }
         let began = Instant::now();
@@ -139,13 +149,16 @@ mod tests {
     use super::*;
 
     /// **While a hole is read again the inbox has a sixth of the writer's
-    /// time at least**, a feed that always waits or not; else one
-    /// millisecond a second (red: one millisecond a second, and a start's
-    /// reread of two million accounts under a busy feed never ended).
+    /// time at least**, a feed that always waits or not; else, and where the
+    /// writer is behind the feed, one millisecond a second (red: one
+    /// millisecond a second, and a start's reread of two million accounts
+    /// under a busy feed never ended).
     #[test]
     fn a_hole_read_again_has_a_sixth_of_the_writer_at_least() {
-        let (slice, most) = share(true);
+        let (slice, most) = share(true, false);
         assert!(slice.as_secs_f64() / (slice + most).as_secs_f64() >= 1.0 / 6.0);
-        assert_eq!(share(false), (INBOX_SLICE, FEED_FIRST_MOST));
+        for (rereading, behind) in [(false, false), (false, true), (true, true)] {
+            assert_eq!(share(rereading, behind), (INBOX_SLICE, FEED_FIRST_MOST));
+        }
     }
 }

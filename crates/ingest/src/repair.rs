@@ -11,13 +11,14 @@
 //!   [`KEYS`] of them wait;
 //! - a hole ([`Repair::Hole`]), cheapest first. A session that replays
 //!   from before the hole has none (the journal). **By blocks**
-//!   ([`How::Blocks`]) where the provider gives them and the hole is
-//!   [`BLOCK_SLOTS`] slots at most, once its last slot is confirmed (or
-//!   [`SETTLED`] slots behind the head): the keys each slot's successful
-//!   transactions wrote, those the store holds below the hole's end read
-//!   again. A block the node fails to give [`BLOCK_TRIES`] times, or a
-//!   second hole that makes the whole longer than that, and the repair
-//!   reads again instead. **By reading again** ([`How::Reread`]) what the
+//!   ([`How::Blocks`]) where the provider gives them and the hole, or the
+//!   holes one after another before it is done, lack [`BLOCK_SLOTS`] slots
+//!   at most (what the feed gave between two is not counted), once its last
+//!   slot is confirmed (or [`SETTLED`] slots behind the head): the keys
+//!   each slot's successful transactions wrote, those the store holds below
+//!   the hole's end read again. A block the node fails to give [`BLOCK_TRIES`] times, or
+//!   another hole that has more slots than that wait, and the repair reads
+//!   again instead. **By reading again** ([`How::Reread`]) what the
 //!   store holds below the hole's end, freshest first by [`BANDS`] of
 //!   slots, each a walk of the store a shard at a time.
 //!
@@ -59,7 +60,8 @@ use crate::lost::Lost;
 pub const IN_FLIGHT: usize = 8;
 /// **The accounts one job reads at most**: one call.
 pub const KEYS: usize = 100;
-/// **The longest hole repaired by its blocks**, in slots.
+/// **The most slots a repair reads the blocks of**: those its holes lack
+/// and it has not read yet.
 pub const BLOCK_SLOTS: u64 = 600;
 /// **What one block weighs against one call of [`KEYS`] accounts** where a
 /// start from a snapshot weighs its hole's blocks against reading
@@ -411,8 +413,16 @@ impl Plan {
         let low = self.hole.as_ref().map_or(g.last, |h| h.low.min(g.last));
         // A hole from slot 0 is one with nothing known before it: read
         // again.
-        let mut blocks =
-            self.blocks && !reread && low != 0 && end.saturating_sub(low) <= BLOCK_SLOTS;
+        let lacks = match &self.hole {
+            None => end.saturating_sub(low),
+            // The slots between two holes came: their blocks are not read.
+            Some(hole) => {
+                let out = |s: &&Sent| matches!(s.wanted, Wanted::Block(_));
+                let wait = hole.slots.len() + self.sent.values().filter(out).count();
+                (g.resume.saturating_sub(g.last)).saturating_add(wait as u64)
+            }
+        };
+        let mut blocks = self.blocks && !reread && low != 0 && lacks <= BLOCK_SLOTS;
         // A start from a snapshot: what it holds above the slot it resumes
         // from may be of a fork the chain left since, which no block names,
         // and is read again beside the blocks; where everything costs less
@@ -1063,6 +1073,43 @@ mod tests {
         blocks.sort_unstable();
         accounts.sort_unstable();
         (blocks, accounts, plan.report.clone())
+    }
+
+    /// **Holes one after another lack the slots they lack, not those
+    /// between them**: ten of 40 slots, 100 apart, none repaired before the
+    /// next, are repaired by their 400 blocks; an eleventh of 300 has more
+    /// than [`BLOCK_SLOTS`] wait, and everything is read again. Red: the
+    /// seventh had everything read again, for the 640 slots from the first
+    /// hole's start to its end.
+    #[test]
+    fn short_holes_in_a_row_are_repaired_by_their_blocks() {
+        let (ledger, _) = Ledger::new(None, &PARTS).unwrap();
+        let store = Store::new(Arc::new(ledger), &[OWNER], 4);
+        let mut w = store.writer().unwrap();
+        let (inbox, _) = inbox();
+        let mut plan = Plan::new(inbox.desk.clone(), true);
+        let mut hole = |plan: &mut Plan, last: u64, long: u64| {
+            let gap = Gap {
+                last,
+                resume: last + long,
+                cause: GapCause::Detached,
+            };
+            w.gap(&gap);
+            plan.hole(&gap, w.store(), false);
+            // Blocks out are still to be read.
+            plan.refill(&mut w, last + long);
+        };
+        for n in 0..10 {
+            hole(&mut plan, 1_000 + n * 100, 40);
+            let held = plan.hole.as_ref().unwrap();
+            assert_eq!(held.how, How::Blocks, "hole {n}");
+        }
+        let held = plan.hole.as_ref().unwrap();
+        assert_eq!(held.slots.len() + inbox.desk.load(), 400);
+        assert_eq!((held.low, held.end), (1_000, 1_940));
+        hole(&mut plan, 2_000, 300);
+        assert_eq!(plan.hole.as_ref().unwrap().how, How::Reread);
+        assert_eq!(plan.report.blocks_given_up, 1);
     }
 
     fn numbered(n: u32) -> Address {
