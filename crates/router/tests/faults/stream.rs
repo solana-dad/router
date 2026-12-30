@@ -1019,11 +1019,19 @@ struct Row {
 
 impl Row {
     fn new() -> Row {
+        Row::of_pools(Row::four(), abilities())
+    }
+
+    /// A pool of each of four coins.
+    fn four() -> Vec<dad_testkit::vaults::VaultsSpec> {
         use dad_testkit::vaults::VaultsSpec;
-        let pools: Vec<VaultsSpec> = (9..13)
+        (9..13)
             .map(|n| VaultsSpec::canonical(coin(n), [2_000_000_000, 1_000_000_000]))
-            .collect();
-        let (feed, hands) = hand(abilities());
+            .collect()
+    }
+
+    fn of_pools(pools: Vec<dad_testkit::vaults::VaultsSpec>, abilities: Abilities) -> Row {
+        let (feed, hands) = hand(abilities);
         let router = start(Box::new(feed), hands.node.clone(), settings());
         let mut before = genesis();
         for spec in &pools {
@@ -1031,21 +1039,32 @@ impl Row {
         }
         before.extend(slots(FIRST + 1, FIRST + 10, |_| Vec::new()));
         hands.all(before);
-        let row = Row {
+        let mut row = Row {
             router,
             hands,
             pools,
             at: FIRST + 10,
             withheld: Vec::new(),
         };
-        assert!(within(60, || row.gated() == 0 && row.served() == 4));
+        assert!(within(60, || row.gated() == 0 && row.served() == row.pools.len()));
         settles(&row.router, &row.hands.node, 30);
-        assert!(
-            within(60, || row.router.ready().ready()),
-            "{:?}",
-            row.router.ready()
-        );
+        let ready = row.goes_on_until(|row| row.router.ready().ready());
+        assert!(ready, "{:?}", row.router.ready());
         row
+    }
+
+    /// The feed and the node go on, a slot at a time, until `done`, a minute
+    /// at most: a feed that says nothing meanwhile would be a red of its own.
+    fn goes_on_until(&mut self, done: impl Fn(&Row) -> bool) -> bool {
+        within(60, || {
+            if done(self) {
+                return true;
+            }
+            self.at += 1;
+            self.hands.all(slots(self.at, self.at, |_| Vec::new()));
+            std::thread::sleep(Duration::from_millis(20));
+            false
+        })
     }
 
     /// The pool's accounts written at `slot`, its own first.
@@ -1093,7 +1112,7 @@ impl Row {
             self.hands.say(e);
         }
         self.at += 10;
-        let all = 4 - fed.len();
+        let all = self.pools.len() - fed.len();
         assert!(within(10, || self.gated() == all), "{} gated", self.gated());
     }
 
@@ -1197,17 +1216,93 @@ fn holes_in_a_row_each_repaired_leave_the_router_ready() {
     row.router.stop();
 }
 
-/// **Holes in a row never repaired, with a pool served, are not red**: the
-/// feed writes one pool past each hole, and it is quoted; the three others
-/// are refused, by a repair that is never done.
+/// **Holes in a row never repaired, with half of the pools served, are not
+/// red**: the feed writes two pools past each hole, and they are quoted; the
+/// two others are refused, by a repair that is never done.
 #[test]
-fn holes_in_a_row_that_leave_a_pool_served_are_not_red() {
+fn holes_in_a_row_that_leave_half_the_pools_served_are_not_red() {
     let mut row = Row::new();
     stays_ready(&mut row, |row| {
-        row.hole(&[0]);
-        assert!(within(10, || asks(&row.router, row.pools[0].state.base).is_some()));
-        assert!(asks(&row.router, row.pools[1].state.base).is_none());
+        row.hole(&[0, 1]);
+        for n in [0, 1] {
+            assert!(within(10, || asks(&row.router, row.pools[n].state.base).is_some()));
+        }
+        assert!(asks(&row.router, row.pools[2].state.base).is_none());
     });
     assert!(row.router.store().coverage().repairing());
+    row.router.stop();
+}
+
+/// **A repair that reads everything again is red while it keeps most pools
+/// behind the gate**, though the node is past the hole's end: a coin of more
+/// pools than a request reads is refused all the while. Not before the time
+/// it takes, and no more once half of the pools are served, the repair still
+/// on. Red without it: ready, and every quote refused.
+#[test]
+fn a_long_reread_that_keeps_most_pools_behind_is_red_until_half_are_served() {
+    use dad_testkit::vaults::VaultsSpec;
+    use dad_token::address::WRAPPED_SOL_MINT;
+    // A request that is refused has read 64 of them, and those are served.
+    let many = 200u8;
+    let pools = (0..many)
+        .map(|n| {
+            let mut key = [0x62; 32];
+            key[0] = n;
+            let key = Address::new_from_array(key);
+            let reserves = [2_000_000_000, 1_000_000_000];
+            VaultsSpec::new(key, coin(9), WRAPPED_SOL_MINT, reserves)
+        })
+        .collect();
+    let no_blocks = Abilities {
+        blocks: false,
+        ..abilities()
+    };
+    let mut row = Row::of_pools(pools, no_blocks);
+    assert!(asks(&row.router, coin(9)).is_some());
+    // The repair's reads fail, as those of one that lasts; a request's do not.
+    row.hands.node.fail_background(true);
+    let began = Instant::now();
+    row.hole(&[]);
+    row.node_goes_on();
+    assert_eq!(asks(&row.router, coin(9)), None);
+    let red = |row: &Row| says(&row.router, Code::StoreUnread);
+    assert!(row.goes_on_until(red), "ready, every quote refused");
+    // The first look counts the time since the one before the hole.
+    let took = began.elapsed() + crate::ready::EVERY;
+    assert!(took >= SHORT.blocked, "{took:?}");
+    assert_eq!(row.router.ready().status(), 503);
+
+    // The feed writes half of them: served, with the repair not done.
+    assert!(
+        row.served() * 2 < row.pools.len(),
+        "{} served",
+        row.served()
+    );
+    for n in 0..usize::from(many / 2) {
+        row.hands.all(Row::written(&row.pools[n], row.at));
+    }
+    let ready = row.goes_on_until(|row| row.router.ready().ready());
+    assert!(ready, "{:?}", row.router.ready());
+    assert!(row.router.store().coverage().repairing());
+    row.hands.node.fail_background(false);
+    assert!(row.goes_on_until(|row| row.gated() == 0));
+    assert!(within(10, || asks(&row.router, coin(9)).is_some()));
+    row.router.stop();
+}
+
+/// **A short one is not**: everything read again at once, every pool served
+/// again before the time is over.
+#[test]
+fn a_reread_soon_done_leaves_the_router_ready() {
+    let no_blocks = Abilities {
+        blocks: false,
+        ..abilities()
+    };
+    let mut row = Row::of_pools(Row::four(), no_blocks);
+    stays_ready(&mut row, |row| {
+        row.hole(&[]);
+        row.node_goes_on();
+        assert!(within(10, || row.gated() == 0));
+    });
     row.router.stop();
 }
