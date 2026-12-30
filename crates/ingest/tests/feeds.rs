@@ -7,7 +7,7 @@
 mod common;
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -766,6 +766,182 @@ fn a_hole_read_again_is_read_freshest_first() {
         let mut sorted = slots.clone();
         sorted.sort_by(|a, b| b.cmp(a));
         assert_eq!(slots, sorted, "freshest first");
+        stop.stop();
+        looping.join().unwrap();
+    });
+}
+
+/// A provider and what its feed costs: each write of it takes [`Dear::FEED`]
+/// of the writer, each account read again [`Dear::READ`], and it sends nine
+/// tenths of what the writer has time for. **Its clock is the work the
+/// writer did**, so that a busy machine slows both alike.
+///
+/// Where [`Dear::SENDS`] of its writes wait, it cuts the client as too slow
+/// and is back, slots later, once what it sent was taken.
+struct Dear {
+    inner: Recorder,
+    sink: Keep,
+    /// The slot it sends, for the node that reads again.
+    at: Arc<AtomicU64>,
+    /// How often it cut.
+    cuts: Arc<AtomicU64>,
+    /// What it owes by its clock, in writes; those sent and not taken.
+    owed: f64,
+    waiting: u64,
+    sent: u64,
+    away: bool,
+}
+
+impl Dear {
+    const FEED: Duration = Duration::from_micros(200);
+    const READ: Duration = Duration::from_micros(100);
+    const SENDS: u64 = 400;
+    const SLOT: u64 = 1_000;
+
+    fn send(&mut self, e: Event) {
+        assert!(matches!(self.sink.push(e), Pushed::Taken), "the queue full");
+    }
+
+    /// The provider's turn, after `took` of the writer's time.
+    fn sends(&mut self, took: Duration) {
+        if self.away {
+            if self.waiting > 0 {
+                return;
+            }
+            let last = self.at.load(Ordering::Relaxed);
+            self.away = false;
+            self.owed = 0.0;
+            self.at.store(last + 10, Ordering::Relaxed);
+            self.send(Event::Gap(dad_ingest::Gap {
+                last,
+                resume: last + 10,
+                cause: GapCause::Detached,
+            }));
+        }
+        self.owed += 0.9 * took.as_secs_f64() / Dear::FEED.as_secs_f64();
+        // One waits at least: the writer is never without its feed.
+        while self.owed >= 1.0 || self.waiting == 0 {
+            self.owed = (self.owed - 1.0).max(0.0);
+            self.waiting += 1;
+            self.sent += 1;
+            if self.sent.is_multiple_of(Dear::SLOT) {
+                let next = self.at.fetch_add(1, Ordering::Relaxed) + 1;
+                self.send(slot(next));
+            }
+            let at = self.at.load(Ordering::Relaxed);
+            self.send(Event::Account(AccountWrite {
+                data: vec![self.sent as u8; 4 << 10].into(),
+                ..write(1, at, 0)
+            }));
+        }
+        if self.waiting >= Dear::SENDS {
+            self.away = true;
+            self.cuts.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+}
+
+impl Follower for Dear {
+    fn role(&self, w: &AccountWrite) -> Option<Role> {
+        self.inner.role(w)
+    }
+    fn written(&mut self, _w: &mut Writer<'_>, _put: &Put, write: &AccountWrite) {
+        // Those held before the provider's first write are not of its time.
+        let fed = write.key == key(1);
+        if !fed && self.sent == 0 {
+            return;
+        }
+        let took = if fed { Dear::FEED } else { Dear::READ };
+        let began = Instant::now();
+        while began.elapsed() < took {
+            std::hint::spin_loop();
+        }
+        self.waiting = self.waiting.saturating_sub(u64::from(fed));
+        self.sends(took);
+    }
+    fn transaction(&mut self, _w: &mut Writer<'_>, _tx: &TxSeen) {}
+    fn boundary(&mut self, _w: &mut Writer<'_>) {}
+    fn forget(&mut self, _store: &Store, _victim: Evicted) -> Freed {
+        Freed::NOTHING
+    }
+}
+
+/// **A repair that reads everything again gives way to a feed that takes
+/// nine tenths of the writer**: it is done, on what the feed leaves, and the
+/// feed is never cut. Red without it: the repair took its sixth all the
+/// same, what the provider sent waited, it cut, and the hole of that cut
+/// had everything read again from the start, which made it cut again: three
+/// cuts, and the repair not done.
+#[test]
+fn a_reread_gives_way_to_a_feed_that_is_behind_and_is_done() {
+    const HELD: u16 = 5_000;
+    let store = store();
+    // Room for all the provider lets wait: the cuts are its own.
+    let (queue, sink) = queue(2 << 20);
+    let mut feed = Keep(Arc::new(Mutex::new(sink)));
+    let (inbox, _poster) = inbox();
+    let repairs = inbox.repairs();
+    let stop = Stop::new();
+    let (at, cuts) = (Arc::new(AtomicU64::new(10)), Arc::new(AtomicU64::new(0)));
+    push(&mut feed, slot(10));
+    std::thread::scope(|s| {
+        let _guard = StopOnDrop(stop.clone());
+        let looping = {
+            let follower = Dear {
+                inner: Recorder::new().claims(OWNER, Role::Pool),
+                sink: Keep(feed.0.clone()),
+                at: at.clone(),
+                cuts: cuts.clone(),
+                owed: 0.0,
+                waiting: 0,
+                sent: 0,
+                away: false,
+            };
+            let (store, stop) = (store.clone(), stop.clone());
+            s.spawn(move || run(queue, inbox, store.writer().unwrap(), follower, stop))
+        };
+        for n in 0..HELD {
+            push(&mut feed, many(n, 10, 1));
+        }
+        // The first hole, then the provider's first write: the rest are its
+        // own to send.
+        at.store(20, Ordering::Relaxed);
+        push(
+            &mut feed,
+            Event::Gap(dad_ingest::Gap {
+                last: 10,
+                resume: 20,
+                cause: GapCause::Detached,
+            }),
+        );
+        push(&mut feed, account(1, 20, 0));
+        // The node answers at once, at the feed's slot.
+        s.spawn(|| {
+            while !stop.is_stopped() {
+                let Some(job) = repairs.next(&stop, Duration::from_millis(20)) else {
+                    continue;
+                };
+                let Asked::Accounts(keys) = job.asked() else {
+                    panic!("no blocks here: {job:?}")
+                };
+                let (slot, k) = (at.load(Ordering::Relaxed), write(2, 0, 2));
+                let read = |key: &Address| Read {
+                    key: *key,
+                    slot,
+                    account: Some(Account {
+                        owner: OWNER,
+                        lamports: k.lamports,
+                        data: k.data.clone(),
+                    }),
+                };
+                let reads = keys.iter().map(read).collect();
+                job.read(reads);
+            }
+        });
+        let done = || repairs.report().repaired_by_reread > 0;
+        let cut = || cuts.load(Ordering::Relaxed);
+        wait_until(120, || done() || cut() >= 3);
+        assert_eq!((cut(), done()), (0, true), "cuts, and whether it is done");
         stop.stop();
         looping.join().unwrap();
     });

@@ -73,6 +73,11 @@ impl Bell {
     }
 }
 
+/// **The share of its bound a queue holds once the writer is behind the
+/// feed**: an eighth. A repair gives way there ([`crate::boundary`]), long
+/// before the queue is full and the feed, waiting, is cut.
+pub(crate) const BEHIND_AT: u64 = 8;
+
 /// A cut under way: the lowest and highest slots it dropped a write of,
 /// an event at the stream's tip ([`tip_of`]).
 #[derive(Debug, Clone, Copy)]
@@ -176,6 +181,12 @@ impl<T> Shared<T> {
         }
     }
 
+    /// The bytes it holds; `None` where it holds nothing.
+    pub fn held(&self) -> Option<u64> {
+        let lane = self.lane();
+        (!lane.items.is_empty()).then_some(lane.bytes)
+    }
+
     /// Whether it holds nothing.
     pub fn is_empty(&self) -> bool {
         self.lane().items.is_empty()
@@ -204,6 +215,8 @@ pub struct Queue {
     pub(crate) abilities: Abilities,
     pub(crate) standby: Option<crate::standby::Standby>,
     pub(crate) mints: bool,
+    /// The bytes a lane holds once the writer is behind ([`BEHIND_AT`]).
+    pub(crate) behind: u64,
 }
 
 impl Queue {
@@ -257,6 +270,7 @@ pub fn queue(bound: u64) -> (Queue, QueueSink) {
             abilities: Abilities::baseline(),
             standby: None,
             mints: false,
+            behind: bound / BEHIND_AT,
         },
         QueueSink { shared, bound },
     )
