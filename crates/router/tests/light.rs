@@ -874,7 +874,8 @@ fn a_reconnect_is_a_hole_and_what_the_chain_wrote_in_it_is_read() {
         }
     }
     let resume = NODE_SLOT + 31;
-    lit.node.at.store(resume, Ordering::Relaxed);
+    // Past the hole's last slot, which the node could be running still.
+    lit.node.at.store(resume + 1, Ordering::Relaxed);
     lit.live.push(Event::Opened(SessionOpened {
         session: 2,
         replays_from: None,

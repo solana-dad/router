@@ -188,6 +188,9 @@ are the contract; the rest is its own.
   drop blocks the thread it is on, with no timeout: a slow or stuck disk, or
   an archive thread that is held up, can keep it waiting without bound. Rows
   in no closed part are not written: `flush()` before it does that.
+- Files past the disk's ceiling go with the last `Moment` that reads them.
+  One that outlives its `Store` deletes nothing: they stay in the folder, and
+  the next `Store` has their rows and holds them to its own ceiling.
 
 **A query's `$` words** are values, never text put in the SQL:
 

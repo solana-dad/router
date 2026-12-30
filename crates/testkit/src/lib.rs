@@ -57,7 +57,7 @@ pub mod wrapped;
 pub mod wrong;
 
 pub use curve::{KitCurve, KIT_CURVE};
-pub use vaults::{KitVaults, KIT_VAULTS};
+pub use vaults::{KitVaults, KIT_JUDGES, KIT_VAULTS};
 pub use walk::{KitWalk, KIT_WALK};
 pub use wrapped::{KitWrapped, KIT_WRAPPED};
 pub use wrong::{Check, Wrong};
@@ -93,7 +93,7 @@ pub const MISCONFIGURED: Address = accounts::address("kit wallet a config is sho
 
 /// **A wallet [`KitVaults`] serves only while its [`standing`] is not on
 /// chain**: the pool must know that account
-/// ([`Pool::trader_needs`]).
+/// ([`Pool::trader_needs`]). [`KIT_JUDGES`] judges every wallet so.
 pub const JUDGED: Address = accounts::address("kit wallet the vaults judge");
 /// **A wallet both [`KitVaults`] and [`KitCurve`] judge so**.
 pub const JUDGED_TWICE: Address = accounts::address("kit wallet the curve judges too");

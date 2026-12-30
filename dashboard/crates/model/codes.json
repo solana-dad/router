@@ -72,7 +72,7 @@
   "swap_program_unverified": ["The swap program is not read yet, or is not a build the router accepts.", "Wait a moment. If it stays, look at the program set."],
   "programs_unread": ["The programs the venues run are not all read yet.", "Wait a moment. If it stays, look at the node."],
   "reread_stalled": ["The repair after a hole in the feed makes no progress.", "Look at the node: it answers no read."],
-  "store_unread": ["What the router started with is not read again yet.", "Wait: it ends by itself."],
+  "store_unread": ["What the router holds is not read again yet, after its start or after holes in the feed.", "Wait: it ends by itself. If it stays, look at the node and the feed."],
   "store_behind": ["The router is behind the chain, so it quotes nothing on old prices.", "Look at the feed. If it is well, the machine is too slow for it."],
   "chosen_unread": ["The pools of the chosen coins are not all read yet.", "Wait: two minutes from the start at most."],
   "memory_cap_too_small": ["The memory limit makes the router forget accounts still in use.", "Raise memory.max_gb, or follow fewer coins."],

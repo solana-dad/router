@@ -163,7 +163,7 @@ impl English {
             }
             Code::ProgramsUnread => "the programs the venues run are not all read yet",
             Code::RereadStalled => "the reread of the store is stalled with a backlog",
-            Code::StoreUnread => "what the store held at the start is not read again yet",
+            Code::StoreUnread => "what the store holds is not read again yet",
             Code::ChosenUnread => "the pools of the chosen coins are not all read yet",
             Code::StoreBehind => "the store is behind the chain",
             Code::MemoryCapTooSmall => "the memory limit keeps less than 150 slots",

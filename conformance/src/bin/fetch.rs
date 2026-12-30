@@ -45,6 +45,8 @@ use dad_venue::{Address, Mode, Pool, Venue};
 const CREMA: Address = dad_venue_crema::program::PROGRAM;
 const PERENA: Address = Address::from_str_const("NUMERUNsFCP3kuNmWZuXtm1AaQCPj9uw6Guv2Ekoi5P");
 const CREMA_SHA: &str = "91d5b3030269e9a1fd97999d41a81198ee07935a7e6e314ff9e6bbb56b48e1bf";
+const RISE: Address = dad_venue_rise::program::PROGRAM;
+const RISE_SHA: &str = "8b8cec146f2042979d11e76734f5ac6c038fc8c784f89dde09e3293dc809f72e";
 const PERENA_SHA: &str = "ccdc8e3a922f565330c5e5f3e2f5bd36646e41acc18dfae8dd5cc7c1f7584a07";
 
 fn report(value: Report) -> Result<(), String> {
@@ -73,6 +75,8 @@ fn has_evidence(address: &Address, program: &Program) -> bool {
     match *address {
         // The exact equivalent verdict: https://github.com/solana-dad/router/issues/119
         PERENA => *program == identity(PERENA_SHA, 487_033_613, 889_213, 889_168),
+        // The exact equivalent verdict: https://github.com/solana-dad/router/issues/125
+        RISE => *program == identity(RISE_SHA, 487_404_258, 1_405_517, 1_405_472),
         // The exact WithdrawOnly build exercised below, NOT equivalent.
         CREMA => *program == identity(CREMA_SHA, 486_978_040, 532_365, 532_320),
         _ => false,

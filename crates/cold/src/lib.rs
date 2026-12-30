@@ -12,7 +12,8 @@
 //! - [`ColdSource`] is an extra place to ask for the pools of a coin the
 //!   router has never seen.
 //! - [`discover`] runs that search: one discovery per mint at a time, at most
-//!   two scans at once, and a mint found empty is remembered for ten minutes.
+//!   two scans at once, and a mint found empty is remembered for ten minutes,
+//!   or for one where a hole in the feed was repaired since.
 //! - [`fetch`], [`flight`] and [`absent`] plan on-demand reads: the rounds of
 //!   a fetch, one flight of reads per mint, and the accounts found not on chain.
 //!

@@ -764,6 +764,8 @@ pub struct TxV1Answer {
 pub struct ErrorBody {
     pub error: String,
     pub reason: String,
+    /// The request's own, but where a venue does not serve the wallet of a
+    /// quote sent back or a ticket, or could not say: then that quote's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub quote_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

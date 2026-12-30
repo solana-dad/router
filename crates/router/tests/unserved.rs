@@ -17,14 +17,14 @@ use std::time::{Duration, Instant};
 use dad_api::parse::Refused;
 use dad_api::{Code, English, Plan};
 use dad_router::build::Building;
-use dad_router::{Kind, Settings};
+use dad_router::{Kind, Module, Settings};
 use dad_search::market::VenueIx;
 use dad_testkit::accounts::{address, token_account, Chain};
 use dad_testkit::curve::CurveSpec;
 use dad_testkit::vaults::VaultsSpec;
 use dad_testkit::{
-    standing, JUDGED, JUDGED_BY_NONE, JUDGED_TWICE, KIT_CURVE, KIT_VAULTS, MISCONFIGURED, UNSERVED,
-    UNSERVED_TWICE,
+    standing, JUDGED, JUDGED_BY_NONE, JUDGED_TWICE, KIT_CURVE, KIT_JUDGES, KIT_VAULTS, KIT_WALK,
+    MISCONFIGURED, UNSERVED, UNSERVED_TWICE,
 };
 use dad_token::address::TOKEN_PROGRAM;
 use dad_venue::{Address, Venue};
@@ -48,10 +48,21 @@ fn world_of(curve: bool) -> World {
 /// [`world_of`] on `settings`, the node set by `node` before the router
 /// starts.
 fn world_on(curve: bool, settings: Settings, node: impl FnOnce(&Node)) -> World {
+    world_with(kit(), curve, settings, node)
+}
+
+/// [`world_on`], its venues `modules`.
+fn world_with(
+    modules: Vec<Module>,
+    curve: bool,
+    settings: Settings,
+    node: impl FnOnce(&Node),
+) -> World {
     let pool = VaultsSpec::canonical(x(), [41_000_000_000_000_000, 1_000 * E9]);
     let curves = curve.then(|| CurveSpec::new(x())).into_iter().collect();
     let (pools, more) = (vec![pool], Chain::new());
-    let w = world_node(kit(), pools, curves, &more, settings, &kit(), None, node);
+    let rowed = modules.clone();
+    let w = world_node(modules, pools, curves, &more, settings, &rowed, None, node);
     let asked = w.quote_ask(pair(json!({})));
     block_on(w.router.quote_request(&asked)).expect("served");
     assert!(w.settled(&asked), "what the quote reads behind it landed");
@@ -300,6 +311,15 @@ fn unread(w: &World, wallet: Address, how: Unread) {
     }
 }
 
+/// The node of `w` answers again, at the slot `at` ([`unread`]).
+fn answers_again(w: &World, at: u64) {
+    w.node.fail.store(false, Ordering::Relaxed);
+    w.node.busy.store(false, Ordering::Relaxed);
+    *w.node.omits.lock().unwrap() = None;
+    w.node.at.store(at, Ordering::Relaxed);
+    *w.node.lag_after.lock().unwrap() = (Address::default(), 0);
+}
+
 /// What a request says of the wallet: nothing, and its accounts, the
 /// standing among them as not on chain.
 fn said(wallet: Address) -> [Value; 2] {
@@ -431,12 +451,7 @@ fn a_route_already_chosen_waits_for_the_read() {
             unread(&w, JUDGED, how);
             names_the_unread(&block_on(w.router.build(&ask)).unwrap_err(), &KIT_VAULTS);
             assert_eq!(w.journal.records().len(), from, "no quote was made");
-            // The node answers again.
-            w.node.fail.store(false, Ordering::Relaxed);
-            w.node.busy.store(false, Ordering::Relaxed);
-            *w.node.omits.lock().unwrap() = None;
-            w.node.at.store(at, Ordering::Relaxed);
-            *w.node.lag_after.lock().unwrap() = (Address::default(), 0);
+            answers_again(&w, at);
         }
         w.router.stop();
     }
@@ -604,5 +619,108 @@ fn a_route_already_chosen_paid_to_another_is_not_changed() {
                 assert_eq!(w.journal.records().len(), from, "no quote was made");
             }
         });
+    }
+}
+
+/// [`kit`], its vaults a venue that judges every wallet ([`KIT_JUDGES`]).
+fn judging() -> Vec<Module> {
+    vec![
+        Module::new(&KIT_CURVE),
+        Module::new(&KIT_JUDGES),
+        Module::new(&KIT_WALK),
+    ]
+}
+
+/// **A venue that judges every wallet is quoted as one that judges none**:
+/// the same route at the same price, on the venue alone too.
+#[test]
+fn a_venue_that_judges_every_wallet_is_quoted() {
+    let (plain, judges) = (
+        world_of(true),
+        world_with(judging(), true, settings(), |_| {}),
+    );
+    for more in [json!({}), alone(&json!({}))] {
+        let [plain, judges] = [&plain, &judges].map(|w| {
+            let asked = w.quote_ask(pair(more.clone()));
+            let quoted = block_on(w.router.quote_request(&asked)).expect("served");
+            quoted.answer.expect("a route")
+        });
+        // But for when each router read its pool.
+        let route = |answer: &dad_search::route::Answer| {
+            let steps = answer.routes.iter().flat_map(|r| r.steps.iter());
+            let steps = steps.map(|s| dad_search::route::Step {
+                state_slot: 0,
+                ..*s
+            });
+            steps.collect::<Vec<_>>()
+        };
+        assert_eq!(route(&judges)[0].venue, VAULTS);
+        assert_eq!(route(&judges), route(&plain));
+        assert_eq!(judges.threshold, plain.threshold);
+        assert_eq!(judges.amount_out, plain.amount_out);
+    }
+    plain.router.stop();
+    judges.router.stop();
+}
+
+/// **And it is built for no wallet it has not judged**: any wallet, the
+/// made-up one of a shape too. Its account read not on chain, the venue's
+/// route is built; there, it is the venue's refusal; read by nothing, the
+/// decline is 503 `trader_unread`, whatever the request says of it.
+#[test]
+fn a_venue_that_judges_every_wallet_builds_for_none_unread() {
+    for wallet in [WALLET, dad_assembler::WALLET] {
+        for how in UNREAD {
+            let w = world_with(judging(), true, short(), |_| {});
+            for more in said(wallet) {
+                let built = build(&w, wallet, more).expect("built on what was read");
+                assert_eq!(crossed(&built), [KIT_JUDGES.info().id]);
+                assert_eq!(built.reads, 1);
+            }
+            let at = w.node.at.load(Ordering::Relaxed);
+            unread(&w, wallet, how);
+            for more in said(wallet) {
+                names_the_unread(&build(&w, wallet, alone(&more)).unwrap_err(), &KIT_JUDGES);
+            }
+            answers_again(&w, at);
+            w.node.put(standing(&wallet), clock(1));
+            for more in said(wallet) {
+                names_the_venue(&build(&w, wallet, alone(&more)).unwrap_err(), &KIT_JUDGES);
+            }
+            w.router.stop();
+        }
+    }
+}
+
+/// **The route chosen on it is kept**: a route sent back, and a ticket, are
+/// declined while the read does not answer, with no quote made, and built
+/// as they were once it does.
+#[test]
+fn a_route_chosen_on_a_venue_that_judges_every_wallet_is_kept() {
+    for how in UNREAD {
+        let w = world_with(judging(), true, short(), |_| {});
+        let routes = build(&w, WALLET, json!({})).expect("built").routes;
+        let mut body = pair(json!({}));
+        body["userPublicKey"] = json!(WALLET.to_string());
+        let mut ask = w.build_ask(body).expect("reads");
+        let ticket = dad_api::Ticket {
+            version: 2,
+            routes: routes.clone(),
+            flags: dad_search::route::Flags::NONE,
+            measured: None,
+            expires_at_unix: u64::MAX,
+        };
+        for plan in [Plan::Pinned(routes.clone()), Plan::Ticket(ticket)] {
+            ask.plan = plan;
+            let from = w.journal.records().len();
+            let at = w.node.at.load(Ordering::Relaxed);
+            unread(&w, WALLET, how);
+            names_the_unread(&block_on(w.router.build(&ask)).unwrap_err(), &KIT_JUDGES);
+            answers_again(&w, at);
+            let built = block_on(w.router.build(&ask)).expect("built on what was read");
+            assert_eq!(built.routes, routes);
+            assert_eq!(w.journal.records().len(), from, "no quote was made");
+        }
+        w.router.stop();
     }
 }

@@ -88,6 +88,8 @@ pub struct Node {
     pub calls: AtomicU64,
     pub delay_ms: AtomicU64,
     pub fail: AtomicBool,
+    /// The slot it answers accounts at: [`NODE_SLOT`].
+    pub slot: AtomicU64,
 }
 
 impl Node {
@@ -110,6 +112,7 @@ impl Node {
             calls: AtomicU64::new(0),
             delay_ms: AtomicU64::new(0),
             fail: AtomicBool::new(false),
+            slot: AtomicU64::new(NODE_SLOT),
         })
     }
 }
@@ -134,12 +137,13 @@ impl Reader for Node {
         if !own && self.fail.load(Ordering::Relaxed) {
             return Box::pin(async { Err(ReadError::Transient("the node failed".into())) });
         }
+        let slot = self.slot.load(Ordering::Relaxed);
         let chain = self.chain.lock().unwrap();
         let reads: Vec<Read> = keys
             .iter()
             .map(|key| Read {
                 key: *key,
-                slot: NODE_SLOT,
+                slot,
                 account: match Accounts::get(&*chain, key) {
                     Held::Present(a) => Some(a),
                     _ => None,
@@ -343,11 +347,12 @@ impl Drop for Service {
     }
 }
 
-/// What the made-up feed can do: the baseline, and transactions, which
-/// a full profile follows its vaults through.
+/// What the made-up feed can do: the baseline, transactions, which a full
+/// profile follows its vaults through, and saying the holes it leaves.
 fn streams() -> Abilities {
     Abilities {
         transactions: true,
+        gap_notice: true,
         ..Abilities::baseline()
     }
 }

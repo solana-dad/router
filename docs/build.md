@@ -91,6 +91,20 @@ first decline is the answer, unless the second failed with a 5xx, which is
 said as it is (a second venue that could not be judged is one), or found
 that the recipient the request names is not a wallet, 400 `bad_recipient`.
 
+### The `quoteId` of the two declines
+
+On `/swap` and `/swap-instructions`, both declines of a quote sent back or
+a ticket carry that quote's `quoteId`, as the 200 of its build does: a
+client that checks the id of its quote checks it the same way on all three.
+It is written in the router's own form, sixteen lower-case hexadecimal
+digits.
+
+A pair, a `quoteResponse` with no `quoteId` or with one that does not read,
+and every other refusal have the request's own id, or none where they had
+none (a body that is not read). The log's `request` line keeps the
+request's own on the two declines too. The id is a name for a quote and
+proves nothing about who asks.
+
 ## The order of a transaction
 
 1. **The compute budget**, in a version 0 message only: a version 1

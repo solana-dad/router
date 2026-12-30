@@ -9,12 +9,14 @@ use dad_testkit::accounts::{address, frozen, token_account, Chain, Mint};
 use dad_testkit::curve::{self, CurveSpec, CurveState};
 use dad_testkit::vaults::VaultsSpec;
 use dad_testkit::walk::{self, WalkSpec, BINS};
-use dad_testkit::{exact_in, CLOCK, KIT_CURVE, KIT_VAULTS, KIT_WALK};
+use dad_testkit::{
+    exact_in, standing, CLOCK, JUDGED_BY_NONE, KIT_CURVE, KIT_JUDGES, KIT_VAULTS, KIT_WALK,
+};
 use dad_token::address::{TOKEN_2022_PROGRAM, WRAPPED_SOL_MINT};
 use dad_token::pda::count;
 use dad_venue::{
-    check, Accounts, Address, Candidate, Direction, Held, LegReq, Mode, Pool, Query, Refusal,
-    Registry, Role, Venue, Walk,
+    check, Accounts, Address, Candidate, Clock, Decline, Direction, Held, Info, Leg, LegReq, Mode,
+    Pair, Pool, Query, Quoted, Refusal, Registry, Role, Venue, Walk,
 };
 
 const TRADER: Address = address("a trader");
@@ -555,6 +557,113 @@ fn a_quote_derives_no_address() {
         }
         assert_eq!(count::derived(), before, "{}", pool.info().name);
     }
+}
+
+/// A pool that wraps one of [`KIT_JUDGES`]'.
+struct Wraps {
+    pool: std::sync::Arc<dyn Pool>,
+    shape: Passed,
+}
+
+/// What a wrapper says of the leg a search measures.
+#[derive(Clone, Copy, PartialEq)]
+enum Passed {
+    /// The inner pool's.
+    On,
+    /// Nothing: the default.
+    Forgotten,
+    /// The inner pool's, less compute than it burns.
+    Short,
+}
+
+impl Pool for Wraps {
+    fn info(&self) -> &'static Info {
+        self.pool.info()
+    }
+    fn key(&self) -> Address {
+        self.pool.key()
+    }
+    fn pair(&self) -> Pair {
+        self.pool.pair()
+    }
+    fn quotes_exact_out(&self, input: &Address) -> bool {
+        self.pool.quotes_exact_out(input)
+    }
+    fn reads(&self, input: &Address, walk: Walk, accounts: &dyn Accounts) -> Vec<Address> {
+        self.pool.reads(input, walk, accounts)
+    }
+    fn quote(&self, q: &Query<'_>) -> Result<Quoted, Refusal> {
+        self.pool.quote(q)
+    }
+    fn at_spot(&self, q: &Query<'_>) -> Result<u64, Refusal> {
+        self.pool.at_spot(q)
+    }
+    fn trader_needs(&self, trader: &Address) -> Vec<Address> {
+        self.pool.trader_needs(trader)
+    }
+    fn leg(&self, req: &LegReq, accounts: &dyn Accounts, clock: &Clock) -> Result<Leg, Decline> {
+        self.pool.leg(req, accounts, clock)
+    }
+    fn leg_shape(
+        &self,
+        req: &LegReq,
+        accounts: &dyn Accounts,
+        clock: &Clock,
+    ) -> Result<Leg, Decline> {
+        if self.shape == Passed::Forgotten {
+            return self.leg(req, accounts, clock);
+        }
+        let mut leg = self.pool.leg_shape(req, accounts, clock)?;
+        if self.shape == Passed::Short {
+            leg.compute_units -= 1;
+        }
+        Ok(leg)
+    }
+}
+
+/// **A venue that judges a wallet is measured without judging it**: the
+/// leg a search measures is the leg of a wallet the venue serves, its
+/// account held or not; and the contract's check says so of a pool that
+/// builds unjudged, of a wrapper that does not pass that leg on, and of one
+/// that measures it short.
+#[test]
+fn a_wallet_not_judged_is_measured_and_not_built_for() {
+    let spec = VaultsSpec::new(POOL, COIN, DOLLAR, [1_000_000_000_007, 4_000_000_000_003]);
+    let blind = vaults(spec);
+    let mut read = blind.clone();
+    for wallet in [TRADER, JUDGED_BY_NONE] {
+        read.gone(standing(&wallet));
+    }
+    let pool = opened(&KIT_JUDGES, &spec.candidate(), &read);
+    let held = |pool: &dyn Pool, trader| {
+        let req = exact_in(pool, &read, &CLOCK, COIN, 1_000_000, trader).unwrap();
+        check::descriptor(&KIT_JUDGES, pool, &req, &OTHER, &read, &CLOCK)
+    };
+    for input in [COIN, DOLLAR] {
+        keeps(&KIT_JUDGES, &*pool, &read, input, 1_000_000);
+        let req = exact_in(&*pool, &read, &CLOCK, input, 1_000_000, TRADER).unwrap();
+        let own = pool.leg(&req, &read, &CLOCK).unwrap();
+        for chain in [&read, &blind] {
+            assert_eq!(pool.leg_shape(&req, chain, &CLOCK).unwrap(), own);
+        }
+        let unread = pool.leg(&req, &blind, &CLOCK).unwrap_err();
+        assert_eq!(unread, Decline::NotHeld(standing(&TRADER)));
+    }
+    let wraps = |shape| Wraps {
+        pool: pool.clone(),
+        shape,
+    };
+    held(&wraps(Passed::On), TRADER).unwrap();
+    for (shape, says) in [
+        (Passed::Forgotten, "no route through the pool can be quoted"),
+        (Passed::Short, "compute units"),
+    ] {
+        let said = held(&wraps(shape), TRADER).unwrap_err();
+        assert!(said.contains(says), "{said}");
+    }
+    let honest = opened(&KIT_VAULTS, &spec.candidate(), &read);
+    let said = held(&*honest, JUDGED_BY_NONE).unwrap_err();
+    assert!(said.contains("this one is built"), "{said}");
 }
 
 #[test]

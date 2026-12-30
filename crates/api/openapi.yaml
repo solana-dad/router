@@ -1151,6 +1151,7 @@ components:
           description: "The word or sentence clients branch on; it does not change."
         quoteId:
           type: string
+          description: "The request's own id. On a venue_unavailable or trader_unread refusal of a build of a quoteResponse or a routeTicket, that quote's id, as the build's 200 has it."
         code:
           $ref: "#/components/schemas/Code"
         account:

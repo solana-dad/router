@@ -27,6 +27,7 @@ use dad_venue::{Accounts, Address, Held, Mode, Query, Venue, Walk};
 use crate::start::{begin, Inside};
 use crate::tasks::cold::tests::{clock, keys_of, kit, push, wait, USD};
 use crate::tasks::selfcheck::lock;
+use crate::tasks::selfcheck::tests::Node;
 use crate::{Extras, Module, Router, Settings};
 
 /// The kit's vaults' place among [`kit`]'s modules.
@@ -88,6 +89,17 @@ fn router_told(
     extras: Extras,
     set: impl FnOnce(&mut Settings),
 ) -> Router {
+    router_and_node(modules, spec, more, extras, set).0
+}
+
+/// [`router_told`], and the node it reads.
+fn router_and_node(
+    modules: Vec<Module>,
+    spec: &VaultsSpec,
+    more: &Chain,
+    extras: Extras,
+    set: impl FnOnce(&mut Settings),
+) -> (Router, Arc<Node>) {
     let mut settings = Settings::default();
     settings.selfcheck.sample = 1;
     // The kit's modules name no build of their programs: unverified
@@ -99,12 +111,12 @@ fn router_told(
     for (key, held) in more.iter() {
         node_chain.put(*key, held.clone());
     }
-    let node = Arc::new(crate::tasks::selfcheck::tests::Node::of(node_chain));
+    let node = Arc::new(Node::of(node_chain));
     let router = begin(
         modules,
         settings,
         Vec::new(),
-        node,
+        node.clone(),
         None,
         extras,
         Inside::default(),
@@ -122,7 +134,7 @@ fn router_told(
         r.store().get(&spec.state.quote_vault),
         Got::Present(..)
     )));
-    router
+    (router, node)
 }
 
 fn slots(router: &Router, from: u64, to: u64) {
@@ -239,42 +251,37 @@ fn trade_through(
     trade_seen(router, spec, n, slot, amount, paid, with_tx, route, |_| {})
 }
 
-/// [`trade_through`], the transaction as `edit` leaves it.
-#[expect(clippy::too_many_arguments, reason = "trade_through's, and the edit")]
-fn trade_seen(
-    router: &Router,
+/// [`trade_seen`], nothing pushed: the writes of the pool's vaults, the
+/// transaction, and what was paid.
+fn swapped(
     spec: &mut VaultsSpec,
     n: u32,
     slot: u64,
     amount: u64,
     paid: impl Fn(u64) -> u64,
-    with_tx: bool,
     route: Option<Address>,
     edit: impl FnOnce(&mut TxSeen),
-) -> u64 {
+) -> (Vec<Event>, TxSeen, u64) {
     let out = paid(pays(spec, amount));
     spec.reserves = [spec.reserves[0] + amount, spec.reserves[1] - out];
     let chain = chain_of(spec);
     let sig = signature(n);
     let mut cause = [0u8; 8];
     cause.copy_from_slice(&sig[..8]);
-    let mut queue = router.ctx.queue.lock().unwrap();
+    let mut writes = Vec::new();
     for key in [spec.state.base_vault, spec.state.quote_vault] {
         let Held::Present(a) = Accounts::get(&chain, &key) else {
             panic!("a vault");
         };
-        let _ = dad_source::Sink::push(
-            &mut *queue,
-            Event::Account(AccountWrite {
-                key,
-                owner: a.owner,
-                lamports: a.lamports,
-                data: a.data,
-                slot,
-                order: WriteOrder::UNKNOWN,
-                cause: Some(cause),
-            }),
-        );
+        writes.push(Event::Account(AccountWrite {
+            key,
+            owner: a.owner,
+            lamports: a.lamports,
+            data: a.data,
+            slot,
+            order: WriteOrder::UNKNOWN,
+            cause: Some(cause),
+        }));
     }
     let (mut keys, mut instructions) = swap_ix(spec);
     if let Some(route) = route {
@@ -329,6 +336,27 @@ fn trade_seen(
         ],
     };
     edit(&mut tx);
+    (writes, tx, out)
+}
+
+/// [`trade_through`], the transaction as `edit` leaves it.
+#[expect(clippy::too_many_arguments, reason = "trade_through's, and the edit")]
+fn trade_seen(
+    router: &Router,
+    spec: &mut VaultsSpec,
+    n: u32,
+    slot: u64,
+    amount: u64,
+    paid: impl Fn(u64) -> u64,
+    with_tx: bool,
+    route: Option<Address>,
+    edit: impl FnOnce(&mut TxSeen),
+) -> u64 {
+    let (writes, tx, out) = swapped(spec, n, slot, amount, paid, route, edit);
+    let mut queue = router.ctx.queue.lock().unwrap();
+    for write in writes {
+        let _ = dad_source::Sink::push(&mut *queue, write);
+    }
     if with_tx {
         let _ = dad_source::Sink::push(&mut *queue, Event::Transaction(tx));
     }
@@ -714,6 +742,68 @@ fn a_red_recovers_in_clean_fills_and_stop_on_red_off_holds_nothing_out() {
     assert!(!held_out(&router));
     assert!(wait(&router, |r| r.ready().red_pass.len() == 1));
     assert!(warned(&router.ready(), Warning::HeldOut).is_empty());
+    router.stop();
+}
+
+/// A trade the chain made on `spec`'s pool and the feed lost.
+fn lost(spec: &mut VaultsSpec, amount: u64) {
+    let out = pays(spec, amount);
+    spec.reserves = [spec.reserves[0] + amount, spec.reserves[1] - out];
+}
+
+/// The feed says it lost writes from the slot `first` to `resume`.
+fn announced(router: &Router, first: u64, resume: u64) {
+    let gap = dad_source::Gap {
+        last: first - 1,
+        resume,
+        cause: dad_source::GapCause::Announced,
+    };
+    let _ = dad_source::Sink::push(&mut *router.ctx.queue.lock().unwrap(), Event::Gap(gap));
+}
+
+/// **Holes in a row judge no sound module wrong.** In each, a trade the
+/// feed gives, one it loses in the same slot, the hole said to end at that
+/// slot, and a trade of the next slot: the state the last found is not the
+/// one held, which the slot of the hole's end does not tell. None of these
+/// is judged; a trade after the holes, on a state of after them, is.
+///
+/// Red (a state of the hole's last slot taken for whole): past the bar,
+/// the venue red and held out.
+#[test]
+fn holes_in_a_row_hold_no_sound_venue_out() {
+    let mut spec = spec(30);
+    let router = router_of(kit(), &spec, |_| {});
+    warm(&router, &mut spec);
+    let mut n = 0;
+    let mut swap = |spec: &mut VaultsSpec, slot| {
+        n += 1;
+        trade_moving_fee(&router, spec, n, slot, 30 + (n % 2) as u16);
+    };
+    for hole in 0..6 {
+        let slot = 30 + 4 * hole;
+        swap(&mut spec, slot);
+        lost(&mut spec, 1 << 36);
+        announced(&router, slot, slot);
+        let whole = |r: &Router| {
+            let c = r.store().coverage();
+            c.covered_since >= slot && !c.repairing()
+        };
+        assert!(wait(&router, whole), "repaired");
+        swap(&mut spec, slot + 1);
+    }
+    for slot in 60..63 {
+        swap(&mut spec, slot);
+    }
+    slots(&router, 24, 70);
+    assert!(
+        wait(&router, |r| counted(r, "exact") >= 2),
+        "judged after the holes: {} exact, {} past the bar",
+        counted(&router, "exact"),
+        counted(&router, "breach")
+    );
+    assert_eq!(counted(&router, "breach"), 0, "{}", verdict(&router));
+    assert_eq!(verdict(&router), "green");
+    assert!(!held_out(&router));
     router.stop();
 }
 
@@ -1376,6 +1466,386 @@ fn a_red_venue_is_readmitted_by_the_requests_its_hold_cost() {
         back.err()
     );
     router.stop();
+}
+
+/// The answer to a request of the pool's coin, in one word.
+fn told_of(router: &Router, venues: dad_search::route::VenueSet) -> &'static str {
+    use dad_search::route::{Ask, NoAnswer, Scratch};
+    let ask = Ask {
+        venues,
+        ..asked(coin(), WRAPPED_SOL_MINT)
+    };
+    match router.quote(&ask, &mut Scratch::new()) {
+        Err(NoAnswer::Gated) => "stale",
+        Err(NoAnswer::FilteredOut) => "filtered_out",
+        // The kit has no config of the router to build on.
+        _ => "priced",
+    }
+}
+
+/// Every venue, and every one but the pool's.
+const ALL: dad_search::route::VenueSet = dad_search::route::VenueSet::ALL;
+const OTHERS: dad_search::route::VenueSet = ALL.without(dad_search::market::VenueIx(VAULTS as u16));
+
+/// A router of the pool, warm, on a feed that lost the write of the slot 31
+/// that made its fee 60 and has not said so: `spec` as the chain has it.
+fn losing() -> (Router, Arc<Node>, VaultsSpec) {
+    let mut spec = spec(30);
+    let (router, node) = router_and_node(kit(), &spec, &Chain::new(), Extras::default(), |_| {});
+    warm(&router, &mut spec);
+    node.fail(true);
+    (router, node, spec.fee(60))
+}
+
+/// The node answers again, as the chain is at `slot`, and the hole is
+/// repaired.
+fn repaired(router: &Router, node: &Node, spec: &VaultsSpec, slot: u64) {
+    node.at(slot, chain_of(spec));
+    node.fail(false);
+    assert!(wait(router, |r| !r.store().coverage().repairing()));
+}
+
+/// Waits for the verdict `word`, or says what it is.
+fn turns(router: &Router, word: &str) {
+    let is = wait(router, |r| verdict(r) == word);
+    assert!(is, "{} and not {word}", verdict(router));
+}
+
+/// [`losing`], the venue red on a trade of the slot 32, before which the
+/// feed lost a write, let back by the requests its hold cost, and the hole
+/// told after them, its repair unable to end: out again, for the hole.
+fn red_of_a_hole() -> (Router, Arc<Node>, VaultsSpec) {
+    let (router, node, mut spec) = losing();
+    trade(&router, &mut spec, 1, 32, 50_000_000, |q| q, true);
+    slots(&router, 24, 35);
+    turns(&router, "red");
+    for _ in 0..dad_selfcheck::verdict::READMIT_REFUSED {
+        told_of(&router, ALL);
+    }
+    turns(&router, "probation");
+    announced(&router, 31, 31);
+    assert!(wait(&router, |r| told_of(r, ALL) == "stale"));
+    (router, node, spec)
+}
+
+/// **A sound venue a hole turned red comes back once a fill shows it
+/// right**: red on a state that lacked a write the feed lost, and had not
+/// said, a request that lost its candidate to that is told to ask again; one
+/// whose own venues leave the pool out is told what it was. The repair alone
+/// brings nothing back. The first fill judged after it, on a state that is
+/// whole, does, with no restart. Short on such a state, it is red as any.
+///
+/// Red (let back when the hole is repaired): on probation, and priced, with
+/// nothing to show for it.
+#[test]
+fn a_venue_red_for_a_hole_is_back_once_a_fill_shows_it_right() {
+    let (router, node, mut spec) = red_of_a_hole();
+    assert_eq!(told_of(&router, OTHERS), "filtered_out");
+    repaired(&router, &node, &spec, 38);
+    slots(&router, 36, 39);
+    router.ctx.tasks.selfcheck.accuracy.holes(&router.ctx);
+    assert_eq!(
+        (verdict(&router).as_str(), told_of(&router, ALL)),
+        ("red", "stale")
+    );
+
+    // The first after the repair is on a state no transaction published.
+    trade(&router, &mut spec, 2, 40, 50_000_000, |q| q, true);
+    slots(&router, 40, 45);
+    assert!(wait(&router, |r| counted(r, "unproven") == 2));
+    assert_eq!(
+        (verdict(&router).as_str(), told_of(&router, ALL)),
+        ("red", "stale")
+    );
+
+    trade(&router, &mut spec, 3, 47, 50_000_000, |q| q, true);
+    slots(&router, 46, 55);
+    turns(&router, "probation");
+    assert_eq!(told_of(&router, ALL), "priced");
+    trade(&router, &mut spec, 4, 57, 50_000_000, |q| q - q / 100, true);
+    slots(&router, 56, 65);
+    turns(&router, "red");
+    assert_eq!(told_of(&router, ALL), "filtered_out");
+    router.stop();
+}
+
+/// **A fill short on a whole state is the module's, though a hole is being
+/// repaired**: of a slot after the hole, every account it was priced on
+/// written since. The venue is out as any red one, told `filtered_out`, and
+/// the end of the repair changes nothing.
+///
+/// Red (what is judged in a repair taken for the hole's): `stale`, then back
+/// on probation and priced.
+#[test]
+fn a_fill_short_on_a_whole_state_is_red_through_a_repair() {
+    let mut spec = spec(30);
+    let (router, node) = router_and_node(kit(), &spec, &Chain::new(), Extras::default(), |_| {});
+    warm(&router, &mut spec);
+    node.fail(true);
+    announced(&router, 30, 30);
+    assert!(wait(&router, |r| r.store().coverage().repairing()));
+    trade_moving_fee(&router, &mut spec, 1, 32, 31);
+    trade(&router, &mut spec, 2, 33, 50_000_000, |q| q - q / 100, true);
+    slots(&router, 24, 40);
+    turns(&router, "red");
+    assert!(router.store().coverage().repairing());
+    assert_eq!(told_of(&router, ALL), "filtered_out");
+    repaired(&router, &node, &spec, 41);
+    slots(&router, 41, 60);
+    assert!(wait(&router, |r| r.store().head() == 60));
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    assert_eq!(
+        (verdict(&router).as_str(), told_of(&router, ALL)),
+        ("red", "filtered_out")
+    );
+    router.stop();
+}
+
+/// **A state written past a hole lacks none of it, however late the hole is
+/// told**: every account written at the slot 32, a fill short at 33, and then
+/// the hole that ended at 31. The red is the module's through the repair and
+/// after it, and trades it gets right bring nothing back.
+///
+/// Red (the trade's slot looked at, not its state's): `stale`, and on
+/// probation at the first of them.
+#[test]
+fn a_fill_short_on_a_state_written_past_a_hole_told_late_is_red() {
+    let mut spec = spec(30);
+    let (router, node) = router_and_node(kit(), &spec, &Chain::new(), Extras::default(), |_| {});
+    warm(&router, &mut spec);
+    node.fail(true);
+    trade_moving_fee(&router, &mut spec, 1, 32, 31);
+    trade(&router, &mut spec, 2, 33, 50_000_000, |q| q - q / 100, true);
+    slots(&router, 24, 36);
+    turns(&router, "red");
+    announced(&router, 31, 31);
+    assert!(wait(&router, |r| r.store().coverage().repairing()));
+    let stands = |router: &Router| {
+        router.ctx.tasks.selfcheck.accuracy.holes(&router.ctx);
+        let said = (verdict(router), told_of(router, ALL));
+        assert_eq!((said.0.as_str(), said.1), ("red", "filtered_out"));
+    };
+    stands(&router);
+    repaired(&router, &node, &spec, 38);
+    stands(&router);
+    let exact = counted(&router, "exact");
+    for (n, slot) in [(3, 40), (4, 41), (5, 42)] {
+        trade(&router, &mut spec, n, slot, 50_000_000, |q| q, true);
+    }
+    slots(&router, 37, 50);
+    assert!(wait(&router, |r| counted(r, "exact") > exact));
+    stands(&router);
+    router.stop();
+}
+
+/// The pool of the slot 24, its vaults written again at 32 and a fill at 33
+/// past the bar, then the hole told that ended at 31: `lost`, the pool's fee
+/// moved in it, else the fill was short. Red, and `stale` until it is
+/// repaired.
+fn red_on_an_older_account(lost: bool) -> (Router, Arc<Node>, VaultsSpec) {
+    let mut spec = spec(30);
+    let (router, node) = router_and_node(kit(), &spec, &Chain::new(), Extras::default(), |_| {});
+    warm(&router, &mut spec);
+    node.fail(true);
+    trade_moving_fee(&router, &mut spec, 1, 24, 31);
+    if lost {
+        spec = spec.fee(60);
+    }
+    let short = u64::from(!lost);
+    trade(&router, &mut spec, 2, 32, 50_000_000, |q| q, true);
+    trade(
+        &router,
+        &mut spec,
+        3,
+        33,
+        50_000_000,
+        |q| q - short * (q / 100),
+        true,
+    );
+    slots(&router, 24, 36);
+    turns(&router, "red");
+    announced(&router, 31, 31);
+    assert!(wait(&router, |r| told_of(r, ALL) == "stale"));
+    (router, node, spec)
+}
+
+/// **One account of the state written before the hole is enough for the
+/// doubt, and its repair ends it**: the pool's own account is older than the
+/// hole, its vaults are not. Where the hole lost a write of it the red is the
+/// hole's, and a trade that shows the module right lifts it. Where the
+/// account is read again as it was, nothing was lost: the red is the
+/// module's, and trades it gets right bring nothing back.
+///
+/// Red (the account's slot alone looked at): on probation both ways.
+#[test]
+fn an_account_older_than_a_hole_is_doubted_until_it_is_read_again() {
+    for lost in [true, false] {
+        let (router, node, mut spec) = red_on_an_older_account(lost);
+        repaired(&router, &node, &spec, 38);
+        let word = if lost { "stale" } else { "filtered_out" };
+        assert!(wait(&router, |r| told_of(r, ALL) == word), "{word}");
+        let exact = counted(&router, "exact");
+        for (n, slot) in [(4, 40), (5, 41), (6, 42)] {
+            trade(&router, &mut spec, n, slot, 50_000_000, |q| q, true);
+        }
+        slots(&router, 37, 50);
+        assert!(wait(&router, |r| counted(r, "exact") >= exact + 2));
+        turns(&router, if lost { "probation" } else { "red" });
+        router.stop();
+    }
+}
+
+/// **An account that moved since is not known to be as it was**: every
+/// account of the state older than the hole, and the fill short. The vaults
+/// it moved are not what it was judged on, whatever the hole lost: the red
+/// stays the hole's.
+#[test]
+fn a_state_all_older_than_a_hole_stays_the_holes() {
+    let mut spec = spec(30);
+    let (router, node) = router_and_node(kit(), &spec, &Chain::new(), Extras::default(), |_| {});
+    warm(&router, &mut spec);
+    node.fail(true);
+    trade_moving_fee(&router, &mut spec, 1, 24, 31);
+    trade(&router, &mut spec, 2, 33, 50_000_000, |q| q - q / 100, true);
+    slots(&router, 24, 36);
+    turns(&router, "red");
+    announced(&router, 31, 31);
+    assert!(wait(&router, |r| told_of(r, ALL) == "stale"));
+    repaired(&router, &node, &spec, 38);
+    trade(&router, &mut spec, 3, 40, 50_000_000, |q| q, true);
+    trade(&router, &mut spec, 4, 41, 50_000_000, |q| q, true);
+    slots(&router, 37, 50);
+    turns(&router, "probation");
+    router.stop();
+}
+
+/// **A hole and a wrong module on one venue: the module's red stands.** Red
+/// for a hole first, then short on a whole state: it is told `filtered_out`
+/// from there. Red for the module first, a hole told since that lost a write
+/// before another short fill takes nothing from it.
+#[test]
+fn a_wrong_module_stays_out_whatever_a_hole_adds() {
+    let (router, node, mut spec) = red_of_a_hole();
+    repaired(&router, &node, &spec, 38);
+    trade(&router, &mut spec, 2, 40, 50_000_000, |q| q, true);
+    trade(&router, &mut spec, 3, 41, 50_000_000, |q| q - q / 100, true);
+    slots(&router, 36, 50);
+    assert!(wait(&router, |r| told_of(r, ALL) == "filtered_out"));
+    assert_eq!(verdict(&router), "red");
+    router.stop();
+
+    let mut spec = self::spec(30);
+    let (router, node) = router_and_node(kit(), &spec, &Chain::new(), Extras::default(), |_| {});
+    warm(&router, &mut spec);
+    trade(&router, &mut spec, 1, 24, 50_000_000, |q| q - q / 100, true);
+    slots(&router, 24, 29);
+    turns(&router, "red");
+    node.fail(true);
+    spec = spec.fee(60);
+    trade(&router, &mut spec, 2, 32, 50_000_000, |q| q, true);
+    slots(&router, 30, 35);
+    assert!(wait(&router, |r| counted(r, "breach") == 2));
+    announced(&router, 31, 31);
+    assert!(wait(&router, |r| r.store().coverage().repairing()));
+    assert_eq!(told_of(&router, ALL), "filtered_out");
+    repaired(&router, &node, &spec, 38);
+    assert_eq!(
+        (verdict(&router).as_str(), told_of(&router, ALL)),
+        ("red", "filtered_out")
+    );
+    router.stop();
+}
+
+/// **Requests do not let back a venue a hole turned red, until it is plain
+/// that no trade will show it right**: each is told to ask again, however
+/// many, through the repair and for [`QUIET`](super::QUIET) slots after it.
+/// Past them the venue is let back as any red one nobody trades.
+///
+/// Red (let back by the requests its hold cost): on probation in the repair.
+#[test]
+fn a_venue_red_for_a_hole_waits_for_a_trade_and_not_for_ever() {
+    let (router, node, spec) = red_of_a_hole();
+    let many = 4 * dad_selfcheck::verdict::READMIT_REFUSED;
+    let all_stale = || (0..many).all(|_| told_of(&router, ALL) == "stale");
+    assert!(all_stale());
+    repaired(&router, &node, &spec, 38);
+    slots(&router, 36, 40 + super::QUIET / 2);
+    assert!(wait(&router, |r| r.store().head() == 40 + super::QUIET / 2));
+    assert!(all_stale());
+    assert_eq!(verdict(&router), "red");
+
+    slots(&router, 41 + super::QUIET / 2, 45 + super::QUIET);
+    assert!(wait(&router, |r| told_of(r, ALL) != "stale"));
+    assert!(wait(&router, |r| told_of(r, ALL) == "priced"));
+    assert_eq!(verdict(&router), "probation");
+    router.stop();
+}
+
+/// **A hole told between a trade and its look is a hole of its state**: the
+/// feed lost a write of the slot 31 and says so after the trades of 32 and
+/// 33, the second on a state published past the hole's end. Neither is
+/// judged; a trade on the pool read again is.
+///
+/// Red (the holes known at the boundary alone): the second past the bar.
+#[test]
+fn a_hole_told_after_a_trade_and_before_its_look_leaves_it_unjudged() {
+    let (router, node, mut spec) = losing();
+    trade(&router, &mut spec, 1, 32, 50_000_000, |q| q, true);
+    trade(&router, &mut spec, 2, 33, 50_000_000, |q| q, true);
+    announced(&router, 31, 31);
+    slots(&router, 24, 40);
+    assert!(wait(&router, |r| counted(r, "other_writer") == 2
+        || counted(r, "breach") > 0));
+    assert_eq!(counted(&router, "breach"), 0, "{}", verdict(&router));
+    repaired(&router, &node, &spec, 41);
+    trade(&router, &mut spec, 3, 43, 50_000_000, |q| q, true);
+    trade(&router, &mut spec, 4, 44, 50_000_000, |q| q, true);
+    slots(&router, 41, 50);
+    turns(&router, "green");
+    router.stop();
+}
+
+/// **What the node answers in the last slot of a hole may lack its last
+/// writes**, which the feed lost: it is read again past it. The pool's fee is
+/// moved in that slot, and no trade writes the pool's account; the node
+/// answers from the middle of the slot, then as the chain went on. However
+/// the hole was found, no trade after it is past the bar.
+///
+/// Red (an answer of that slot taken for whole): the fee held is the old one
+/// until a restart, each trade past the bar, the venue red again however
+/// often it is let back.
+#[test]
+fn a_state_read_in_the_last_slot_of_a_hole_is_read_again() {
+    for cause in [
+        dad_source::GapCause::Announced,
+        dad_source::GapCause::ParentMissing,
+    ] {
+        let (router, node, mut spec) = losing();
+        slots(&router, 24, 30);
+        assert!(wait(&router, |r| r.store().head() == 30));
+        node.at(31, chain_of(&spec.fee(30)));
+        node.fail(false);
+        let asked = node.asked_of(&spec.key);
+        let gap = dad_source::Gap {
+            last: 30,
+            resume: 31,
+            cause,
+        };
+        let _ = dad_source::Sink::push(&mut *router.ctx.queue.lock().unwrap(), Event::Gap(gap));
+        slots(&router, 31, 34);
+        assert!(wait(&router, |_| node.asked_of(&spec.key) > asked));
+        repaired(&router, &node, &spec, 35);
+        for n in 1..=4 {
+            let slot = 35 + u64::from(n);
+            trade(&router, &mut spec, n, slot, 50_000_000, |q| q, true);
+        }
+        slots(&router, 35, 50);
+        let judged = |r: &Router| counted(r, "exact") + counted(r, "breach");
+        assert!(wait(&router, |r| judged(r) == 3), "{cause:?}");
+        assert_eq!(counted(&router, "breach"), 0, "{cause:?}");
+        assert_eq!(verdict(&router), "green");
+        router.stop();
+    }
 }
 
 /// **A fill is judged only on the chain the cluster kept**: a trade in a
@@ -2722,5 +3192,65 @@ fn a_trade_of_a_pools_second_pair_is_judged_on_it() {
         + counted(r, "no_fill")
         == 1));
     assert_eq!(counted(&router, "exact"), 1);
+    router.stop();
+}
+
+/// **A trade told late is not judged**: the feed gives the accounts in time,
+/// each as its slot left it, and no transaction for 15 slots, then all of
+/// them at once. Two trades of the slot 30 moved the pool, and the second is
+/// told first: the state before it is the one the first found. It is counted
+/// `late`, and the venue stays as it was. Trades told in time are judged as
+/// ever: one exact, and one short, which holds the venue out.
+///
+/// Red (judged as it comes): past the bar, a sound venue held out.
+#[test]
+fn a_trade_told_after_the_head_passed_it_is_not_judged() {
+    let mut spec = spec(30);
+    let router = router_of(kit(), &spec, |_| {});
+    warm(&router, &mut spec);
+    let mut trades: Vec<TxSeen> = Vec::new();
+    for n in [1, 2] {
+        let (writes, tx, _) = swapped(&mut spec, n, 30, 5_000_000_000, |q| q, None, |_| {});
+        trades.push(tx);
+        if n == 2 {
+            let mut queue = router.ctx.queue.lock().unwrap();
+            for write in writes {
+                let _ = dad_source::Sink::push(&mut *queue, write);
+            }
+        }
+    }
+    slots(&router, 24, 45);
+    assert!(wait(&router, |r| r.store().head() == 45));
+    let looked = |r: &Router| {
+        let of = [
+            "late",
+            "breach",
+            "within",
+            "exact",
+            "other_writer",
+            "not_kept",
+        ];
+        of.map(|outcome| counted(r, outcome))
+    };
+    for (told, tx) in trades.into_iter().rev().enumerate() {
+        let mut queue = router.ctx.queue.lock().unwrap();
+        let _ = dad_source::Sink::push(&mut *queue, Event::Transaction(tx));
+        drop(queue);
+        let all = |r: &Router| looked(r).iter().sum::<i64>() == told as i64 + 1;
+        assert!(wait(&router, all), "{:?}", looked(&router));
+    }
+    assert_eq!(looked(&router), [2, 0, 0, 0, 0, 0]);
+    assert_eq!(verdict(&router), "nodata");
+    assert!(!held_out(&router));
+
+    // The first in time finds a state the late ones published again.
+    trade(&router, &mut spec, 3, 47, 50_000_000, |q| q, true);
+    trade(&router, &mut spec, 4, 48, 50_000_000, |q| q, true);
+    slots(&router, 46, 52);
+    turns(&router, "green");
+    trade(&router, &mut spec, 5, 54, 50_000_000, |q| q - q / 100, true);
+    slots(&router, 53, 60);
+    turns(&router, "red");
+    assert!(held_out(&router));
     router.stop();
 }

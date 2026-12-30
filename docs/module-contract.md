@@ -99,7 +99,9 @@ A `static Info`, read without touching the chain.
    answers the most a swap of it beats that answer by, where the venue's
    program rounds a fee down: nothing elsewhere.
 6. **Build.** `Pool::leg(request, accounts, clock)` answers the venue's own
-   instruction, or one decline of a closed list.
+   instruction, or one decline of a closed list. `Pool::leg_shape`, the same
+   leg by default, is what a search measures before there is a wallet
+   ([below](#a-leg-measured-before-there-is-a-wallet)).
 
 ### Before a pool is opened
 
@@ -177,6 +179,35 @@ was not read, whatever its module would answer: 503 `trader_unread`
 ([building a route](build.md#where-the-venues-word-on-the-wallet-is-not-known)).
 An account a leg can do without (one it only budgets for) belongs in
 `Pool::trader_reads`.
+
+### A leg measured before there is a wallet
+
+A search asks what a route costs (its keys, its bytes, its compute) and which
+accounts it writes before any wallet is known. It asks each pool for
+`Pool::leg_shape(request, accounts, clock)`, with made-up wallets in the
+request, and it reads nothing of them: no account `trader_needs` names is
+held, and none is taken as not on chain.
+
+| Method | Who asks | What it says of the wallet |
+|---|---|---|
+| `Pool::leg_shape` | a search, for wallets nobody has | Nothing. The leg of a wallet the venue serves, at the most it has where an account not held moves it. |
+| `Pool::leg` | a build, for the wallet that signs | Whether the venue serves it, by the table above. |
+
+The default of `leg_shape` is `leg`, and a module that names no
+`trader_needs` keeps it. One that names any answers both: `leg` judges the
+wallet and then builds what `leg_shape` builds. With the default its leg is
+`not_held` for every made-up wallet, and no route through the venue is
+quoted. No address is special: a module never tells a made-up wallet from
+another, and `leg` declines the one as it does the other.
+
+A leg measured is never sent. A quote through the venue therefore says
+nothing of whether it serves a wallet: the build says it, with the same 409
+and 503 as ever.
+
+A pool that wraps another passes `leg_shape` on together with
+`trader_needs`; one that forgets it is not quoted, and never builds unread.
+`dad_venue::check::descriptor` holds a pool that names accounts for its
+request's trader to all of this.
 
 ### The spot price
 

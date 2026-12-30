@@ -157,7 +157,7 @@ impl Legs for Kept<'_> {
             Some(shape) if shape.answers(req) => Ok(Cow::Borrowed(&shape.leg)),
             _ => planned
                 .pool
-                .leg(req, planned.accounts, clock)
+                .leg_shape(req, planned.accounts, clock)
                 .map(Cow::Owned),
         }
     }

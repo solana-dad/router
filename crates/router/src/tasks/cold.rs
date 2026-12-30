@@ -178,7 +178,8 @@
 //! a mint of which the index holds no pool, is looked at again: the mint is
 //! discovered by the provider's lookup and the build's sources within the
 //! deadline, else by scans in the background, the request told it is
-//! being discovered; a mint found empty is remembered ten minutes.
+//! being discovered; a mint found empty is remembered ten minutes, or one
+//! where a hole in the feed was repaired since.
 //!
 //! **What nobody's request reads** ([`asked`]): the accounts the index
 //! asks to be read (a pool the feed brought that misses its mint, the
@@ -836,12 +837,12 @@ type Wanted = (Address, u64, bool);
 
 /// **The slot of the absence `cold.absent` keeps for `key`, where it is
 /// believed**: read at or past the end of the last hole in the feed
-/// (`covered_since`; the repair of a hole reads again what the store
+/// (`Coverage::read_from`; the repair of a hole reads again what the store
 /// holds, never this memo), at a slot the store verifies.
 fn kept(ctx: &Ctx, key: &Address) -> Option<u64> {
     let slot = ctx.tasks.cold.absent()?.get(key)?;
     let store = &*ctx.store;
-    (slot >= store.coverage().covered_since && !store.unverified(slot)).then_some(slot)
+    (slot >= store.coverage().read_from() && !store.unverified(slot)).then_some(slot)
 }
 
 /// The mints of `ask` that are not hubs, once each.
@@ -1045,7 +1046,7 @@ fn lacking(
     let mut edges = Edges::new();
     let mut named: Vec<Wanted> = Vec::new();
     let mut absent = false;
-    let covered = store.coverage().covered_since;
+    let covered = store.coverage().read_from();
     for coin in coins {
         let Some(mint) = index.mint(coin) else {
             continue;
@@ -1319,7 +1320,7 @@ fn plan(ctx: &Ctx, coins: Vec<Address>, ask: &Ask, missing: Vec<Address>) -> Fir
     {
         let mut keep = |key: &Address| match kept(ctx, key) {
             Some(slot)
-                if slot >= bound(&bounds, key, store.coverage().covered_since)
+                if slot >= bound(&bounds, key, store.coverage().read_from())
                     && !matches!(store.get(key), Got::Present(..)) =>
             {
                 if noted.contains(key) {
@@ -1537,7 +1538,7 @@ async fn fetch(ctx: Arc<Ctx>, first: First, ask: Asked, mut lane: Lane) -> Fetch
         // requests asks for it again. The end of the last hole is taken
         // as it is now, past the read: a hole and its repair done while
         // the read was out raise what a pool misses too.
-        let covered = ctx.store.coverage().covered_since;
+        let covered = ctx.store.coverage().read_from();
         let (stale, reads): (Vec<Read>, Vec<Read>) = reads
             .into_iter()
             .partition(|r| r.account.is_none() && r.slot < bound(&bounds, &r.key, covered));
@@ -1766,7 +1767,7 @@ fn walked_again(
     bounds: &[Wanted],
     store: &Store,
 ) -> Vec<Read> {
-    let covered = store.coverage().covered_since;
+    let covered = store.coverage().read_from();
     let mut settled = Vec::new();
     walked.retain(|read| {
         let from = bound(bounds, &read.key, covered);

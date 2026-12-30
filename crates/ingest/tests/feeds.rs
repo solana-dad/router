@@ -830,6 +830,84 @@ fn answer_until(repairs: &Repairs, slot: u64, done: impl Fn() -> bool) -> Vec<Ad
     asked
 }
 
+/// **What the node answers at a hole's last slot is read again**: it may
+/// have been running that slot still, and the feed lost what it wrote after.
+/// So it is of an answer put before the hole was told, of one a request put
+/// after it, and of the repair's own; one of the next slot is whole. What
+/// the feed gives of that slot once the hole is told is whole too. An
+/// account not on chain there is none known absent.
+///
+/// Red (such an answer taken for whole): the repair done with the accounts
+/// 1 and 3 as they were in the middle of the slot.
+#[test]
+fn what_the_node_answers_at_a_holes_last_slot_is_read_again() {
+    for cause in [GapCause::Announced, GapCause::ParentMissing] {
+        for before in [true, false] {
+            let store = store();
+            let (queue, sink) = queue(QUEUE_BYTES);
+            let sink = Arc::new(Mutex::new(sink));
+            let mut feed = Keep(sink);
+            let (inbox, poster) = inbox();
+            let repairs = inbox.repairs();
+            let stop = Stop::new();
+            let covered = if before { 21 } else { 20 };
+            std::thread::scope(|s| {
+                let _guard = StopOnDrop(stop.clone());
+                let looping = {
+                    let (store, stop) = (store.clone(), stop.clone());
+                    s.spawn(move || {
+                        let follower = Recorder::new().claims(OWNER, Role::Pool);
+                        run(queue, inbox, store.writer().unwrap(), follower, stop)
+                    })
+                };
+                let read = |k: u8, account: bool| Read {
+                    key: key(k),
+                    slot: 20,
+                    account: account.then(|| Account {
+                        data: vec![k, 0x55, 20].into(),
+                        owner: OWNER,
+                        lamports: 1_000,
+                    }),
+                };
+                push(&mut feed, account(1, 10, 1));
+                push(&mut feed, account(3, 10, 1));
+                push(&mut feed, slot(10));
+                assert!(wait_until(5, || held(&store, 3).is_some()));
+                if before {
+                    poster.post(Ask::Read(vec![read(1, true)]));
+                    assert!(wait_until(5, || held(&store, 1) == Some((0x55, 20))));
+                }
+                push(
+                    &mut feed,
+                    Event::Gap(dad_ingest::Gap {
+                        last: 10,
+                        resume: 20,
+                        cause,
+                    }),
+                );
+                push(&mut feed, account(2, 20, 2));
+                push(&mut feed, slot(20));
+                assert!(wait_until(5, || held(&store, 2) == Some((2, 20))));
+                assert_eq!(store.coverage().covered_since, covered);
+                assert_eq!(store.unverified(20), before, "the feed's own is whole");
+                poster.post(Ask::Read(vec![read(1, true), read(4, false)]));
+                push(&mut feed, slot(21));
+                let first = job(&repairs);
+                let half = reads(&first, 20, 0x55);
+                first.read(half);
+                answer_until(&repairs, 21, || !store.coverage().repairing());
+                stop.stop();
+                looping.join().unwrap();
+            });
+            assert_eq!(store.coverage().reread_done_to, covered);
+            for k in [1, 3] {
+                assert_eq!(held(&store, k), Some((0x99, 21)), "{cause:?} {before}");
+            }
+            assert!(matches!(store.get(&key(4)), Got::NotHeld));
+        }
+    }
+}
+
 /// **A lost write's read below a hole's end is read again by the
 /// repair**: a lost write's job is out when a hole is noted; the walk
 /// passes the freshest band; the job is answered below the hole's end,

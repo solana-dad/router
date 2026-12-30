@@ -75,8 +75,9 @@ static INFO: Info = Info {
     label: "Rise",
     aliases: &[],
     program: PROGRAM,
-    // The length of its program-data account.
-    image: Image::Upgradeable(1_402_661),
+    // The length of its program-data account since the last upgrade; it was
+    // 1,402,661 under the build before.
+    image: Image::Upgradeable(1_405_517),
     also_loads: &[],
     kind: Kind::Curve,
     // The module pins no output: nothing to invert.
@@ -92,11 +93,18 @@ static INFO: Info = Info {
         prefix: &account::MARKET,
         len: Some(MarketState::LEN),
     }],
-    proved: &[ProgramBuild::new(
-        PROGRAM,
-        "5996ae8e2cb10cfea4fcdc95da67b467eb938434d6e1ace1528b1a3af3bf3b58",
-        481_811_416,
-    )],
+    proved: &[
+        ProgramBuild::new(
+            PROGRAM,
+            "5996ae8e2cb10cfea4fcdc95da67b467eb938434d6e1ace1528b1a3af3bf3b58",
+            481_811_416,
+        ),
+        ProgramBuild::new(
+            PROGRAM,
+            "8b8cec146f2042979d11e76734f5ac6c038fc8c784f89dde09e3293dc809f72e",
+            487_404_258,
+        ),
+    ],
     words: dad_venue::Words::OF_ITS_KIND,
 };
 

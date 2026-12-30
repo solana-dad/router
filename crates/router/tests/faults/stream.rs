@@ -842,7 +842,7 @@ fn a_stopped_pools_last_state_behind_the_gate_is_no_reference() {
 }
 
 /// Runs `f` to its end on this thread.
-fn block_on<F: std::future::Future>(f: F) -> F::Output {
+pub(super) fn block_on<F: std::future::Future>(f: F) -> F::Output {
     use std::task::{Context, Poll, Wake, Waker};
     struct Unpark(std::thread::Thread);
     impl Wake for Unpark {
@@ -982,4 +982,232 @@ fn a_quote_during_a_repair_reads_the_pools_behind_the_gate_or_is_refused() {
         "the repair still runs"
     );
     router.stop();
+}
+
+/// What a thousandth of a SOL pays in `coin`; `None` where it is refused.
+fn asks(router: &Router, coin: Address) -> Option<u64> {
+    let ask = dad_search::route::Ask {
+        input: dad_token::address::WRAPPED_SOL_MINT,
+        output: coin,
+        amount: 1_000_000,
+        mode: dad_venue::Mode::ExactIn,
+        slippage_bps: 50,
+        max_steps: 3,
+        venues: dad_search::route::VenueSet::ALL,
+        split: false,
+        deposit: None,
+        reserve_keys: 0,
+        limits: dad_search::guard::Limits::DEFAULT,
+        work: 1_024,
+        until: None,
+        sample_deep: false,
+    };
+    let answer = block_on(router.quote_cold(&ask));
+    answer.ok().map(|answer| answer.amount_out)
+}
+
+/// **Holes in a row**: a router of four coins' pools, and a feed that says
+/// one hole after another, ten slots each, the node a slot short of each
+/// hole's end until it is let go on.
+struct Row {
+    router: Router,
+    hands: super::node::Hands,
+    pools: Vec<dad_testkit::vaults::VaultsSpec>,
+    at: u64,
+    withheld: Vec<Event>,
+}
+
+impl Row {
+    fn new() -> Row {
+        use dad_testkit::vaults::VaultsSpec;
+        let pools: Vec<VaultsSpec> = (9..13)
+            .map(|n| VaultsSpec::canonical(coin(n), [2_000_000_000, 1_000_000_000]))
+            .collect();
+        let (feed, hands) = hand(abilities());
+        let router = start(Box::new(feed), hands.node.clone(), settings());
+        let mut before = genesis();
+        for spec in &pools {
+            before.extend(Row::written(spec, FIRST));
+        }
+        before.extend(slots(FIRST + 1, FIRST + 10, |_| Vec::new()));
+        hands.all(before);
+        let row = Row {
+            router,
+            hands,
+            pools,
+            at: FIRST + 10,
+            withheld: Vec::new(),
+        };
+        assert!(within(60, || row.gated() == 0 && row.served() == 4));
+        settles(&row.router, &row.hands.node, 30);
+        assert!(
+            within(60, || row.router.ready().ready()),
+            "{:?}",
+            row.router.ready()
+        );
+        row
+    }
+
+    /// The pool's accounts written at `slot`, its own first.
+    fn written(spec: &dad_testkit::vaults::VaultsSpec, slot: u64) -> Vec<Event> {
+        let mut chain = dad_testkit::accounts::Chain::new();
+        spec.put(&mut chain);
+        let mut accounts: Vec<_> = chain.iter().map(|(k, a)| (*k, a.clone())).collect();
+        accounts.sort_by_key(|(k, _)| *k != spec.key);
+        accounts.iter().map(|(k, a)| write(*k, a, slot)).collect()
+    }
+
+    fn of(&self, status: dad_search::market::Status) -> usize {
+        let held = self.router.index().census().pools;
+        let of = |p: &&dad_testkit::vaults::VaultsSpec| {
+            held.iter().any(|x| x.key == p.key && x.status == status)
+        };
+        self.pools.iter().filter(of).count()
+    }
+
+    fn gated(&self) -> usize {
+        self.of(dad_search::market::Status::Gated)
+    }
+
+    fn served(&self) -> usize {
+        self.of(dad_search::market::Status::Trades)
+    }
+
+    /// The next hole, and the slots after it; the feed writes `fed` again
+    /// past its end.
+    fn hole(&mut self, fed: &[usize]) {
+        let at = self.at;
+        self.withheld.extend(slots(at + 1, at + 5, |_| Vec::new()));
+        self.hands.say(Event::Gap(Gap {
+            last: at,
+            resume: at + 6,
+            cause: GapCause::Announced,
+        }));
+        let mut later = Vec::new();
+        for n in fed {
+            later.extend(Row::written(&self.pools[*n], at + 6));
+        }
+        later.extend(slots(at + 6, at + 10, |_| Vec::new()));
+        for e in later {
+            self.withheld.push(e.clone());
+            self.hands.say(e);
+        }
+        self.at += 10;
+        let all = 4 - fed.len();
+        assert!(within(10, || self.gated() == all), "{} gated", self.gated());
+    }
+
+    /// The node goes on to where the feed is.
+    fn node_goes_on(&mut self) {
+        for e in self.withheld.drain(..) {
+            self.hands.node.apply(&e);
+        }
+    }
+}
+
+/// **Holes one after another, none repaired before the next**: every pool
+/// stays behind the gate and every quote is refused, so the router is not
+/// ready, `store_unread` and 503, and no sooner than the time it takes; and
+/// it is ready as soon as the node is past the last hole's end, every coin
+/// quoted again. Red without it: ready, and every quote refused.
+#[test]
+fn holes_in_a_row_that_refuse_every_quote_are_red_until_repaired() {
+    let mut row = Row::new();
+    let began = Instant::now();
+    let mut holes = 0;
+    while !says(&row.router, Code::StoreUnread) {
+        assert!(
+            began.elapsed() < Duration::from_secs(10),
+            "ready after {holes} holes, every quote refused"
+        );
+        row.hole(&[]);
+        holes += 1;
+        for spec in &row.pools {
+            let refused = asks(&row.router, spec.state.base);
+            assert!(refused.is_none(), "{refused:?}");
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert!(holes > 1);
+    assert!(began.elapsed() >= SHORT.blocked, "{:?}", began.elapsed());
+    assert_eq!(row.router.ready().status(), 503);
+    // Another hole: still red.
+    row.hole(&[]);
+    assert!(says(&row.router, Code::StoreUnread));
+
+    row.node_goes_on();
+    assert!(
+        within(10, || row.router.ready().ready()),
+        "{:?}",
+        row.router.ready()
+    );
+    assert_eq!(row.router.ready().status(), 200);
+    assert!(within(10, || row.pools.iter().all(|p| asks(
+        &row.router,
+        p.state.base
+    )
+    .is_some())));
+    assert!(!row.router.store().coverage().repairing());
+    row.router.stop();
+}
+
+/// Never `store_unread`, however long the holes go on past [`SHORT`]'s
+/// time: `each` plays one.
+fn stays_ready(row: &mut Row, mut each: impl FnMut(&mut Row)) {
+    let began = Instant::now();
+    while began.elapsed() < SHORT.blocked * 3 {
+        each(row);
+        assert!(!said_within(
+            &row.router,
+            Code::StoreUnread,
+            Duration::from_millis(100)
+        ));
+    }
+}
+
+/// **One hole soon repaired is not red**: every pool behind the gate, then
+/// quoted again, and `store_unread` at no look.
+#[test]
+fn one_hole_soon_repaired_leaves_the_router_ready() {
+    let mut row = Row::new();
+    row.hole(&[]);
+    row.node_goes_on();
+    assert!(!said_within(
+        &row.router,
+        Code::StoreUnread,
+        SHORT.blocked * 2
+    ));
+    assert!(row
+        .pools
+        .iter()
+        .all(|p| asks(&row.router, p.state.base).is_some()));
+    row.router.stop();
+}
+
+/// **Holes in a row each repaired before the next are not red**, however
+/// many: what each takes does not add up.
+#[test]
+fn holes_in_a_row_each_repaired_leave_the_router_ready() {
+    let mut row = Row::new();
+    stays_ready(&mut row, |row| {
+        row.hole(&[]);
+        row.node_goes_on();
+        assert!(within(10, || row.gated() == 0));
+    });
+    row.router.stop();
+}
+
+/// **Holes in a row never repaired, with a pool served, are not red**: the
+/// feed writes one pool past each hole, and it is quoted; the three others
+/// are refused, by a repair that is never done.
+#[test]
+fn holes_in_a_row_that_leave_a_pool_served_are_not_red() {
+    let mut row = Row::new();
+    stays_ready(&mut row, |row| {
+        row.hole(&[0]);
+        assert!(within(10, || asks(&row.router, row.pools[0].state.base).is_some()));
+        assert!(asks(&row.router, row.pools[1].state.base).is_none());
+    });
+    assert!(row.router.store().coverage().repairing());
+    row.router.stop();
 }

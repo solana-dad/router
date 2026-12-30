@@ -259,7 +259,8 @@ fn the_watched_inputs_are_read_from_the_node_at_the_start() {
     let green = within(5, || {
         hands.all(sysvarless(s, s));
         s += 1;
-        router.ready().ready()
+        // The start's repair reads what was read of its last slot again.
+        router.ready().ready() && !router.store().coverage().repairing()
     });
     assert!(green, "{:?}", router.ready());
     let asked = hands.node.asked_of(&RENT_SYSVAR);

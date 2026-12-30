@@ -26,10 +26,83 @@ follow [semantic versioning](https://semver.org/).
   (`Code::TraderUnread`, a variant more to match), apart from the venue's
   own refusal and naming no account ([building a
   route](docs/build.md#where-the-venues-word-on-the-wallet-is-not-known)).
+- A venue's module that must judge every wallet can be quoted: a search
+  measures a leg with `Pool::leg_shape`, for wallets nobody has, and a build
+  asks `Pool::leg` as before. The default is `leg`, and a module that names
+  `Pool::trader_needs` answers both; until now each of its routes was
+  declined `not_held` before a wallet was known. What a build answers does
+  not change. `check::descriptor` holds a pool that names such accounts to
+  it, and the test kit has a venue that does (`KIT_JUDGES`)
+  ([the contract](docs/module-contract.md#a-leg-measured-before-there-is-a-wallet)).
+- `/ready` is red (`store_unread`, 503) where holes in the feed come one
+  after another and nearly no pool can be quoted for 15 s. It stayed green
+  while every quote was refused `reread_gate`, since the repair went on and
+  was never done. It is green again as soon as pools are served or the
+  repair is done, and at the latest 15 s after the node can be read past the
+  hole's end again; one hole soon repaired, or a part of the pools behind the
+  gate, does not turn it ([readiness](docs/readiness.md#reds)).
+- `/swap` and `/swap-instructions` answer `venue_unavailable` and
+  `trader_unread` with the `quoteId` of the quote sent back or of the
+  ticket, as they answer its build. They answered with a new id of the
+  request's own, which the log's `request` line still has ([building a
+  route](docs/build.md#the-quoteid-of-the-two-declines)).
+- A hole in the feed no longer leaves a sound venue out of routes, nor has a
+  request told `no_route` for what the hole hid. A request that has a route
+  is answered as before ([how it works](docs/how-it-works.md)).
+  - Writes lost in the slot a hole ends at are read again too, and what the
+    node answers at that slot, which it may be running still, is read again
+    at a later one. Such a state was taken for whole until it was next
+    written, a sound module judged on it, and its venue held out.
+  - A trade whose state a hole told after it may have left short is not
+    judged.
+  - A venue red only for trades judged on such a state, before the feed said
+    the hole, comes back on probation at the first trade that shows its
+    module right on a whole state, with no restart. The end of the repair
+    does not bring it back, nor do refused requests. With no trade judged for
+    150 slots after the repair it is a red as any. A bar passed on a whole
+    state is one too, during a repair as at any other time, and so is one on
+    a state whose every account was written past a hole told later.
+  - While such a venue is out, a request that finds no route without it, and
+    would have a candidate with it, is refused 422 `stale` in place of 404
+    `no_route` or 422 `filtered_out`.
+  - While a hole is repaired, "no route" is no longer said on a pool the
+    request's coins derive that was read not on chain before the hole. The
+    request reads it, and is answered with it, or refused 422 `stale` where
+    it cannot be read. A quote from memory and a stream read nothing and say
+    `stale`. A pool at an address no venue derives is found as before.
+- A coin the router found no pool of is looked for again once a hole in the
+  feed is repaired, at most once a minute. A pool made in the hole at an
+  address no venue derives is read by no repair, and the coin was answered
+  404 `no_route` for the rest of the ten minutes it is remembered.
+  `dad_cold::discover::Discoveries::begin` takes the end of the last hole
+  repaired.
+- The router's own proof of a build (`verify.own_proof`) tries no swap on a
+  pool whose state a hole in the feed may have changed. The swap was priced
+  on the state held, and where it failed for that it counted against the
+  pool, and could have the build refused.
+- A trade the feed tells late is not judged. Where the transactions stop
+  for some seconds and the accounts do not, a trade was judged as soon as it
+  came, with the others of its slot not told yet: the state taken for the
+  one it found could be older, and a sound venue be held out. One told once
+  the head is two slots past it is now counted `late` in
+  `dad_router_selfcheck_fills_total`; `dad_selfcheck::accuracy::Abstain` has
+  a variant more, `Late`.
+- A venue red for a trade its module got wrong is no longer let back because
+  a hole told later could have lost a write of an old account. The repair
+  reads that account again: where it is as it was when the trade was judged,
+  the hole lost nothing of it, and the red is the module's.
 - The dashboard's folder can be opened again as soon as its last `Store` is
   dropped, in the same process too. The drop waits for the archive to write
   the parts already closed, and only then gives the folder back; a pass that
   was running held it until its end.
+- A reader of the dashboard's store that outlives it (a `Moment` held on, a
+  query cut short) no longer deletes files past the disk's ceiling once the
+  folder is given back: another `Store` could have opened it and counted
+  them as its own. They stay, and the next `Store` holds them to its ceiling.
+- `venues/rise` names the build its program runs since slot 487,404,258
+  (`8b8cec14…`), beside the one before it. Both trade alike. The module
+  declares the program at the length its account now has, 1,405,517 bytes,
+  from 1,402,661.
 
 ## 0.3.0 - 2026-12-27
 

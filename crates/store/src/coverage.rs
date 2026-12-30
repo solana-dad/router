@@ -29,9 +29,10 @@
 //! writer has read them again ([`Writer::alive`]), at most [`DEAD`] at a
 //! time; past that the writer makes a hole of them instead.
 
+use std::collections::VecDeque;
 use std::ops::Range;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use dad_cells::Cell;
 use dad_source::Gap;
@@ -44,6 +45,9 @@ use crate::row::State;
 /// the writer's journal holds.
 pub const DEAD: usize = 256;
 
+/// **The holes told last that are remembered** ([`Store::lost_since`]).
+pub const HOLES: usize = 256;
+
 impl Coverage {
     /// Whether a repair runs: a hole's end the repair did not reach.
     pub fn repairing(&self) -> bool {
@@ -54,6 +58,17 @@ impl Coverage {
     /// hole**: a repair runs, and `slot` is below the hole's end.
     pub fn unverified(&self, slot: u64) -> bool {
         self.repairing() && slot < self.covered_since
+    }
+
+    /// **The slot from which a node's answer lacks nothing a hole lost**:
+    /// the one after the last hole's end, 0 with no hole. A node may answer
+    /// at a slot it is running still, and what the hole's last slot wrote
+    /// after the answer the feed may have lost.
+    pub fn read_from(&self) -> u64 {
+        match self.covered_since {
+            0 => 0,
+            end => end.saturating_add(1),
+        }
     }
 }
 
@@ -67,6 +82,10 @@ pub(crate) struct Cover {
     /// Whether one is: what the writer's hot path looks at, with no read
     /// of the cell (whose first read on a thread registers it).
     any_dead: AtomicBool,
+    /// How many holes were told, and of each of the last [`HOLES`] the
+    /// first slot it may have lost a write of and the slot the store follows
+    /// the chain from after it.
+    told: Mutex<(u64, VecDeque<(u64, u64)>)>,
 }
 
 impl Cover {
@@ -79,6 +98,12 @@ impl Cover {
 
     pub fn gap(&self, g: &Gap) {
         self.covered_since.fetch_max(g.resume, Ordering::AcqRel);
+        let mut told = self.told.lock().unwrap_or_else(PoisonError::into_inner);
+        if told.1.len() == HOLES {
+            told.1.pop_front();
+        }
+        told.0 += 1;
+        told.1.push_back((g.last.saturating_add(1), g.resume));
     }
 
     fn repaired(&self, to: u64) {
@@ -129,6 +154,28 @@ impl Store {
     /// kept and not served: what reads it reads it again first.
     pub fn unverified(&self, slot: u64) -> bool {
         self.cover.get().unverified(slot) || self.cover.is_dead(slot)
+    }
+
+    /// **How many holes in the feed were told**, ever.
+    pub fn holes_told(&self) -> u64 {
+        let told = self.cover.told.lock();
+        told.unwrap_or_else(PoisonError::into_inner).0
+    }
+
+    /// **Whether a hole told after the first `told` of them
+    /// ([`Store::holes_told`]) may have lost a write, of a slot up to `to`,
+    /// of an account held as written at `from`**: what was read of the store
+    /// at `told` may lack it. A hole is told once the feed resumes, after
+    /// writes that came past it, and an account one of those wrote lacks
+    /// nothing of it, as [`Store::unverified`] has it. `None` where more than
+    /// [`HOLES`] were told since.
+    pub fn lost_since(&self, told: u64, from: u64, to: u64) -> Option<bool> {
+        let held = self.cover.told.lock();
+        let held = held.unwrap_or_else(PoisonError::into_inner);
+        let since = usize::try_from(held.0.saturating_sub(told)).ok()?;
+        let first = held.1.len().checked_sub(since)?;
+        let lost = |&(first, end): &(u64, u64)| first <= to && from < end;
+        Some(held.1.range(first..).any(lost))
     }
 
     /// **Whether `slot` is one the chain left** whose writes are not read
@@ -219,7 +266,7 @@ mod tests {
     use dad_venue::Role;
 
     use crate::api::kit::{key, store, write};
-    use crate::{Coverage, Origin, Put};
+    use crate::{Coverage, Origin, Put, HOLES};
 
     fn gap(last: u64, resume: u64) -> Gap {
         Gap {
@@ -251,6 +298,27 @@ mod tests {
         assert_eq!(seen(&store), (40, 20));
         w.repaired(40);
         assert_eq!(seen(&store), (40, 40));
+    }
+
+    /// **What a hole told late may have lost**: a write of an account held
+    /// from before its end, not of one written since; none past the slot
+    /// asked to; none of a hole known already; not known past [`HOLES`].
+    #[test]
+    fn a_hole_told_late_may_have_lost_a_write_of_what_is_older_than_its_end() {
+        let (store, _) = store();
+        let mut w = store.writer().unwrap();
+        w.gap(&gap(10, 20));
+        let told = store.holes_told();
+        assert_eq!(store.lost_since(told, 5, 40), Some(false), "known then");
+        w.gap(&gap(29, 32));
+        let lost = |from, to| store.lost_since(told, from, to);
+        assert_eq!((lost(5, 33), lost(31, 33)), (Some(true), Some(true)));
+        assert_eq!(lost(32, 33), Some(false), "written since");
+        assert_eq!((lost(5, 30), lost(5, 29)), (Some(true), Some(false)));
+        for n in 0..HOLES as u64 {
+            w.gap(&gap(40 + n, 41 + n));
+        }
+        assert_eq!(lost(32, 33), None);
     }
 
     /// **Unverified while the repair runs, below the hole's end**; once it

@@ -45,6 +45,8 @@ struct Held {
 struct Faults {
     /// Every call answers after this.
     slow: Option<Duration>,
+    /// No call answers until this many were out at once ([`together`]).
+    together: u32,
     /// Every call answers limited, asking to wait so many ms, for so long
     /// from the first call made after it was set (then the end is known).
     limited: Option<(Option<Instant>, Duration, u64)>,
@@ -60,6 +62,11 @@ struct Faults {
     /// Every call of the background lane fails, and every block: a repair
     /// that cannot end, while the requests' own reads are answered.
     background_fails: bool,
+    /// The background's calls for any of these fail: accounts a repair has
+    /// not come to.
+    not_reached: Vec<Address>,
+    /// What a transaction run comes to; not offered where none is said.
+    runs: Option<dad_source::Simulated>,
 }
 
 /// **The made-up node.** See [the module](self).
@@ -155,6 +162,12 @@ impl Node {
         lock(&self.faults).slow = Some(delay);
     }
 
+    /// No call answers until `calls` were out at once, or [`TOGETHER`] is
+    /// over: a machine slow to make them is waited for, not measured.
+    pub fn slow_until(&self, calls: u32) {
+        lock(&self.faults).together = calls;
+    }
+
     /// Every call answers limited for `time`, asking to wait `wait_ms`,
     /// from the first call made after this: a router slow to ask meets the
     /// whole of it.
@@ -197,6 +210,16 @@ impl Node {
     /// or is answered.
     pub fn fail_background(&self, fail: bool) {
         lock(&self.faults).background_fails = fail;
+    }
+
+    /// The background's calls for any of `keys` fail from here on.
+    pub fn not_reached(&self, keys: &[Address]) {
+        lock(&self.faults).not_reached = keys.to_vec();
+    }
+
+    /// A transaction run from here on comes to `ran`.
+    pub fn runs(&self, ran: dad_source::Simulated) {
+        lock(&self.faults).runs = Some(ran);
     }
 
     /// A call that fails at once, as a node down does.
@@ -254,7 +277,7 @@ impl Node {
         self.calls.fetch_add(1, Ordering::Relaxed);
         let now = self.out.fetch_add(1, Ordering::AcqRel) + 1;
         self.most_out.fetch_max(now, Ordering::AcqRel);
-        let (delay, refused) = {
+        let (delay, least, refused) = {
             let mut faults = lock(&self.faults);
             let refused = match faults.limited.as_mut() {
                 Some((until, time, wait_ms)) => {
@@ -270,7 +293,7 @@ impl Node {
                 }
                 None
             });
-            (faults.slow, refused)
+            (faults.slow, faults.together, refused)
         };
         if matches!(refused, Some(ReadError::Limited { .. })) {
             self.limited.fetch_add(1, Ordering::Relaxed);
@@ -286,6 +309,7 @@ impl Node {
             if let Some(d) = delay {
                 Delay::new(d).await;
             }
+            together(&self.most_out, least).await;
             self.out.fetch_sub(1, Ordering::AcqRel);
             if let Some(e) = refused {
                 return Err(e);
@@ -314,7 +338,10 @@ impl Reader for Node {
     /// Each account at the node's head, or at its own write where that is
     /// later; one the chain never wrote, absent.
     fn accounts<'a>(&'a self, keys: &'a [Address], lane: Lane) -> Reading<'a, Vec<Read>> {
-        if lane == Lane::Background && lock(&self.faults).background_fails {
+        let not_reached = |f: &Faults| f.not_reached.iter().any(|key| keys.contains(key));
+        if lane == Lane::Background
+            && (lock(&self.faults).background_fails || not_reached(&lock(&self.faults)))
+        {
             return Node::down();
         }
         lock(&self.asked).extend_from_slice(keys);
@@ -384,20 +411,39 @@ impl Reader for Node {
     fn priority_fees<'a>(&'a self, _accounts: &'a [Address]) -> Reading<'a, Vec<u64>> {
         Box::pin(async { Ok(Vec::new()) })
     }
+
+    fn simulate<'a>(&'a self, _transaction: &'a [u8]) -> Reading<'a, dad_source::Simulated> {
+        let runs = lock(&self.faults).runs.clone();
+        Box::pin(async move { runs.ok_or(ReadError::NotOffered) })
+    }
+}
+
+/// The longest a call waits for others to be out with it.
+const TOGETHER: Duration = Duration::from_secs(10);
+
+/// Until `most` calls were out at once reaches `least`, or [`TOGETHER`] is
+/// over.
+async fn together(most: &AtomicU32, least: u32) {
+    let until = Instant::now() + TOGETHER;
+    while most.load(Ordering::Acquire) < least && Instant::now() < until {
+        Delay::new(Duration::from_millis(5)).await;
+    }
 }
 
 /// **A reader that counts the calls out at once** of the one it wraps:
-/// the played provider's.
+/// the played provider's. None answers until `least` were.
 pub struct Counted<R> {
     pub inner: R,
     out: AtomicU32,
     most: AtomicU32,
+    least: u32,
 }
 
 impl<R> Counted<R> {
-    pub fn new(inner: R) -> Counted<R> {
+    pub fn new(inner: R, least: u32) -> Counted<R> {
         Counted {
             inner,
+            least,
             out: AtomicU32::new(0),
             most: AtomicU32::new(0),
         }
@@ -414,6 +460,7 @@ impl<R: Reader> Counted<R> {
         self.most.fetch_max(now, Ordering::AcqRel);
         Box::pin(async move {
             let got = r.await;
+            together(&self.most, self.least).await;
             self.out.fetch_sub(1, Ordering::AcqRel);
             got
         })

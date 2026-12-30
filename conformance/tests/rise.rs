@@ -9,18 +9,31 @@ use std::sync::Arc;
 
 use dad_conformance::bench::{wallet, WALLETS};
 use dad_conformance::proof::{
-    holds, names, one_atom_short, quote, recorded, request, swap, swap_alone, trades_by_its_bytes,
-    unaccounted, with_input,
+    holds, names, one_atom_short, programs_dir, quote, recorded, request, sealed, swap, swap_alone,
+    trades_by_its_bytes, unaccounted, with_input,
 };
+use dad_conformance::prove::{executable, unhex, upgrade};
+use dad_conformance::rpc::UPGRADEABLE_LOADER;
 use dad_conformance::{Bench, Case};
 use dad_venue::{
-    check, Address, Candidate, Decline, LegReq, Mode, Pool, Refusal, Role, Venue, Walk,
+    check, Address, Candidate, Decline, Image, LegReq, Mode, Pool, Refusal, Role, Venue, Walk,
 };
 use dad_venue_rise::accounts::MarketState;
 use dad_venue_rise::program::PROGRAM;
 use dad_venue_rise::MODULE;
 
 const CASES: &str = "rise-";
+
+/// The build the program was upgraded to, as the chain recorded it: every
+/// field is held exactly, on every case of `live-cases/`.
+const NOW: &str = "8b8cec146f2042979d11e76734f5ac6c038fc8c784f89dde09e3293dc809f72e";
+const NOW_DEPLOYED_SLOT: u64 = 487_404_258;
+/// The lengths of its program-data account and of its executable.
+const NOW_IMAGE: u32 = 1_405_517;
+const NOW_LEN: usize = 1_405_472;
+
+/// The length of the program-data account the build before it was in.
+const BEFORE_IMAGE: u32 = 1_402_661;
 
 /// The program's own error for a trade paid under its minimum
 /// (`SlippageExceeded`).
@@ -42,6 +55,11 @@ const LADDER: [u64; 9] = [
     1_000_000_000_000_000,
     100_000_000_000_000_000,
 ];
+
+/// The cases recorded again on the chain that runs [`NOW`].
+fn live() -> Vec<(String, Case, Bench)> {
+    sealed("live-cases", include_str!("../live-evidence.txt"), CASES)
+}
 
 /// The pool of a case: the one account of it that is one.
 fn pool_of(case: &Case) -> Address {
@@ -103,9 +121,28 @@ fn a_case_accounts_for_every_account_a_swap_reads() {
 /// refuses the swap.
 #[test]
 fn a_swap_pays_what_the_module_quoted_to_the_atom() {
+    pays_to_the_atom(recorded(CASES), (69, 57));
+}
+
+/// **The same on the build of slot 487,404,258**: on the states recorded
+/// before it, it pays and refuses what the build before it did, and on the
+/// states it was recorded running.
+#[test]
+fn the_new_build_pays_what_the_module_quoted_to_the_atom() {
+    let code = executable(&programs_dir(), &unhex(NOW).unwrap()).unwrap();
+    assert_eq!(code.len(), NOW_LEN);
+    let upgraded = recorded(CASES).into_iter().map(|(name, case, bench)| {
+        let bench = upgrade(&bench, &case, &PROGRAM, &code).unwrap();
+        (name, case, bench)
+    });
+    pays_to_the_atom(upgraded.collect(), (69, 57));
+    pays_to_the_atom(live(), (69, 57));
+}
+
+fn pays_to_the_atom(cases: Vec<(String, Case, Bench)>, expected: (usize, usize)) {
     let (mut ran_all, mut refused) = (0, 0);
     let (mut most_buy, mut most_sale) = (0, 0);
-    for (name, case, fresh) in recorded(CASES) {
+    for (name, case, fresh) in cases {
         let pool = open(&fresh, &case);
         let pair = pool.pair();
         for input in [pair.quote.mint, pair.base.mint] {
@@ -163,7 +200,7 @@ fn a_swap_pays_what_the_module_quoted_to_the_atom() {
         }
     }
     println!("the most a buy burnt {most_buy}, a sale {most_sale}");
-    assert_eq!((ran_all, refused), (69, 57), "swaps run, refused by both");
+    assert_eq!((ran_all, refused), expected, "swaps run, refused by both");
 }
 
 /// The trades the proofs below run on a pool, each way with another amount:
@@ -293,9 +330,13 @@ fn a_trade_burns_what_its_leg_declares_for_every_wallet() {
 #[test]
 fn the_module_names_the_builds_and_the_images_the_cases_ran() {
     let info = MODULE.info();
+    // The longer of the two builds' accounts: a transaction counts at least it.
+    assert_eq!(info.image, Image::Upgradeable(NOW_IMAGE));
     let mut images = 0;
     let mut cases_ran = std::collections::BTreeSet::new();
-    for (name, case, _) in recorded(CASES) {
+    let before = recorded(CASES).into_iter().map(|case| (case, BEFORE_IMAGE));
+    let now = live().into_iter().map(|case| (case, NOW_IMAGE));
+    for ((name, case, _), length) in before.chain(now) {
         for (program, build) in &case.programs {
             assert!(build.deployed_slot <= case.slot, "{name}: {program}");
             if info.proved.iter().any(|b| b.program == *program) {
@@ -311,8 +352,20 @@ fn the_module_names_the_builds_and_the_images_the_cases_ran() {
                 );
             }
         }
-        assert!(case.programs.contains_key(&PROGRAM), "{name}");
-        let declared = std::iter::once((info.program, info.image))
+        let ran = &case.programs[&PROGRAM];
+        if length == NOW_IMAGE {
+            assert_eq!(
+                (ran.loader, ran.sha256, ran.deployed_slot, ran.len),
+                (
+                    UPGRADEABLE_LOADER,
+                    unhex(NOW).unwrap(),
+                    NOW_DEPLOYED_SLOT,
+                    NOW_LEN
+                ),
+                "{name}: the build the chain runs"
+            );
+        }
+        let declared = std::iter::once((PROGRAM, Image::Upgradeable(length)))
             .chain(info.also_loads.iter().copied())
             .chain(dad_tx::budget::IMAGES);
         for (program, image) in declared {
@@ -323,8 +376,8 @@ fn the_module_names_the_builds_and_the_images_the_cases_ran() {
             images += 1;
         }
     }
-    assert_eq!(images, 28, "images held to the chain's");
-    assert_eq!((info.proved.len(), cases_ran.len()), (1, 1));
+    assert_eq!(images, 56, "images held to the chain's");
+    assert_eq!((info.proved.len(), cases_ran.len()), (2, 2));
 }
 
 /// **What each recorded pool says before it is opened** holds against the

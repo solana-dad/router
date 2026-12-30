@@ -109,7 +109,9 @@ pub(crate) mod fills;
 
 use fills::{Accuracy, Job, Jobs, Tally};
 
-/// **The slots the head goes past a trade before it is looked at.**
+/// **The slots the head goes past a trade before it is looked at**: the
+/// others of its slot are told by then. One that comes later than that is
+/// not judged ([`fills::Job::Tx`]).
 pub const SETTLE: u64 = 2;
 
 /// **How many violations of one venue `/venues` says**, the newest.
@@ -240,6 +242,8 @@ impl SelfCheck {
                 scratch: Mutex::new(Scratch::default()),
                 breaches: AtomicU64::new(0),
                 held_out: Default::default(),
+                for_a_hole: Default::default(),
+                reds: Default::default(),
                 stop_on_red: settings.selfcheck.stop_on_red,
                 calls: modules.iter().map(Module::swap_calls_of).collect(),
                 programs: modules.iter().map(|m| m.venue().info().program).collect(),
@@ -264,6 +268,12 @@ impl SelfCheck {
     /// `selfcheck.stop_on_red`.
     pub fn held_out(&self) -> VenueSet {
         self.accuracy.held_out()
+    }
+
+    /// Those of them held out for a hole in the feed alone, until a fill
+    /// says what the module is.
+    pub fn held_for_a_hole(&self) -> VenueSet {
+        self.accuracy.held_for_a_hole()
     }
 
     /// A trade of the venue at `place` on a pool kept was judged, or not.
@@ -537,6 +547,7 @@ impl Task for SelfCheck {
             pools,
             authored,
             following: self.following(),
+            late: w.store().head() >= tx.slot.saturating_add(SETTLE),
         });
     }
 
@@ -755,9 +766,10 @@ impl SelfCheck {
                 pools,
                 authored,
                 following,
+                late,
             } => {
-                let following = following.as_ref();
-                fills::look_tx(ctx, &self.accuracy, tx, pools, authored.as_ref(), following)
+                let (authored, following) = (authored.as_ref(), following.as_ref());
+                fills::look_tx(ctx, &self.accuracy, tx, pools, authored, following, *late)
             }
             Job::Provided(place, p, following) => {
                 fills::look_provided(ctx, *place, p, following.as_ref())
@@ -1046,6 +1058,7 @@ fn run(ctx: &Arc<Ctx>, queue: &Queue, jobs: &Jobs) {
         #[cfg(test)]
         assert!(!DIE.load(Ordering::Relaxed), "the check's own loop dies");
         lock(&check.venues).begin(ctx.store.head());
+        check.accuracy.holes(ctx);
         // The jobs whose slots are settled first, one at a time: the head
         // past them, and the feed's word on their slots (confirmed or
         // dead), or the head far enough past them that none will come.

@@ -1,7 +1,7 @@
 //! **The loop**: what it does with each event of the feed of record and
 //! each thing posted, and the thread it runs on.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeSet, VecDeque};
 use std::sync::mpsc;
 use std::sync::Arc;
 use std::thread::JoinHandle;
@@ -26,6 +26,10 @@ const IDLE: Duration = Duration::from_millis(5);
 
 /// Events between two looks at the repairs while the feed is busy.
 const LOOK_EVERY: u32 = 256;
+
+/// The slots of the node's answers remembered ([`Loop::hole`]): more than
+/// a hole is told behind the answers.
+const READ_SLOTS: usize = 256;
 
 /// **The name of the writer's thread** ([`spawn`]).
 pub const THREAD: &str = "dad-writer";
@@ -52,6 +56,13 @@ pub(crate) struct Loop {
     /// The highest slot confirmed, and the highest the feed wrote.
     confirmed: u64,
     written: Option<u64>,
+    /// The highest slot a write or a balance of the feed came of, before
+    /// the event at hand.
+    came: u64,
+    /// The slots a node's answer put was of, the last [`READ_SLOTS`].
+    read: BTreeSet<u64>,
+    /// The last slot of the latest hole.
+    ended: u64,
     record: usize,
     since_look: u32,
     /// When a boundary last gave the inbox its slice
@@ -77,6 +88,9 @@ impl Loop {
             held_back: VecDeque::new(),
             confirmed: 0,
             written: None,
+            came: 0,
+            read: BTreeSet::new(),
+            ended: 0,
             since_look: 0,
             last_slice: Instant::now(),
         }
@@ -135,14 +149,47 @@ impl Loop {
 
     /// **A hole**: noted in the store, its repair planned, and a moment to
     /// publish.
+    ///
+    /// Its last slot may lack writes too ([`Gap::slots`]). Where the feed
+    /// gave writes of that slot before the hole was told, what they left may
+    /// lack those lost after them: the store follows the chain from the slot
+    /// after it. Else every write held of that slot comes after the hole; so
+    /// does it where a slot's parent never came, which is seen at the slot's
+    /// end, once its writes came. A node's answer of that slot may lack them
+    /// whatever the cause, as the node may have been running it still: one
+    /// put before the hole was told moves the store past the slot too, one
+    /// put later is taken below it ([`Loop::whole_at`]).
     fn hole(&mut self, w: &mut Writer<'_>, g: &Gap, reread: bool) {
-        w.gap(g);
+        let begun = g.cause != GapCause::ParentMissing && self.came >= g.resume;
+        let begun = begun || self.read.contains(&g.resume);
+        self.ended = self.ended.max(g.resume);
+        w.gap(&Gap {
+            resume: g.resume.saturating_add(u64::from(begun)),
+            ..*g
+        });
         if let Some(at) = GapCause::ALL.iter().position(|c| *c == g.cause) {
             self.plan.report.gaps[at] += 1;
         }
         self.plan.hole(g, w.store(), reread);
         self.moment(g.resume);
         self.look(w);
+    }
+
+    /// **A node's answer, at the slot it is whole to**: while a hole is
+    /// repaired, the one before its own where that is the hole's last slot.
+    /// The node may have been running that slot still, and what it wrote
+    /// after the answer the feed may have lost: the answer is below the
+    /// hole's end, and read again. Of any later slot the feed gives what the
+    /// answer lacks.
+    fn whole_at(&mut self, w: &Writer<'_>, read: &mut Read) {
+        let repairing = w.store().coverage().repairing();
+        if repairing && read.slot != 0 && read.slot == self.ended {
+            read.slot -= 1;
+        }
+        self.read.insert(read.slot);
+        if self.read.len() > READ_SLOTS {
+            self.read.pop_first();
+        }
     }
 
     /// **A slot the chain left**: its writes unverified and read again,
@@ -191,6 +238,7 @@ impl Loop {
                     }
                 }
                 self.written = Some(self.written.map_or(at, |s| s.max(at)));
+                self.came = self.came.max(at);
                 self.pending = Some((slot, cause));
             }
             Event::Transaction(tx) => {
@@ -206,6 +254,7 @@ impl Loop {
                 // Its place first: the writes it made that come after it
                 // are put at it, against the balances of the slot.
                 w.place(cause, tx.slot, tx.index);
+                self.came = self.came.max(at);
                 for b in &tx.balances {
                     if self.journal.is_gone(b.slot) {
                         self.plan.report.fork_writes_late += 1;
@@ -342,16 +391,17 @@ impl Loop {
         self.stopped.asks += 1;
         match ask {
             Ask::Read(reads) => {
-                // An account read not on chain below the end of the last
+                // An account read not on chain no later than the end of the last
                 // hole in the feed is no absence: made in the hole, it was
                 // not fed, and the hole's repair, done, read again only
                 // what the store held. That end as it is now, where the
                 // read is applied (whoever judged the read may have seen
                 // an earlier one): such a read is not put, and the key is
-                // read again from a node at or past the end.
-                let covered = w.store().coverage().covered_since;
-                for read in reads {
-                    if read.account.is_none() && read.slot < covered {
+                // read again from a node past the end.
+                let from = w.store().coverage().read_from();
+                for mut read in reads {
+                    self.whole_at(w, &mut read);
+                    if read.account.is_none() && read.slot < from {
                         continue;
                     }
                     let (key, slot) = (read.key, read.slot);
@@ -363,12 +413,13 @@ impl Loop {
             }
             Ask::Opened(work) => work(w, f),
             Ask::Answer(answer) => {
-                let (job, answered) = answer.parts();
+                let (job, mut answered) = answer.parts();
                 let lost = self.plan.reads_lost(job);
                 // A read below a hole's end, of a lost write or a dead slot
                 // as of the hole's own, is read again by the repair.
-                if let Answered::Reads(reads) = &answered {
+                if let Answered::Reads(reads) = &mut answered {
                     for read in reads {
+                        self.whole_at(w, read);
                         // A lost write read as the store held it: the
                         // transaction passed the account writable and left
                         // it as it was, and no feed streams such an
