@@ -1015,6 +1015,9 @@ struct Row {
     pools: Vec<dad_testkit::vaults::VaultsSpec>,
     at: u64,
     withheld: Vec<Event>,
+    /// Whether the feed says the slots past a hole confirmed: until one is,
+    /// the repair asks for none of the hole's blocks.
+    confirms: bool,
 }
 
 impl Row {
@@ -1045,6 +1048,7 @@ impl Row {
             pools,
             at: FIRST + 10,
             withheld: Vec::new(),
+            confirms: true,
         };
         assert!(within(60, || row.gated() == 0 && row.served() == row.pools.len()));
         settles(&row.router, &row.hands.node, 30);
@@ -1107,6 +1111,9 @@ impl Row {
             later.extend(Row::written(&self.pools[*n], at + 6));
         }
         later.extend(slots(at + 6, at + 10, |_| Vec::new()));
+        if !self.confirms {
+            later.retain(|e| !matches!(e, Event::Slot(s) if s.status == SlotStatus::Confirmed));
+        }
         for e in later {
             self.withheld.push(e.clone());
             self.hands.say(e);
@@ -1166,7 +1173,8 @@ fn holes_in_a_row_that_refuse_every_quote_are_red_until_repaired() {
         p.state.base
     )
     .is_some())));
-    assert!(!row.router.store().coverage().repairing());
+    // The requests lift the gate of what they read before the repair is done.
+    assert!(within(10, || !row.router.store().coverage().repairing()));
     row.router.stop();
 }
 
@@ -1216,9 +1224,27 @@ fn holes_in_a_row_each_repaired_leave_the_router_ready() {
     row.router.stop();
 }
 
-/// **Holes in a row never repaired, with half of the pools served, are not
-/// red**: the feed writes two pools past each hole, and they are quoted; the
-/// two others are refused, by a repair that is never done.
+/// **Holes in a row never repaired, with a pool served, are not red** while
+/// the repair is by their blocks: the feed writes one pool past each hole,
+/// and it is quoted; the three others are refused, by a repair that is never
+/// done, for it waits for a slot past the hole to be confirmed.
+#[test]
+fn holes_in_a_row_that_leave_a_pool_served_are_not_red() {
+    let mut row = Row::new();
+    row.confirms = false;
+    stays_ready(&mut row, |row| {
+        row.hole(&[0]);
+        assert!(within(10, || asks(&row.router, row.pools[0].state.base).is_some()));
+        assert!(asks(&row.router, row.pools[1].state.base).is_none());
+    });
+    assert!(row.router.store().coverage().repairing());
+    let given_up = counter(&row.router, "dad_router_repair_blocks_given_up_total");
+    assert_eq!(given_up, 0, "still by blocks");
+    row.router.stop();
+}
+
+/// **The same where the node does not give the blocks**: everything is read
+/// again, and it takes half of the pools served.
 #[test]
 fn holes_in_a_row_that_leave_half_the_pools_served_are_not_red() {
     let mut row = Row::new();
@@ -1230,6 +1256,8 @@ fn holes_in_a_row_that_leave_half_the_pools_served_are_not_red() {
         assert!(asks(&row.router, row.pools[2].state.base).is_none());
     });
     assert!(row.router.store().coverage().repairing());
+    let given_up = counter(&row.router, "dad_router_repair_blocks_given_up_total");
+    assert!(given_up >= 1, "read again");
     row.router.stop();
 }
 
