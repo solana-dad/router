@@ -70,6 +70,16 @@ follow [semantic versioning](https://semver.org/).
     request reads it, and is answered with it, or refused 422 `stale` where
     it cannot be read. A quote from memory and a stream read nothing and say
     `stale`. A pool at an address no venue derives is found as before.
+- A coin the router found no pool of is looked for again once a hole in the
+  feed is repaired, at most once a minute. A pool made in the hole at an
+  address no venue derives is read by no repair, and the coin was answered
+  404 `no_route` for the rest of the ten minutes it is remembered.
+  `dad_cold::discover::Discoveries::begin` takes the end of the last hole
+  repaired.
+- The router's own proof of a build (`verify.own_proof`) tries no swap on a
+  pool whose state a hole in the feed may have changed. The swap was priced
+  on the state held, and where it failed for that it counted against the
+  pool, and could have the build refused.
 - A trade the feed tells late is not judged. Where the transactions stop
   for some seconds and the accounts do not, a trade was judged as soon as it
   came, with the others of its slot not told yet: the state taken for the

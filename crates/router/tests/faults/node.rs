@@ -60,6 +60,11 @@ struct Faults {
     /// Every call of the background lane fails, and every block: a repair
     /// that cannot end, while the requests' own reads are answered.
     background_fails: bool,
+    /// The background's calls for any of these fail: accounts a repair has
+    /// not come to.
+    not_reached: Vec<Address>,
+    /// What a transaction run comes to; not offered where none is said.
+    runs: Option<dad_source::Simulated>,
 }
 
 /// **The made-up node.** See [the module](self).
@@ -199,6 +204,16 @@ impl Node {
         lock(&self.faults).background_fails = fail;
     }
 
+    /// The background's calls for any of `keys` fail from here on.
+    pub fn not_reached(&self, keys: &[Address]) {
+        lock(&self.faults).not_reached = keys.to_vec();
+    }
+
+    /// A transaction run from here on comes to `ran`.
+    pub fn runs(&self, ran: dad_source::Simulated) {
+        lock(&self.faults).runs = Some(ran);
+    }
+
     /// A call that fails at once, as a node down does.
     fn down<'a, T: Send + 'a>() -> Reading<'a, T> {
         Box::pin(async { Err(ReadError::Transient("the node is down".to_string())) })
@@ -314,7 +329,10 @@ impl Reader for Node {
     /// Each account at the node's head, or at its own write where that is
     /// later; one the chain never wrote, absent.
     fn accounts<'a>(&'a self, keys: &'a [Address], lane: Lane) -> Reading<'a, Vec<Read>> {
-        if lane == Lane::Background && lock(&self.faults).background_fails {
+        let not_reached = |f: &Faults| f.not_reached.iter().any(|key| keys.contains(key));
+        if lane == Lane::Background
+            && (lock(&self.faults).background_fails || not_reached(&lock(&self.faults)))
+        {
             return Node::down();
         }
         lock(&self.asked).extend_from_slice(keys);
@@ -383,6 +401,11 @@ impl Reader for Node {
 
     fn priority_fees<'a>(&'a self, _accounts: &'a [Address]) -> Reading<'a, Vec<u64>> {
         Box::pin(async { Ok(Vec::new()) })
+    }
+
+    fn simulate<'a>(&'a self, _transaction: &'a [u8]) -> Reading<'a, dad_source::Simulated> {
+        let runs = lock(&self.faults).runs.clone();
+        Box::pin(async move { runs.ok_or(ReadError::NotOffered) })
     }
 }
 
