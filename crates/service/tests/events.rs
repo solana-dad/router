@@ -19,8 +19,12 @@ fn events_port(s: &Service) -> u16 {
     u16::try_from(port).expect("a port")
 }
 
-/// The hello, and the rows of each table until each of `tables` has one.
-fn read(port: u16, tables: &[&str]) -> (Value, BTreeMap<String, Vec<Value>>) {
+/// The rows told, by table.
+type Rows = BTreeMap<String, Vec<Value>>;
+
+/// The hello, and every row told until they are `enough`: what a test looks
+/// for is among them, however late the router tells it.
+fn read(port: u16, enough: impl Fn(&Rows) -> bool) -> (Value, Rows) {
     let mut stream = TcpStream::connect(("127.0.0.1", port)).expect("connects");
     stream
         .set_read_timeout(Some(Duration::from_secs(30)))
@@ -33,18 +37,17 @@ fn read(port: u16, tables: &[&str]) -> (Value, BTreeMap<String, Vec<Value>>) {
         .skip(1)
         .map(|l| serde_json::from_str::<Value>(&l).expect("a line is JSON"));
     let hello = lines.next().expect("the hello")["hello"].clone();
-    let mut rows = BTreeMap::<String, Vec<Value>>::new();
+    let mut rows = Rows::new();
     let until = Instant::now() + Duration::from_secs(30);
     for line in lines {
         for (table, new) in line["rows"].as_object().into_iter().flatten() {
             let new = new.as_array().expect("rows").iter().cloned();
             rows.entry(table.clone()).or_default().extend(new);
         }
-        let has = |t: &&str| rows.get(*t).is_some_and(|r| !r.is_empty());
-        if tables.iter().all(has) {
+        if enough(&rows) {
             return (hello, rows);
         }
-        assert!(Instant::now() < until, "only {:?}", rows.keys());
+        assert!(Instant::now() < until, "only {rows:?}");
     }
     panic!("the stream ended");
 }
@@ -79,7 +82,13 @@ fn a_reader_is_told_what_the_router_is_and_did() {
         "programs",
         "metrics",
     ];
-    let (hello, rows) = read(events_port(&s), &asked);
+    // The build left a row of quotes too: the one of the quote asked is told
+    // after it, and may come later than a row of every table.
+    let its = |q: &&Value| q["quote_id"] == quoted["quoteId"];
+    let (hello, rows) = read(events_port(&s), |rows| {
+        let has = |t: &&str| rows.get(*t).is_some_and(|r| !r.is_empty());
+        asked.iter().all(has) && rows["quotes"].iter().any(|q| its(&q))
+    });
 
     let mut columns = BTreeMap::<&str, BTreeSet<&str>>::new();
     for table in hello["tables"].as_array().expect("tables") {
@@ -92,10 +101,7 @@ fn a_reader_is_told_what_the_router_is_and_did() {
             assert!(columns[&**table].contains(&**name), "{table}.{name}");
         }
     }
-    let quote = rows["quotes"]
-        .iter()
-        .find(|q| q["quote_id"] == quoted["quoteId"]);
-    let quote = quote.expect("the quote asked");
+    let quote = rows["quotes"].iter().find(its).expect("the quote asked");
     assert_eq!(quote["slot"], quoted["contextSlot"]);
     assert_eq!(rows["builds"][0]["status"], built.status);
     assert_eq!(rows["runs"][0]["version"], env!("CARGO_PKG_VERSION"));
@@ -117,17 +123,18 @@ fn a_reader_is_told_what_was_turned_away() {
     for _ in 0..3 {
         assert_eq!(get(s.api, &path).0, 503);
     }
-    let turned = || {
-        let (_, rows) = read(events_port(&s), &["turned_away"]);
-        rows["turned_away"].clone()
+    // One reader to the end: the router has room for a few, and learns that
+    // one has gone only when it next writes to it.
+    let all = |rows: &Rows| -> u64 {
+        let away = rows.get("turned_away").into_iter().flatten();
+        away.filter_map(|r| r["requests"].as_u64()).sum()
     };
-    let all = |rows: &[Value]| -> Option<u64> { rows.iter().map(|r| r["requests"].as_u64()).sum() };
-    assert!(until(|| all(&turned()) == Some(3)), "{:?}", turned());
+    let (_, rows) = read(events_port(&s), |rows| all(rows) >= 3);
+    assert_eq!(all(&rows), 3, "{rows:?}");
     let codes = get(s.api, &path).1;
     let first = serde_json::from_str::<Value>(&codes).expect("reads")["codes"][0].clone();
     let first = first.as_str().expect("a code");
-    let said = turned();
-    let said = said[0]["code"].as_str().expect("a code");
+    let said = rows["turned_away"][0]["code"].as_str().expect("a code");
     assert_eq!(first.split(':').next(), Some(said));
 }
 

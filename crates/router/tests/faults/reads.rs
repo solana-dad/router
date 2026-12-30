@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -29,10 +29,16 @@ fn wide(i: u16) -> Address {
 }
 
 /// Every account a repair reads again here: the pools and the wide ones.
-fn every() -> Vec<Address> {
-    let mut keys = pools();
-    keys.extend((0..WIDE).map(wide));
-    keys
+/// Derived once: a thousand addresses take a loaded machine about a second,
+/// and a test that derives them at each look looks once where the fault it
+/// watches lasts as long.
+fn every() -> &'static [Address] {
+    static KEYS: LazyLock<Vec<Address>> = LazyLock::new(|| {
+        let mut keys = pools();
+        keys.extend((0..WIDE).map(wide));
+        keys
+    });
+    &KEYS
 }
 
 /// The slots of the hole.
@@ -143,7 +149,7 @@ fn repair(abilities: Abilities, fault: impl FnOnce(&Hands)) -> (Router, Hands, I
     let (feed, hands) = hand(abilities);
     let router = start(Box::new(feed), hands.node.clone(), settings());
     hands.all(before);
-    settles_of(&router, &hands.node, &every(), 20);
+    settles_of(&router, &hands.node, every(), 20);
     hands.say(Event::Closed(Why::Ended));
     for e in hole {
         hands.lose(e);
@@ -160,12 +166,14 @@ fn repair(abilities: Abilities, fault: impl FnOnce(&Hands)) -> (Router, Hands, I
 /// `clock_stops` names slots, the chain writes no clock in them: from the
 /// hole to past a restart, a router asks the provider for the clock at
 /// every turn, and so asks what a restarting provider waits to refuse
-/// whether or not a repair is under way.
+/// whether or not a repair is under way. No call answers until `least` were
+/// out at once.
 fn played(
     name: &str,
     faults: &[Fault],
     step_us: u64,
     clock_stops: Option<(u64, u64)>,
+    least: u32,
 ) -> (
     Router,
     Arc<Counted<dad_source_replay::ReplayReader>>,
@@ -198,7 +206,7 @@ fn played(
             speed: NonZeroU32::MIN,
         })
         .start();
-    let reader = Arc::new(Counted::new(reader));
+    let reader = Arc::new(Counted::new(reader, least));
     let router = start(Box::new(feed), reader.clone(), settings());
     (router, reader, chain)
 }
@@ -221,14 +229,18 @@ fn said_until(
 
 /// **Reads 5 s to first byte**: the repair reads eight calls at once and
 /// ends; a slow node is never stalled. Red where the reads go one at a
-/// time: one call out at once.
+/// time: one call out at once. No call answers until eight are out, so that
+/// a machine slow to make them says nothing of the router.
 #[test]
 fn slow_reads_are_read_eight_at_a_time_and_the_repair_ends() {
-    let (router, hands, _) = repair(no_blocks(), |h| h.node.slow(Duration::from_millis(50)));
-    let (stalled, done) = said_until(&router, Code::RereadStalled, 20, || {
-        differs_of(&router, &hands.node, &every()).is_none()
+    let (router, hands, _) = repair(no_blocks(), |h| {
+        h.node.slow(Duration::from_millis(50));
+        h.node.slow_until(8);
     });
-    assert!(done, "{:?}", differs_of(&router, &hands.node, &every()));
+    let (stalled, done) = said_until(&router, Code::RereadStalled, 20, || {
+        differs_of(&router, &hands.node, every()).is_none()
+    });
+    assert!(done, "{:?}", differs_of(&router, &hands.node, every()));
     assert!(!stalled);
     assert!(
         hands.node.most_out() >= 8,
@@ -246,8 +258,9 @@ fn slow_reads_are_read_eight_at_a_time_and_the_repair_ends() {
         }],
         200,
         None,
+        8,
     );
-    settles_of(&router, &chain, &every(), 20);
+    settles_of(&router, &chain, every(), 20);
     assert!(reader.most_out() >= 8, "{} out at once", reader.most_out());
     router.stop();
 }
@@ -289,9 +302,9 @@ fn limited_for_105_s_is_never_stalled_and_never_asked_in_a_loop() {
             .warming
             .is_some_and(|w| w.reread_done_to < w.covered_since);
         failing |= view.warnings.iter().any(|w| w.code == Warning::NodeFailing);
-        differs_of(&router, &hands.node, &every()).is_none()
+        differs_of(&router, &hands.node, every()).is_none()
     });
-    assert!(done, "{:?}", differs_of(&router, &hands.node, &every()));
+    assert!(done, "{:?}", differs_of(&router, &hands.node, every()));
     assert!(
         stalled.is_none_or(|stood| stood >= stood_still),
         "stalled, the machine standing still {stalled:?} at most"
@@ -327,15 +340,16 @@ fn limited_for_105_s_is_never_stalled_and_never_asked_in_a_loop() {
         }],
         200,
         None,
+        0,
     );
     let mut stalled = None;
     let done = within(AT_LAST.as_secs(), || {
         if stalled.is_none() && says(&router, Code::RereadStalled) {
             stalled = Some(watch.longest_within(SHORT.stalled));
         }
-        differs_of(&router, &chain, &every()).is_none()
+        differs_of(&router, &chain, every()).is_none()
     });
-    assert!(done, "{:?}", differs_of(&router, &chain, &every()));
+    assert!(done, "{:?}", differs_of(&router, &chain, every()));
     // Its limited answers wait less, and for fewer calls, than the
     // made-up part's: the same machine still stalls it at most.
     assert!(
@@ -356,7 +370,7 @@ fn a_repair_with_no_progress_for_300_s_is_stalled_until_the_node_answers() {
     assert!(within(10, || says(&router, Code::RereadStalled)));
     assert!(back.elapsed() >= SHORT.stalled, "{:?}", back.elapsed());
     assert!(within(10, || !says(&router, Code::RereadStalled)));
-    settles_of(&router, &hands.node, &every(), 20);
+    settles_of(&router, &hands.node, every(), 20);
     router.stop();
 
     let (router, _reader, chain) = played(
@@ -368,10 +382,11 @@ fn a_repair_with_no_progress_for_300_s_is_stalled_until_the_node_answers() {
         }],
         200,
         None,
+        0,
     );
     assert!(within(15, || says(&router, Code::RereadStalled)));
     assert!(within(15, || !says(&router, Code::RereadStalled)));
-    settles_of(&router, &chain, &every(), 20);
+    settles_of(&router, &chain, every(), 20);
     router.stop();
 }
 
@@ -380,7 +395,7 @@ fn a_repair_with_no_progress_for_300_s_is_stalled_until_the_node_answers() {
 #[test]
 fn reads_that_fail_six_times_are_asked_again() {
     let (router, hands, _) = repair(no_blocks(), |h| h.node.fail_next(6));
-    settles_of(&router, &hands.node, &every(), 20);
+    settles_of(&router, &hands.node, every(), 20);
     assert!(counter(&router, "dad_router_repair_jobs_failed_total") >= 1);
     router.stop();
 
@@ -395,8 +410,9 @@ fn reads_that_fail_six_times_are_asked_again() {
         }],
         200,
         Some((HOLE.0, HOLE.1 + 5)),
+        0,
     );
-    settles_of(&router, &chain, &every(), 20);
+    settles_of(&router, &chain, every(), 20);
     router.stop();
 }
 
@@ -409,7 +425,7 @@ fn a_block_the_node_never_gives_is_asked_three_times_then_read_again() {
     let (feed, hands) = hand(abilities());
     let router = start(Box::new(feed), hands.node.clone(), settings());
     hands.all(before);
-    settles_of(&router, &hands.node, &every(), 20);
+    settles_of(&router, &hands.node, every(), 20);
     for e in hole {
         hands.lose(e);
     }
@@ -420,7 +436,7 @@ fn a_block_the_node_never_gives_is_asked_three_times_then_read_again() {
         cause: GapCause::Announced,
     }));
     hands.all(after);
-    settles_of(&router, &hands.node, &every(), 20);
+    settles_of(&router, &hands.node, every(), 20);
     assert!(counter(&router, "dad_router_repair_blocks_given_up_total") >= 1);
     assert!(counter(&router, "dad_router_repair_blocks_read_total") >= 1);
     assert_eq!(
@@ -451,7 +467,7 @@ fn a_provider_that_restarts_during_a_repair_loses_nothing() {
     }
     hands.say(opened(3, None));
     hands.all(slots(HOLE.1 + 26, HOLE.1 + 40, |s| vec![(s % 4) as u8 + 4]));
-    settles_of(&router, &hands.node, &every(), 20);
+    settles_of(&router, &hands.node, every(), 20);
     assert!(counter(&router, "dad_router_gaps_total{cause=\"detached\"}") >= 2);
     router.stop();
 
@@ -471,7 +487,8 @@ fn a_provider_that_restarts_during_a_repair_loses_nothing() {
         ],
         2_000,
         Some((HOLE.0, HOLE.1 + 8)),
+        0,
     );
-    settles_of(&router, &chain, &every(), 20);
+    settles_of(&router, &chain, every(), 20);
     router.stop();
 }
