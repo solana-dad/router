@@ -354,7 +354,7 @@ impl Graph {
                 return self.remove(index, id, false);
             }
         };
-        if !opens && self.doze(index, store, id, wants) {
+        if !opens && self.doze(index, store, id, own.1, wants) {
             return;
         }
         let last = index.pools.get(id.0).and_then(|cell| cell.load());
@@ -636,16 +636,7 @@ impl Graph {
         // slot of the pool's account. One the store let go since is not:
         // the store made room.
         if self.pools[id.0 as usize].bytes.is_none() {
-            for m in mints {
-                let stale = match store.get(&m) {
-                    Got::NotHeld => true,
-                    Got::Absent(slot) => slot < own.1,
-                    Got::Present(..) => false,
-                };
-                if stale {
-                    self.ask(m, own.1);
-                }
-            }
+            self.ask_mints(store, mints, own.1);
         }
         let entry = &self.pools[id.0 as usize];
         let mut built = Built {

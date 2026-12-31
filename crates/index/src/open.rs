@@ -273,6 +273,22 @@ impl Graph {
             .store(self.alone.len() as u64, Ordering::Relaxed);
     }
 
+    /// **Asks for those of `mints` a pool written at `slot` needs read**: a
+    /// mint not held, or held absent at a slot older than the pool's own
+    /// account, which was on chain there.
+    pub(crate) fn ask_mints(&mut self, store: &Store, mints: [Address; 2], slot: u64) {
+        for m in mints {
+            let stale = match store.get(&m) {
+                Got::NotHeld => true,
+                Got::Absent(at) => at < slot,
+                Got::Present(..) => false,
+            };
+            if stale {
+                self.ask(m, slot);
+            }
+        }
+    }
+
     /// **Asks for `key` to be read at the boundary**, by a write at `slot`:
     /// once, at the earlier slot where it is asked twice: a pool missing
     /// it asks again at each write, and a node behind the newest of them

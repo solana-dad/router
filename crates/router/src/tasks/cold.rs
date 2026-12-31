@@ -55,8 +55,7 @@
 //!   account, or what it misses ([`stale_named`]: read from a node
 //!   behind the feed, or before the pool came): a read can lift it. Such
 //!   an account the reader behind the requests is to read is left to it
-//!   while the state tier has room; with none the reader takes nothing,
-//!   and each such request reads it. A repeat "no" for a coin whose pools
+//!   while it reads it ([`asked::reads`]); else each such request reads it. A repeat "no" for a coin whose pools
 //!   walk no absence costs a lookup ([`Clean`]).
 //!
 //! Either way, for the mints of the ask that are not hubs, one plan of
@@ -887,8 +886,8 @@ fn wants(ctx: &Ctx, ask: &Ask, memory: &Result<Answer, NoAnswer>) -> bool {
 /// bound again is asked of the reader behind the requests
 /// ([`Index::fetch_again`](dad_index::Index::fetch_again)), whose backoff
 /// bounds what follows: while it waits there, no request reads it again.
-/// **But the reader takes nothing while the state tier has no room**
-/// ([`Store::room`]), which at the tier's bound is the usual state: then
+/// **But the reader takes only mints while the state tier has no room, and
+/// nothing at its bound** ([`asked::reads`]): then
 /// an ask waiting is no read to come, and each such request reads it,
 /// one read a request while the node is behind. One answered at the
 /// bound or past it is a real absence, and names nothing to read until
@@ -903,8 +902,6 @@ fn wants(ctx: &Ctx, ask: &Ask, memory: &Result<Answer, NoAnswer>) -> bool {
 /// looked at each time: a write of a pool's account moves no epoch.
 fn stale_named(ctx: &Ctx, ask: &Ask) -> bool {
     let clean = &ctx.tasks.cold.clean;
-    // The reader reads what the index asks only while the tier has room.
-    let reader_reads = ctx.store.room();
     let (mut named, mut bounds) = (Vec::new(), Vec::new());
     for coin in coins(ctx, ask) {
         let Some(mint) = ctx.index.mint(&coin) else {
@@ -919,9 +916,7 @@ fn stale_named(ctx: &Ctx, ask: &Ask) -> bool {
         bounds.clear();
         let absent = lacking(ctx, &[coin], false, &mut named, &mut bounds);
         for key in &named {
-            if matches!(ctx.store.get(key), Got::Absent(_))
-                && !(reader_reads && ctx.index.fetch_asked(key))
-            {
+            if matches!(ctx.store.get(key), Got::Absent(_)) && !asked::reads(ctx, key) {
                 return true;
             }
         }
@@ -1917,7 +1912,7 @@ fn memory_wanted(ctx: &Ctx, asked: &Asked, wanted: &mut Vec<Address>) -> Result<
 /// served, every account `wanted` names (a pool the search met that a
 /// read could let price, refused `not_held`: a far array of a pool
 /// narrowed, an account it misses), but one the reader behind the
-/// requests is asked for and reads (the state tier has room): it reads
+/// requests is asked for and reads ([`asked::reads`]): it reads
 /// it, and no answer waits for it.
 fn to_read(ctx: &Ctx, answer: &Result<Answer, NoAnswer>, wanted: &[Address]) -> Vec<Address> {
     match answer {
@@ -1930,13 +1925,10 @@ fn to_read(ctx: &Ctx, answer: &Result<Answer, NoAnswer>, wanted: &[Address]) -> 
             }
             keys
         }
-        Ok(_) if !wanted.is_empty() => {
-            let reader_reads = ctx.store.room();
-            (wanted.iter())
-                .filter(|key| !(reader_reads && ctx.index.fetch_asked(key)))
-                .copied()
-                .collect()
-        }
+        Ok(_) if !wanted.is_empty() => (wanted.iter())
+            .filter(|key| !asked::reads(ctx, key))
+            .copied()
+            .collect(),
         _ => Vec::new(),
     }
 }
