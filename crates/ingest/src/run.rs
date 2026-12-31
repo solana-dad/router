@@ -106,6 +106,13 @@ impl Loop {
         !self.queue.lanes[self.record].is_empty()
     }
 
+    /// Whether what the feed of record has waiting is enough for the writer
+    /// to pass over boundaries ([`crate::queue::LATE_AT`]).
+    pub(crate) fn late(&self) -> bool {
+        let held = self.queue.lanes[self.record].held();
+        held.is_some_and(|b| b > self.queue.late)
+    }
+
     /// The next event of the feed of record: `Err(true)` where none is
     /// left and none will come from any feed.
     fn take(&mut self) -> Result<Event, bool> {
@@ -171,9 +178,7 @@ impl Loop {
         match e {
             Event::Account(write) => {
                 let (slot, cause) = (write.slot, write.cause);
-                if self.splits(slot, cause) {
-                    self.boundary(w, f);
-                }
+                self.part(w, f, slot, cause);
                 let at = Loop::taken(w, slot);
                 if let Some(g) = self.journal.tip(at, true) {
                     self.hole(w, &g, false);
@@ -196,9 +201,7 @@ impl Loop {
             Event::Transaction(tx) => {
                 let mut cause = [0u8; 8];
                 cause.copy_from_slice(&tx.signature[..8]);
-                if self.splits(tx.slot, Some(cause)) {
-                    self.boundary(w, f);
-                }
+                self.part(w, f, tx.slot, Some(cause));
                 let at = Loop::taken(w, tx.slot);
                 if let Some(g) = self.journal.tip(at, true) {
                     self.hole(w, &g, false);

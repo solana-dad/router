@@ -73,6 +73,11 @@ impl Bell {
     }
 }
 
+/// **The share of its bound a queue holds once the writer is late**: a
+/// 256th, a few hundredths of a second of a busy feed. The writer passes over
+/// boundaries there ([`crate::boundary`]) until the queue holds less.
+pub(crate) const LATE_AT: u64 = 256;
+
 /// A cut under way: the lowest and highest slots it dropped a write of,
 /// an event at the stream's tip ([`tip_of`]).
 #[derive(Debug, Clone, Copy)]
@@ -176,6 +181,12 @@ impl<T> Shared<T> {
         }
     }
 
+    /// The bytes it holds; `None` where it holds nothing.
+    pub fn held(&self) -> Option<u64> {
+        let lane = self.lane();
+        (!lane.items.is_empty()).then_some(lane.bytes)
+    }
+
     /// Whether it holds nothing.
     pub fn is_empty(&self) -> bool {
         self.lane().items.is_empty()
@@ -204,6 +215,8 @@ pub struct Queue {
     pub(crate) abilities: Abilities,
     pub(crate) standby: Option<crate::standby::Standby>,
     pub(crate) mints: bool,
+    /// The bytes a lane holds once the writer is late ([`LATE_AT`]).
+    pub(crate) late: u64,
 }
 
 impl Queue {
@@ -257,6 +270,7 @@ pub fn queue(bound: u64) -> (Queue, QueueSink) {
             abilities: Abilities::baseline(),
             standby: None,
             mints: false,
+            late: bound / LATE_AT,
         },
         QueueSink { shared, bound },
     )

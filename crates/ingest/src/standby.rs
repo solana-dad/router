@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 
 use dad_source::{Abilities, Want, WantCell};
 
-use crate::queue::{Bell, Queue, QueueSink, Shared};
+use crate::queue::{Bell, Queue, QueueSink, Shared, LATE_AT};
 
 /// **How long the feed of record may give no slot** before the standby is
 /// made the feed of record: as long as a live stream is let be silent.
@@ -127,6 +127,7 @@ pub fn standby(bound: u64, want: Want) -> (Queue, Pair) {
             standby_at: None,
         }),
         mints: false,
+        late: bound / LATE_AT,
     };
     let [a, b] = lanes;
     let sinks = [

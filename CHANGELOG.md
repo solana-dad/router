@@ -468,6 +468,14 @@ follow [semantic versioning](https://semver.org/).
   `dad_token::pda::of_two` is remembered in it (Scale's AMM, Stableswap and
   Vault Liquid name a pool's vaults by derivation).
 
+- The writer catches up when the feed gives more than it takes. While the
+  queue holds a 256th of its bound or more (256 KiB), what several
+  transactions of one slot wrote is published at once, each pool once,
+  instead of after each transaction. It fell further behind the more
+  transactions there were, until the router answered `store_behind`. A
+  price is still of one moment between two transactions, and each slot's
+  last state is published. The self-check judges no trade on such a state.
+
 ### After an upgrade of a venue's program
 
 - A venue held out for a build no list names comes back by itself, pool by
