@@ -68,6 +68,7 @@ fn expected(u: &SubscribeUpdate) -> Option<Update> {
                     cause,
                 },
                 write_version: i.write_version,
+                startup: a.is_startup,
                 keys: u.filters.iter().fold(None, |keys, name| {
                     dad_source_yellowstone::request::keys_number(name.as_bytes()).or(keys)
                 }),

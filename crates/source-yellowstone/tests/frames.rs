@@ -36,7 +36,8 @@ fn account(data: &[u8], signature: Option<&[u8]>) -> Vec<u8> {
                 }
             });
             a.varint(2, 300);
-            a.varint(3, 0);
+            // The state a session opens with names no transaction here.
+            a.varint(3, u64::from(signature.is_none()));
         })
     })
 }
@@ -57,11 +58,12 @@ fn an_account_is_read_with_its_order_and_cause() {
         "of the session it comes in"
     );
     assert_eq!(a.write.cause, Some([0, 1, 2, 3, 4, 5, 6, 7]));
-    assert_eq!(a.write_version, 42);
+    assert_eq!((a.write_version, a.startup), (42, false));
     let Update::Account(a) = read(&account(&[], None)).expect("it reads") else {
         panic!("an account")
     };
     assert_eq!((a.write.cause, a.write.data.len()), (None, 0));
+    assert!(a.startup);
 }
 
 #[test]

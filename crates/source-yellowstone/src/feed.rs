@@ -548,7 +548,10 @@ impl Driver {
                 if self.abilities.write_order && a.write_version != 0 {
                     w.order = WriteOrder::new(self.session, a.write_version).unwrap_or_default();
                 }
-                self.push_at_tip(w.slot, Event::Account(w)).await
+                if let Some(gap) = self.slots.write(w.slot, a.startup) {
+                    self.push(Event::Gap(gap)).await?;
+                }
+                self.push(Event::Account(w)).await
             }
             Update::Transaction(tx) => {
                 let slot = tx.slot;
