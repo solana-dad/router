@@ -696,6 +696,15 @@ fn a_pool_a_hole_may_have_moved_is_not_tried() {
     // The start is a hole of its own: its repair done, the pool trades.
     let repaired = || !router.store().coverage().repairing();
     assert!(within(60, || repaired() && is(Status::Trades)));
+    // A swap is built on the deploy and on the pool's two mints as well,
+    // which the start reads apart from the repair.
+    let read = |mint: &Address| {
+        let index = router.index();
+        let id = index.mint(mint);
+        id.is_some_and(|id| index.mint_info(id).mint.is_ok())
+    };
+    let mints = || read(&swap.input) && read(&swap.output);
+    assert!(within(60, || router.deploy().builds().is_ok() && mints()));
     hands.node.runs(ran(None));
     assert_eq!(tries(), Did::Ran);
 
