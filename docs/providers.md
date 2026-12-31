@@ -158,8 +158,9 @@ with methods it documents:
 
 One subscription, from what the registered modules declare:
 
-- accounts by owner, each owner with the leading bytes and the length of
-  the accounts its module reads;
+- accounts by owner, each owner with the leading bytes of the accounts its
+  module reads, or with their length where they have no leading bytes of
+  their own;
 - accounts by address: the clock and rent sysvars, the `swap` program's
   config and program data, each program and its data, guarded mints, and
   the pools of a light profile;

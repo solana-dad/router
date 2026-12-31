@@ -12,6 +12,16 @@ follow [semantic versioning](https://semver.org/).
   never asked for its mints: such a pool stayed `not_held` until a request
   came for it, and `unroutable` went on and off for as long as the tier was
   full.
+- An account a pool reads that its program makes longer is no longer let go
+  quiet. The feed was asked for each account at the exact length its module
+  reads, so the writes of a longer one never came, and its pool went on
+  being quoted from the bytes before. The full profile now asks for the
+  owner and the leading bytes, and for the length only where an account has
+  no leading bytes. The pool is refused, or priced on the new bytes where
+  its module reads them, and `/ready` warns `outgrown:<venue>`
+  (`Warning::Outgrown`, a variant more to match) with the account, its pool
+  and the two lengths (`dad_index::Index::outgrown`). A write a module
+  claims costs nothing more.
 - The 0.3.0 changelog is corrected: the growth of Perena's program was
   within the existing loaded-bytes headroom. No published crate changed.
 - `dad-router-record` dials once an attempt and bounds the dial, the version

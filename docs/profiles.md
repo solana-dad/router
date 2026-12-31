@@ -8,7 +8,9 @@ on any feed and any reader ([what a provider says](providers.md)).
 
 `profile.kind = full`, the default. Every venue of the build and every
 pool the feed brings: accounts by owner, each venue's with the leading
-bytes and the length its module reads, and the successful transactions
+bytes its module reads (and the length, where they have no leading bytes of
+their own: an account its program makes longer is then still written, and
+`/ready` names it, `outgrown:<venue>`), and the successful transactions
 that name a venue's program, which carry the balances of the vaults. It
 is what a service that answers for any coin runs, under the limit of
 `memory.max_gb`.

@@ -30,6 +30,7 @@ use std::sync::Arc;
 use dad_source::{OwnerFilter, Want};
 use dad_venue::{
     Accounts, Address, Candidate, Info, Named, Pool, Refusal, Registry, Role, Row, Scan, Venue,
+    Watch,
 };
 
 use crate::module::Module;
@@ -122,6 +123,21 @@ pub struct Allow {
     pools: Vec<Address>,
 }
 
+/// **What a feed is asked for the accounts of `watch`**: its owner and its
+/// first bytes. Its length is asked for only where it has no first bytes,
+/// so that an account its program made longer is still written to the
+/// router, which refuses its pool or prices it on the new bytes, and names
+/// it ([`dad_index::Index::outgrown`]).
+pub(crate) fn asked(watch: &Watch) -> OwnerFilter {
+    let len = watch.len.filter(|_| watch.prefix.is_empty());
+    OwnerFilter {
+        owner: watch.owner,
+        prefix: watch.prefix.to_vec(),
+        len: len.and_then(|l| u32::try_from(l).ok()),
+        at: None,
+    }
+}
+
 impl Allow {
     /// The allowlists of `profile`, `None` where it names none or is not
     /// the full profile.
@@ -169,12 +185,7 @@ impl Allow {
             }
         };
         for (venue, w) in registry.watches() {
-            let filter = OwnerFilter {
-                owner: w.owner,
-                prefix: w.prefix.to_vec(),
-                len: w.len.and_then(|l| u32::try_from(l).ok()),
-                at: None,
-            };
+            let filter = asked(w);
             if w.role != Role::Pool {
                 push(want, filter);
                 continue;
@@ -187,9 +198,10 @@ impl Allow {
                     key(want, c.pool);
                 }
                 let scans = venue.scan(mint);
+                let len = w.len.and_then(|l| u32::try_from(l).ok());
                 let mine = scans
                     .iter()
-                    .filter(|s| s.program == w.owner && s.len == filter.len);
+                    .filter(|s| s.program == w.owner && s.len == len);
                 for scan in mine {
                     push(
                         want,
@@ -475,11 +487,8 @@ mod tests {
             .filter(|w| w.role == Role::Pool)
             .collect();
         for w in pools {
-            let by_owner = |f: &OwnerFilter| {
-                f.owner == w.owner
-                    && f.prefix == w.prefix
-                    && f.len == w.len.and_then(|l| u32::try_from(l).ok())
-            };
+            let by_owner =
+                |f: &OwnerFilter| f.owner == w.owner && f.prefix == w.prefix && f.at.is_none();
             assert!(
                 !want.owners.iter().any(by_owner),
                 "the pools of {} by owner",

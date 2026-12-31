@@ -239,6 +239,7 @@ impl English {
             Warning::VerdictLate => {
                 "the task that keeps readiness is late: its last verdict stands"
             }
+            Warning::Outgrown => "an account a pool reads is no longer the length its module reads",
         }
     }
 

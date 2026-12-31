@@ -28,8 +28,10 @@
 //! of the kernel was fed, and the limit is held on what is counted alone),
 //! `bound_near:<part>` (at least 90 % of a finite bound that is a limit:
 //! the state tier's, or a fixed part's that holds work, not one full by
-//! design), `unclaimed:<venue>` (writes dropped under its program), and
-//! `verdict_late` (the verdict is past [`LATE`]).
+//! design), `unclaimed:<venue>` (writes dropped under its program),
+//! `outgrown:<venue>` (an account a pool reads changed length:
+//! [`dad_index::Index::outgrown`]), and `verdict_late` (the verdict is past
+//! [`LATE`]).
 //!
 //! **The kernel's figure** of what the process holds is read every
 //! [`RESIDENT_EVERY`] from its words (`/proc/self/status`, on blocking work)
@@ -37,7 +39,7 @@
 //! tier's bound to what the figure leaves room for; where the kernel says
 //! nothing, the warning stays.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -420,10 +422,32 @@ pub(crate) fn verdict(ctx: &Ctx) -> ReadyView {
             ));
         }
     }
+    view.warnings.extend(outgrown(ctx));
     for task in ctx.tasks.each() {
         task.said(ctx, &mut view);
     }
     view
+}
+
+/// **The accounts pools read that changed length** ([`dad_index::Outgrown`]),
+/// a warning a venue: the first by address, and how many more.
+fn outgrown(ctx: &Ctx) -> Vec<Said<Warning>> {
+    let mut venues: BTreeMap<&'static str, (dad_index::Outgrown, usize)> = BTreeMap::new();
+    for o in ctx.index.outgrown(&ctx.store) {
+        venues.entry(o.venue).or_insert((o, 0)).1 += 1;
+    }
+    let named = venues.into_iter().map(|(venue, (o, count))| {
+        let more = match count {
+            1 => String::new(),
+            n => format!("; {} more", n - 1),
+        };
+        let detail = format!(
+            "{} of the pool {} is {} bytes long, read at {}{more}",
+            o.account, o.pool, o.len, o.watched
+        );
+        said(Warning::Outgrown, Some(venue), detail)
+    });
+    named.collect()
 }
 
 /// **The fixed parts full by design**, which readiness does not warn

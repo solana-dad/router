@@ -121,6 +121,7 @@
   "accept_unread": ["The file of accepted builds does not read: the list read last is kept.", "Correct verify.accept_file."],
   "own_proof": ["The venue runs a new build that the router proved by itself: only the pools that showed they trade are served.", ""],
   "build_refused": ["The venue is out: its new build is not what the router's module quotes.", "Update the router."],
+  "outgrown": ["An account of the venue changed length: its program changed, and the router's module reads the old length.", "Update the router."],
   "verdict_late": ["The router's verdict on itself is over a second old: the machine is busy.", "If it stays, give the router more of the machine."],
   "trade_exact": ["The router's quote is the trade to the atom.", ""],
   "trade_within": ["The quote is not the trade to the atom, and within what its venue's model may miss.", ""],
