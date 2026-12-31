@@ -9,7 +9,9 @@
 //! publishes a pool's state at the boundary of each transaction that wrote
 //! one of its accounts, so the state published before the one of a
 //! transaction's boundary is the state the transaction found, provided
-//! nothing else wrote it in between. What is kept says when that holds,
+//! nothing else wrote it in between. A writer late publishes at one
+//! boundary what several transactions of a slot wrote: that publish names
+//! none of them. What is kept says when that holds,
 //! and [`Index::before`] answers only then:
 //!
 //! - the state of the fill's boundary is found by the transaction's
@@ -817,12 +819,16 @@ pub(crate) struct Keeping {
 
 impl Keeping {
     /// A write or a transaction at `slot`, of the transaction `cause`:
-    /// the moment of the boundary under way.
+    /// the moment of the boundary under way. **Of a second transaction**
+    /// (the boundary between them passed over, the writer late) the moment
+    /// names none until the boundary is over: what it publishes is what they
+    /// all left, and the state before is what the first found.
     pub(crate) fn saw(&mut self, slot: u64, cause: Option<[u8; 8]>) {
+        let one = self.moment.is_none_or(|(_, was)| was == cause);
         if self.moment != Some((slot, cause)) {
             self.index = None;
         }
-        self.moment = Some((slot, cause));
+        self.moment = Some((slot, cause.filter(|_| one)));
     }
 
     /// **The transaction `cause` at `slot`, at `index` in it**: the
@@ -830,7 +836,9 @@ impl Keeping {
     /// of an earlier boundary of it that wait.
     pub(crate) fn saw_tx(&mut self, index: &Index, slot: u64, cause: [u8; 8], at: u32) {
         self.saw(slot, Some(cause));
-        self.index = Some(at);
+        if self.moment == Some((slot, Some(cause))) {
+            self.index = Some(at);
+        }
         index.befores.indexed(slot, cause, at);
     }
 
@@ -1615,8 +1623,34 @@ mod tests {
         trade_of(w, f, spec, reserves, slot, cause, &accounts_of(spec));
     }
 
+    /// [`trade`], but for its boundary, which a writer late passes over.
+    fn passed_over(
+        w: &mut dad_ingest::Writer<'_>,
+        f: &mut IndexFollower,
+        spec: &VaultsSpec,
+        reserves: [u64; 2],
+        slot: u64,
+        cause: Option<u8>,
+    ) {
+        put_of(w, f, spec, reserves, slot, cause, &accounts_of(spec));
+    }
+
     /// [`trade`], writing `keys` alone.
     fn trade_of(
+        w: &mut dad_ingest::Writer<'_>,
+        f: &mut IndexFollower,
+        spec: &VaultsSpec,
+        reserves: [u64; 2],
+        slot: u64,
+        cause: Option<u8>,
+        keys: &[Address],
+    ) {
+        put_of(w, f, spec, reserves, slot, cause, keys);
+        f.boundary(w);
+    }
+
+    /// The writes of [`trade_of`], with no boundary after them.
+    fn put_of(
         w: &mut dad_ingest::Writer<'_>,
         f: &mut IndexFollower,
         spec: &VaultsSpec,
@@ -1639,7 +1673,6 @@ mod tests {
             let put = w.put(write.clone(), role, Origin::Feed);
             f.written(w, &put, &write);
         }
-        f.boundary(w);
     }
 
     /// [`trade`], writing the pool's two vaults alone.
@@ -1908,6 +1941,43 @@ mod tests {
             index.before(&spec.key, 51, [7; 8]).err(),
             Some(NoBefore::NotKept)
         );
+    }
+
+    /// **Transactions published at one boundary judge none**: the writer
+    /// late passed over the boundary between two, so the state before is
+    /// what the first found and the one published is what the last left. No
+    /// fill of either is given it, though the last is the boundary's, nor
+    /// the next one's, whose state before no one transaction published; the
+    /// one after is proven again.
+    ///
+    /// Red (the boundary named by its last transaction): the second fill
+    /// was given the state the first found.
+    #[test]
+    fn transactions_published_at_one_boundary_judge_no_fill() {
+        let (store, index) = parts_kept(1);
+        let mut f = index.follower().unwrap();
+        let mut w = store.writer().unwrap();
+        let spec = VaultsSpec::new(pool_key(1), mint(1), mint(2), [1_000_000, 2_000_000]);
+        trade(&mut w, &mut f, &spec, [1_000_000, 2_000_000], 10, Some(1));
+        passed_over(&mut w, &mut f, &spec, [1_001_000, 1_998_000], 11, Some(2));
+        trade(&mut w, &mut f, &spec, [1_002_000, 1_996_000], 11, Some(3));
+        let left = published_pays(&index, &spec);
+        for cause in [2, 3] {
+            assert_eq!(
+                index.before(&spec.key, 11, [cause; 8]).err(),
+                Some(NoBefore::NoCause)
+            );
+        }
+        trade(&mut w, &mut f, &spec, [1_003_000, 1_994_000], 12, Some(4));
+        assert_eq!(
+            index.before(&spec.key, 12, [4; 8]).err(),
+            Some(NoBefore::Unproven)
+        );
+        assert_ne!(left, published_pays(&index, &spec), "the last one's state");
+        let found = published_pays(&index, &spec);
+        trade(&mut w, &mut f, &spec, [1_004_000, 1_992_000], 13, Some(5));
+        let before = index.before(&spec.key, 13, [5; 8]).expect("proven");
+        assert_eq!(pays(&before, &spec), found);
     }
 
     /// The balances of `spec`'s two vaults a transaction at `slot` shows

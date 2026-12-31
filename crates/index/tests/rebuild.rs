@@ -589,17 +589,21 @@ fn put(w: &mut Writer<'_>, f: &mut Both, world: &World, keys: &[Address], slot: 
 }
 
 /// **One slot of the replay**: one to three transactions, each a few
-/// things written and its own boundary, so that a pool is written again
-/// within one slot as a hot pool is.
+/// things written, so that a pool is written again within one slot as a
+/// hot pool is; the slot's last has its boundary, and each of the others
+/// its own or, as a writer late passes it over, none.
 fn step(w: &mut Writer<'_>, f: &mut Both, world: &mut World, draw: &mut Draw, slot: u64) {
     w.slot(&SlotSeen {
         slot,
         parent: None,
         status: SlotStatus::Processed,
     });
-    for tx in 0..1 + draw.below(3) {
+    let last = draw.below(3);
+    for tx in 0..=last {
         transaction(w, f, world, draw, slot, tx as u32);
-        f.boundary(w);
+        if tx == last || draw.odds(50) {
+            f.boundary(w);
+        }
     }
 }
 
