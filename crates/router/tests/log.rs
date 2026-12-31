@@ -178,27 +178,34 @@ fn refused_quotes_never_take_a_served_quotes_room() {
     w.router.stop();
 }
 
-/// The first journal is not retried while the second is full. If the
+/// **The first journal takes a record once**, in the quotes' order, while
+/// the second is full and offered it again until the wait is over. If the
 /// first cannot take the record, the second is not offered it at all.
+///
+/// Red (every journal offered the record again at each try): the first
+/// keeps a quote's record more than once.
 #[test]
 fn the_journals_take_a_record_in_order_without_duplicates() {
     let second = Kept::new(0);
     let w = world_journalled(kit(), pools(), Box::new(Shared(second.clone())));
-    let near = w.quote_ask(json!({
-        "inputMint": SOL.to_string(),
-        "outputMint": coin("near").to_string(),
-        "amount": "1000000",
-    }));
-    assert_eq!(
-        block_on(w.router.quote_request(&near)).unwrap_err().code,
-        Code::LogBehind
-    );
-    assert!(second.refused.load(Ordering::Relaxed) >= 2);
-    assert_eq!(
-        w.journal.records().len(),
-        1,
-        "do not retry the first journal"
-    );
+    let near = |amount: u64| {
+        w.quote_ask(json!({
+            "inputMint": SOL.to_string(),
+            "outputMint": coin("near").to_string(),
+            "amount": amount.to_string(),
+        }))
+    };
+    // How often the second is offered a record within the wait is the
+    // machine's to say: several quotes, so that some are offered again.
+    let asked: Vec<u64> = (1_000_000..1_000_020).collect();
+    for amount in &asked {
+        let refused = block_on(w.router.quote_request(&near(*amount))).unwrap_err();
+        assert_eq!(refused.code, Code::LogBehind);
+    }
+    assert!(second.records().is_empty(), "the second is full");
+    let kept = w.journal.records();
+    let kept: Vec<u64> = kept.iter().map(|r| r.ask.amount).collect();
+    assert_eq!(kept, asked, "the first takes each record once, in order");
     let nowhere = w.quote_ask(json!({
         "inputMint": SOL.to_string(),
         "outputMint": coin("nowhere").to_string(),
@@ -210,20 +217,24 @@ fn the_journals_take_a_record_in_order_without_duplicates() {
         .is_err());
     assert_eq!(
         w.journal.records().len(),
-        1,
+        asked.len(),
         "respect the second journal's reserve"
     );
 
     second.room.store(10, Ordering::Relaxed);
     w.journal.room.store(1, Ordering::Relaxed);
     assert_eq!(
-        block_on(w.router.quote_request(&near)).unwrap_err().code,
+        block_on(w.router.quote_request(&near(1_000_000)))
+            .unwrap_err()
+            .code,
         Code::LogBehind
     );
     assert!(second.records().is_empty(), "do not skip the first journal");
 
-    w.journal.room.store(10, Ordering::Relaxed);
-    let id = block_on(w.router.quote_request(&near)).unwrap().quote_id;
+    w.journal.room.store(100, Ordering::Relaxed);
+    let id = block_on(w.router.quote_request(&near(1_000_000)))
+        .unwrap()
+        .quote_id;
     assert_eq!(w.journal.records().last().unwrap().quote_id, id);
     let recorded: Vec<_> = second
         .records()
