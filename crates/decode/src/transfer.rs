@@ -11,6 +11,12 @@
 //! program's `CloseAccount` is kept for where it sent the account's
 //! lamports ([`crate::Closed`]).
 //!
+//! A token program's `Batch` (p-token, tag 255) is read as the
+//! instructions it carries, each at the batch's place and for the call the
+//! batch was for. One the program would refuse, or with an instruction
+//! that does not read, is [`Undecoded::Layout`], and nothing of it is a
+//! transfer.
+//!
 //! Each transfer says the call it was for ([`Transfer::by`]: the nearest
 //! caller up the tree that is not one of the chain's own programs, see
 //! [`crate::walk`]) and the owners of its two sides, from the
@@ -36,6 +42,7 @@
 
 use solana_address::Address;
 
+use crate::batch::open;
 use crate::decode::Undecoded;
 use crate::tx::{Call, CallAt, TokenBalance, Tx};
 use crate::walk::{
@@ -58,10 +65,11 @@ pub enum Move {
 }
 
 /// **One transfer**: a call of the System program or of a token program
-/// that moved lamports or tokens.
+/// that moved lamports or tokens, or an instruction a `Batch` of one
+/// carried.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Transfer {
-    /// The call that moved them.
+    /// The call that moved them: the batch, for each move in one.
     pub at: CallAt,
     /// The call it was for; `None` for the transaction's own.
     pub by: Option<CallAt>,
@@ -118,7 +126,7 @@ pub(crate) struct Opened {
 /// **The token accounts `tx` opened**, the first opening of each.
 pub(crate) fn opened(tx: &Tx<'_>, out: &mut Vec<Opened>) {
     out.clear();
-    for call in tx.calls {
+    for call in tx.calls.iter().flat_map(|c| open(tx, c)).map(|op| op.call) {
         let Some(program) = tx.key(call.program) else {
             continue;
         };
@@ -340,7 +348,7 @@ fn read(tx: &Tx<'_>, of: &[u16], opened: &[Opened], call: &Call<'_>) -> Result<R
 /// **Every transfer of `tx`**, and the accounts its `CloseAccount`s
 /// closed with where each sent its lamports (the first close of an
 /// account), over the tree the walk made. A call whose bytes do not read
-/// is put in `undecoded`.
+/// is put in `undecoded`, and nothing it carries is read.
 pub(crate) fn transfers(
     tx: &Tx<'_>,
     w: &Walk,
@@ -351,23 +359,31 @@ pub(crate) fn transfers(
     undecoded: &mut Vec<(CallAt, Undecoded)>,
 ) {
     for (call, node) in tx.calls.iter().zip(&w.nodes) {
-        match read(tx, of, opened, call) {
-            Ok(Read::Not) => {}
-            Ok(Read::Close {
-                account,
-                destination,
-            }) => {
-                if !closes.iter().any(|&(a, _)| a == account) {
-                    closes.push((account, destination));
+        let by = (node.for_call != NONE)
+            .then(|| w.at(node.for_call))
+            .flatten();
+        let (moved, closed) = (out.len(), closes.len());
+        let mut carried = open(tx, call);
+        let read = carried.try_for_each(|op| {
+            match read(tx, of, opened, &op.call)? {
+                Read::Not => {}
+                Read::Close {
+                    account,
+                    destination,
+                } => {
+                    if !closes.iter().any(|&(a, _)| a == account) {
+                        closes.push((account, destination));
+                    }
                 }
+                Read::Move(t) => out.push(Transfer { by, ..t }),
             }
-            Ok(Read::Move(mut t)) => {
-                t.by = (node.for_call != NONE)
-                    .then(|| w.at(node.for_call))
-                    .flatten();
-                out.push(t);
-            }
-            Err(why) => undecoded.push((node.at, why)),
+            Ok(())
+        });
+        let refused = carried.refused().then_some(Undecoded::Layout);
+        if let Some(why) = read.err().or(refused) {
+            out.truncate(moved);
+            closes.truncate(closed);
+            undecoded.push((node.at, why));
         }
     }
 }

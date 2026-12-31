@@ -181,7 +181,7 @@ fn a_trade_whose_transfers_do_not_agree_is_unbalanced() {
             };
             let elsewhere = with(&|b| b.calls[transfer].accounts[1] = b.calls[trade].accounts[1]);
             assert_eq!(elsewhere, [Undecoded::Unbalanced], "{name}: {transfer}");
-            let gone = with(&|b| b.calls[transfer].data[0] = 0xff);
+            let gone = with(&|b| b.calls[transfer].data[0] = 0xfe);
             assert_eq!(gone, [Undecoded::Unbalanced], "{name}: {transfer}");
         }
     }
