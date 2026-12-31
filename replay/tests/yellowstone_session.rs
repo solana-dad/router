@@ -1394,6 +1394,59 @@ fn a_gap_the_router_never_took_is_in_the_hole_of_the_cut() {
     );
 }
 
+/// **An account a session began with, never taken, begins no hole** (red:
+/// from 39, everything held read again): the hole of the cut starts at the
+/// head. One written once the session had begun may be all that is told of
+/// that write: the hole starts below it.
+#[test]
+fn an_account_a_session_began_with_begins_no_hole_of_a_cut() {
+    for (written, last) in [(40, 101), (101, 100)] {
+        let state = update(UpdateOneof::Account(SubscribeUpdateAccount {
+            account: Some(SubscribeUpdateAccountInfo {
+                pubkey: key(1).to_bytes().to_vec(),
+                owner: key(2).to_bytes().to_vec(),
+                ..Default::default()
+            }),
+            slot: written,
+            is_startup: true,
+            ..Default::default()
+        }));
+        let served = recording(
+            &dir(&format!("cut-startup-{written}")),
+            None,
+            vec![
+                Session {
+                    frames: at(vec![slot(100, 99), slot(101, 100), state]),
+                    end: End::Open,
+                },
+                Session {
+                    frames: at(vec![slot(120, 119)]),
+                    end: End::Open,
+                },
+            ],
+        );
+        let rt = runtime();
+        let double = rt
+            .block_on(GrpcDouble::start(&served, Pace::Fast))
+            .expect("serving");
+        let refuses: fn(&Event) -> bool = |e| matches!(e, Event::Account(_));
+        let sink = Timed(Arc::default(), Some(refuses));
+        let feed = start_into(double.endpoint(), Some(protocol()), want(&[3]), sink);
+        feed.until("slot 120", |e| slots(e).contains(&120));
+        let (_, held) = feed.stop();
+        let events: Vec<Event> = held.into_iter().map(|(_, e)| e).collect();
+        assert_eq!(
+            gaps(&events),
+            [Gap {
+                last,
+                resume: 120,
+                cause: GapCause::Overflow
+            }],
+            "written at {written}"
+        );
+    }
+}
+
 /// **A refusal after a session that held halves again**: a session that
 /// held 10 s (here the tests' time) after the first refusal makes the next
 /// refusal one to halve again; the halved request refused again is asked

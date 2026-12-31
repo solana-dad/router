@@ -322,6 +322,12 @@ impl Slots {
         }
     }
 
+    /// Whether `slot` is before the session's first slot at the tip, or no
+    /// event came at it yet.
+    pub fn before(&self, slot: u64) -> bool {
+        self.first.is_none_or(|first| slot < first)
+    }
+
     /// **An account written**, at `slot`: an event at the tip ([`Slots::tip`]),
     /// unless it is the account as it was when the session began (`startup`),
     /// which neither begins the session nor ends a hole.
