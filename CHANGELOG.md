@@ -128,6 +128,12 @@ follow [semantic versioning](https://semver.org/).
   transactions there were, until the router answered `store_behind`. A
   price is still of one moment between two transactions, and each slot's
   last state is published. The self-check judges no trade on such a state.
+- A reconnection no longer repairs days of the chain for a hole of seconds.
+  A provider may open a session with each account's last write, at the slot
+  it was written at. Where such a write came before the session's first
+  slot, the hole was said from that write's slot: past 600 slots everything
+  held is read again, with quotes refused `reread_gate` meanwhile. The hole
+  now runs from the last whole slot before the session ended.
 
 ## 0.3.0 - 2026-12-27
 
