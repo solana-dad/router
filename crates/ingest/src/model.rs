@@ -319,6 +319,56 @@ mod tests {
         assert!(matches!(store.get(&key(7)), Got::Present(_, 12, _)));
     }
 
+    /// **A writer late publishes several transactions at once**: with more
+    /// than a 256th of its bound in the queue, the boundaries between the
+    /// named transactions of a slot are passed over; a slot's last
+    /// transaction has its boundary, a transaction the provider does not
+    /// name has its own, and with less in the queue each has.
+    #[test]
+    fn a_writer_late_passes_over_boundaries_within_a_slot() {
+        let store = store();
+        // A 256th of it is 256 bytes: one event of these waiting is under
+        // it, two are over.
+        let (queue, mut sink) = queue(64 << 10);
+        let (inbox, _poster) = inbox();
+        let recorder = Recorder::new().claims(OWNER, Role::Pool);
+        let record = recorder.record();
+        let named = (0..100u8).map(|c| account(1, 10, Some(c)));
+        let unnamed = [account(2, 11, None), account(3, 11, None)];
+        let last = (0..4u8).map(|c| account(4, 12, Some(c)));
+        for e in named.chain(unnamed).chain(last) {
+            assert_eq!(sink.push(e), Pushed::Taken);
+        }
+        drop(sink);
+        run(queue, inbox, store.writer().unwrap(), recorder, Stop::new());
+        let mut runs: Vec<(String, u32)> = Vec::new();
+        for word in words(&record) {
+            match runs.last_mut() {
+                Some((last, n)) if *last == word => *n += 1,
+                _ => runs.push((word, 1)),
+            }
+        }
+        let runs: Vec<(&str, u32)> = runs.iter().map(|(w, n)| (w.as_str(), *n)).collect();
+        assert_eq!(
+            runs,
+            [
+                ("W1", 100),
+                ("B", 1),
+                ("W2", 1),
+                ("B", 1),
+                ("W3", 1),
+                ("B", 1),
+                ("W4", 2),
+                ("B", 1),
+                ("W4", 1),
+                ("B", 1),
+                ("W4", 1),
+                ("B", 1),
+            ]
+        );
+        assert!(matches!(store.get(&key(4)), Got::Present(_, 12, _)));
+    }
+
     /// A gap with nothing pending is a moment of its own, told though
     /// nothing follows; with a write pending, the write's own boundary
     /// comes after it, and carries the coverage it moved.

@@ -10,6 +10,18 @@
 //! boundary carries the coverage it moved), and not what another thread
 //! posts, which waits for the transaction's boundary.
 //!
+//! **While the writer is late**, the feed's queue holding a 256th of its
+//! bound or more ([`crate::QUEUE_BYTES`]), the boundary between two named
+//! transactions of one slot is passed over: the next one told is of them
+//! all. A follower publishes at a boundary
+//! what was written since the last, each pool once however many
+//! transactions wrote it, so that a writer late catches up, where one
+//! publishing every transaction's states fell further behind the more
+//! there were. What is published is still of one moment of the chain,
+//! between two transactions, and sooner than it would have been. A slot's
+//! last transaction always has its boundary, and with the queue under that
+//! share every transaction has its own.
+//!
 //! **The feed first**: a boundary applies the inbox only while the feed of
 //! record has nothing waiting, and then for [`INBOX_SLICE`] of the
 //! writer's time at most (the ask under way finished), after which the
@@ -78,6 +90,24 @@ impl Loop {
     pub(crate) fn splits(&self, slot: u64, cause: Option<[u8; 8]>) -> bool {
         self.pending
             .is_some_and(|(at, was)| at != slot || was.is_none() || was != cause)
+    }
+
+    /// **Before an event of `slot` and `cause`**: the boundary of what is
+    /// pending, where the event is of another transaction; passed over
+    /// between two named transactions of one slot while the writer is late.
+    pub(crate) fn part<F: Follower>(
+        &mut self,
+        w: &mut Writer<'_>,
+        f: &mut F,
+        slot: u64,
+        cause: Option<[u8; 8]>,
+    ) {
+        let named = self
+            .pending
+            .is_some_and(|(at, was)| at == slot && was.is_some() && cause.is_some());
+        if self.splits(slot, cause) && !(named && self.late()) {
+            self.boundary(w, f);
+        }
     }
 
     /// Tells the follower the boundary of what is pending, if anything is.

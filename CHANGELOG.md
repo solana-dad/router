@@ -121,6 +121,13 @@ follow [semantic versioning](https://semver.org/).
   counted from the start of the first to the end of the last, with what the
   feed gave between them, and a few short ones minutes apart had everything
   held read again.
+- The writer catches up when the feed gives more than it takes. While the
+  queue holds a 256th of its bound or more (256 KiB), what several
+  transactions of one slot wrote is published at once, each pool once,
+  instead of after each transaction. It fell further behind the more
+  transactions there were, until the router answered `store_behind`. A
+  price is still of one moment between two transactions, and each slot's
+  last state is published. The self-check judges no trade on such a state.
 
 ## 0.3.0 - 2026-12-27
 

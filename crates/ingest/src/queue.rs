@@ -78,6 +78,12 @@ impl Bell {
 /// before the queue is full and the feed, waiting, is cut.
 pub(crate) const BEHIND_AT: u64 = 8;
 
+/// **The share of its bound a queue holds once the writer is late**: a
+/// 256th, a few hundredths of a second of a busy feed. The writer passes over
+/// boundaries there ([`crate::boundary`]) until the queue holds less, long
+/// before a repair gives way.
+pub(crate) const LATE_AT: u64 = 256;
+
 /// A cut under way: the lowest and highest slots it dropped a write of,
 /// an event at the stream's tip ([`tip_of`]).
 #[derive(Debug, Clone, Copy)]
@@ -217,6 +223,8 @@ pub struct Queue {
     pub(crate) mints: bool,
     /// The bytes a lane holds once the writer is behind ([`BEHIND_AT`]).
     pub(crate) behind: u64,
+    /// The bytes a lane holds once the writer is late ([`LATE_AT`]).
+    pub(crate) late: u64,
 }
 
 impl Queue {
@@ -271,6 +279,7 @@ pub fn queue(bound: u64) -> (Queue, QueueSink) {
             standby: None,
             mints: false,
             behind: bound / BEHIND_AT,
+            late: bound / LATE_AT,
         },
         QueueSink { shared, bound },
     )
