@@ -18,6 +18,10 @@ follow [semantic versioning](https://semver.org/).
   ends the migration, listed before the curve was read or not. While the
   curve says it waits, no pool does, whoever opened it. Both methods have a
   default.
+- So is a coin whose curve moved into a pool of shares of a vault (Virtuals,
+  into Meteora DAMM v1). No account of such a pool's own says what it holds,
+  so it was never taken for the one the curve filled; its module says it now
+  (`dad_venue::Pool::reserves`, `None` by default).
 - `feed.zstd` (off by default) asks a Yellowstone endpoint to compress the
   subscription with zstd: less than half the bytes come, for a few
   hundredths of a core. Only the subscription is asked for it, and an

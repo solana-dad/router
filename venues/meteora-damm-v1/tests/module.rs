@@ -953,6 +953,19 @@ fn the_spot_answer_is_held_to_the_contracts_page() {
     );
 }
 
+/// **The pool says what it holds**: what its shares of each vault are worth,
+/// not what the vaults hold; nothing where a vault is not held.
+#[test]
+fn the_pool_holds_what_its_shares_are_worth() {
+    let chain = world();
+    let pool = open(&chain);
+    // 4·10⁹ shares of 8.7·10¹² over 9·10¹² atoms, and 10⁹ at par.
+    let worth = 4_000_000_000_u128 * 9_000_000_000_000 / 8_700_000_000_000;
+    let worth = u64::try_from(worth).unwrap();
+    assert_eq!(pool.reserves(&chain, &CLOCK), Some([worth, 1_000_000_000]));
+    assert_eq!(pool.reserves(&Chain::default(), &CLOCK), None);
+}
+
 /// **The program's fee rounds down**, and the pool declares what that
 /// leaves a swap: 799 atoms, charged one where the fee's fraction is
 /// 1.9975, are paid more than the answer at the fraction, and no more

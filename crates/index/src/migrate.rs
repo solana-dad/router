@@ -130,10 +130,17 @@ pub(crate) fn prices(state: &PoolState, clock: &Clock) -> bool {
 /// **Whether `state` holds at least half of `raised`** of the mint `quote`:
 /// what tells the pool a curve moved to from one somebody else opened of the
 /// pair, which costs them as much to pass for it. Half, for what is sold into
-/// it before it is looked at, and the migration's fees.
-fn holds(state: &PoolState, quote: MintId, raised: u64) -> bool {
-    let side = state.mints.iter().position(|m| *m == quote);
-    side.is_some_and(|side| raised > 0 && state.depth[side] >= raised.div_ceil(2))
+/// it before it is looked at, and the migration's fees. What it holds is what
+/// its module says (`Pool::reserves`), else what its vaults do.
+fn holds(state: &PoolState, quote: MintId, raised: u64, clock: &Clock) -> bool {
+    let Some(side) = state.mints.iter().position(|m| *m == quote) else {
+        return false;
+    };
+    let held = state
+        .pool
+        .reserves(&Quiet(state), clock)
+        .unwrap_or(state.depth);
+    raised > 0 && held[side] >= raised.div_ceil(2)
 }
 
 impl Graph {
@@ -216,7 +223,8 @@ impl Graph {
                 .into_iter()
                 .filter_map(|id| Some((id, state(id)?)))
                 .filter(|(id, s)| {
-                    !m.before.contains(id) || raised.is_some_and(|raised| holds(s, m.other, raised))
+                    !m.before.contains(id)
+                        || raised.is_some_and(|raised| holds(s, m.other, raised, clock))
                 })
                 .any(|(_, s)| prices(&s, clock))
     }
