@@ -548,14 +548,19 @@ impl Graph {
     /// state let go: where that answer changed since it was last kept, its
     /// mints' epochs move, as for a pool published. What marks it from now
     /// on, and the live cells it is read by, are those of the state
-    /// ([`Graph::marks_of`]). `false`, and nothing done, where its
-    /// module refuses it, or its account is not held: it is published as
-    /// any pool is, a pool refused being in no list.
+    /// ([`Graph::marks_of`]). A mint of it not held is asked for at
+    /// `slot`, its own account's, as for a pool opened: the feed brings back
+    /// a pool the store forgot without its mints, and no request may come
+    /// for it. Any other account it misses may be younger than the pool, and
+    /// waits for a request. `false`, and nothing done, where its module
+    /// refuses it, or its account is not held: it is published as any pool
+    /// is, a pool refused being in no list.
     pub(crate) fn doze(
         &mut self,
         index: &Index,
         store: &Store,
         id: PoolId,
+        slot: u64,
         wants: &mut Vec<Want>,
     ) -> bool {
         let entry = &self.pools[id.0 as usize];
@@ -605,6 +610,7 @@ impl Graph {
         lives.extend(self.marks_of(index, store, id, &state, &opened, wants));
         asleep.lives = lives.into();
         drop(state);
+        self.ask_mints(store, named, slot);
         // Opened before the clock was held: no spot yet, worked out with
         // the states built before it, once it is ([`Index::spot_asleep`]).
         if dad_search::market::Market::clock(index).is_none() {

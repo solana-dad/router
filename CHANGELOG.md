@@ -6,6 +6,12 @@ follow [semantic versioning](https://semver.org/).
 
 ## Unreleased
 
+- A router held at its state bound reads, with no request, the mints of the
+  pools the feed brings back. The reader behind the requests stopped at 90 %
+  of the bound, the very mark a sweep cuts to, and a pool listed asleep
+  never asked for its mints: such a pool stayed `not_held` until a request
+  came for it, and `unroutable` went on and off for as long as the tier was
+  full.
 - The 0.3.0 changelog is corrected: the growth of Perena's program was
   within the existing loaded-bytes headroom. No published crate changed.
 - `dad-router-record` dials once an attempt and bounds the dial, the version

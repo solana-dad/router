@@ -23,12 +23,15 @@
 //!   waits for this read, which gives way to immediate calls and is
 //!   asked again with backoff: a request for a key being read reads it
 //!   on its own lane, a second read that is harmless;
-//! - **in room no request needs**: while the state tier holds more than
-//!   leaves room for what no request asked for ([`Store::room`]), a look
-//!   reads nothing and takes nothing. A router whose state tier is held
-//!   at its bound is past that room but for a short while after each
-//!   sweep, which cuts the tier back to it: there it reads little, and
-//!   what the index asks mostly waits for a request;
+//! - **between the sweeps of the state tier, mints alone**: a sweep cuts
+//!   the tier to 90 % of its bound and the next one comes at the bound, so
+//!   a router held at its bound is past that mark nearly all the time.
+//!   Under it ([`Store::room`]) a look reads all that is asked. Past it, a
+//!   look reads the mints asked for, without which no pool the feed brings
+//!   back is priced, and leaves the rest to the requests: an account that
+//!   can be younger than its ask is judged there from the slot its pool
+//!   misses it at. From 99 % ([`Store::reads_behind`]) it reads nothing
+//!   and takes nothing;
 //! - **after the requests' fetches**: while a fetch of a request holds a
 //!   flight, a look reads nothing, up to [`YIELDS`] looks in a row; then
 //!   it reads all the same, so that a router never idle still reads what
@@ -77,6 +80,7 @@ use dad_cold::flight::{self, Flights, Taken};
 use dad_index::ReadAsk;
 use dad_ingest::{Ask as Post, TxSeen};
 use dad_metrics::Report;
+use dad_search::market::Market;
 use dad_source::{Lane, Read};
 use dad_store::Store;
 use dad_venue::Address;
@@ -160,8 +164,8 @@ pub(crate) enum Looked {
     Nothing,
     /// A request's fetch holds a flight: nothing read this look.
     Yielded,
-    /// The state tier has no room for what no request asked for
-    /// ([`Store::room`]): nothing read this look, nothing taken.
+    /// The state tier is about to be swept ([`Store::reads_behind`]):
+    /// nothing read this look, nothing taken.
     NoRoom,
     /// The fetches behind answers hold their half of the flights: asked
     /// again, the absences kept handed over.
@@ -311,6 +315,19 @@ pub(crate) async fn run(ctx: Arc<Ctx>) {
     }
 }
 
+/// Whether `key` is a mint of a pool the index lists: on chain before the
+/// pool is, so that no answer at the pool's slot or past it misses it.
+fn is_mint(ctx: &Ctx, key: &Address) -> bool {
+    ctx.index.mint(key).is_some()
+}
+
+/// **Whether the reader behind the requests is to read `key`**, asked by
+/// the index, at its next looks: a request leaves it to it then.
+pub(crate) fn reads(ctx: &Ctx, key: &Address) -> bool {
+    (ctx.store.room() || (ctx.store.reads_behind() && is_mint(ctx, key)))
+        && ctx.index.fetch_asked(key)
+}
+
 /// **One look** (see the [module](self)): at most one call.
 pub(crate) async fn look(ctx: &Arc<Ctx>) -> Looked {
     let cold = &ctx.tasks.cold;
@@ -328,8 +345,10 @@ pub(crate) async fn look(ctx: &Arc<Ctx>) -> Looked {
     if ctx.index.fetch_waiting() == 0 && asked.lock().is_empty() {
         return Looked::Nothing;
     }
-    // What no request asked for takes no room a request needs.
-    if !ctx.store.room() {
+    // At its bound the state tier is swept: nothing more is read into it.
+    // Past the mark a sweep cuts to, only mints are.
+    let room = ctx.store.room();
+    if !room && !ctx.store.reads_behind() {
         add(&asked.counts.no_room, 1);
         return Looked::NoRoom;
     }
@@ -346,6 +365,12 @@ pub(crate) async fn look(ctx: &Arc<Ctx>) -> Looked {
     if !resting.is_empty() {
         ctx.index
             .fetch_again(&resting.iter().map(rested).collect::<Vec<_>>());
+    }
+    let (taken, waiting): (Vec<ReadAsk>, Vec<ReadAsk>) = taken
+        .into_iter()
+        .partition(|a| room || is_mint(ctx, &a.key));
+    if !waiting.is_empty() {
+        ctx.index.fetch_again(&waiting);
     }
     let mut reading: Vec<ReadAsk> = Vec::with_capacity(ROUND);
     let mut handed: Vec<ReadAsk> = Vec::new();
@@ -384,7 +409,9 @@ pub(crate) async fn look(ctx: &Arc<Ctx>) -> Looked {
     }
     let (from_index, kept_from_index) = (reading.len(), handed.len());
     let mut images = Vec::new();
-    asked.take_images(ROUND - reading.len().min(ROUND), &mut images);
+    if room {
+        asked.take_images(ROUND - reading.len().min(ROUND), &mut images);
+    }
     for image in images.into_iter().filter(|i| store.partial(&i.key)) {
         if image.wait > 0 {
             asked.image(rested(&image));

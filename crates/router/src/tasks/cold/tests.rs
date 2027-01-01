@@ -3480,21 +3480,39 @@ fn a_pool_that_waits_for_an_account_no_venue_claims_is_opened() {
     w.router.stop();
 }
 
-/// **The reader behind the requests reads nothing while the state tier
-/// has no room** for what no request asked for: past 90 % of its bound,
-/// an account the index asks is neither read nor taken, look after look;
-/// once the tier has room again, it is read.
+/// **A router held at its state bound reads what the index asks between
+/// two sweeps**: a sweep cuts the tier to 90 % of its bound and the next
+/// comes at the bound, so the tier is past 90 % nearly all the time. At
+/// 95 % the mint of a pool the feed brought is read with no request.
 ///
-/// Red (the room not asked): read with no room.
+/// Red (the reader stops at the mark a sweep cuts to): never read, and
+/// the pool is missing its mint until a request comes for it.
 #[test]
-fn the_reader_behind_the_requests_reads_nothing_while_the_store_has_no_room() {
+fn between_two_sweeps_the_mint_of_a_pool_the_feed_brings_is_read_with_no_request() {
+    let w = world(Settings::default(), Some(STATE), None);
+    no_room(&w);
+    push_born(&w);
+    assert!(
+        wait_most(&w.router, BEHIND, coin_held),
+        "the mint held: {:?}, calls {:?}",
+        w.router.store().get(&COIN),
+        w.node.calls()
+    );
+    w.router.stop();
+}
+
+/// **The reader behind the requests reads nothing while the state tier
+/// is about to be swept**: from 99 % of its bound, an account the index
+/// asks is neither read nor taken, look after look; once the tier is
+/// under it again, it is read.
+///
+/// Red (the tier not asked): read at the bound.
+#[test]
+fn the_reader_behind_the_requests_reads_nothing_while_the_store_is_at_its_bound() {
     let w = world(Settings::default(), Some(STATE), None);
     let ledger = w.router.ledger();
     let part = ledger.part("index.pools").unwrap();
-    let bound = ledger.bound(ledger.part("store.rows").unwrap());
-    let fill = (bound / 100 * 95).saturating_sub(w.router.store().held());
-    ledger.charge(part, 1, fill);
-    assert!(!w.router.store().room(), "no room");
+    let fill = at_bound(&w);
     w.router.ctx.index.fetch_again(&asks(&[COIN]));
     let waiting = w.router.ctx.index.fetch_waiting();
     assert_eq!(
@@ -4610,8 +4628,9 @@ fn a_mint_on_chain_read_from_a_node_behind_its_pool_is_held() {
     w.router.stop();
 }
 
-/// Fills the state tier past the room it leaves for what no request
-/// asked for: the reader behind the requests reads nothing then.
+/// Fills the state tier to between two sweeps: past the mark one cuts to,
+/// where a pool the feed brings is listed asleep, and short of the bound
+/// the next comes at.
 fn no_room(w: &World) {
     let ledger = w.router.ledger();
     let part = ledger.part("index.pools").unwrap();
@@ -4619,6 +4638,18 @@ fn no_room(w: &World) {
     let fill = (bound / 100 * 95).saturating_sub(w.router.store().held());
     ledger.charge(part, 1, fill);
     assert!(!w.router.store().room(), "no room");
+}
+
+/// Fills the state tier to where the reader behind the requests reads
+/// nothing, just under what a sweep comes at; what it was filled with.
+fn at_bound(w: &World) -> u64 {
+    let ledger = w.router.ledger();
+    let part = ledger.part("index.pools").unwrap();
+    let bound = ledger.bound(ledger.part("store.rows").unwrap());
+    let fill = (bound / 1_000 * 995).saturating_sub(w.router.store().held());
+    ledger.charge(part, 1, fill);
+    assert!(!w.router.store().reads_behind(), "at the bound");
+    fill
 }
 
 /// **A mint a request hands back while the state tier has no room is
@@ -4648,7 +4679,7 @@ fn a_mint_handed_back_while_the_store_has_no_room_is_read_by_a_request() {
     let index = &w.router.ctx.index;
     let mut taken = Vec::new();
     index.fetch_some(dad_index::ASKED, &mut taken);
-    no_room(&w);
+    at_bound(&w);
     w.router
         .ctx
         .tasks
@@ -4782,7 +4813,7 @@ fn with_no_room_a_mint_held_absent_below_its_pool_is_read_once_a_request() {
     let index = &w.router.ctx.index;
     let mut taken = Vec::new();
     index.fetch_some(dad_index::ASKED, &mut taken);
-    no_room(&w);
+    at_bound(&w);
     let reads = || {
         w.node
             .immediate()

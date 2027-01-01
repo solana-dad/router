@@ -111,6 +111,23 @@ impl Store {
         let bound = self.ledger.bound(part);
         bound == u64::MAX || has_room(self.held(), bound)
     }
+
+    /// **Whether the reader behind the requests may read a mint now**: what the
+    /// state tier holds under 99 % of its bound, or no bound.
+    ///
+    /// Not [`Store::room`]: a sweep cuts the tier to that very mark, and
+    /// the next one comes at the bound, so a tier held at its bound is
+    /// past it nearly all the time, and what a pool the feed just wrote
+    /// misses was not read until a request came. What is asked is of a
+    /// pool as fresh as the chain, and what a sweep lets go for it is the
+    /// least fresh the store holds.
+    pub fn reads_behind(&self) -> bool {
+        let Some(part) = self.rows_part else {
+            return true;
+        };
+        let bound = self.ledger.bound(part);
+        bound == u64::MAX || u128::from(self.held()) * 100 < u128::from(bound) * 99
+    }
 }
 
 /// Whether `held` leaves room under `bound`: under 90 % of it.
