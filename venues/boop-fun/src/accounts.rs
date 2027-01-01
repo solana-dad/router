@@ -72,6 +72,10 @@ pub struct CurveState {
 }
 
 impl CurveState {
+    /// The first status with the coin's pool on chain:
+    /// `LiquidityProvisioned`.
+    pub const PROVISIONED: u8 = 3;
+
     pub const MINT_AT: usize = 40;
     pub const VIRTUAL_SOL_AT: usize = 72;
     pub const VIRTUAL_TOKEN_AT: usize = 80;

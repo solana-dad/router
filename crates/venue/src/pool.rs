@@ -390,6 +390,24 @@ pub enum Kept {
     Lots,
 }
 
+/// **How far a pool that stopped is in its move to another** (a launch
+/// curve's migration), as its own accounts say ([`Pool::moved`]).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Moved {
+    /// They do not say, or the pool does not move: the default.
+    #[default]
+    Unsaid,
+    /// It has not moved: what it raised is still in it, and no pool of its
+    /// pair is the one it moves to, whoever opened it and wherever it is.
+    Waits,
+    /// It moved: the pool it moved to is on chain.
+    Landed {
+        /// What it raised, in atoms of its pair's quote: what the other pool
+        /// was opened with, less the migration's fees.
+        raised: u64,
+    },
+}
+
 pub trait Pool: Send + Sync {
     /// The venue the pool is a market of: its module's own [`Info`].
     fn info(&self) -> &'static Info;
@@ -407,6 +425,21 @@ pub trait Pool: Send + Sync {
     fn debits_a_system_account(&self, input: &Address) -> bool {
         let _ = input;
         false
+    }
+
+    /// **How far it is in its move to another pool**, where it is one that
+    /// moves. [`Moved::Unsaid`], the default.
+    fn moved(&self) -> Moved {
+        Moved::Unsaid
+    }
+
+    /// **The pool it moves to, as its own accounts name it**, whether it
+    /// moved or not: the program it is of and its address. What the coin
+    /// alone does not derive ([`Venue::successors`](crate::Venue::successors)
+    /// gives what it does): a config its platform names. `None`, the
+    /// default.
+    fn successor(&self) -> Option<(Address, Address)> {
+        None
     }
 
     /// Whether this pool's own instruction, for a trade of `input` in the

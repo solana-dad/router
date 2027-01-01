@@ -86,6 +86,15 @@ dad-venue-xorca = { version = "0.1.0", path = "../../venues/xorca" }
 [dev-dependencies]
 # The row `/venues` writes of each module, held to the words clients read.
 dad-api = { path = "../api" }
+# An index of the modules, on a graduated coin's accounts as the chain holds
+# them: what is followed of it, and what a search serves.
+dad-budget = { path = "../budget" }
+dad-cold = { path = "../cold" }
+dad-index = { path = "../index" }
+dad-ingest = { path = "../ingest" }
+dad-search = { path = "../search" }
+dad-store = { path = "../store" }
+dad-token = { path = "../token" }
 # The modules' decoders, held to be of one build.
 dad-decode = { path = "../decode" }
 # The self-check's reading of recorded trades, held to what each module

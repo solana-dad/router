@@ -6,6 +6,19 @@ follow [semantic versioning](https://semver.org/).
 
 ## Unreleased
 
+- A coin is bought and sold as soon as its curve migrated, whatever config
+  its platform names. The pool a Raydium LaunchLab curve moves to was looked
+  for under three configs listed by hand; one under another was no
+  successor, and where the curve was first read after its migration the pair
+  was taken to migrate for `stopped_slots` more: quotes through the coin were
+  declined `impact_unknown`. The curve names its pool now
+  (`dad_venue::Pool::successor`, from its platform's config), and says
+  whether it moved and what it raised (`Pool::moved`, for LaunchLab, Trends,
+  Virtuals and boop.fun): a pool of the pair that holds at least half of that
+  ends the migration, listed before the curve was read or not. While the
+  curve says it waits, no pool does, whoever opened it. Both methods have a
+  default.
+
 ### Protocol modules
 
 - Experimental support for Aldrin (`venues/aldrin`): the constant-product

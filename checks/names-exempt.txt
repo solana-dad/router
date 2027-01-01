@@ -13,6 +13,7 @@ benchmark/                      # the common lane: one Whirlpool pool, by its pr
 conformance/                    # the bench: each module proved on its venue's program, with its recorded cases
 crates/decode/tests/data/      # recorded transactions the trade decoder is held to: they name the programs they call
 crates/frame/src/lib.rs         # the pool frame's tests: a venue's identifier on the wire
+crates/modules/tests/data/      # recorded accounts of a coin that moved from one module's curve to another's pool: their owners are the programs
 crates/modules/tests/labels.rs  # the public modules' identifiers and labels, which clients read, pinned against venues/
 crates/modules/tests/venues.rs  # the public modules' rows of /venues, which clients read, pinned as they were written
 crates/num/src/cl.rs            # the arithmetic of a concentrated pool: the program each function is read from

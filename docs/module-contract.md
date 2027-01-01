@@ -48,7 +48,10 @@ A `static Info`, read without touching the chain.
    tier: `Venue::successors(coin)`, which a caller reads only where the coin
    has no pool that trades and when a curve of the coin stops, never for
    every coin it is asked for. Such a pool names its mints and is found by a
-   scan as well. What a pool's account says before it is opened is below.
+   scan as well. A curve whose own accounts name the pool it moves to (under
+   a config its platform chose) gives it itself, `Pool::successor`; and
+   `Pool::moved` says whether a stopped curve still waits for its migration
+   or moved, and what it raised. What a pool's account says before it is opened is below.
 2. **Open.** `Venue::open(candidate, accounts)` decodes the pool once, when its
    account is written. The result, a `Pool`, is kept until the next write.
    At that write the caller asks the pool it holds first: `Pool::reopen(accounts)`
