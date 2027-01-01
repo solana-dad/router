@@ -23,22 +23,31 @@
 //!    owner is a pool a record names, an account a decoder says never
 //!    trades, or a program a decoder reads: tokens put back into a pool
 //!    are a deposit, and the trader is the position that made it. And a
-//!    move of a swap's own call is that swap's side, not a hand-off: a
-//!    trader that sells on one venue what it bought on another handed it
-//!    to no one.
+//!    move of a swap's own call, or of a call that one made (a pool whose
+//!    tokens another program's vaults hold), is that swap's side, not a
+//!    hand-off: a trader that sells on one venue what it bought on another
+//!    handed it to no one.
+//!
+//!    **Less a cut.** Where neither side names one owner (a router took its
+//!    commission on the way and handed on the rest, or the side to follow
+//!    is SOL), the one signer that handed the trader most of what its legs
+//!    in that instruction sold, and was handed most of what they bought.
 //! 3. **The trader** ([`Attribution::Named`]), whatever its balances did:
 //!    a position that compounds its fees swaps and deposits in one
 //!    instruction and ends where it started, and the swap is still its
 //!    own, not the fee payer's.
 //!
-//! The native mint's side is never followed: lamports move for rent and
-//! fees beside every swap, and a wallet's are its own account's.
+//! The native mint's side is never followed alone: lamports move for rent
+//! and fees beside every swap, and a wallet's are its own account's. It
+//! counts for a signer, beside the other side of the same route.
 
 use solana_address::Address;
 
 use crate::layer;
 use crate::record::Leg;
 use crate::trade::{Attribution, In, Role, TradeLeg};
+use crate::transfer::{Move, Transfer};
+use crate::tx::CallAt;
 use crate::walk::NATIVE_MINT;
 
 /// **The wallet of each leg of the trades.**
@@ -76,6 +85,17 @@ fn no_wallet(x: &In<'_>, legs: &[TradeLeg], key: &Address) -> bool {
         || x.records.liquidities().iter().any(|l| l.pool == *key)
 }
 
+/// Whether `t` is a move of a swap's own call, or of a call that one made
+/// (a pool that keeps its tokens in vaults of another program).
+fn swap_side(x: &In<'_>, legs: &[TradeLeg], t: &Transfer) -> bool {
+    t.by.is_some_and(|by| {
+        legs.iter().any(|l| {
+            matches!(l.role, Role::Trade | Role::Hop { .. })
+                && (l.leg.at == by || layer::under(x.walk, l.leg.at, by))
+        })
+    })
+}
+
 /// The one owner the trader handed what it bought on to, or that handed
 /// it what it sold, where it kept none of it. A move of a swap's own call
 /// is that swap's side, not a hand-off: a trader that buys a token on one
@@ -89,13 +109,9 @@ fn passed_on(x: &In<'_>, leg: &Leg, legs: &[TradeLeg]) -> Option<Address> {
     if x.tx.keys.iter().take(signers).any(|k| *k == trader) {
         return None;
     }
-    let swap_side = |t: &crate::Transfer| {
-        legs.iter()
-            .any(|l| matches!(l.role, Role::Trade | Role::Hop { .. }) && t.by == Some(l.leg.at))
-    };
     // The one owner of `owners`, if they are all one, and a wallet.
-    let one = |mut owners: std::slice::Iter<'_, crate::Transfer>,
-               pick: &dyn Fn(&crate::Transfer) -> Option<Option<Address>>| {
+    let one = |mut owners: std::slice::Iter<'_, Transfer>,
+               pick: &dyn Fn(&Transfer) -> Option<Option<Address>>| {
         let first = owners.find_map(pick)??;
         let all_one = owners.filter_map(pick).all(|o| o == Some(first));
         (all_one && first != trader && !no_wallet(x, legs, &first)).then_some(first)
@@ -106,7 +122,7 @@ fn passed_on(x: &In<'_>, leg: &Leg, legs: &[TradeLeg]) -> Option<Address> {
             (t.at > leg.at
                 && t.mint == Some(bought)
                 && t.source_owner == Some(trader)
-                && !swap_side(t))
+                && !swap_side(x, legs, t))
             .then_some(t.destination_owner)
         })
     } else {
@@ -118,7 +134,7 @@ fn passed_on(x: &In<'_>, leg: &Leg, legs: &[TradeLeg]) -> Option<Address> {
             (t.at < leg.at
                 && t.mint == Some(sold)
                 && t.destination_owner == Some(trader)
-                && !swap_side(t))
+                && !swap_side(x, legs, t))
             .then_some(t.source_owner)
         })
     } else {
@@ -151,8 +167,73 @@ fn passed_on(x: &In<'_>, leg: &Leg, legs: &[TradeLeg]) -> Option<Address> {
             .flatten()
     };
     let to = to.or_else(delivered);
-    match (to, from) {
+    let whole = match (to, from) {
         (Some(a), Some(b)) if a != b => None,
         (a, b) => a.or(b),
-    }
+    };
+    whole.or_else(|| less_a_cut(x, leg, legs))
+}
+
+/// The one signer the trader's route was run for, where a cut was taken on
+/// the way: it handed the trader most of a mint the route's legs sold, and
+/// the trader handed it most of a mint they bought. The route is the
+/// trader's legs under the leg's own instruction, so a leg in its middle is
+/// that signer's too. SOL counts here, moved as lamports or wrapped, or in
+/// an account closed or unwrapped, which only the signer's balance says:
+/// beside the other side of the swap it is no rent and no fee. Only a
+/// signer: an account no one signed for that paid one side and got the
+/// other may be a pool the trader swapped with.
+fn less_a_cut(x: &In<'_>, leg: &Leg, legs: &[TradeLeg]) -> Option<Address> {
+    let trader = leg.trader;
+    let route = || {
+        legs.iter().filter(|l| {
+            l.role == Role::Trade && l.leg.trader == trader && l.leg.at.outer == leg.at.outer
+        })
+    };
+    // What moved from one to the other of `mint`, among the transfers `when`
+    // takes, that is no swap's side.
+    let handed = |from: Address, to: Address, mint: Address, when: &dyn Fn(CallAt) -> bool| {
+        x.transfers
+            .iter()
+            .filter(|t| {
+                (t.mint == Some(mint) || (mint == NATIVE_MINT && t.kind == Move::Lamports))
+                    && t.source_owner == Some(from)
+                    && t.destination_owner == Some(to)
+                    && when(t.at)
+                    && !swap_side(x, legs, t)
+            })
+            .map(|t| i128::from(t.atoms))
+            .sum::<i128>()
+    };
+    let paid = |w: Address| {
+        route().any(|s| {
+            let mint = s.leg.input.mint;
+            let sold: i128 = route()
+                .filter(|l| l.leg.input.mint == mint)
+                .map(|l| i128::from(l.leg.input.atoms))
+                .sum();
+            2 * handed(w, trader, mint, &|at| at < s.leg.at) > sold
+                || (mint == NATIVE_MINT && -2 * x.net(&w, &mint) > sold)
+        })
+    };
+    let got = |w: Address| {
+        route().any(|b| {
+            let mint = b.leg.output.mint;
+            let bought: i128 = route()
+                .filter(|l| l.leg.output.mint == mint)
+                .map(|l| i128::from(l.leg.output.atoms))
+                .sum();
+            2 * handed(trader, w, mint, &|at| at > b.leg.at) > bought
+                || (mint == NATIVE_MINT && 2 * x.net(&w, &mint) > bought)
+        })
+    };
+    let signers = x.tx.header.signers as usize;
+    let mut run_for =
+        x.tx.keys
+            .iter()
+            .take(signers)
+            .copied()
+            .filter(|w| !no_wallet(x, legs, w) && paid(*w) && got(*w));
+    let first = run_for.next()?;
+    run_for.next().is_none().then_some(first)
 }

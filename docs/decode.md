@@ -164,8 +164,14 @@ balances; a build with no decoder reads it too, from transfers alone.
    owner's: the trader was a router's account. Not where that owner is a
    pool a record names, an account a decoder says never trades, or a program
    a decoder reads: tokens put back into a pool are a deposit. Nor is a move
-   of a swap's own call a hand-off: a trader that sells on one venue what it
-   bought on another handed it to no one. A signer's trade is its own,
+   of a swap's own call a hand-off, or of a call that one made (a pool whose
+   tokens another program's vaults hold): a trader that sells on one venue
+   what it bought on another handed it to no one. Where neither side names
+   one owner, because a router took its commission on the way or the side to
+   follow is SOL, the one signer that paid most of what the trader's legs in
+   that instruction sold and got most of what they bought, SOL counted by
+   its moves or its balance. An account no one signed for is never taken so:
+   it may be a pool the trader swapped with. A signer's trade is its own,
    whatever it does with what it bought. No rule asks the wallet's balances
    to have moved: a position that compounds its fees ends where it started,
    and the swap is still its own.
@@ -555,8 +561,9 @@ spelling with no letter or digit, and a decoder of no program.
   held back, a signer where nothing else tells, a pool's fee in its shares,
   a claim with a lamport fee and a deposit by one owner refused, a receipt
   bought; restatements and dust; a limit order's fill its owner's, an agent
-  of its own call only; hand-offs to and from a router's account, none from
-  a signer or between two wallets; the main trade the payer's; funding and
+  of its own call only; hand-offs to and from a router's account, less a cut
+  on either side and over two swaps, none from a signer, between two wallets,
+  to an account no one signed for or from another program's vault; the main trade the payer's; funding and
   holder edges; the accounts emptied into a wallet, each withdrawal and close
   at its own accounts, a wrapped-SOL account filled by a transfer (checked
   or plain) or of another mint none, the funder by the account's lamports

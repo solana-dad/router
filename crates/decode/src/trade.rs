@@ -97,7 +97,9 @@ pub enum Attribution {
     Agent,
     /// The one owner the named trader handed what it bought to, or that
     /// handed it what it sold, keeping none: the trader was an account
-    /// between the wallet and the venue.
+    /// between the wallet and the venue. Or the one signer it traded for
+    /// less a cut: that paid most of what its route sold, and got most of
+    /// what it bought.
     PassedOn,
 }
 
