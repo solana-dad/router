@@ -8,8 +8,8 @@ use std::sync::Arc;
 
 use dad_token::address::{TOKEN_2022_PROGRAM, TOKEN_PROGRAM, WRAPPED_SOL_MINT};
 use dad_venue::{
-    check, Account, Accounts, Address, Candidate, Clock, Decline, Held, LegReq, Mode, Pool, Query,
-    Refusal, Registry, Role, Venue, Walk,
+    check, Account, Accounts, Address, Candidate, Clock, Decline, Held, LegReq, Mode, Moved, Pool,
+    Query, Refusal, Registry, Role, Venue, Walk,
 };
 use dad_venue_trends::accounts::CurveState;
 use dad_venue_trends::price::{fee_bps, FEES, LAST_FEE_BPS, TARGET};
@@ -304,16 +304,18 @@ fn a_buy_past_the_target_is_priced_and_not_quoted() {
 }
 
 /// A complete curve and one that moved to its pool are inactive, for a
-/// quote, a leg and the account's bytes.
+/// quote, a leg and the account's bytes; each says whether it moved.
 #[test]
 fn a_complete_curve_is_inactive() {
-    for (name, data) in [
-        ("migrated", curve("migrated").to_vec()),
-        ("deep", written("deep", TARGET)),
+    let landed = Moved::Landed { raised: TARGET };
+    for (name, data, moved) in [
+        ("migrated", curve("migrated").to_vec(), landed),
+        ("deep", written("deep", TARGET), Moved::Waits),
     ] {
         let chain = holding(key(name), &data);
         let pool = MODULE.open(&Candidate::account(key(name)), &chain).unwrap();
         assert_eq!(MODULE.trading(Role::Pool, &data), Some(false), "{name}");
+        assert_eq!(pool.moved(), moved, "{name}");
         for buy in [true, false] {
             assert!(matches!(
                 pool.quote(&query(&chain, input(name, buy), 1_000, Mode::ExactIn)),

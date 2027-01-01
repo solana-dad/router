@@ -15,8 +15,8 @@ use dad_token::mint::MintOf;
 use dad_token::{compute, mint as token_mint, pda, rent};
 use dad_venue::{
     Account, Accounts, Address, After, Clock, Decline, Held, Info, JitCurve, JitRead, JitReads,
-    Leg, LegReq, Mode, Pair, Pool, Query, Quoted, Reading, Refusal, Side, TokenAccount, Walk,
-    Worked,
+    Leg, LegReq, Mode, Moved, Pair, Pool, Query, Quoted, Reading, Refusal, Side, TokenAccount,
+    Walk, Worked,
 };
 
 use crate::accounts::{CurveType, GlobalConfig, MigrateType, PlatformConfig, PoolState, Status};
@@ -922,6 +922,23 @@ impl LaunchLabPool {
 impl Pool for LaunchLabPool {
     fn info(&self) -> &'static Info {
         &INFO
+    }
+
+    /// The curve's status says it, and its account what it raised.
+    fn moved(&self) -> Moved {
+        match Status::of(self.state.status) {
+            Some(Status::Migrate) => Moved::Waits,
+            Some(Status::Trade) => Moved::Landed {
+                raised: self.state.total_quote_fund_raising,
+            },
+            Some(Status::Fund) | None => Moved::Unsaid,
+        }
+    }
+
+    /// [`LaunchLabPool::successor`]: the config is the platform's to name,
+    /// so no list of configs gives every curve's.
+    fn successor(&self) -> Option<(Address, Address)> {
+        LaunchLabPool::successor(self)
     }
 
     /// Kernel 2 with one rate on the swap's quote side (the protocol's,

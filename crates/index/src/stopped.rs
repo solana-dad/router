@@ -13,7 +13,8 @@
 //! the pool stopped finds its pair migrating. In the same boundary every
 //! venue's derivation of the coin is asked for its other pools, and for
 //! the pools a curve of the coin migrates into (the second tier,
-//! [`Venue::successors`], kept in the memo beside the coin where it holds
+//! [`Venue::successors`], and the one the curve itself names,
+//! [`Pool::successor`]; kept in the memo beside the coin where it holds
 //! it): those not held are wanted and asked to be read
 //! ([`crate::Index::fetch`]), so that the pool the coin moves to is
 //! followed before the migration lands; also where the pool's last state
@@ -29,6 +30,7 @@
 //! a curve a coin cannot derive moves to a pool all the same.
 //!
 //! [`Venue::successors`]: dad_venue::Venue::successors
+//! [`Pool::successor`]: dad_venue::Pool::successor
 //!
 //! A memo: at its bound the oldest stop goes first, and what migrates
 //! keeps migrating ([`crate::migrate`] reads the accounts too). Not kept:
@@ -46,7 +48,7 @@ use crate::api::{state_bytes, Index};
 use crate::apply::{Graph, Want};
 use crate::derive::alive;
 use crate::memo::Cand;
-use crate::migrate::{prices, Migration};
+use crate::migrate::Migration;
 use crate::pairs::key;
 use crate::state::PoolState;
 
@@ -183,10 +185,10 @@ impl Graph {
     ///
     /// Where a coin of its pair derives it, the coin's other pools and the
     /// pools a curve of it migrates into (`Venue::successors`, and
-    /// `Venue::successors_in` the stopped pool's other mint) are asked for,
-    /// those not held wanted; and unless one of them gives a
-    /// spot price, or the stop is older than `stopped_slots`, the pair
-    /// migrates, `prior` kept where it traded, both published at once. A
+    /// `Venue::successors_in` the stopped pool's other mint; the one its own
+    /// accounts name, `Pool::successor`) are asked for, those not held
+    /// wanted; and unless the pair has a market ([`crate::migrate`]), or the
+    /// stop is older than `stopped_slots`, the pair migrates, `prior` kept where it traded, both published at once. A
     /// pool that stops at a write the index follows stops at the head; a
     /// pool whose first state is stopped (a curve opened complete), at
     /// the slot of the copy the store holds of its account: a feed's
@@ -239,6 +241,20 @@ impl Graph {
                 }
             }
         }
+        // And the pool its own accounts name.
+        let venues = self.registry.venues();
+        let named = now.pool.successor().and_then(|(program, pool)| {
+            let place = venues.iter().position(|v| v.info().program == program)?;
+            Some(Cand {
+                pool,
+                place: place as u16,
+                known: false,
+            })
+        });
+        if let Some(named) = named.filter(|n| !successors.contains(&n.pool)) {
+            second.push(named);
+            successors.push(named.pool);
+        }
         self.memo.put_successors(coin_key, second.into());
         for s in &successors {
             if matches!(store.get(s), Got::NotHeld) {
@@ -248,30 +264,21 @@ impl Graph {
                 self.ask(*s, at);
             }
         }
-        let clock = store.clock();
-        let market = successors
-            .iter()
-            .filter_map(|s| self.pool_ids.get(s))
-            .filter_map(|id| index.pools.get(id.0).and_then(|c| c.load()))
-            .any(|s| clock.as_ref().is_some_and(|clock| prices(&s, clock)));
+        let migration = Migration {
+            other,
+            stopped: id,
+            since,
+            before: self.pair_pools(coin, other, id),
+            successors,
+        };
+        let market = self.has_market(index, coin, &migration, Some(now), &store.clock());
         if market || head >= since.saturating_add(index.stopped_slots) {
             return;
         }
         if let Some(prior) = prior.filter(|p| p.status == Status::Trades) {
             self.stops.keep(key(coin, other), prior.clone(), head);
         }
-        let before = self.pair_pools(coin, other, id);
-        self.start(
-            index,
-            coin,
-            Migration {
-                other,
-                stopped: id,
-                since,
-                before,
-                successors,
-            },
-        );
+        self.start(index, coin, migration);
         self.publish_migrations(index);
     }
 

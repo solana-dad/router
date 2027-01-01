@@ -132,6 +132,11 @@ dad-modules dev -> dad-api, dad-decode
 # The modules' word on their swaps, held on recorded trades as the
 # self-check reads them.
 dad-modules dev -> dad-selfcheck, dad-source, dad-venue
+# The modules together in an index, on the recorded accounts of a coin that
+# moved from one module's curve to another's pool: what no module's own
+# tests can show, and the index's, whose venues are made up, neither.
+dad-modules dev -> dad-index, dad-search, dad-store, dad-token
+dad-modules dev -> dad-budget, dad-cold, dad-ingest
 
 # Layer 5: the binary.
 bin/router      -> dad-service, dad-modules

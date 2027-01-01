@@ -18,7 +18,7 @@ use dad_token::address::{RENT_SYSVAR, SYSTEM_PROGRAM, TOKEN_PROGRAM, WRAPPED_SOL
 use dad_token::pda;
 use dad_venue::{
     check, Account, Accounts, Address, Candidate, Clock, Decline, Held, Inverse, Kind, LegReq,
-    Mode, Named, Pool, Query, Refusal, Registry, Role, SignerBound, Venue, VenueId, Walk,
+    Mode, Moved, Named, Pool, Query, Refusal, Registry, Role, SignerBound, Venue, VenueId, Walk,
 };
 use dad_venue_raydium_launchlab::accounts::PoolState;
 use dad_venue_raydium_launchlab::program::{self, AUTHORITY, EVENT_AUTHORITY, PROGRAM};
@@ -343,7 +343,8 @@ fn a_kind_the_module_does_not_know_is_refused() {
 }
 
 /// **A curve that is not raising has no quote and no leg**: complete and
-/// waiting for its migration, or migrated.
+/// waiting for its migration, or migrated. It says which, and the migrated
+/// one what it raised.
 #[test]
 fn a_curve_that_does_not_raise_has_no_quote_and_no_leg() {
     let (chain, clock, at) = recorded("migrated");
@@ -352,6 +353,10 @@ fn a_curve_that_does_not_raise_has_no_quote_and_no_leg() {
     let (sol_chain, sol_clock, sol_at) = recorded("sol");
     let complete = sol_chain.written(&sol_at, 17, &[1]);
     let waiting = opened(&complete, &sol_at);
+    let raised = pool.state().total_quote_fund_raising;
+    assert_eq!(pool.moved(), Moved::Landed { raised });
+    assert_eq!(waiting.moved(), Moved::Waits);
+    assert_eq!(opened(&sol_chain, &sol_at).moved(), Moved::Unsaid);
     for (pool, chain, clock, why) in [
         (&pool, &chain, &clock, "the curve migrated"),
         (

@@ -8,8 +8,8 @@ use std::sync::Arc;
 
 use dad_token::address::{TOKEN_PROGRAM, WRAPPED_SOL_MINT};
 use dad_venue::{
-    check, Account, Accounts, Address, Candidate, Clock, Decline, Held, LegReq, Mode, Pool, Query,
-    Refusal, Registry, Role, Venue, Walk,
+    check, Account, Accounts, Address, Candidate, Clock, Decline, Held, LegReq, Mode, Moved, Pool,
+    Query, Refusal, Registry, Role, Venue, Walk,
 };
 use dad_venue_boop_fun::accounts::CurveState;
 use dad_venue_boop_fun::program::{CONFIG, PROGRAM};
@@ -294,6 +294,25 @@ fn a_graduated_or_paused_curve_is_inactive() {
                 "{name}, buy {buy}"
             );
         }
+    }
+}
+
+/// A graduated curve waits until the program provisions its pool, and says
+/// then what it raised; one that trades says nothing.
+#[test]
+fn a_graduated_curve_says_whether_it_moved() {
+    let raised = CurveState::decode(curve("deep")).unwrap().graduation_target;
+    for (status, moved) in [
+        (0, Moved::Unsaid),
+        (1, Moved::Waits),
+        (2, Moved::Waits),
+        (3, Moved::Landed { raised }),
+        (4, Moved::Landed { raised }),
+    ] {
+        let mut data = curve("deep").to_vec();
+        data[CurveState::STATUS_AT] = status;
+        let chain = chain("deep").with(key("deep"), &data);
+        assert_eq!(opened("deep", &chain).moved(), moved, "{status}");
     }
 }
 
