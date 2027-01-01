@@ -7,12 +7,12 @@ use std::sync::Arc;
 use dad_token::address::{TOKEN_2022_PROGRAM, TOKEN_PROGRAM, WRAPPED_SOL_MINT};
 use dad_token::pda;
 use dad_venue::{
-    Accounts, Address, Clock, Decline, Info, Leg, LegReq, Mode, Pair, Pool, Query, Quoted, Refusal,
-    Side, TokenAccount, Walk,
+    Accounts, Address, Clock, Decline, Info, Leg, LegReq, Mode, Moved, Pair, Pool, Query, Quoted,
+    Refusal, Side, TokenAccount, Walk,
 };
 
 use crate::accounts::CurveState;
-use crate::price::{at_rate, Curve, Trade};
+use crate::price::{at_rate, Curve, Trade, TARGET};
 use crate::program::{self, PROGRAM};
 use crate::trade;
 use crate::INFO;
@@ -148,6 +148,16 @@ impl TrendsPool {
 impl Pool for TrendsPool {
     fn info(&self) -> &'static Info {
         &INFO
+    }
+
+    fn moved(&self) -> Moved {
+        if self.state.is_migrated {
+            Moved::Landed { raised: TARGET }
+        } else if self.state.trades() {
+            Moved::Unsaid
+        } else {
+            Moved::Waits
+        }
     }
 
     fn key(&self) -> Address {

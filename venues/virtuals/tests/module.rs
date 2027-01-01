@@ -8,8 +8,8 @@ use std::sync::Arc;
 
 use dad_token::address::TOKEN_PROGRAM;
 use dad_venue::{
-    check, Account, Accounts, Address, Candidate, Clock, Decline, Held, Kept, LegReq, Mode, Pool,
-    Query, Refusal, Registry, Role, Venue, Walk,
+    check, Account, Accounts, Address, Candidate, Clock, Decline, Held, Kept, LegReq, Mode, Moved,
+    Pool, Query, Refusal, Registry, Role, Venue, Walk,
 };
 use dad_venue_virtuals::accounts::{state, CurveState};
 use dad_venue_virtuals::price::gross_of;
@@ -362,20 +362,24 @@ fn the_spot_answer_holds() {
 
 /// A curve that never launched and one that moved to its pool are
 /// inactive, for a quote, a leg and the account's bytes; so is one that
-/// graduated.
+/// graduated. Each says whether it moved, and the one that did what it
+/// raised: seven times the VIRTUAL it was priced as made with.
 #[test]
 fn a_curve_that_does_not_trade_is_inactive() {
     let mut graduated = recorded("deep").2.to_vec();
     graduated[CurveState::STATE_AT] = state::GRADUATED;
-    for (name, data) in [
-        ("unlaunched", recorded("unlaunched").2),
-        ("moved", recorded("moved").2),
-        ("deep", &graduated),
+    let state = CurveState::decode(recorded("moved").2).unwrap();
+    let raised = state.virtual_quote * 7;
+    for (name, data, moved) in [
+        ("unlaunched", recorded("unlaunched").2, Moved::Unsaid),
+        ("moved", recorded("moved").2, Moved::Landed { raised }),
+        ("deep", &graduated, Moved::Waits),
     ] {
         let mut chain = chain(name);
         chain.put(key(name), PROGRAM, data);
         let pool = MODULE.open(&Candidate::account(key(name)), &chain).unwrap();
         assert_eq!(MODULE.trading(Role::Pool, data), Some(false), "{name}");
+        assert_eq!(pool.moved(), moved, "{name}");
         for buy in [true, false] {
             assert!(matches!(
                 pool.quote(&query(&chain, input(name, buy), 1_000, pinned(buy))),

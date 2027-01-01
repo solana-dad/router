@@ -289,11 +289,18 @@ name = "dad-modules"
 version = "0.3.0"
 dependencies = [
  "dad-api",
+ "dad-budget",
+ "dad-cold",
  "dad-decode",
+ "dad-index",
+ "dad-ingest",
  "dad-router",
+ "dad-search",
  "dad-selfcheck",
  "dad-source",
+ "dad-store",
  "dad-testkit",
+ "dad-token",
  "dad-venue",
  "dad-venue-add-decimals",
  "dad-venue-aldrin",

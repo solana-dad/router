@@ -9,8 +9,8 @@ use dad_token::account::TOKEN_ACCOUNT_LEN;
 use dad_token::address::{TOKEN_PROGRAM, WRAPPED_SOL_MINT};
 use dad_token::{pda, rent};
 use dad_venue::{
-    Accounts, Address, Clock, Decline, Held, Info, Leg, LegReq, Mode, Pair, Pool, Query, Quoted,
-    Refusal, Side, TokenAccount, Walk, Worked,
+    Accounts, Address, Clock, Decline, Held, Info, Leg, LegReq, Mode, Moved, Pair, Pool, Query,
+    Quoted, Refusal, Side, TokenAccount, Walk, Worked,
 };
 
 use crate::accounts::{Config, CurveState, Status};
@@ -265,6 +265,16 @@ fn written_min(min: u64, amount: u64, takes: u64) -> Result<u64, Decline> {
 impl Pool for BoopPool {
     fn info(&self) -> &'static Info {
         &INFO
+    }
+
+    fn moved(&self) -> Moved {
+        match self.status {
+            Status::Trading => Moved::Unsaid,
+            Status::Graduated if self.state.status < CurveState::PROVISIONED => Moved::Waits,
+            Status::Graduated => Moved::Landed {
+                raised: self.state.graduation_target,
+            },
+        }
     }
 
     fn key(&self) -> Address {

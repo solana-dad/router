@@ -34,8 +34,8 @@ use dad_testkit::vaults::VaultsSpec;
 use dad_testkit::{KIT_CURVE, KIT_VAULTS, KIT_WALK};
 use dad_token::address::{CLOCK_SYSVAR, WRAPPED_SOL_MINT};
 use dad_venue::{
-    Account, Accounts, Address, Candidate, Info, Mode, Named, Pool, Query, Refusal, Registry, Role,
-    Row, Scan, Venue, Walk,
+    Account, Accounts, Address, Candidate, Clock, Decline, Info, Leg, LegReq, Mode, Moved, Named,
+    Pair, Pool, Query, Refusal, Registry, Role, Row, Scan, Venue, Walk,
 };
 
 /// The owner of the sysvars.
@@ -1303,6 +1303,256 @@ fn a_curve_migrates_into_the_pool_of_its_own_quote_its_coin_does_not_derive() {
     let answer = sale(&index, &c);
     assert!(!index.migrating(x), "{answer:?}");
     assert_eq!(pools(&answer.unwrap()), vec![c.successor.key]);
+}
+
+/// **The kit's curves, that say how far they are in their move**
+/// (`Pool::moved`), by the fee of the curve, and name the pool they move to
+/// (`Pool::successor`): one of the kit's vaults their coin does not derive.
+struct Moving;
+
+static MOVING: Moving = Moving;
+
+/// The fees of a curve that waits for its migration, and of one that
+/// migrated.
+const WAITS: u16 = 101;
+const LANDED: u16 = 102;
+/// What such a curve raised.
+const RAISED: u64 = 30_000_000_000;
+
+/// The pool the curve of `coin` names.
+fn named(coin: &Address) -> Address {
+    address(&format!("migrate named by {coin}"))
+}
+
+impl Venue for Moving {
+    fn info(&self) -> &'static Info {
+        KIT_CURVE.info()
+    }
+
+    fn derive(&self, mint: &Address) -> Vec<Candidate> {
+        KIT_CURVE.derive(mint)
+    }
+
+    fn pool_of(&self, role: Role, data: &[u8]) -> Option<Address> {
+        KIT_CURVE.pool_of(role, data)
+    }
+
+    fn names(&self, role: Role, data: &[u8]) -> Option<Named> {
+        KIT_CURVE.names(role, data)
+    }
+
+    fn trading(&self, role: Role, data: &[u8]) -> Option<bool> {
+        KIT_CURVE.trading(role, data)
+    }
+
+    fn open(&self, at: &Candidate, accounts: &dyn Accounts) -> Result<Arc<dyn Pool>, Refusal> {
+        let state = CurveState::decode(&accounts.account(&at.pool)?.data).unwrap();
+        Ok(Arc::new(Says {
+            inner: KIT_CURVE.open(at, accounts)?,
+            fee_bps: state.fee_bps,
+        }))
+    }
+
+    fn row(&self) -> Row {
+        KIT_CURVE.row()
+    }
+}
+
+struct Says {
+    inner: Arc<dyn Pool>,
+    fee_bps: u16,
+}
+
+impl Pool for Says {
+    fn info(&self) -> &'static Info {
+        self.inner.info()
+    }
+
+    fn key(&self) -> Address {
+        self.inner.key()
+    }
+
+    fn pair(&self) -> Pair {
+        self.inner.pair()
+    }
+
+    fn moved(&self) -> Moved {
+        match self.fee_bps {
+            WAITS => Moved::Waits,
+            LANDED => Moved::Landed { raised: RAISED },
+            _ => Moved::Unsaid,
+        }
+    }
+
+    fn successor(&self) -> Option<(Address, Address)> {
+        Some((KIT_VAULTS.info().program, named(&self.pair().base.mint)))
+    }
+
+    fn reads(&self, input: &Address, walk: Walk, accounts: &dyn Accounts) -> Vec<Address> {
+        self.inner.reads(input, walk, accounts)
+    }
+
+    fn quote(&self, q: &Query<'_>) -> Result<dad_venue::Quoted, Refusal> {
+        self.inner.quote(q)
+    }
+
+    fn at_spot(&self, q: &Query<'_>) -> Result<u64, Refusal> {
+        self.inner.at_spot(q)
+    }
+
+    fn leg(&self, req: &LegReq, accounts: &dyn Accounts, clock: &Clock) -> Result<Leg, Decline> {
+        self.inner.leg(req, accounts, clock)
+    }
+}
+
+/// A curve that completed, its fee saying how far it is in its move.
+const fn completed(fee_bps: u16) -> CurveState {
+    CurveState {
+        fee_bps,
+        ..COMPLETE
+    }
+}
+
+/// **The index of a request that reads the curve of `c` complete**, as
+/// `fee_bps` says it, with `pools` on chain and held before it: nothing of
+/// the curve's trading was seen.
+struct ReadComplete {
+    w: Writer<'static>,
+    index: Arc<Index>,
+    chain: Chain,
+    f: IndexFollower,
+}
+
+fn read_complete(
+    c: &Coin,
+    fee_bps: u16,
+    pools: &[VaultsSpec],
+    later: &[VaultsSpec],
+) -> ReadComplete {
+    let registry = Registry::new([&MOVING as &'static dyn Venue, &SUCCEEDING]).unwrap();
+    let (store, index, _) = parts_on(None, Arc::new(registry));
+    // A store has one writer, and it is the store's borrow.
+    let store: &'static Store = Box::leak(Box::new(store));
+    let mut w = store.writer().unwrap();
+    let mut f = index.follower().unwrap();
+    let mut chain = Chain::new();
+    let mut keys = hubs(&mut chain);
+    keys.push(c.coin);
+    for pool in pools {
+        pool.put(&mut chain);
+        keys.extend(accounts_of(pool));
+    }
+    for pool in later {
+        pool.put(&mut chain);
+    }
+    c.curve_at(&mut chain, completed(fee_bps));
+    feed(&mut w, &mut f, &chain, &keys, 100_000);
+    let mut look = Look::new();
+    index.look(&[c.coin, WRAPPED_SOL_MINT], &mut look);
+    let mut asked = look.fetch().to_vec();
+    post(&mut w, &mut f, &index, &mut look, 100_001);
+    for slot in 100_002..100_008 {
+        read(&mut w, &mut f, &chain, &asked, slot);
+        index.fetch(&mut asked);
+    }
+    ReadComplete { w, index, chain, f }
+}
+
+fn accounts_of(pool: &VaultsSpec) -> [Address; 3] {
+    [pool.key, pool.state.base_vault, pool.state.quote_vault]
+}
+
+impl ReadComplete {
+    fn migrating(&self, c: &Coin) -> bool {
+        self.index.migrating(self.index.mint(&c.coin).unwrap())
+    }
+
+    /// Writes `pools`, and the curve of `c` as `fee_bps` says it, at `slot`.
+    fn then(&mut self, c: &Coin, fee_bps: u16, pools: &[VaultsSpec], slot: u64) {
+        let mut keys = vec![c.curve_at(&mut self.chain, completed(fee_bps))];
+        for pool in pools {
+            pool.put(&mut self.chain);
+            keys.extend(accounts_of(pool));
+        }
+        feed(&mut self.w, &mut self.f, &self.chain, &keys, slot);
+    }
+}
+
+/// A pool of the coin of `c` no derivation names, opened by whoever, which
+/// holds `quote` of wrapped SOL.
+fn opened(c: &Coin, name: &str, quote: u64) -> VaultsSpec {
+    VaultsSpec::new(
+        address(&format!("migrate {name} {}", c.coin)),
+        c.coin,
+        WRAPPED_SOL_MINT,
+        [900_000_000_000_000, quote],
+    )
+}
+
+/// **A curve read after it migrated, its pool listed before the read**: the
+/// pair does not migrate where a pool of it holds what the curve raised, and
+/// the sale goes through that pool. A pool of the pair that holds less than
+/// half of that is anybody's: the pair migrates, and the sale is declined as
+/// unmeasured, until the curve's own pool comes.
+///
+/// Red: a pool from before the read never ending the migration, the pair
+/// declined for `stopped_slots`; or any pool ending it.
+#[test]
+fn a_curve_that_says_it_moved_has_its_market_in_the_pool_that_holds_its_raise() {
+    let c = Coin::new(50);
+    let moved_to = opened(&c, "moved to", RAISED / 2);
+    let now = read_complete(&c, LANDED, &[moved_to], &[]);
+    let answer = sale(&now.index, &c);
+    assert!(!now.migrating(&c), "{answer:?}");
+    assert_eq!(pools(&answer.unwrap()), vec![moved_to.key]);
+
+    let c = Coin::new(51);
+    let anybodys = opened(&c, "anybody's", RAISED / 2 - 1);
+    let mut now = read_complete(&c, LANDED, &[anybodys], &[]);
+    let answer = sale(&now.index, &c);
+    assert!(now.migrating(&c) && unmeasured(&answer), "{answer:?}");
+    now.then(&c, LANDED, &[opened(&c, "moved to", RAISED)], 100_010);
+    assert!(!now.migrating(&c), "the pool it moved to prices");
+}
+
+/// **While the curve says it waits, no pool ends the migration**: not one
+/// from before, as deep as the raise, at the address the curve
+/// names, which anybody can open first, nor one opened after the stop. Once
+/// the curve says it moved, its pool does.
+///
+/// Red: the pools looked at whatever the curve says.
+#[test]
+fn a_curve_that_waits_for_its_migration_is_ended_by_no_pool() {
+    let c = Coin::new(52);
+    let squatted = VaultsSpec {
+        key: named(&c.coin),
+        ..opened(&c, "squatted", RAISED)
+    };
+    let mut now = read_complete(&c, WAITS, &[squatted], &[]);
+    let answer = sale(&now.index, &c);
+    assert!(now.migrating(&c) && unmeasured(&answer), "{answer:?}");
+    now.then(&c, WAITS, &[opened(&c, "after the stop", RAISED)], 100_010);
+    assert!(now.migrating(&c), "a pool opened after the stop");
+    now.then(&c, LANDED, &[], 100_011);
+    assert!(!now.migrating(&c), "it moved");
+}
+
+/// **The pool a curve names is asked for when the curve stops**, where no
+/// venue gives it from the coin: a config of its platform's own choice. Read,
+/// it prices, and the sale goes through it in the same request's reads.
+///
+/// Red: nothing names it, and the pair migrates for `stopped_slots`.
+#[test]
+fn the_pool_a_curve_names_is_read_when_the_curve_stops() {
+    let c = Coin::new(53);
+    let successor = VaultsSpec {
+        key: named(&c.coin),
+        ..opened(&c, "named", 1_000_000_000)
+    };
+    let now = read_complete(&c, LANDED, &[], &[successor]);
+    let answer = sale(&now.index, &c);
+    assert!(!now.migrating(&c), "{answer:?}");
+    assert_eq!(pools(&answer.unwrap()), vec![successor.key]);
 }
 
 /// **A coin with a pool that trades derives no successor**: its curve
