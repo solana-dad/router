@@ -383,6 +383,20 @@ fn the_feeds_transactions_are_stated_by_a_switch_or_not_at_all() {
     assert!(said.contains("feed.transactions"), "{said}");
 }
 
+/// **`feed.zstd` is off unless set**, by a switch and nothing else.
+#[test]
+fn the_feeds_are_asked_to_compress_only_where_a_switch_says_so() {
+    let set = |s: Result<Settings, SettingsError>| s.expect("it reads").feed.zstd;
+    assert!(!set(read("")));
+    assert!(set(read("[feed]\nzstd = on")));
+    assert!(!set(with_env(
+        "[feed]\nzstd = on",
+        &[("DAD_ROUTER_FEED_ZSTD", "off")]
+    )));
+    let said = read("[feed]\nzstd = gzip").unwrap_err().to_string();
+    assert!(said.contains("feed.zstd"), "{said}");
+}
+
 /// **`route.helpers` is none unless set**: `auto` is the cores' table, a
 /// number is so many, and more than the crew has stops the start.
 #[test]

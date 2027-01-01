@@ -80,7 +80,7 @@ const fn key(section: &'static str, key: &'static str, default: &'static str) ->
 
 /// **Every key there is**, in the order of `docs/settings.md` and of what
 /// the start prints.
-pub const KEYS: [Key; 69] = [
+pub const KEYS: [Key; 70] = [
     key("feed", "kind", "yellowstone"),
     key("feed", "url", DEFAULT_FEED),
     key("feed", "token", "none"),
@@ -88,6 +88,7 @@ pub const KEYS: [Key; 69] = [
     key("feed", "standby_token", "none"),
     key("feed", "max_keys", "none"),
     key("feed", "transactions", "none"),
+    key("feed", "zstd", "off"),
     key("rpc", "url", DEFAULT_PROVIDER),
     key("rpc", "token", "none"),
     key("rpc", "token_in", "path"),
@@ -290,6 +291,8 @@ pub struct Feed {
     /// Whether the feed streams transactions, stated for an endpoint that
     /// does not say; unset, what the provider says.
     pub transactions: Option<bool>,
+    /// The feeds are asked to compress what they stream.
+    pub zstd: bool,
 }
 
 /// `[rpc]`: the node the router reads from.
@@ -557,6 +560,7 @@ impl Default for Settings {
                 standby_token: None,
                 max_keys: None,
                 transactions: None,
+                zstd: false,
             },
             rpc: Rpc {
                 url: Endpoint(DEFAULT_PROVIDER.to_string()),
@@ -1051,6 +1055,7 @@ impl Settings {
                     Some(switch(value)?)
                 }
             }
+            ("feed", "zstd") => self.feed.zstd = switch(value)?,
             ("rpc", "url") => self.rpc.url = url(value)?,
             ("rpc", "token") => self.rpc.token = secret(value)?,
             ("rpc", "token_in") => {
@@ -1325,6 +1330,7 @@ impl Settings {
                 .feed
                 .transactions
                 .map_or("none".into(), |on| on.to_string()),
+            ("feed", "zstd") => switch(self.feed.zstd),
             ("rpc", "url") => masked(self.rpc.url.as_str()),
             ("rpc", "token") => secret(&self.rpc.token),
             ("rpc", "token_in") => match self.rpc.token_in {

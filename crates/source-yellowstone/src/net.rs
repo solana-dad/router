@@ -1,7 +1,8 @@
 //! **gRPC over HTTP/2**, as far as the feed speaks it: a connection to an
 //! endpoint over TCP or TLS, kept alive by HTTP/2 pings, a unary call, and
-//! a stream both ways whose messages are framed by a byte that says they
-//! are not compressed and four that give their length.
+//! a stream both ways whose messages are framed by a byte that says whether
+//! they are compressed and four that give their length. A stream may be asked
+//! for compressed with zstd; a call's answer never is.
 
 use std::future::Future;
 use std::io::Cursor;
@@ -20,6 +21,7 @@ use tokio_rustls::rustls::pki_types::ServerName;
 use tokio_rustls::rustls::{ClientConfig, RootCertStore};
 use tokio_rustls::TlsConnector;
 
+use crate::inflate::{Inflate, Inflated};
 use crate::proto::Unreadable;
 use crate::update::{account_key, read, Update};
 
@@ -272,7 +274,7 @@ impl Connection {
         })
     }
 
-    fn request(&self, path: &str) -> Result<Request<()>, Status> {
+    fn request(&self, path: &str, zstd: bool) -> Result<Request<()>, Status> {
         let mut r = Request::builder()
             .method("POST")
             .uri(self.endpoint.uri(path))
@@ -285,20 +287,25 @@ impl Connection {
         if let Some(t) = &self.token {
             r = r.header("x-token", t.clone());
         }
+        if zstd {
+            r = r.header("grpc-accept-encoding", "zstd,identity");
+        }
         r.body(())
             .map_err(|e| Status::local(format!("a request: {e}")))
     }
 
     /// Opens a call: the request sent, its first message, its answer's
     /// headers within `within`. A status in the headers is the answer.
+    /// `zstd` says the answer may come compressed.
     async fn call(
         &mut self,
         path: &str,
         first: &[u8],
         end: bool,
+        zstd: bool,
         within: Duration,
     ) -> Result<(SendStream<Message>, RecvStream), Status> {
-        let request = self.request(path)?;
+        let request = self.request(path, zstd)?;
         let open = async {
             let mut send = self
                 .send
@@ -340,7 +347,7 @@ impl Connection {
         within: Duration,
     ) -> Result<Vec<u8>, Status> {
         let work = async {
-            let (_out, mut body) = self.call(path, message, true, within).await?;
+            let (_out, mut body) = self.call(path, message, true, false, within).await?;
             let mut all = Vec::new();
             while let Some(chunk) = body.data().await {
                 let chunk = chunk.map_err(|e| Status::local(format!("HTTP/2: {e}")))?;
@@ -375,19 +382,27 @@ impl Connection {
     }
 
     /// **A stream both ways**: `first` sent to `path`, the answer's
-    /// headers within `within`.
+    /// headers within `within`. With `zstd` its messages are asked for
+    /// compressed; an endpoint that does not compress sends them as they
+    /// are.
     pub async fn stream(
         &mut self,
         path: &str,
         first: &[u8],
         within: Duration,
         message_most: usize,
+        zstd: bool,
     ) -> Result<Stream, Status> {
-        let (out, body) = self.call(path, first, false, within).await?;
+        let frames = if zstd {
+            Frames::zstd(message_most).ok_or_else(|| Status::local("zstd: no decompressor"))?
+        } else {
+            Frames::new(message_most)
+        };
+        let (out, body) = self.call(path, first, false, zstd, within).await?;
         Ok(Stream {
             out,
             body,
-            frames: Frames::new(message_most),
+            frames,
             ended: false,
         })
     }
@@ -486,25 +501,32 @@ pub enum Read {
 
 /// The bytes of a message's start kept when it is over the limit: enough
 /// for an account's address after the filters' names.
-const OVER_KEPT: usize = 4096;
+pub(crate) const OVER_KEPT: usize = 4096;
+
+/// The same of one that came compressed: its first block whole, which opens
+/// into nothing before its end (128 KiB at most, after the frame's header
+/// and its own).
+const OVER_KEPT_ZSTD: usize = (128 << 10) + 32;
 
 /// The room kept for gathering a message after one larger came.
-const GATHER_KEPT: usize = 1 << 20;
+pub(crate) const GATHER_KEPT: usize = 1 << 20;
 
 /// A piece of a stream's bytes.
 pub enum Piece<'a> {
-    /// A message, whole.
+    /// A message, whole, opened where it came compressed.
     Whole(&'a [u8]),
     /// A message over the limit, by its first bytes.
     Over(&'a [u8]),
-    /// A message compressed, which the feed never asks for.
+    /// A message compressed where none was asked for, or one that does not
+    /// open.
     Compressed,
 }
 
 /// **The messages of a stream's bytes**, which come in chunks that do not
 /// follow messages: a message that lies whole in one chunk is read there,
 /// in place; one that spans chunks is gathered first. A message over
-/// `most` bytes is skipped as it comes, but its first bytes.
+/// `most` bytes is skipped as it comes, but its first bytes. One that
+/// comes compressed is opened, and its limit is on what it opens into.
 #[derive(Debug)]
 pub struct Frames {
     most: usize,
@@ -518,6 +540,8 @@ pub struct Frames {
     /// What is left to skip of a message over the limit.
     skipping: usize,
     compressed: bool,
+    /// Opens the compressed ones, where they are asked for.
+    inflate: Option<Inflate>,
 }
 
 impl Frames {
@@ -531,7 +555,17 @@ impl Frames {
             gathering: false,
             skipping: 0,
             compressed: false,
+            inflate: None,
         }
+    }
+
+    /// The messages of a stream asked for compressed with zstd: each says
+    /// whether it is. `None` where there is no decompressor.
+    pub fn zstd(most: usize) -> Option<Frames> {
+        Some(Frames {
+            inflate: Some(Inflate::new()?),
+            ..Frames::new(most)
+        })
     }
 
     /// Splits `chunk` into the pieces it completes, in their order.
@@ -539,12 +573,21 @@ impl Frames {
         while !chunk.is_empty() {
             if self.skipping > 0 {
                 let n = self.skipping.min(chunk.len());
-                let room = OVER_KEPT.saturating_sub(self.pending.len());
+                let kept = if self.compressed {
+                    OVER_KEPT_ZSTD
+                } else {
+                    OVER_KEPT
+                };
+                let room = kept.saturating_sub(self.pending.len());
                 self.pending.extend_from_slice(&chunk[..n.min(room)]);
                 self.skipping -= n;
                 chunk = &chunk[n..];
                 if self.skipping == 0 {
-                    out(Piece::Over(&self.pending));
+                    match &mut self.inflate {
+                        _ if !self.compressed => out(Piece::Over(&self.pending)),
+                        Some(inflate) => give(inflate.start(&self.pending), out),
+                        None => out(Piece::Compressed),
+                    }
                     self.pending.clear();
                 }
                 continue;
@@ -570,38 +613,57 @@ impl Frames {
             self.compressed = self.head[0] != 0;
             let len = u32::from_be_bytes([self.head[1], self.head[2], self.head[3], self.head[4]])
                 as usize;
-            if len > self.most {
+            let most = if self.compressed && self.inflate.is_some() {
+                // What does not compress comes a little longer than it is.
+                self.most.saturating_add(self.most / 256 + 1024)
+            } else {
+                self.most
+            };
+            if len > most {
                 self.skipping = len;
                 self.pending.clear();
-            } else if chunk.len() >= len && !self.compressed {
+            } else if chunk.len() >= len {
                 // Whole in this chunk: read in place.
-                out(Piece::Whole(&chunk[..len]));
+                self.whole(&chunk[..len], out);
                 chunk = &chunk[len..];
             } else {
                 self.pending.clear();
                 self.pending.reserve(len);
                 self.want = len;
                 self.gathering = true;
-                if len == 0 {
-                    self.gathering = false;
-                    self.done(out);
-                }
             }
         }
     }
 
-    fn done(&mut self, out: &mut dyn FnMut(Piece<'_>)) {
-        if self.compressed {
-            out(Piece::Compressed);
-        } else {
-            out(Piece::Whole(&self.pending));
+    /// A message whose bytes, as they came, are all here.
+    fn whole(&mut self, bytes: &[u8], out: &mut dyn FnMut(Piece<'_>)) {
+        match &mut self.inflate {
+            _ if !self.compressed => out(Piece::Whole(bytes)),
+            Some(inflate) => give(inflate.open(bytes, self.most), out),
+            None => out(Piece::Compressed),
         }
-        self.pending.clear();
+    }
+
+    /// The message gathered is whole.
+    fn done(&mut self, out: &mut dyn FnMut(Piece<'_>)) {
+        let mut pending = std::mem::take(&mut self.pending);
+        self.whole(&pending, out);
+        pending.clear();
+        self.pending = pending;
         // A large message's room is not kept for the small ones after it.
         if self.pending.capacity() > GATHER_KEPT {
             self.pending = Vec::new();
         }
     }
+}
+
+/// What a compressed message opened into, as a piece of the stream.
+fn give(inflated: Inflated<'_>, out: &mut dyn FnMut(Piece<'_>)) {
+    out(match inflated {
+        Inflated::Whole(m) => Piece::Whole(m),
+        Inflated::Over(start) => Piece::Over(start),
+        Inflated::Bad => Piece::Compressed,
+    });
 }
 
 #[cfg(test)]

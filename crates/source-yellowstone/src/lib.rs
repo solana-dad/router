@@ -34,6 +34,14 @@
 //!   that delivered slots for 10 s;
 //! - a router that takes nothing for 2 s cuts the session.
 //!
+//! # Compression ([`Settings::zstd`])
+//!
+//! Off by default. On, the subscription alone is asked for compressed
+//! (`grpc-accept-encoding: zstd,identity`), never a call: less than half the
+//! bytes come, for a little more of the feed's thread. An endpoint that does
+//! not compress answers as before. The message limit is on what a message
+//! opens into.
+//!
 //! # What it pushes
 //!
 //! `Opened` when a session starts; account writes (with the provider's write
@@ -68,6 +76,7 @@
 #![doc(test(attr(forbid(unsafe_code))))]
 
 mod feed;
+mod inflate;
 mod net;
 pub mod proto;
 pub mod request;

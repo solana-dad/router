@@ -18,6 +18,12 @@ follow [semantic versioning](https://semver.org/).
   ends the migration, listed before the curve was read or not. While the
   curve says it waits, no pool does, whoever opened it. Both methods have a
   default.
+- `feed.zstd` (off by default) asks a Yellowstone endpoint to compress the
+  subscription with zstd: less than half the bytes come, for a few
+  hundredths of a core. Only the subscription is asked for it, and an
+  endpoint that does not compress streams as before. The limit on a
+  message's length is on what it opens into, and an account over it is still
+  named. `dad_source_yellowstone::Settings` has a field more, `zstd`.
 - A router held at its state bound reads, with no request, the mints of the
   pools the feed brings back. The reader behind the requests stopped at 90 %
   of the bound, the very mark a sweep cuts to, and a pool listed asleep

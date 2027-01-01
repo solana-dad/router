@@ -119,6 +119,7 @@ the size.
 | `feed.standby_token` | `DAD_ROUTER_FEED_STANDBY_TOKEN` | `none` | The second feed's token. A secret. |
 | `feed.max_keys` | `DAD_ROUTER_FEED_MAX_KEYS` | `none` | The most accounts one subscription names by address; unset, what the provider says, else 1,000. |
 | `feed.transactions` | `DAD_ROUTER_FEED_TRANSACTIONS` | `none` | Whether the feed of record streams transactions, stated for an endpoint that does not say (`on` or `off`); unset, what the provider says, and none where it says nothing. The full profile starts only on a feed that streams them ([what a provider says](providers.md)); where `on` is stated and none comes while the venues' accounts do, readiness warns `transactions_unseen` after 60 s. |
+| `feed.zstd` | `DAD_ROUTER_FEED_ZSTD` | `off` | Ask the feeds to compress what they stream with zstd (`on` or `off`). Less than half the bytes come, for a few hundredths of a core more: worth it where the traffic is paid for or the line is narrow. An endpoint that does not compress streams as before. |
 | `rpc.url` | `DAD_ROUTER_RPC_URL` | `https://solana.dad` | The node the router reads from, `http://` or `https://`. |
 | `rpc.token` | `DAD_ROUTER_RPC_TOKEN` | `none` | The node's token. A secret. |
 | `rpc.token_in` | `DAD_ROUTER_RPC_TOKEN_IN` | `path` | Where the token goes: `path` (the address's last segment), `header` or `query`. The service's reader puts it in the path alone: with a token, `header` or `query` stops its start, named; a provider that wants its key in a query has it written in `rpc.url`. |

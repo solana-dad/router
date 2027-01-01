@@ -138,10 +138,12 @@ pub fn reader_settings(settings: &Settings) -> Result<dad_source_jsonrpc::Settin
     Ok(out)
 }
 
-/// A feed's settings: its address, its token.
-fn feed_settings(url: &str, token: Option<&str>) -> dad_source_yellowstone::Settings {
+/// A feed's settings: its address, its token, whether it is asked to
+/// compress.
+fn feed_settings(url: &str, token: Option<&str>, zstd: bool) -> dad_source_yellowstone::Settings {
     let mut out = dad_source_yellowstone::Settings::new(url);
     out.token = token.map(str::to_string);
+    out.zstd = zstd;
     out
 }
 
@@ -299,7 +301,11 @@ pub(crate) fn build_for_modules(
 
     let feed = &settings.feed;
     let (max_keys, transactions) = (feed.max_keys, feed.transactions);
-    let record = feed_settings(feed.url.as_str(), feed.token.as_ref().map(|t| t.expose()));
+    let record = feed_settings(
+        feed.url.as_str(),
+        feed.token.as_ref().map(|t| t.expose()),
+        feed.zstd,
+    );
     let connected = again("feed", halt, log, || {
         let record = record.clone();
         match on_a_thread(halt, move || connect(record, max_keys, transactions))? {
@@ -320,6 +326,7 @@ pub(crate) fn build_for_modules(
         let standby = feed_settings(
             url.as_str(),
             feed.standby_token.as_ref().map(|t| t.expose()),
+            feed.zstd,
         );
         let first = standby.clone();
         let (url, token) = ("feed.standby_url", "feed.standby_token");
