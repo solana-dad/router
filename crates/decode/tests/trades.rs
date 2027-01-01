@@ -972,6 +972,55 @@ fn a_delivery_a_mint_withheld_part_of_is_still_the_wallets() {
     });
 }
 
+/// **A venue that pays the router through an account of its own delivers to
+/// no one on the way**: the router buys TOKEN_A, which the venue sends from
+/// its vault to an account of its own and from there to the router's, both in
+/// the swap's call, and sells it for the TOKEN_B it hands the wallet
+/// (`3wcndfzK…`: an order book pays a fill out through its global vault). It is
+/// the wallet's one route. Seen red with the venue's own account read as the
+/// buyer of TOKEN_A.
+#[test]
+fn a_venue_that_pays_through_its_own_account_is_no_delivery() {
+    let bot = made_up(90);
+    let (router, r_sol, r_a, r_b) = (made_up(91), made_up(92), made_up(93), made_up(94));
+    let (w_sol, w_b) = (made_up(95), made_up(96));
+    let (p1, v1_sol, v1_a) = (made_up(97), made_up(98), made_up(99));
+    let (p2, v2_a, v2_b) = (made_up(100), made_up(101), made_up(102));
+    let (own, own_a) = (made_up(103), made_up(104));
+    let mut tx = Tx::new(W);
+    tx.top(bot, &[W, router], vec![1]);
+    tx.moves(2, w_sol, NATIVE_MINT, r_sol, W, 400_000);
+    tx.inner(
+        2,
+        VENUE,
+        &[router, p1, NATIVE_MINT, TOKEN_A],
+        swap(400_000, 4_000),
+    );
+    tx.moves(3, r_sol, NATIVE_MINT, v1_sol, router, 400_000);
+    tx.moves(3, v1_a, TOKEN_A, own_a, p1, 4_000);
+    tx.moves(3, own_a, TOKEN_A, r_a, own, 4_000);
+    tx.inner(2, VENUE, &[router, p2, TOKEN_A, TOKEN_B], swap(4_000, 700));
+    tx.moves(3, r_a, TOKEN_A, v2_a, router, 4_000);
+    tx.moves(3, v2_b, TOKEN_B, r_b, p2, 700);
+    tx.moves(2, r_b, TOKEN_B, w_b, router, 700);
+    tx.account(w_sol, NATIVE_MINT, W, 400_000, 0);
+    tx.account(w_b, TOKEN_B, W, 0, 700);
+    tx.account(r_sol, NATIVE_MINT, router, 0, 0);
+    tx.account(r_a, TOKEN_A, router, 0, 0);
+    tx.account(r_b, TOKEN_B, router, 0, 0);
+    tx.account(own_a, TOKEN_A, own, 0, 0);
+    tx.account(v1_a, TOKEN_A, p1, 4_000, 0);
+    tx.account(v2_a, TOKEN_A, p2, 0, 4_000);
+    tx.account(v2_b, TOKEN_B, p2, 700, 0);
+    tx.read(&decoders(), |d| {
+        let wallets: Vec<_> = d.trades().iter().map(|t| (t.wallet, t.by)).collect();
+        assert_eq!(wallets, [(W, Attribution::PassedOn)]);
+        let t = d.main().unwrap();
+        assert_eq!((t.base.mint, t.base.atoms), (TOKEN_B, 700));
+        assert_eq!((t.quote.mint, t.quote.atoms), (NATIVE_MINT, 400_000));
+    });
+}
+
 /// **An arbitrage through a program no decoder reads is its two legs**:
 /// the trader buys a token on the venue and sells it on the dark program,
 /// and ends with none of it. What it sent the dark program's pool is that
@@ -1215,6 +1264,152 @@ fn a_split_route_is_one_trade() {
         assert_eq!(booked(d), [(W, TOKEN_A, 30_000, 600_000)]);
         assert_eq!(d.main().unwrap().part, Part::Leg);
     });
+}
+
+/// **A route between two tokens is cut at a quote all of it passes**, a sale
+/// for it and a buy with it, each of every branch. One that sells for a
+/// dollar, then buys straight and through SOL, is cut at the dollar, not at
+/// the SOL one branch passes; two branches run one after the other are both
+/// in the sale and both in the buy; and one that swaps the two tokens
+/// straight beside a branch through the dollar is one trade.
+#[test]
+fn a_route_is_cut_at_a_quote_all_of_it_passes() {
+    const DOLLAR: Address = made_up(119);
+    static QUOTES: [Address; 2] = [NATIVE_MINT, DOLLAR];
+    let route = |hops: &[(Address, Address, u64, u64)]| {
+        let mut tx = Tx::new(W);
+        for (i, (from, to, paid, got)) in hops.iter().enumerate() {
+            let pool = made_up(160 + i as u8);
+            tx.top(VENUE, &[W, pool, *from, *to], swap(*paid, *got));
+        }
+        let mut told = Vec::new();
+        tx.read(&decoders().with_quotes(&QUOTES), |d| {
+            told = d
+                .trades()
+                .iter()
+                .map(|t| {
+                    let (base, quote) = (t.base, t.quote);
+                    (t.part, base.mint, base.atoms, quote.mint, quote.atoms)
+                })
+                .collect();
+            for (t, legs) in d.trades().iter().map(|t| (t, d.legs_of(t))) {
+                // Each leg is of the trade that counts it.
+                assert!(legs.into_iter().any(|l| l.leg.at == t.at));
+            }
+        });
+        told
+    };
+    assert_eq!(
+        route(&[
+            (TOKEN_A, DOLLAR, 1_000, 190),
+            (DOLLAR, TOKEN_B, 180, 2_000),
+            (DOLLAR, NATIVE_MINT, 10, 90),
+            (NATIVE_MINT, TOKEN_B, 90, 120),
+        ]),
+        [
+            (Part::Buy, TOKEN_B, 2_120, DOLLAR, 190),
+            (Part::Sale, TOKEN_A, 1_000, DOLLAR, 190),
+        ]
+    );
+    assert_eq!(
+        route(&[
+            (TOKEN_A, DOLLAR, 600, 60),
+            (DOLLAR, TOKEN_B, 60, 300),
+            (TOKEN_A, DOLLAR, 400, 41),
+            (DOLLAR, TOKEN_B, 41, 199),
+        ]),
+        [
+            (Part::Buy, TOKEN_B, 499, DOLLAR, 101),
+            (Part::Sale, TOKEN_A, 1_000, DOLLAR, 101),
+        ]
+    );
+    assert_eq!(
+        route(&[
+            (TOKEN_A, TOKEN_B, 700, 350),
+            (TOKEN_A, DOLLAR, 300, 30),
+            (DOLLAR, TOKEN_B, 30, 149),
+        ]),
+        [(Part::Whole, TOKEN_A, 1_000, TOKEN_B, 499)]
+    );
+}
+
+/// **A mint passed on both sides of the quote is no branch around it**: a
+/// route that sells through it and buys through it again is cut at SOL, alone
+/// or beside a branch that passes it on one side only, whichever order the
+/// legs ran in, each trade of every branch. Where some of it went on without
+/// the quote, it is one trade.
+#[test]
+fn a_mint_passed_before_and_after_the_quote_is_no_branch_around_it() {
+    const X: Address = made_up(119);
+    const SOL: Address = NATIVE_MINT;
+    let route = |hops: &[(Address, Address, u64, u64)]| {
+        let mut tx = Tx::new(W);
+        for (i, (from, to, paid, got)) in hops.iter().enumerate() {
+            let pool = made_up(160 + i as u8);
+            tx.top(VENUE, &[W, pool, *from, *to], swap(*paid, *got));
+        }
+        let mut told = Vec::new();
+        tx.read(&decoders(), |d| {
+            let of = |t: &dad_decode::Trade| {
+                (
+                    t.part,
+                    t.base.mint,
+                    t.base.atoms,
+                    t.quote.mint,
+                    t.quote.atoms,
+                )
+            };
+            told = d.trades().iter().map(of).collect();
+        });
+        told
+    };
+    let cut = |bought, sol| {
+        [
+            (Part::Buy, TOKEN_B, bought, SOL, sol),
+            (Part::Sale, TOKEN_A, 1_000, SOL, sol),
+        ]
+    };
+    assert_eq!(
+        route(&[
+            (TOKEN_A, X, 1_000, 500),
+            (X, SOL, 500, 200),
+            (SOL, X, 200, 480),
+            (X, TOKEN_B, 480, 900),
+        ]),
+        cut(900, 200)
+    );
+    // Two branches, `X` before SOL on one and after it on the other.
+    let one = [
+        (TOKEN_A, X, 600, 300),
+        (X, SOL, 300, 120),
+        (SOL, TOKEN_B, 120, 540),
+    ];
+    let other = [
+        (TOKEN_A, SOL, 400, 80),
+        (SOL, X, 80, 190),
+        (X, TOKEN_B, 190, 350),
+    ];
+    assert_eq!(route(&[one, other].concat()), cut(890, 200));
+    assert_eq!(route(&[other, one].concat()), cut(890, 200));
+    assert_eq!(
+        route(&[one[0], other[0], other[1], one[1], one[2], other[2]]),
+        cut(890, 200)
+    );
+    assert_eq!(
+        route(&[one[0], other[0], other[1], other[2], one[1], one[2]]),
+        cut(890, 200)
+    );
+    // 100 of the 300 `X` go on to `B` beside the 380 bought with SOL.
+    assert_eq!(
+        route(&[
+            one[0],
+            (X, SOL, 200, 80),
+            other[0],
+            (SOL, X, 160, 380),
+            (X, TOKEN_B, 480, 890),
+        ]),
+        [(Part::Whole, TOKEN_A, 1_000, TOKEN_B, 890)]
+    );
 }
 
 /// **An agent names the owner of its own call's legs only**: a keeper
@@ -1605,6 +1800,208 @@ fn a_routers_account_sells_for_the_wallet_that_handed_it_the_tokens() {
             (t.wallet, t.by, t.direction),
             (W, Attribution::PassedOn, Direction::Sell)
         );
+    });
+}
+
+/// A router's account between `payer`, whose side is `w`, and the venue:
+/// `payer` hands it `paid` of `sold`, it swaps `swapped` of them for
+/// `out` of `bought`, hands `cut` of those to a fee account and `back` to
+/// `payer`, and keeps the rest.
+fn through_a_router(
+    payer: Address,
+    (sold, paid, swapped): (Address, u64, u64),
+    (bought, out, cut, back): (Address, u64, u64, u64),
+) -> Tx {
+    let (bot, router, fees) = (made_up(100), made_up(101), made_up(102));
+    let (r_in, r_out, w_in, w_out, f_out) = (
+        made_up(103),
+        made_up(104),
+        made_up(105),
+        made_up(106),
+        made_up(107),
+    );
+    let (pool, v_in, v_out) = (made_up(108), made_up(109), made_up(110));
+    let mut tx = Tx::new(W);
+    tx.top(bot, &[W, router], vec![1]);
+    tx.moves(2, w_in, sold, r_in, payer, paid);
+    tx.inner(2, VENUE, &[router, pool, sold, bought], swap(swapped, out));
+    tx.moves(3, r_in, sold, v_in, router, swapped);
+    tx.moves(3, v_out, bought, r_out, pool, out);
+    tx.moves(2, r_out, bought, f_out, router, cut);
+    tx.moves(2, r_out, bought, w_out, router, back);
+    tx.account(w_in, sold, payer, paid, 0);
+    tx.account(r_in, sold, router, 0, paid - swapped);
+    tx.account(r_out, bought, router, 0, out - cut - back);
+    tx.account(f_out, bought, fees, 0, cut);
+    tx.account(w_out, bought, payer, 0, back);
+    tx
+}
+
+/// **A router that takes its commission on the way still trades for the
+/// wallet**: the wallet that signed paid what the router's account sold,
+/// SOL as well as a token, and was paid most of what it bought. The
+/// commission may go to an account of its own, stay with the router, or
+/// come off what the wallet paid.
+#[test]
+fn a_router_that_takes_a_cut_trades_for_the_wallet() {
+    let cases = [
+        // Off the tokens bought with SOL, to a fee account.
+        (
+            (NATIVE_MINT, 900_000, 900_000),
+            (TOKEN_A, 54_000, 500, 53_500),
+            Direction::Buy,
+        ),
+        // The same, kept by the router.
+        (
+            (NATIVE_MINT, 900_000, 900_000),
+            (TOKEN_A, 54_000, 0, 53_500),
+            Direction::Buy,
+        ),
+        // Off the SOL paid.
+        (
+            (NATIVE_MINT, 900_000, 890_000),
+            (TOKEN_A, 54_000, 0, 54_000),
+            Direction::Buy,
+        ),
+        // Off the tokens sold, kept, and off the SOL they brought.
+        (
+            (TOKEN_A, 54_000, 53_500),
+            (NATIVE_MINT, 900_000, 9_000, 891_000),
+            Direction::Sell,
+        ),
+    ];
+    for (sold, bought, direction) in cases {
+        through_a_router(W, sold, bought).read(&decoders(), |d| {
+            assert_eq!(d.trades().len(), 1, "{sold:?} {bought:?}");
+            let t = d.main().unwrap();
+            assert_eq!(
+                (t.wallet, t.by, t.direction),
+                (W, Attribution::PassedOn, direction),
+                "{sold:?} {bought:?}"
+            );
+        });
+    }
+}
+
+/// **What a router's account trades is a wallet's only where that wallet
+/// signed and got most of it**: an account no one signed for that paid the
+/// SOL and got the tokens is as well a pool the router swapped with, and a
+/// wallet that got a small part of what was bought was paid a share.
+#[test]
+fn a_router_that_takes_a_cut_trades_for_no_other() {
+    let sold = (NATIVE_MINT, 900_000, 900_000);
+    for (payer, bought) in [
+        (made_up(111), (TOKEN_A, 54_000, 500, 53_500)),
+        (W, (TOKEN_A, 54_000, 500, 20_000)),
+    ] {
+        through_a_router(payer, sold, bought).read(&decoders(), |d| {
+            let t = d.main().unwrap();
+            assert_eq!(
+                (t.wallet, t.by),
+                (made_up(101), Attribution::Named),
+                "{payer}"
+            );
+        });
+    }
+}
+
+/// **A route of two swaps through a router's account is one trade of the
+/// wallet's**, from the SOL it paid to the token it got, though no swap of
+/// the two has both.
+#[test]
+fn a_route_of_a_router_that_takes_a_cut_is_the_wallets() {
+    let (bot, router, fees) = (made_up(100), made_up(101), made_up(102));
+    let (r_sol, r_a, r_b) = (made_up(103), made_up(104), made_up(105));
+    let (w_sol, w_b, f_b) = (made_up(106), made_up(107), made_up(108));
+    let (p1, v1_sol, v1_a) = (made_up(109), made_up(110), made_up(111));
+    let (p2, v2_a, v2_b) = (made_up(112), made_up(113), made_up(114));
+    let mut tx = Tx::new(W);
+    tx.top(bot, &[W, router], vec![1]);
+    tx.moves(2, w_sol, NATIVE_MINT, r_sol, W, 900_000);
+    tx.inner(
+        2,
+        VENUE,
+        &[router, p1, NATIVE_MINT, TOKEN_A],
+        swap(900_000, 54_000),
+    );
+    tx.moves(3, r_sol, NATIVE_MINT, v1_sol, router, 900_000);
+    tx.moves(3, v1_a, TOKEN_A, r_a, p1, 54_000);
+    tx.inner(
+        2,
+        VENUE,
+        &[router, p2, TOKEN_A, TOKEN_B],
+        swap(54_000, 7_000),
+    );
+    tx.moves(3, r_a, TOKEN_A, v2_a, router, 54_000);
+    tx.moves(3, v2_b, TOKEN_B, r_b, p2, 7_000);
+    tx.moves(2, r_b, TOKEN_B, f_b, router, 70);
+    tx.moves(2, r_b, TOKEN_B, w_b, router, 6_930);
+    tx.account(w_sol, NATIVE_MINT, W, 900_000, 0);
+    tx.account(w_b, TOKEN_B, W, 0, 6_930);
+    tx.account(f_b, TOKEN_B, fees, 0, 70);
+    for (a, mint) in [(r_sol, NATIVE_MINT), (r_a, TOKEN_A), (r_b, TOKEN_B)] {
+        tx.account(a, mint, router, 0, 0);
+    }
+    tx.read(&decoders(), |d| {
+        assert_eq!(d.trades().len(), 1);
+        let t = d.main().unwrap();
+        assert_eq!(
+            (t.wallet, t.by, t.direction, t.part),
+            (W, Attribution::PassedOn, Direction::Buy, Part::Whole)
+        );
+        assert_eq!((t.base.mint, t.base.atoms), (TOKEN_B, 7_000));
+        assert_eq!((t.quote.mint, t.quote.atoms), (NATIVE_MINT, 900_000));
+    });
+}
+
+/// **A pool that keeps its tokens in another program's vaults is no wallet
+/// that sold for the router**: the vault pays the pool's side in a call the
+/// swap's own call made, so that move is the swap's, and the route through
+/// that pool is one trade of the wallet that paid it. The SOL it ends in
+/// reaches the wallet as its wrapped account is closed, which no transfer
+/// says.
+#[test]
+fn a_vault_that_pays_a_pools_side_is_no_wallet() {
+    let (bot, router) = (made_up(100), made_up(101));
+    let (vaults, keeper) = (made_up(102), made_up(103));
+    let (r_a, r_b, r_sol) = (made_up(104), made_up(105), made_up(106));
+    let (p1, v1_a, v1_b) = (made_up(107), made_up(108), made_up(109));
+    let (p2, v2_b, v2_sol) = (made_up(110), made_up(111), made_up(112));
+    let w_a = made_up(113);
+    let mut tx = Tx::new(W);
+    tx.top(bot, &[W, router], vec![1]);
+    tx.moves(2, w_a, TOKEN_A, r_a, W, 4_000);
+    tx.inner(
+        2,
+        VENUE,
+        &[router, p1, TOKEN_A, TOKEN_B],
+        swap(4_000, 7_000),
+    );
+    tx.moves(3, r_a, TOKEN_A, v1_a, router, 4_000);
+    tx.inner(3, vaults, &[keeper, v1_b, r_b], vec![2]);
+    tx.moves(4, v1_b, TOKEN_B, r_b, keeper, 7_000);
+    tx.inner(
+        2,
+        VENUE,
+        &[router, p2, TOKEN_B, NATIVE_MINT],
+        swap(7_000, 900_000),
+    );
+    tx.moves(3, r_b, TOKEN_B, v2_b, router, 7_000);
+    tx.moves(3, v2_sol, NATIVE_MINT, r_sol, p2, 900_000);
+    tx.account(w_a, TOKEN_A, W, 4_000, 0);
+    tx.account(v1_b, TOKEN_B, keeper, 7_000, 0);
+    tx.account(r_a, TOKEN_A, router, 0, 0);
+    tx.account(r_b, TOKEN_B, router, 0, 0);
+    tx.account(r_sol, NATIVE_MINT, router, 0, 0);
+    // The fee paid, and the SOL of the closed account in.
+    tx.lamports(&[(W, 1_000_000_000, 1_000_000_000 - 5_000 + 900_000)]);
+    tx.read(&decoders(), |d| {
+        assert!(d
+            .trades()
+            .iter()
+            .all(|t| (t.wallet, t.by) == (W, Attribution::PassedOn)));
+        let t = d.main().unwrap();
+        assert_eq!((t.direction, t.base.mint), (Direction::Sell, TOKEN_A));
     });
 }
 
