@@ -34,6 +34,7 @@ use dad_venue::{Address, Clock, Pool, Registry, Role, Venue};
 use crate::api::{Index, ARC_COUNTS};
 use crate::graph::{shard, MintEntry, MintList};
 use crate::order::Change;
+use crate::outgrown::length;
 use crate::pairs::Pairs;
 use crate::shared::{live_of, One, Shared};
 
@@ -582,6 +583,7 @@ impl Graph {
     /// again for an account the store let go.
     pub(crate) fn want(
         &mut self,
+        index: &Index,
         store: &Store,
         id: PoolId,
         key: Address,
@@ -607,6 +609,12 @@ impl Graph {
         };
         if again {
             wants.push((key, UnitId(id.0), class));
+        }
+        if was.is_none() {
+            // Written before the pool read it, at a length it does not.
+            if let Got::Present(held, ..) = store.get(&key) {
+                self.note(index, id, key, &held.owner, &held.data);
+            }
         }
     }
 
@@ -636,10 +644,10 @@ impl Graph {
             entry.known = true;
             entry.place = place;
             entry.named = named.map(|n| n.mints);
-            self.want(store, id, key, Class::Own, wants);
+            self.want(index, store, id, key, Class::Own, wants);
             if let Some(named) = named {
                 for k in named.vaults.iter().flatten().chain(&named.mints) {
-                    self.want(store, id, *k, Class::Own, wants);
+                    self.want(index, store, id, *k, Class::Own, wants);
                 }
                 for mint in named.mints {
                     self.mint(index, store, mint);
@@ -663,10 +671,8 @@ impl Graph {
                 self.looks.extend(self.memo.coins_of(&key));
             }
         }
-        if first.is_none() {
-            // Its venue calls it a pool no more: opened again, and refused.
-            self.mark_known(&key);
-        }
+        // Its venue calls it a pool no more: opened again, and refused.
+        let mut near = first.is_none() && self.mark_known(&key);
         self.mark_readers(&key);
         self.shared.touch(&key);
         // An account wanted in no unit is so no more once written.
@@ -683,12 +689,17 @@ impl Graph {
             self.looks.extend(self.memo.coins_of(&key));
         }
         // An account that names its pool: an array of a pool that walks.
-        let named = self
-            .registry
-            .roles(owner, data)
-            .find_map(|(venue, role)| venue.pool_of(role, data));
+        let mut claimed = false;
+        let named = self.registry.roles(owner, data).find_map(|(venue, role)| {
+            claimed = true;
+            near |= role != Role::Pool && length(venue.info(), owner, data, false).is_some();
+            venue.pool_of(role, data)
+        });
         if let Some(pool) = named {
             self.mark_known(&pool);
+        }
+        if near || !claimed {
+            self.outgrew(index, key, owner, data);
         }
     }
 
@@ -721,14 +732,17 @@ impl Graph {
         }
     }
 
-    /// Marks every pair of the pool at `key` that is known.
-    fn mark_known(&mut self, key: &Address) {
+    /// Marks every pair of the pool at `key` that is known; whether one is.
+    fn mark_known(&mut self, key: &Address) -> bool {
         let first = self.pool_ids.get(key).copied();
+        let mut known = false;
         for id in first.into_iter().chain(self.siblings_of(key)) {
             if self.pools[id.0 as usize].known {
+                known = true;
                 self.mark(id);
             }
         }
+        known
     }
 
     /// **Whether `key` is a pool whose states before are kept, or an

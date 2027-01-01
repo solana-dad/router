@@ -33,7 +33,7 @@ A `static Info`, read without touching the chain.
 | `inverse` | Whether the module computes what a pinned-output swap takes, or the caller searches for the input on exact-in quotes. |
 | `pins_output` | On which sides the program has an instruction that pins a swap's output. See below. |
 | `signer_bound_output` | On which sides the program pays only the wallet that signs. See below. |
-| `watch` | Which accounts are the venue's, as an owner, a prefix and a length: what a feed filters on. |
+| `watch` | Which accounts are the venue's, as an owner, a prefix and a length. A feed is asked for the owner and the prefix, and for the length only where there is no prefix. An account a pool reads that is a watch's but for its length is claimed by none: `/ready` names it (`outgrown:<venue>`). Leave the length out (`None`) where the program makes the account longer in its normal work. Where accounts have no first bytes and the program owns few, a last watch of `Role::Other` with neither has the feed send whatever it owns, at any length. |
 | `proved` | The builds of the program the module was proved against. |
 | `words` | What a list of venues says of it, where its kind or its inverse does not say it: where a quote reads a pool's depth, how a split through its pools is priced, how a pinned output is priced, and the spellings listed for it where they are not its aliases. `Words::OF_ITS_KIND` for none. |
 

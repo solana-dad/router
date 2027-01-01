@@ -171,7 +171,7 @@ use dad_search::market::{
     HELD, TOP,
 };
 use dad_search::route::{Answer, Ask, NoAnswer, Scratch, VenueSet, CORE_HUBS};
-use dad_source::{Abilities, Event, Heard, Lane, OwnerFilter, PoolNote, ReadError, Took, Want};
+use dad_source::{Abilities, Event, Heard, Lane, PoolNote, ReadError, Took, Want};
 use dad_store::{Got, Put};
 use dad_token::address::{CLOCK_SYSVAR, RENT_SYSVAR};
 use dad_venue::{Address, Clock, Mode, Registry};
@@ -2672,12 +2672,7 @@ impl Task for Profile {
             allow.watch(&self.registry, want);
         }
         for (_, w) in self.registry.watches().filter(|_| self.allow.is_none()) {
-            let filter = OwnerFilter {
-                owner: w.owner,
-                prefix: w.prefix.to_vec(),
-                len: w.len.and_then(|l| u32::try_from(l).ok()),
-                at: None,
-            };
+            let filter = crate::allow::asked(w);
             if !want.owners.contains(&filter) {
                 want.owners.push(filter);
             }

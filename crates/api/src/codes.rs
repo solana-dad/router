@@ -715,11 +715,14 @@ pub enum Warning {
     /// The task that keeps readiness is late by a moment: its last verdict
     /// stands.
     VerdictLate,
+    /// An account a venue's pool reads changed length, and no watch of
+    /// its module claims it as it is now.
+    Outgrown,
 }
 
 impl Warning {
     /// Every warning, in the order of the variants.
-    pub const ALL: [Warning; 34] = [
+    pub const ALL: [Warning; 35] = [
         Warning::MemoryUnlimited,
         Warning::MemoryAccountedOnly,
         Warning::SubscriptionNarrowed,
@@ -754,6 +757,7 @@ impl Warning {
         Warning::OwnProof,
         Warning::BuildRefused,
         Warning::VerdictLate,
+        Warning::Outgrown,
     ];
 
     /// The warning's word. No wildcard.
@@ -793,6 +797,7 @@ impl Warning {
             Warning::OwnProof => "own_proof",
             Warning::BuildRefused => "build_refused",
             Warning::VerdictLate => "verdict_late",
+            Warning::Outgrown => "outgrown",
         }
     }
 
@@ -807,7 +812,8 @@ impl Warning {
             | Warning::SelfcheckBlind
             | Warning::RowMisnumbered
             | Warning::OwnProof
-            | Warning::BuildRefused => About::Venue,
+            | Warning::BuildRefused
+            | Warning::Outgrown => About::Venue,
             Warning::BoundNear => About::Part,
             Warning::MemoryUnlimited
             | Warning::MemoryAccountedOnly
@@ -2040,6 +2046,7 @@ mod tests {
                 "own_proof",
                 "build_refused",
                 "verdict_late",
+                "outgrown",
             ]
         );
         let named: Vec<_> = Warning::ALL
@@ -2060,6 +2067,7 @@ mod tests {
                 "row_misnumbered:KitWalk",
                 "own_proof:KitWalk",
                 "build_refused:KitWalk",
+                "outgrown:KitWalk",
             ]
         );
     }

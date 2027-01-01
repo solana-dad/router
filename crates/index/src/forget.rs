@@ -768,7 +768,7 @@ impl Graph {
                     true => Class::Far,
                     false => Class::Own,
                 };
-                self.want(store, id, *key, class, wants);
+                self.want(index, store, id, *key, class, wants);
             }
         }
         self.keys = readers;

@@ -424,7 +424,7 @@ impl Graph {
                         // reads beside its list) is kept only in a row
                         // held, and was dropped, the pool never opened.
                         if let Some(k) = waits {
-                            self.want(store, id, k, Class::Own, wants);
+                            self.want(index, store, id, k, Class::Own, wants);
                         }
                         let pair = last.pool.pair();
                         // The account refused for rests on its slot in the
@@ -613,7 +613,7 @@ impl Graph {
         for k in opened {
             if *k != key && !mints.contains(k) && !keys.contains(k) && !readers.contains(k) {
                 readers.push(*k);
-                self.want(store, id, *k, Class::Own, wants);
+                self.want(index, store, id, *k, Class::Own, wants);
             }
         }
         // What it wants: its own account, its mints and what it reads near
@@ -624,7 +624,7 @@ impl Graph {
             } else {
                 Class::Far
             };
-            self.want(store, id, *k, class, wants);
+            self.want(index, store, id, *k, class, wants);
         }
         self.keys = readers;
         let mint_ids = mints.map(|m| self.mint(index, store, m));

@@ -217,6 +217,8 @@ pub struct Index {
     /// What the writer says of the pools forgotten it keeps the addresses
     /// of ([`crate::listed`]).
     pub(crate) left: crate::listed::Left,
+    /// The accounts pools read that changed length ([`crate::outgrown`]).
+    pub(crate) outgrown: crate::outgrown::Noted,
     pub(crate) stopped_slots: u64,
     /// The pools asleep readers opened on their own threads, which the
     /// writer opens at its next boundary ([`crate::forget`]).
@@ -332,6 +334,7 @@ impl Index {
             posts: crate::open::Posts::default(),
             asked: crate::mints::Asked::default(),
             left: crate::listed::Left::default(),
+            outgrown: crate::outgrown::Noted::default(),
             stopped_slots: s.stopped_slots,
             wakes: Mutex::new(Vec::with_capacity(crate::forget::WAKES)),
             moment: AtomicU64::new(u64::MAX),
@@ -1748,7 +1751,7 @@ mod tests {
                     w.put(write(key, &account, 5), None, Origin::Feed);
                 }
                 let mut wants = Vec::new();
-                g.want(&store, pool, key, class, &mut wants);
+                g.want(&index, &store, pool, key, class, &mut wants);
                 wants.iter().map(|(k, _, c)| (*k, *c)).collect::<Vec<_>>()
             };
         // First sight: a row each.
@@ -2114,7 +2117,8 @@ mod tests {
         let mut wants = Vec::new();
         for n in 0..40 {
             let key = address(&format!("wanted {n}"));
-            f.graph.want(w.store(), first, key, Class::Own, &mut wants);
+            f.graph
+                .want(&f.index, w.store(), first, key, Class::Own, &mut wants);
         }
         assert_eq!(wants.len(), 40);
         assert_eq!(f.graph.pools[0].wanted.capacity(), 64);
