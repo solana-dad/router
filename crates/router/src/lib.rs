@@ -190,6 +190,15 @@ impl Router {
         }
     }
 
+    /// **Has the snapshot saved now**, beside the ones of
+    /// `snapshot.every_s`, and returns at once: `snapshot_saves_total` says
+    /// when it is done. A router started from a copy of it has a hole of
+    /// seconds to repair, not of up to `every_s`. `false` without
+    /// `state.dir`.
+    pub fn save_snapshot(&self) -> bool {
+        self.ctx.tasks.snapshot.ask(&self.ctx)
+    }
+
     /// **Stops the router**: each task's last work first, then every
     /// thread is told to stop and waited for, [`threads::STOP_WAIT`] at
     /// most, whatever a thread is doing.

@@ -18,7 +18,18 @@ feed into a queue the writer, still loading, takes nothing from, which
 cuts after 2 s with a hole); it saves it on a blocking thread, one save at a
 time, and at the stop first, before any thread is told to stop, waiting
 for it 15 s at most (one that takes longer goes on by itself, and the file
-it would replace stays until it is whole). The fingerprint a router gives
+it would replace stays until it is whole).
+
+`SIGUSR1` has it saved at once, whatever `snapshot.every_s` is
+(`Router::save_snapshot` in a program that embeds the router). The log's
+`signal` line says `asked`, `no_state_dir` or `not_started`, and
+`dad_router_snapshot_saves_total` goes up when the save is done. It is for a
+second router started beside the first from a copy of its file: a hole of
+600 slots at most is repaired by its blocks, and an older file has
+everything read again. A build before this one ends on that signal: ask
+only a router that has it.
+
+The fingerprint a router gives
 names each of its modules by number, name and program, in order, and
 mainnet's genesis hash: a provider is not asked which chain it serves.
 

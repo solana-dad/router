@@ -278,6 +278,60 @@ fn a_snapshot_cut_bad_foreign_or_unwritable_never_stops_a_start() {
     router.stop();
 }
 
+/// **A snapshot asked for is saved while the router runs**, with
+/// `snapshot.every_s` at 0: a second router loads a copy of it whole and
+/// follows the chain, the first still running. Asked for while a save is
+/// under way, one more follows it, however many ask. Without `state.dir`
+/// nothing is saved, and it says so.
+#[test]
+fn a_snapshot_asked_for_is_saved_and_another_router_starts_from_it() {
+    let current = "dad_router_snapshot_saves_total{outcome=\"current\"}";
+    let dir = folder("asked");
+    let (first, hands) = with(kit(), kept(&dir, 0));
+    hands.all(saved_chain());
+    settles(&first, &hands.node, 10);
+    assert!(!file(&dir).exists());
+    assert!(first.save_snapshot());
+    assert!(within(5, || counter(&first, current) == 1));
+
+    let copy = folder("asked-copy");
+    std::fs::copy(file(&dir), file(&copy)).expect("copied");
+    let (second, hands) = with(kit(), kept(&copy, 0));
+    assert_eq!(
+        counter(&second, "dad_router_snapshot_load{outcome=\"whole\"}"),
+        1
+    );
+    follows_after(&second, &hands, &pools());
+    second.stop();
+
+    // A save under way, held on a pipe until it is read: ten ask, and one
+    // more save follows it.
+    let new = dir.join(format!("{}.new", crate::tasks::snapshot::FILE));
+    let made = std::process::Command::new("mkfifo").arg(&new).status();
+    assert!(made.is_ok_and(|s| s.success()), "a pipe at {new:?}");
+    assert!(first.save_snapshot());
+    std::thread::sleep(Duration::from_millis(200));
+    for _ in 0..10 {
+        assert!(first.save_snapshot());
+    }
+    let _ = std::fs::read(&new).expect("the pipe is read");
+    let saves = || {
+        ["current", "suspect", "failed"]
+            .map(|to| format!("dad_router_snapshot_saves_total{{outcome=\"{to}\"}}"))
+            .iter()
+            .map(|line| counter(&first, line))
+            .sum::<u64>()
+    };
+    assert!(within(5, || saves() == 3), "{}", saves());
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!(saves(), 3, "one save for the ten");
+    first.stop();
+
+    let (none, _hands) = with(kit(), settings());
+    assert!(!none.save_snapshot());
+    none.stop();
+}
+
 /// **A save that does not end holds nothing else**: readiness stays
 /// green and a scrape answers at once while a save under way waits (here
 /// a save into a pipe nobody reads for 2 s, longer than the 1 s a verdict

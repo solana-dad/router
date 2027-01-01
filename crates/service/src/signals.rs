@@ -1,4 +1,5 @@
-//! **What stops the service**: `SIGTERM` or `SIGINT`, once.
+//! **What stops the service**: `SIGTERM` or `SIGINT`, once; and what has
+//! it save its snapshot: `SIGUSR1`, each time ([`on_snapshot`]).
 //!
 //! The first of them halts the service ([`Halt`]): the listeners stop
 //! taking connections, the router stops (its last work first, then its
@@ -115,6 +116,27 @@ pub fn listen(rt: &Runtime, halt: &Halt, log: &Log) -> std::io::Result<()> {
     Ok(())
 }
 
+/// **Calls `save` at each `SIGUSR1`**, and logs the signal with the word
+/// `save` gives of what came of it. Signals that come together are one.
+/// Its handler is installed on `rt` before this returns: without it the
+/// signal ends the process.
+pub fn on_snapshot(
+    rt: &Runtime,
+    log: &Log,
+    save: impl Fn() -> &'static str + Send + 'static,
+) -> std::io::Result<()> {
+    let _inside = rt.enter();
+    let mut asked = signal(SignalKind::user_defined1())?;
+    let log = log.clone();
+    rt.spawn(async move {
+        while asked.recv().await.is_some() {
+            let said = Record::new(Level::Info, "signal").word("signal", "SIGUSR1");
+            log.event_async(said.word("snapshot", save())).await;
+        }
+    });
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -123,6 +145,14 @@ mod tests {
     use std::time::Instant;
 
     use crate::log::tests::Gate;
+
+    fn runtime() -> Runtime {
+        tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_all()
+            .build()
+            .expect("a runtime")
+    }
 
     /// **`SIGTERM` halts at once, whatever the log**: with the log's output
     /// stuck and its ring full, reserve included, the halt comes before the
@@ -148,11 +178,7 @@ mod tests {
         for _ in 0..3 {
             log.event(Record::new(Level::Info, "filler"));
         }
-        let rt = tokio::runtime::Builder::new_multi_thread()
-            .worker_threads(1)
-            .enable_all()
-            .build()
-            .expect("a runtime");
+        let rt = runtime();
         let halt = Halt::new();
         listen(&rt, &halt, &log).expect("the handlers");
         let asked = Instant::now();
@@ -181,6 +207,47 @@ mod tests {
         }
         log.stop();
         assert!(said(&gate), "{:?}", gate.lines());
+    }
+
+    /// **`SIGUSR1` has the snapshot saved and stops nothing**: each time it
+    /// comes, `save` is called and the line says what it answered.
+    #[test]
+    fn sigusr1_asks_for_a_snapshot_each_time() {
+        use std::sync::atomic::AtomicUsize;
+        let gate = Gate::closed();
+        gate.open();
+        let log = Log::with(
+            &dad_router::Settings::default(),
+            Box::new(gate.clone()),
+            1 << 16,
+            crate::log::WAIT,
+        )
+        .expect("the log");
+        let rt = runtime();
+        let calls = Arc::new(AtomicUsize::new(0));
+        let counted = calls.clone();
+        on_snapshot(&rt, &log, move || {
+            counted.fetch_add(1, Ordering::AcqRel);
+            "asked"
+        })
+        .expect("the handler");
+        let pid = std::process::id().to_string();
+        for n in 1..=2 {
+            let sent = std::process::Command::new("kill")
+                .args(["-USR1", &pid])
+                .status()
+                .expect("kill runs");
+            assert!(sent.success());
+            let deadline = Instant::now() + Duration::from_secs(5);
+            let said = |g: &Gate| {
+                let asked = |l: &&String| l.contains("SIGUSR1") && l.contains("asked");
+                g.lines().iter().filter(asked).count()
+            };
+            while said(&gate) < n && Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            assert_eq!((said(&gate), calls.load(Ordering::Acquire)), (n, n));
+        }
     }
 
     #[test]

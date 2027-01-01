@@ -1,5 +1,6 @@
 //! **The snapshot**: what the store holds, saved to `state.dir` every
-//! `snapshot.every_s` (0: only at the stop) and first at the stop, and
+//! `snapshot.every_s` (0: only at the stop), when asked
+//! ([`crate::Router::save_snapshot`]) and first at the stop, and
 //! loaded at the start ([`dad_store::snapshot`], whose page says what a
 //! save and a load do).
 //!
@@ -35,6 +36,7 @@
 
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -97,6 +99,8 @@ struct Saving {
     registry: [u8; 32],
     /// Held for a save's length: one save at a time.
     one: Arc<Mutex<()>>,
+    /// A save asked for ([`Snapshot::ask`]) has not begun yet.
+    asked: Arc<AtomicBool>,
     /// What the saves did, held only to write or read it: readiness and
     /// a scrape read it while a save runs.
     done: Arc<Mutex<Done>>,
@@ -106,6 +110,7 @@ impl Saving {
     /// **A save, now**, after the one under way if any: blocking.
     fn save(&self) {
         let _one = self.one.lock().unwrap_or_else(PoisonError::into_inner);
+        self.asked.store(false, Ordering::Release);
         let unix_s = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |d| d.as_secs());
@@ -156,6 +161,7 @@ pub(crate) struct Snapshot {
     max_bytes: Option<u64>,
     registry: [u8; 32],
     one: Arc<Mutex<()>>,
+    asked: Arc<AtomicBool>,
     done: Arc<Mutex<Done>>,
     /// The save of the store, once it is made.
     made: Mutex<Option<Saving>>,
@@ -170,6 +176,7 @@ impl Snapshot {
             max_bytes: settings.snapshot.max_bytes,
             registry: fingerprint(registry),
             one: Arc::default(),
+            asked: Arc::default(),
             done: Arc::default(),
             made: Mutex::new(None),
         }
@@ -186,10 +193,26 @@ impl Snapshot {
                 max_bytes: self.max_bytes,
                 registry: self.registry,
                 one: self.one.clone(),
+                asked: self.asked.clone(),
                 done: self.done.clone(),
             })
             .clone(),
         )
+    }
+
+    /// **A save asked for**, begun now or once the one under way ends, on a
+    /// blocking thread: it holds what the store held when asked, or later.
+    /// Asked again before it begins, it is the same one. `false` without
+    /// `state.dir`: there is nowhere to save it.
+    pub(crate) fn ask(&self, ctx: &Ctx) -> bool {
+        let Some(saving) = self.saving(ctx) else {
+            return false;
+        };
+        if !self.asked.swap(true, Ordering::AcqRel) {
+            // Its future is let go: the save runs all the same.
+            drop(ctx.threads.blocking(move || saving.save()));
+        }
+        true
     }
 
     fn done(&self) -> MutexGuard<'_, Done> {
