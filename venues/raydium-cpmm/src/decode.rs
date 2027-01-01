@@ -32,8 +32,10 @@
 //! which the token balances say (what the program moved into the account
 //! over the transaction, less what out, less what its balance gained):
 //! none there is none of the swap's, and some is all the swap's where
-//! its transfer is the one into the account; where another reached it
-//! too, the swap is [`Undecoded::Needs`] of the logs. Its leg, on the
+//! its transfer is the one into the account; where others reached it too
+//! (a route split over pools), the swap's part is what the one rate that
+//! took it of them all takes of its own, and with no such rate the swap is
+//! [`Undecoded::Needs`] of the logs. Its leg, on the
 //! instruction's pool, has no fee and no reserves, which no transfer
 //! says. A deposit and a withdrawal without their lines are `Needs` of
 //! the logs; a pool's creation reads without them. The decoder needs the
@@ -547,10 +549,10 @@ fn swap_moved(call: CallAt, cx: &Cx<'_>, out: &mut Records) -> Result<(), Undeco
 /// less what it moved out and less what the account's balance gained (an
 /// account no balance names held nothing before or after): none there is
 /// none of `t`, and where some, all of it is `t`'s where `t` is the one
-/// move into the account. `Needs` of the balances where some was withheld
-/// in an account no balance names, of the logs where another move reached
-/// it too; `Unbalanced` where it is more than `t` moved, or less than
-/// nothing.
+/// move into the account, and [`at_one_rate`]'s part where others reached it
+/// too. `Needs` of the balances where some was withheld in an account no
+/// balance names, of the logs where no one rate says `t`'s part;
+/// `Unbalanced` where it is more than `t` moved, or less than nothing.
 fn withheld(cx: &Cx<'_>, t: &Transfer) -> Result<u64, Undecoded> {
     if t.program != TOKEN_2022_PROGRAM {
         return Ok(0);
@@ -581,12 +583,46 @@ fn withheld(cx: &Cx<'_>, t: &Transfer) -> Result<u64, Undecoded> {
         return Err(Undecoded::Needs(Needs::TOKENS));
     }
     if into != 1 {
-        return Err(Undecoded::Needs(Needs::LOGS));
+        let moved = cx
+            .all_transfers()
+            .iter()
+            .filter(|x| x.program == TOKEN_2022_PROGRAM && x.destination == Some(account))
+            .map(|x| x.atoms);
+        return at_one_rate(moved, all, t.atoms).ok_or(Undecoded::Needs(Needs::LOGS));
     }
     if all > t.atoms {
         return Err(Undecoded::Unbalanced);
     }
     Ok(all)
+}
+
+/// **What a transfer fee took of `atoms`**, where of the transfers `moved`,
+/// `atoms` among them, it took `all`: a mint has one rate in a transaction, in
+/// basis points, and takes it of each transfer, rounded up. `None` where no
+/// rate takes `all` of them (a transfer reached the mint's most), or where
+/// the rates that do take `atoms` differently.
+fn at_one_rate(moved: impl Iterator<Item = u64> + Clone, all: u64, atoms: u64) -> Option<u64> {
+    let took = |rate: u128, atoms: u64| (u128::from(atoms) * rate).div_ceil(10_000);
+    let of_all = |rate: u128| moved.clone().map(|a| took(rate, a)).sum::<u128>();
+    // The first rate whose sum is `past`: a sum grows with its rate.
+    let first = |past: &dyn Fn(u128) -> bool| {
+        let (mut low, mut high) = (0, 10_001);
+        while low < high {
+            let rate = (low + high) / 2;
+            if past(of_all(rate)) {
+                high = rate;
+            } else {
+                low = rate + 1;
+            }
+        }
+        low
+    };
+    let all = u128::from(all);
+    let (from, to) = (first(&|sum| sum >= all), first(&|sum| sum > all));
+    let part = took(from, atoms);
+    (from < to && part == took(to - 1, atoms))
+        .then(|| u64::try_from(part).ok())
+        .flatten()
 }
 
 /// A swap's fees: the trade fee, in the input's mint, and the pool
