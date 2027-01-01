@@ -562,6 +562,13 @@ impl Pool for DammV1Pool {
 
     /// The fee stated is the trade fee, of the input: the protocol's part
     /// and the pool's together.
+    /// [`DammV1Pool::tracked_reserves`]: its account names no token account
+    /// that is its own.
+    fn reserves(&self, accounts: &dyn Accounts, clock: &Clock) -> Option<[u64; 2]> {
+        let (a, b) = self.tracked_reserves(accounts, clock).ok()?;
+        Some([a, b])
+    }
+
     fn quote(&self, q: &Query<'_>) -> Result<Quoted, Refusal> {
         self.swap(q).map(|swap| Quoted {
             amount: swap.output,

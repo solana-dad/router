@@ -442,6 +442,15 @@ pub trait Pool: Send + Sync {
         None
     }
 
+    /// **What it holds of its pair**, in atoms, the base's first, where no
+    /// account of its own says it: a pool of shares of a vault, whose token
+    /// account is every pool's of its mint. `None`, the default: what the
+    /// vaults its account names hold ([`Named::vaults`](crate::Named)).
+    fn reserves(&self, accounts: &dyn Accounts, clock: &Clock) -> Option<[u64; 2]> {
+        let _ = (accounts, clock);
+        None
+    }
+
     /// Whether this pool's own instruction, for a trade of `input` in the
     /// leg's `mode`, needs the `swap` program to enforce the trader's
     /// minimum output. Such a trade cannot be sent alone, even if the venue

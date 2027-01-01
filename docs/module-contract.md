@@ -51,7 +51,9 @@ A `static Info`, read without touching the chain.
    scan as well. A curve whose own accounts name the pool it moves to (under
    a config its platform chose) gives it itself, `Pool::successor`; and
    `Pool::moved` says whether a stopped curve still waits for its migration
-   or moved, and what it raised. What a pool's account says before it is opened is below.
+   or moved, and what it raised. A pool that holds its pair where none of its
+   vaults says it (shares of a vault of every pool's) says what it holds,
+   `Pool::reserves`: a curve's pool is told by it from an empty one. What a pool's account says before it is opened is below.
 2. **Open.** `Venue::open(candidate, accounts)` decodes the pool once, when its
    account is written. The result, a `Pool`, is kept until the next write.
    At that write the caller asks the pool it holds first: `Pool::reopen(accounts)`
