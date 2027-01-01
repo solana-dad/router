@@ -526,6 +526,11 @@ fn on_cycle(
 /// after the other. `None` where not all of the route passes `mint`: a
 /// route that splits has branches that pass a quote the others do not, and
 /// a sale for it or a buy with it would be of one branch.
+///
+/// A mint may be passed on both sides of it (`A` to `X` to `mint` to `X` to
+/// `B`): a leg that spends one then spends what its own side has left of it.
+/// Where neither side has enough, it spends of both, and a branch of it
+/// missed `mint`.
 fn cut(
     legs: &[TradeLeg],
     group: &mut [u32],
@@ -537,11 +542,37 @@ fn cut(
     seen.clear();
     for p in 0..group.len() {
         let leg = |k: usize| &legs[group[k] as usize].leg;
-        let input = leg(p).input.mint;
-        let paid = |after: bool| (0..p).any(|q| seen[q] == after && leg(q).output.mint == input);
-        let after = input == *mint || paid(true);
-        // Of both: a branch that missed `mint` is in it.
-        if (after && input != *mint && paid(false)) || (!after && leg(p).output.mint == *to) {
+        let (input, output) = (leg(p).input, leg(p).output.mint);
+        let paid =
+            |after: bool| (0..p).any(|q| seen[q] == after && leg(q).output.mint == input.mint);
+        let after = if input.mint == *mint {
+            true
+        } else if paid(true) && paid(false) {
+            // What the legs of a side were paid of it and have not spent.
+            let left = |after: bool| {
+                let (mut got, mut spent) = (0u128, 0u128);
+                for q in (0..p).filter(|q| seen[*q] == after) {
+                    if leg(q).output.mint == input.mint {
+                        got += u128::from(leg(q).output.atoms);
+                    }
+                    if leg(q).input.mint == input.mint {
+                        spent += u128::from(leg(q).input.atoms);
+                    }
+                }
+                got.saturating_sub(spent)
+            };
+            let atoms = u128::from(input.atoms);
+            match (left(false), left(true)) {
+                (before, after) if before < atoms && after < atoms => return None,
+                (before, after) if (before == atoms) != (after == atoms) => after == atoms,
+                // It leads to `mint`, or from it.
+                (before, after) if before >= atoms && after >= atoms => output != *mint,
+                (_, after) => after >= atoms,
+            }
+        } else {
+            paid(true)
+        };
+        if !after && output == *to {
             return None;
         }
         seen.push(after);

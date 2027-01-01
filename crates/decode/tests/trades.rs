@@ -1333,6 +1333,85 @@ fn a_route_is_cut_at_a_quote_all_of_it_passes() {
     );
 }
 
+/// **A mint passed on both sides of the quote is no branch around it**: a
+/// route that sells through it and buys through it again is cut at SOL, alone
+/// or beside a branch that passes it on one side only, whichever order the
+/// legs ran in, each trade of every branch. Where some of it went on without
+/// the quote, it is one trade.
+#[test]
+fn a_mint_passed_before_and_after_the_quote_is_no_branch_around_it() {
+    const X: Address = made_up(119);
+    const SOL: Address = NATIVE_MINT;
+    let route = |hops: &[(Address, Address, u64, u64)]| {
+        let mut tx = Tx::new(W);
+        for (i, (from, to, paid, got)) in hops.iter().enumerate() {
+            let pool = made_up(160 + i as u8);
+            tx.top(VENUE, &[W, pool, *from, *to], swap(*paid, *got));
+        }
+        let mut told = Vec::new();
+        tx.read(&decoders(), |d| {
+            let of = |t: &dad_decode::Trade| {
+                (
+                    t.part,
+                    t.base.mint,
+                    t.base.atoms,
+                    t.quote.mint,
+                    t.quote.atoms,
+                )
+            };
+            told = d.trades().iter().map(of).collect();
+        });
+        told
+    };
+    let cut = |bought, sol| {
+        [
+            (Part::Buy, TOKEN_B, bought, SOL, sol),
+            (Part::Sale, TOKEN_A, 1_000, SOL, sol),
+        ]
+    };
+    assert_eq!(
+        route(&[
+            (TOKEN_A, X, 1_000, 500),
+            (X, SOL, 500, 200),
+            (SOL, X, 200, 480),
+            (X, TOKEN_B, 480, 900),
+        ]),
+        cut(900, 200)
+    );
+    // Two branches, `X` before SOL on one and after it on the other.
+    let one = [
+        (TOKEN_A, X, 600, 300),
+        (X, SOL, 300, 120),
+        (SOL, TOKEN_B, 120, 540),
+    ];
+    let other = [
+        (TOKEN_A, SOL, 400, 80),
+        (SOL, X, 80, 190),
+        (X, TOKEN_B, 190, 350),
+    ];
+    assert_eq!(route(&[one, other].concat()), cut(890, 200));
+    assert_eq!(route(&[other, one].concat()), cut(890, 200));
+    assert_eq!(
+        route(&[one[0], other[0], other[1], one[1], one[2], other[2]]),
+        cut(890, 200)
+    );
+    assert_eq!(
+        route(&[one[0], other[0], other[1], other[2], one[1], one[2]]),
+        cut(890, 200)
+    );
+    // 100 of the 300 `X` go on to `B` beside the 380 bought with SOL.
+    assert_eq!(
+        route(&[
+            one[0],
+            (X, SOL, 200, 80),
+            other[0],
+            (SOL, X, 160, 380),
+            (X, TOKEN_B, 480, 890),
+        ]),
+        [(Part::Whole, TOKEN_A, 1_000, TOKEN_B, 890)]
+    );
+}
+
 /// **An agent names the owner of its own call's legs only**: a keeper
 /// fills two owners' orders in one transaction through one escrow
 /// authority, each fill under its order's call; each is its own owner's.

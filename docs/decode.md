@@ -201,7 +201,8 @@ balances; a build with no decoder reads it too, from transfers alone.
    most a quote first; the native mint alone by default): a trade paid in a
    quote buys, one paid out in a quote sells. Between two tokens, neither a
    quote, a route all of which goes through a quote is two trades, the buy of
-   what it ended in and the sale of what it started from. Where only a branch
+   what it ended in and the sale of what it started from, a mint it passes
+   on both sides of that quote too. Where only a branch
    of it does, no quote says what the whole was worth, and it is one trade:
    the buy of what it
    ended in where a leg that paid it out says its pool prices it
