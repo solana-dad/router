@@ -104,8 +104,9 @@ pub fn pool(amm_config: &Address, mint_a: &Address, mint_b: &Address) -> Option<
 ///   than wrapped SOL or USDC) and as the chain held it at slot
 ///   474,891,119; no recorded migration is under it.
 ///
-/// A curve of a platform that names another config is at another address,
-/// which `successors` does not give, and is found by its account.
+/// A curve of a platform that names another config moves to another address,
+/// which `successors` does not give: the curve names it
+/// ([`dad_venue::Pool::successor`]), and a scan finds its account.
 pub const MIGRATION_CONFIGS: [Address; 3] = [
     at("D4FPEruKEHrG5TenZ2mpDGEfu1iUvTiqBxvpU8HLBvC2"),
     at("CRRS5ieQmBrZjWhcj99JuGrT5tyuWDaGAXLXLFjbAtjQ"),

@@ -6,11 +6,11 @@ use std::sync::Arc;
 use dad_token::address::TOKEN_PROGRAM;
 use dad_token::{account, pda};
 use dad_venue::{
-    Accounts, Address, Clock, Decline, Info, Kept, Leg, LegReq, Mode, Pair, Pool, Query, Quoted,
-    Refusal, Side, TokenAccount, Walk, Worked,
+    Accounts, Address, Clock, Decline, Info, Kept, Leg, LegReq, Mode, Moved, Pair, Pool, Query,
+    Quoted, Refusal, Side, TokenAccount, Walk, Worked,
 };
 
-use crate::accounts::CurveState;
+use crate::accounts::{state, CurveState};
 use crate::price::{at_rate, gross_of, Curve, Trade};
 use crate::program::{self, PROGRAM, VIRTUAL_MINT};
 use crate::trade;
@@ -193,6 +193,19 @@ const PINS_NO_SALE: &str = "the program pins no output of a sale";
 impl Pool for VirtualsPool {
     fn info(&self) -> &'static Info {
         &INFO
+    }
+
+    /// A curve graduates with an eighth of its coins left: the VIRTUAL it is
+    /// priced on is then eight times what it was made with, which was none
+    /// of its own.
+    fn moved(&self) -> Moved {
+        match self.state.state {
+            state::GRADUATED => Moved::Waits,
+            state::MIGRATED => Moved::Landed {
+                raised: self.state.virtual_quote.saturating_mul(7),
+            },
+            _ => Moved::Unsaid,
+        }
     }
 
     fn key(&self) -> Address {
