@@ -174,13 +174,6 @@ follow [semantic versioning](https://semver.org/).
   batch is known by it. A batch the program would refuse is `Layout`, and
   nothing of it is read. A decoder that opened batches itself has to stop, or
   counts each move twice.
-- `dad-decode` names the wallet of a trade a router ran less its commission.
-  Where the router's account kept or paid out part of what it was handed, or
-  was paid in SOL, the trade was the account's own; it is the signer's that
-  paid most of what the route sold and got most of what it bought
-  (`Attribution::PassedOn`, [the trades](docs/decode.md)). And a vault of
-  another program that pays a pool's side of a swap is no longer read as the
-  wallet that sold.
 
 ## 0.3.0 - 2026-12-27
 
