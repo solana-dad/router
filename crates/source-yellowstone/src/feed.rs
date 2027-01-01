@@ -44,6 +44,9 @@ pub struct Settings {
     /// version is then not asked.
     pub abilities: Option<Abilities>,
     pub timing: Timing,
+    /// The subscription's messages are asked for compressed with zstd. Off
+    /// by default.
+    pub zstd: bool,
 }
 
 impl Settings {
@@ -55,6 +58,7 @@ impl Settings {
             token: None,
             abilities: None,
             timing: Timing::default(),
+            zstd: false,
         }
     }
 }
@@ -127,6 +131,7 @@ pub struct Yellowstone {
     token: Option<String>,
     abilities: Abilities,
     timing: Timing,
+    zstd: bool,
     report: Arc<Mutex<Report>>,
 }
 
@@ -150,6 +155,7 @@ impl Yellowstone {
             token: settings.token,
             abilities,
             timing: settings.timing,
+            zstd: settings.zstd,
             report: Arc::default(),
         })
     }
@@ -213,6 +219,7 @@ impl Feed for Yellowstone {
             token: me.token,
             abilities: me.abilities,
             timing: me.timing,
+            zstd: me.zstd,
             report: me.report,
             want,
             sink,
@@ -297,6 +304,7 @@ struct Driver {
     token: Option<String>,
     abilities: Abilities,
     timing: Timing,
+    zstd: bool,
     report: Arc<Mutex<Report>>,
     want: Arc<WantCell>,
     sink: Box<dyn Sink>,
@@ -425,7 +433,10 @@ impl Driver {
         let (version, want) = self.want.get();
         let (fit, bytes) = self.fit(&want, version);
         let most = usize::try_from(self.abilities.max_message_bytes).unwrap_or(usize::MAX);
-        let stream = match conn.stream(SUBSCRIBE, &bytes, t.subscribe, most).await {
+        let stream = match conn
+            .stream(SUBSCRIBE, &bytes, t.subscribe, most, self.zstd)
+            .await
+        {
             Ok(s) => s,
             // Refused or failed before it opened: no session to close.
             Err(s) => {

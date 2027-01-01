@@ -290,6 +290,7 @@ fn start_into(endpoint: String, abilities: Option<Abilities>, want: Want, sink: 
         token: Some("made-up".to_string()),
         abilities,
         timing: timing(),
+        zstd: false,
     })
     .expect("a feed");
     let stop = Stop::new();
