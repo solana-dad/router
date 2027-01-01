@@ -940,7 +940,7 @@ impl Keeping {
                     }
                     Bind::Absent | Bind::NotHeld => bytes += 32,
                 }
-                if !matches!(bound.bind, Bind::NotHeld) && store.unverified(bound.slot) {
+                if !matches!(bound.bind, Bind::NotHeld) && store.unverified(bound.slot.get()) {
                     unverified.push(bound.key);
                 }
             }
@@ -1128,7 +1128,7 @@ impl Before {
     /// The oldest slot of the accounts that move, as the state was
     /// published.
     pub fn state_slot(&self) -> u64 {
-        self.state.state_slot
+        self.state.state_slot.get()
     }
 
     /// **How many holes in the feed the store had been told of at the
@@ -1143,7 +1143,7 @@ impl Before {
     /// found them. What each held is [`Accounts::get`]'s.
     pub fn written(&self) -> impl Iterator<Item = (Address, u64)> + '_ {
         let own = |b: &&Bound| matches!(b.bind, Bind::Own(_) | Bind::Absent);
-        let own = (self.state.bound.iter().filter(own)).map(|b| (b.key, b.slot));
+        let own = (self.state.bound.iter().filter(own)).map(|b| (b.key, b.slot.get()));
         let lives = self.lives.iter().map(|(k, live)| (*k, live.slot));
         own.chain(lives)
             .filter(|(k, _)| !self.shown.iter().any(|(v, _)| v == k))
@@ -1432,7 +1432,7 @@ impl Index {
             let held = state
                 .bound
                 .iter()
-                .any(|b| matches!(b.bind, Bind::Own(_) | Bind::Absent) && of_left(&b.slot));
+                .any(|b| matches!(b.bind, Bind::Own(_) | Bind::Absent) && of_left(&b.slot.get()));
             if held || kept.lives.iter().any(|(_, live)| of_left(&live.slot)) {
                 return Err(NoBefore::OtherWriter);
             }
@@ -1441,7 +1441,8 @@ impl Index {
         // from a node ahead of the feed, and published at a transaction's
         // boundary of a slot the writer had not left. The state is of a
         // later moment than the one the fill found.
-        let ahead = |b: &Bound| matches!(b.bind, Bind::Own(_) | Bind::Absent) && b.slot > slot;
+        let ahead =
+            |b: &Bound| matches!(b.bind, Bind::Own(_) | Bind::Absent) && b.slot.get() > slot;
         if state.bound.iter().any(ahead) {
             return Err(NoBefore::Unproven);
         }
@@ -2332,7 +2333,7 @@ mod tests {
         };
         let own = |n: u8, amount: u64| Bound {
             key: Address::new_from_array([n; 32]),
-            slot: 1,
+            slot: crate::state::At::new(1),
             bind: Bind::Own(account(amount)),
         };
         let key = |n: u8| Address::new_from_array([n; 32]);
@@ -3938,10 +3939,12 @@ mod tests {
     /// **Two boundaries of one transaction, one after the other, are one
     /// link of the chain**: trades whose writes come before their
     /// transaction, which carries its vaults' balances (as every swap's
-    /// does) and so publishes the pool again at its own boundary, at the
-    /// same place, are judged; where the writes of another transaction
-    /// come between a trade's writes and its transaction, or two
-    /// transactions are told at one place, `other_writer`.
+    /// does) and, where one of them moved a vault whose write did not come,
+    /// publishes the pool again at its own boundary, at the same place, are
+    /// judged, as is one whose balances moved nothing; where the writes of
+    /// another transaction come between a trade's writes and its
+    /// transaction, or two transactions are told at one place,
+    /// `other_writer`.
     ///
     /// Red (an equal place never a link): `other_writer` for the first.
     #[test]
@@ -3953,7 +3956,7 @@ mod tests {
                     let mut s = *spec;
                     s.state.fee_bps = 31 + u16::from(n);
                     s.reserves = reserves(u64::from(n) + 1);
-                    let keys = [s.key, s.state.base_vault, s.state.quote_vault];
+                    let keys = [s.key, s.state.base_vault];
                     trade_of(w, f, &s, s.reserves, 30, Some(3 + n), &keys);
                     let at = 5 + u32::from(n);
                     let b = balances(spec, reserves(u64::from(n)), s.reserves, 30, at);
@@ -3972,28 +3975,39 @@ mod tests {
                 .collect()
         };
         // Each trade's writes, then its transaction.
-        let (store, index, spec) = moving_pool(60);
-        let mut f = index.follower().unwrap();
-        let mut w = store.writer().unwrap();
-        warmed(&mut w, &mut f, &spec);
-        for n in 0..2u8 {
-            let mut s = spec;
-            s.state.fee_bps = 31 + u16::from(n);
-            s.reserves = reserves(u64::from(n) + 1);
-            let keys = [s.key, s.state.base_vault, s.state.quote_vault];
-            trade_of(&mut w, &mut f, &s, s.reserves, 30, Some(3 + n), &keys);
-            let at = 5 + u32::from(n);
-            let b = balances(&spec, reserves(u64::from(n)), s.reserves, 30, at);
-            seen_tx_with(&mut w, &mut f, 30, 3 + n, at, b, keys.to_vec());
-            f.boundary(&mut w);
+        let once: &[Option<u32>] = &[Some(5), Some(6)];
+        let twice: &[Option<u32>] = &[Some(5), Some(5), Some(6), Some(6)];
+        for (n, written, want) in [(60, 2, twice), (68, 3, once)] {
+            let (store, index, spec) = moving_pool(n);
+            let mut f = index.follower().unwrap();
+            let mut w = store.writer().unwrap();
+            warmed(&mut w, &mut f, &spec);
+            for n in 0..2u8 {
+                let mut s = spec;
+                s.state.fee_bps = 31 + u16::from(n);
+                s.reserves = reserves(u64::from(n) + 1);
+                let keys = [s.key, s.state.base_vault, s.state.quote_vault];
+                trade_of(
+                    &mut w,
+                    &mut f,
+                    &s,
+                    s.reserves,
+                    30,
+                    Some(3 + n),
+                    &keys[..written],
+                );
+                let at = 5 + u32::from(n);
+                let b = balances(&spec, reserves(u64::from(n)), s.reserves, 30, at);
+                seen_tx_with(&mut w, &mut f, 30, 3 + n, at, b, keys.to_vec());
+                f.boundary(&mut w);
+            }
+            assert_eq!(places(&index, &spec), want);
+            for n in 0..2u8 {
+                let told = shown_at(&spec, reserves(u64::from(n)), 30, 5 + u32::from(n));
+                let got = index.before_shown(&spec.key, 30, [3 + n; 8], &told, &[], &named);
+                assert!(got.is_ok(), "{n}: {:?}", got.err());
+            }
         }
-        assert_eq!(places(&index, &spec), [Some(5), Some(5), Some(6), Some(6)]);
-        for n in 0..2u8 {
-            let told = shown_at(&spec, reserves(u64::from(n)), 30, 5 + u32::from(n));
-            let got = index.before_shown(&spec.key, 30, [3 + n; 8], &told, &[], &named);
-            assert!(got.is_ok(), "{n}: {:?}", got.err());
-        }
-        drop((f, w));
         // The writes of both, then their transactions: the first's told
         // after the second's writes.
         let (store, index, spec) = moving_pool(66);
@@ -4823,12 +4837,13 @@ mod tests {
         let mut a = spec;
         a.state.fee_bps = 31;
         let keys = [a.key, a.state.base_vault, a.state.quote_vault];
-        trade_of(&mut w, &mut f, &a, reserves(1), 30, Some(3), &keys);
+        trade_of(&mut w, &mut f, &a, reserves(1), 30, Some(3), &keys[..2]);
         // Slot 31's write of the pool's own account.
         let mut y = spec;
         y.state.fee_bps = 77;
         trade_of(&mut w, &mut f, &y, reserves(1), 31, Some(8), &[y.key]);
-        // Transaction 3 told with its balances: published again on 31's.
+        // Transaction 3 told with its balances, its quote vault's the first
+        // word of it: published again on 31's.
         let b = balances(&spec, reserves(0), reserves(1), 30, 5);
         seen_tx_with(&mut w, &mut f, 30, 3, 5, b, keys.to_vec());
         f.boundary(&mut w);

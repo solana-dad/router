@@ -266,6 +266,10 @@ pub(crate) struct Graph {
     /// the last boundary: let go at the next, to be opened again in their
     /// turn.
     pub(crate) over: Vec<PoolId>,
+    /// The balances since the last boundary that left an account as a
+    /// pool's state holds it, and the slots the store holds them of
+    /// ([`Graph::settle_still`]).
+    pub(crate) still: Vec<(PoolId, Address, u64)>,
     /// The most pools published again at once for one write of an account
     /// that is not their own.
     pub(crate) moved_most: usize,
@@ -323,6 +327,7 @@ impl Graph {
             unclocked: Vec::new(),
             stale: crate::forget::Stale::default(),
             over: Vec::new(),
+            still: Vec::new(),
             moved_most: MOVED_MOST,
             middles: crate::near::MiddleBooks::new(),
             rates: false,
@@ -568,12 +573,16 @@ impl Graph {
     /// Marks every pool that holds the account at `key` by value, or waits
     /// for it ([`Graph::moved_under`]).
     fn mark_readers(&mut self, key: &Address) {
-        let readers: Vec<PoolId> = self
-            .readers
+        let readers = self.readers_of(key);
+        self.all_moved_under(readers);
+    }
+
+    /// The pools that hold the account at `key` by value, or wait for it.
+    fn readers_of(&self, key: &Address) -> Vec<PoolId> {
+        self.readers
             .range((*key, PoolId(0))..=(*key, PoolId(u32::MAX)))
             .map(|(_, pool)| *pool)
-            .collect();
-        self.all_moved_under(readers);
+            .collect()
     }
 
     /// **What the pool `id` wants of the store for `key`**, as `class`,
@@ -771,10 +780,51 @@ impl Graph {
             })
     }
 
-    /// **A transaction left a balance in `account`**: as a write of it.
-    pub(crate) fn balance(&mut self, account: &Address) {
-        self.mark_readers(account);
+    /// **A transaction of `slot` left a balance in `account`**: as a write
+    /// of it, but a pool whose state holds the account as `store` does now
+    /// is not marked: at the boundary its state is of that slot
+    /// ([`Graph::settle_still`]). A transaction names the balance of every
+    /// token account it was handed, and most did not move. One the store
+    /// holds of a later slot (read from a node ahead of the feed) marks its
+    /// pools.
+    pub(crate) fn balance(&mut self, index: &Index, store: &Store, account: &Address, slot: u64) {
+        let mut readers = self.readers_of(account);
+        if !readers.is_empty() {
+            if let Got::Present(now, at, _) = store.get(account) {
+                readers.retain(|id| {
+                    let still = at <= slot
+                        && index.pools.get(id.0).is_some_and(|cell| {
+                            let holds = |s: &crate::state::PoolState| s.trades_on(account, &now);
+                            cell.state.with(|s| s.is_some_and(holds))
+                        });
+                    if still {
+                        self.still.push((*id, *account, at));
+                    }
+                    !still
+                });
+            }
+            self.all_moved_under(readers);
+        }
         self.shared.touch(account);
+    }
+
+    /// **The balances that did not move since the last boundary**: the
+    /// states that hold them are of their slots, as if published again. A
+    /// pool marked since is published instead, and every later change of
+    /// such an account marks it.
+    pub(crate) fn settle_still(&mut self, index: &Index) {
+        for (id, account, slot) in self.still.drain(..) {
+            if self.pools.get(id.0 as usize).is_some_and(|p| p.marked) {
+                continue;
+            }
+            if let Some(cell) = index.pools.get(id.0) {
+                cell.state.with(|s| {
+                    if let Some(s) = s {
+                        s.again(&account, slot);
+                    }
+                });
+            }
+        }
     }
 
     /// **The store is about to forget `victim`**: a whole unit's pool is

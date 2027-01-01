@@ -604,7 +604,7 @@ impl IndexPin {
     /// holds by value, as [`Held::state_slot`] says it, read without
     /// working out the state's status.
     pub fn state_slot(&self) -> u64 {
-        self.state().state_slot
+        self.state().state_slot.get()
     }
 
     /// The two mints of the pool's pair, base then quote.
@@ -625,7 +625,7 @@ impl Pinned for IndexPin {
             key: state.key,
             text: &state.text,
             order: state.order,
-            state_slot: state.state_slot,
+            state_slot: state.state_slot.get(),
             status: match self.gated {
                 false => state.status(),
                 true => state.status_gated(),
@@ -674,7 +674,8 @@ impl IndexFollower {
             let was = w.store().partial(&key);
             w.want(key, unit, class);
             if !was && w.store().partial(&key) {
-                self.graph.balance(&key);
+                let head = w.store().head();
+                self.graph.balance(&self.index, w.store(), &key, head);
                 came = true;
             }
         }
@@ -764,7 +765,8 @@ impl Follower for IndexFollower {
             }
         }
         for b in &tx.balances {
-            self.graph.balance(&b.account);
+            self.graph
+                .balance(&self.index, w.store(), &b.account, b.slot);
         }
     }
 

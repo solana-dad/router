@@ -194,12 +194,39 @@ pub(crate) enum Bind {
     NotHeld,
 }
 
+/// **A slot of a state**: a write that leaves an account as it was moves
+/// it, on the state published ([`PoolState::again`]). The writer alone
+/// sets it.
+#[derive(Debug)]
+pub(crate) struct At(AtomicU64);
+
+impl At {
+    pub(crate) fn new(slot: u64) -> At {
+        At(AtomicU64::new(slot))
+    }
+
+    #[inline]
+    pub(crate) fn get(&self) -> u64 {
+        self.0.load(Ordering::Relaxed)
+    }
+
+    fn set(&self, slot: u64) {
+        self.0.store(slot, Ordering::Relaxed);
+    }
+}
+
+impl Clone for At {
+    fn clone(&self) -> At {
+        At::new(self.get())
+    }
+}
+
 /// **One account of a state**: its address, the slot it was written at
 /// (where it is held by value or proven absent), and how it is held.
 #[derive(Debug, Clone)]
 pub(crate) struct Bound {
     pub(crate) key: Address,
-    pub(crate) slot: u64,
+    pub(crate) slot: At,
     pub(crate) bind: Bind,
 }
 
@@ -207,8 +234,8 @@ impl Bound {
     /// What it is now: a live account's as its cell says.
     pub(crate) fn read(&self, reads: &Reads) -> Read {
         match &self.bind {
-            Bind::Own(_) => Read::Present(self.slot),
-            Bind::Absent => Read::Absent(self.slot),
+            Bind::Own(_) => Read::Present(self.slot.get()),
+            Bind::Absent => Read::Absent(self.slot.get()),
             Bind::NotHeld => Read::NotHeld,
             Bind::Live(id) => reads.live_read(*id),
         }
@@ -225,7 +252,8 @@ impl Bound {
 }
 
 /// **One pool at one moment**, as published: what a reader pins
-/// ([`crate::IndexPin`]). It never changes; the writer publishes another.
+/// ([`crate::IndexPin`]). It never changes but for the slots of what it
+/// holds ([`At`]); the writer publishes another.
 pub(crate) struct PoolState {
     pub(crate) pool: Arc<dyn Pool>,
     pub(crate) key: Address,
@@ -242,10 +270,10 @@ pub(crate) struct PoolState {
     /// ([`PoolState::status`]).
     pub(crate) status: Status,
     /// The oldest slot of the accounts that move: those held by value.
-    pub(crate) state_slot: u64,
+    pub(crate) state_slot: At,
     /// The oldest slot of what it holds by value or proven absent, the
     /// pool's own account among them: what the gate compares.
-    pub(crate) oldest: u64,
+    pub(crate) oldest: At,
     /// What its status rests on beside its list, with their slots: what
     /// its open read, the account its module refused it for
     /// ([`crate::bound::rests`]). The gate reads them as its list's.
@@ -319,6 +347,30 @@ impl PoolState {
         }
     }
 
+    /// **Whether it trades on the account at `key`**, held by value, and
+    /// holds it as it is `now`.
+    pub(crate) fn trades_on(&self, key: &Address, now: &Account) -> bool {
+        matches!(self.status, Status::Trades | Status::Narrowed)
+            && self
+                .bound(key)
+                .is_some_and(|b| matches!(&b.bind, Bind::Own(held) if held == now))
+    }
+
+    /// **The account at `key` was written again at `slot` as the state
+    /// holds it**: the state is of that slot, and nothing else of it moves,
+    /// as if it were published again.
+    pub(crate) fn again(&self, key: &Address, slot: u64) {
+        let Some(bound) = self.bound(key).filter(|b| b.slot.get() < slot) else {
+            return;
+        };
+        bound.slot.set(slot);
+        let own = |b: &&Bound| matches!(b.bind, Bind::Own(_) | Bind::Absent);
+        if let Some(oldest) = self.bound.iter().filter(own).map(|b| b.slot.get()).min() {
+            self.oldest.set(oldest);
+            self.state_slot.set(oldest);
+        }
+    }
+
     /// What is said of it behind the gate: what it was published with
     /// where it neither trades nor is absent an account.
     pub(crate) fn status_gated(&self) -> &Status {
@@ -353,7 +405,10 @@ impl PoolState {
     /// `covered_since`.
     #[cold]
     fn before(&self, covered_since: u64) -> bool {
-        let mut oldest = self.rests.iter().fold(self.oldest, |o, (_, s)| o.min(*s));
+        let mut oldest = self
+            .rests
+            .iter()
+            .fold(self.oldest.get(), |o, (_, s)| o.min(*s));
         if self.lives {
             for bound in self.bound.iter() {
                 if let Bind::Live(id) = bound.bind {
@@ -393,7 +448,7 @@ impl PoolState {
     #[inline]
     pub(crate) fn touch(&self) -> u64 {
         self.stands.touch()
-            ^ self.state_slot
+            ^ self.state_slot.get()
             ^ u64::from(self.order)
             ^ u64::from(self.mints[0].0)
             ^ u64::from(self.key.as_array()[0])

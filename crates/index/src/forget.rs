@@ -70,7 +70,7 @@ use crate::cell::{life, place, LIVES};
 use crate::moment::Stands;
 use crate::narrow::{is_far, Lacks};
 use crate::publish::{status_of, STOPPED};
-use crate::state::{Bind, Bound, PoolState, Read, Reads};
+use crate::state::{At, Bind, Bound, PoolState, Read, Reads};
 
 /// **The most pools readers ask the writer to open again** between two
 /// boundaries; past them, a reader opens the pool on its own thread again
@@ -271,8 +271,8 @@ impl Index {
             venue: VenueIx(asleep.place as u16),
             mints: asleep.mints,
             status: Status::Missing(key),
-            state_slot: 0,
-            oldest: 0,
+            state_slot: At::new(0),
+            oldest: At::new(0),
             rests: bound::no_rests(),
             lives: false,
             depth: asleep.depth,
@@ -369,7 +369,7 @@ impl Index {
             }
             list.push(Bound {
                 key: *k,
-                slot: read.slot().unwrap_or(0),
+                slot: At::new(read.slot().unwrap_or(0)),
                 bind,
             });
         }
@@ -405,8 +405,8 @@ impl Index {
                 _ => asleep.mints,
             },
             status,
-            state_slot: state_slot.unwrap_or(0),
-            oldest,
+            state_slot: At::new(state_slot.unwrap_or(0)),
+            oldest: At::new(oldest),
             rests: bound::rests(store, &key, &mints, &keys, &opened, waits),
             lives,
             depth,

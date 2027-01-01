@@ -210,7 +210,7 @@ impl Index {
                 key: state.key,
                 venue: state.venue.0,
                 status: state.status().clone(),
-                state_slot: state.state_slot,
+                state_slot: state.state_slot.get(),
                 mints: state.mints.map(|m| self.mint_key(m)),
                 depth: state.depth,
                 quotes: quotes(&*state.pool, &quiet, &clock),

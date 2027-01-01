@@ -752,15 +752,15 @@ mod tests {
                                 let state = pin.state();
                                 assert_eq!(state.mints[0], hub);
                                 assert_eq!(state.mints[1], edge.other, "another pool");
-                                assert!(state.state_slot >= since);
-                                assert_eq!(state.depth[1], 1_000_000 + state.state_slot);
+                                assert!(state.state_slot.get() >= since);
+                                assert_eq!(state.depth[1], 1_000_000 + state.state_slot.get());
                                 let n = (state.depth[0] - 1_000_000) as usize;
                                 assert_eq!(state.key, pool_key(n));
                                 held.fetch_add(1, Ordering::Relaxed);
                             }
                             for pin in before.iter().flatten() {
                                 let state = pin.state();
-                                assert_eq!(state.depth[1], 1_000_000 + state.state_slot);
+                                assert_eq!(state.depth[1], 1_000_000 + state.state_slot.get());
                             }
                             before = pins;
                         }

@@ -35,7 +35,8 @@ and sends.
 - **The index** (`dad-index`). Each pool the router follows is
   republished, between two transactions, as one state of one moment that
   readers load without a lock, and the pools are joined into a graph of
-  mints. While the feed gives more than the writer takes, a pool is
+  mints. A balance a transaction names and did not move republishes
+  nothing. While the feed gives more than the writer takes, a pool is
   republished once for several transactions of a slot. A pool the router
   does not hold is noted in the directory of pools (`dad-cold`), on disk
   under `state.dir`, and read when a request needs it.

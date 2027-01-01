@@ -3,7 +3,7 @@
 //! A made-up chain of pools of the kit's three venues is written into one
 //! store as a feed would write it, at random: pools that come, are
 //! written again, change fee, stop, are refused, close and come back;
-//! vaults written whole or by a transaction's balances; mints written
+//! vaults written whole or by a transaction's balances, moved or not; mints written
 //! again, closed and back; arrays a walking pool reads; curves that do
 //! not name their coin; accounts nobody claims; holes and their repairs,
 //! slots the chain left and their writes read again. The index follows
@@ -694,12 +694,18 @@ fn transaction(
             7 => {
                 let (vault, mint) = spec.vaults()[draw.below(2)];
                 let program = world.mints.get(&mint).map_or(TOKEN_PROGRAM, |a| a.owner);
+                // Half of them of an account the transaction did not move.
+                let held = dad_token::account::balance(w.store(), &vault);
+                let amount = match held {
+                    Ok(held) if draw.odds(50) => held,
+                    _ => draw.next() % 1_000_000,
+                };
                 let b = BalanceWrite {
                     account: vault,
                     mint,
                     wallet: key,
                     token_program: program,
-                    amount: draw.next() % 1_000_000,
+                    amount,
                     before: None,
                     slot,
                     tx_index: tx,

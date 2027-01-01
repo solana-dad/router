@@ -53,7 +53,7 @@ use crate::moment::{Stands, Working};
 use crate::narrow::{is_far, Lacks};
 use crate::order;
 use crate::shared::Refreshed;
-use crate::state::{Bind, Bound, PoolState, Read, Reads};
+use crate::state::{At, Bind, Bound, PoolState, Read, Reads};
 
 /// The reason of a pool whose account's bytes say it does not trade.
 pub(crate) const STOPPED: &str = "the pool's account says it does not trade";
@@ -225,6 +225,7 @@ impl Graph {
         self.wakes = wakes;
         self.let_over_go(index);
         self.open_stale(index, moment.0);
+        self.settle_still(index);
         let mut dirty = std::mem::take(&mut self.dirty);
         dirty.sort_unstable_by_key(|(id, _)| *id);
         for &(id, since) in &dirty {
@@ -452,8 +453,8 @@ impl Graph {
                                 venue: last.venue,
                                 mints: last.mints,
                                 status: status_of(refusal),
-                                state_slot: last.state_slot,
-                                oldest: last.oldest,
+                                state_slot: last.state_slot.clone(),
+                                oldest: last.oldest.clone(),
                                 rests,
                                 lives: last.lives,
                                 depth: last.depth,
@@ -586,7 +587,7 @@ impl Graph {
             }
             list.push(Bound {
                 key: *k,
-                slot: read.slot().unwrap_or(0),
+                slot: At::new(read.slot().unwrap_or(0)),
                 bind,
             });
         }
@@ -648,8 +649,8 @@ impl Graph {
                 venue: VenueIx(place as u16),
                 mints: mint_ids,
                 status,
-                state_slot: state_slot.unwrap_or(0),
-                oldest,
+                state_slot: At::new(state_slot.unwrap_or(0)),
+                oldest: At::new(oldest),
                 rests: bound::rests(store, &key, &mints, &keys, opened, None),
                 lives: live_any,
                 depth,
@@ -1005,8 +1006,8 @@ mod tests {
     use std::sync::Arc;
 
     use dad_ingest::{
-        inbox, queue, run, AccountWrite, Event, Evicted, Follower, Freed, Pushed, Put, Sink,
-        SlotSeen, SlotStatus, Stop, TxSeen, Writer, QUEUE_BYTES,
+        inbox, queue, run, AccountWrite, BalanceWrite, Event, Evicted, Follower, Freed, Pushed,
+        Put, Sink, SlotSeen, SlotStatus, Stop, TxSeen, Writer, QUEUE_BYTES,
     };
     use dad_search::guard::Limits;
     use dad_search::market::{Edges, Market, Pinned, Status, VenueIx};
@@ -1721,6 +1722,65 @@ mod tests {
         assert_eq!(state_slot(&index, &spec.key), Some((Status::Trades, 300)));
         // Its mint is in its state, read live, with its own slot.
         assert!(reads(&index, &spec.key).contains(&(mint(1), Read::Present(1))));
+    }
+
+    /// **A balance that did not move publishes no pool again**: the state
+    /// published stays, of the balance's slot, as a new one would say. One
+    /// that moved publishes another.
+    ///
+    /// Red (every balance marks its readers): another state at slot 12.
+    #[test]
+    fn a_balance_that_did_not_move_publishes_no_state() {
+        let (store, index, _) = parts();
+        let mut w = store.writer().unwrap();
+        let mut f = index.follower().unwrap();
+        let mut chain = Chain::new();
+        let spec = VaultsSpec::new(pool_key(1), mint(1), mint(2), [1_000, 2_000]);
+        spec.put(&mut chain);
+        let s = spec.state;
+        let all = [spec.key, s.base_vault, s.quote_vault, mint(1), mint(2)];
+        feed(&mut w, &mut f, &chain, &all, 10);
+        let state = || index.pools.get(0).unwrap().load().unwrap();
+        let mut left = |vault: Address, mint: Address, amount: u64, slot: u64| {
+            let b = BalanceWrite {
+                account: vault,
+                mint,
+                wallet: spec.key,
+                token_program: TOKEN_PROGRAM,
+                amount,
+                before: None,
+                slot,
+                tx_index: 0,
+            };
+            w.put_balance(&b);
+            let tx = TxSeen {
+                signature: [slot as u8; 64],
+                slot,
+                index: 0,
+                ok: true,
+                keys: Vec::new(),
+                writable: Vec::new(),
+                signers: None,
+                instructions: Vec::new(),
+                balances: vec![b],
+            };
+            f.transaction(&mut w, &tx);
+            f.boundary(&mut w);
+        };
+        let first = state();
+        left(s.base_vault, mint(1), 1_000, 12);
+        assert!(Arc::ptr_eq(&first, &state()), "published again");
+        let slot_of = |k| {
+            reads(&index, &spec.key)
+                .iter()
+                .find(|r| r.0 == k)
+                .map(|r| r.1)
+        };
+        assert_eq!(slot_of(s.base_vault), Some(Read::Present(12)));
+        assert_eq!(slot_of(s.quote_vault), Some(Read::Present(10)));
+        left(s.base_vault, mint(1), 1_001, 13);
+        assert!(!Arc::ptr_eq(&first, &state()), "a balance moved");
+        assert_eq!(state().depth, [1_001, 2_000]);
     }
 
     /// **A state is of one moment, and a read outside it is true and

@@ -181,6 +181,10 @@ follow [semantic versioning](https://semver.org/).
   (`Attribution::PassedOn`, [the trades](docs/decode.md)). And a vault of
   another program that pays a pool's side of a swap is no longer read as the
   wallet that sold.
+- A balance that did not move republishes no pool. A transaction names the
+  balance of every token account it was handed, and most do not move: each
+  had every pool that holds the account opened and priced again, to say the
+  same. The pool's state now takes the balance's slot alone.
 
 ## 0.3.0 - 2026-12-27
 
