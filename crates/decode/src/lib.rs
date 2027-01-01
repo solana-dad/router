@@ -43,6 +43,7 @@
 pub mod attribution;
 pub mod balance;
 pub mod base64;
+mod batch;
 pub mod buf;
 pub mod decode;
 pub mod emptied;

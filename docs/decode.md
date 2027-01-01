@@ -84,7 +84,9 @@ their name's.
 3. **What moved.** System `Transfer`; SPL Token and Token-2022 `Transfer`,
    `TransferChecked`, `MintTo`, `MintToChecked`, `Burn`, `BurnChecked`; and
    Token-2022 `TransferCheckedWithFee`, each read as its program reads its
-   bytes. Each transfer says the call it was for: the nearest caller up the
+   bytes. A token program's `Batch` moves what the instructions it carries
+   move, each at the batch's place; one the program would refuse moves
+   nothing, and its call is `Layout`. Each transfer says the call it was for: the nearest caller up the
    tree that is not one of the chain's own programs (the rent the associated
    token account program moves under a venue's call is that call's). The
    owners of its sides are the balances': a token account's owner, and for

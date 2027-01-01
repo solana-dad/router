@@ -69,6 +69,7 @@
 
 use solana_address::Address;
 
+use crate::batch::{open, Op};
 use crate::transfer::{balance, lamports_owner, Opened};
 use crate::tx::{Call, CallAt, Tx};
 use crate::walk::{NATIVE_MINT, SYSTEM_PROGRAM, TOKEN_2022_PROGRAM, TOKEN_PROGRAM};
@@ -118,11 +119,6 @@ const INITIALIZE_ACCOUNT_3: u8 = 18;
 /// optional amount (a `u8` tag, 1 for some, and a `u64`); without one, the
 /// account's whole token balance.
 const UNWRAP_LAMPORTS: u8 = 45;
-/// p-token's `Batch`: the instructions it carries one after the other,
-/// each as a `u8` count of its accounts, a `u8` length of its data, then
-/// the data; its accounts are theirs in the same order. A batch inside a
-/// batch is refused.
-const BATCH: u8 = 255;
 
 /// **What emptied an account.**
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -184,15 +180,6 @@ fn tops_first<'c>(tx: &'c Tx<'c>) -> impl Iterator<Item = &'c Call<'c>> + 'c {
     top.chain(tx.calls.iter().filter(|c| c.inner.is_some()))
 }
 
-/// **A call as it ran**, with a token program's `Batch` opened into the
-/// instructions it carries: each at its batch's place, `sub` its place in
-/// the batch (0 for a call in none).
-#[derive(Clone, Copy)]
-struct Op<'c> {
-    call: Call<'c>,
-    sub: u16,
-}
-
 impl Op<'_> {
     /// Where it ran, in the order the calls ran.
     fn ran(&self) -> (CallAt, u16) {
@@ -208,44 +195,6 @@ impl Op<'_> {
             && c.accounts.first() == Some(&account)
             && c.accounts.get(1) == Some(&recipient)
     }
-}
-
-/// `call`, or the instructions it carries where it is a token program's
-/// `Batch`. A batch the program would refuse opens as far as it reads.
-fn open<'c>(tx: &Tx<'c>, call: &Call<'c>) -> impl Iterator<Item = Op<'c>> + 'c {
-    let call = *call;
-    let batch = tx
-        .key(call.program)
-        .is_some_and(|p| *p == TOKEN_PROGRAM || *p == TOKEN_2022_PROGRAM)
-        && call.data.first() == Some(&BATCH);
-    let (mut accounts, mut data) = (call.accounts, call.data.get(1..).unwrap_or_default());
-    let (mut sub, mut whole) = (0u16, !batch);
-    std::iter::from_fn(move || {
-        if whole {
-            whole = false;
-            return Some(Op { call, sub });
-        }
-        if !batch {
-            return None;
-        }
-        let [n, len, rest @ ..] = data else {
-            return None;
-        };
-        let (n, len) = (usize::from(*n), usize::from(*len));
-        if len == 0 || rest.len() < len || accounts.len() < n {
-            return None;
-        }
-        let op = Op {
-            call: Call {
-                accounts: &accounts[..n],
-                data: &rest[..len],
-                ..call
-            },
-            sub,
-        };
-        (accounts, data, sub) = (&accounts[n..], &rest[len..], sub.saturating_add(1));
-        Some(op)
-    })
 }
 
 /// **Every call `tx` ran**, in its order, a token program's `Batch` opened

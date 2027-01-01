@@ -12,8 +12,8 @@ use dad_decode::emptied::{
 use dad_decode::walk::{NATIVE_MINT, SYSTEM_PROGRAM, TOKEN_2022_PROGRAM, TOKEN_PROGRAM};
 use dad_decode::{
     Address, Agent, Attribution, CallAt, CallBuf, Cx, Decode, Decoded, Decoders, Direction,
-    Emptying, FeeList, Header, Heights, Identity, Kind, Leg, Needs, Part, PoolReserves, Records,
-    Role, Scratch, Side, Source, TokenBalance, TxBuf, Undecoded, Unread, EVENT_TAG,
+    Emptying, FeeList, Header, Heights, Identity, Kind, Leg, Move, Needs, Part, PoolReserves,
+    Records, Role, Scratch, Side, Source, TokenBalance, TxBuf, Undecoded, Unread, EVENT_TAG,
 };
 
 const fn made_up(n: u8) -> Address {
@@ -3225,6 +3225,56 @@ fn recorded(name: &str) -> TxBuf {
         .join(format!("{name}.dadtx"));
     let bytes = std::fs::read(&path).expect("a recorded transaction");
     TxBuf::named(name, &bytes).expect("a file named by its hash")
+}
+
+/// **A swap whose two sides one `Batch` moves is one leg**, on one recorded
+/// from mainnet. `5tuRXPE2…` (slot 485493014): the program called at 1/9
+/// moves the 429,515 USDC in and the 40,598,733 RENDER out by the two
+/// `Transfer`s of a single SPL Token `Batch`. Read by a build that prices
+/// in USDC, with no decoder.
+#[test]
+fn a_swap_settled_in_one_batch_is_one_leg() {
+    static QUOTES: [Address; 2] = [
+        NATIVE_MINT,
+        Address::from_str_const("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"),
+    ];
+    let a = Address::from_str_const;
+    let buf = recorded("8c4c47c5e055e7d578e3d080edc8c915cd5f8d80648c6859227d5a7f1a389163");
+    let view = buf.view();
+    let mut scratch = Scratch::default();
+    let decoders = Decoders::new([]).unwrap().with_quotes(&QUOTES);
+    let d = decoders.decode(&view.tx(), &mut scratch);
+    assert_eq!(d.malformed(), None);
+    let at = CallAt::inner(1, 9);
+    let moved: Vec<_> = d
+        .transfers()
+        .iter()
+        .filter(|t| t.by == Some(at))
+        .map(|t| (t.kind, t.mint, t.atoms))
+        .collect();
+    let usdc = QUOTES[1];
+    let render = a("rndrizKT3MK1iimdxRdWabcF7Zg7AR5T4nud4EkHBof");
+    assert_eq!(
+        moved,
+        [
+            (Move::Transfer, Some(usdc), 429_515),
+            (Move::Transfer, Some(render), 40_598_733),
+        ]
+    );
+    let legs: Vec<_> = d
+        .trade_legs()
+        .iter()
+        .filter(|l| l.leg.at == at)
+        .map(|l| {
+            let (i, o) = (&l.leg.input, &l.leg.output);
+            (l.source, l.leg.trader, i.mint, i.atoms, o.mint, o.atoms)
+        })
+        .collect();
+    let trader = a("3yZVBT1EJdoFJUShFmb1B6cJS1K7x5NpZjjEKGwa6NjL");
+    assert_eq!(
+        legs,
+        [(Source::Transfers, trader, usdc, 429_515, render, 40_598_733)]
+    );
 }
 
 /// **A sale's proceeds unwrapped straight into an empty wallet fund it**,

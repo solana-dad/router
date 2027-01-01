@@ -166,6 +166,14 @@ follow [semantic versioning](https://semver.org/).
   (`Router::save_snapshot`). A router started beside another from a copy of
   a fresh file has a short hole to repair. The signal ended the process
   until now ([the snapshot](docs/snapshot.md)).
+- `dad-decode` reads the moves inside a token program's `Batch` (p-token, tag
+  255). A swap that moved both sides in one batch read as no transfers, so
+  neither a decoder nor the reading from transfers gave its leg. Each
+  instruction it carries is now a `Transfer` of its own at the batch's call,
+  so a call may have more than one, and a token account opened or closed in a
+  batch is known by it. A batch the program would refuse is `Layout`, and
+  nothing of it is read. A decoder that opened batches itself has to stop, or
+  counts each move twice.
 
 ## 0.3.0 - 2026-12-27
 

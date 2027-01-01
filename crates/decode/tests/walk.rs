@@ -757,6 +757,125 @@ fn a_move_that_does_not_read_is_layout() {
     });
 }
 
+/// A token program's `Batch` of `ixs`: its accounts, each instruction's in
+/// turn, and its data, each one's account count, data length and data.
+fn batch(ixs: &[(&[u8], Vec<u8>)]) -> (Vec<u8>, Vec<u8>) {
+    let (mut accounts, mut data) = (Vec::new(), vec![255u8]);
+    for (a, d) in ixs {
+        accounts.extend_from_slice(a);
+        data.extend_from_slice(&[a.len() as u8, d.len() as u8]);
+        data.extend_from_slice(d);
+    }
+    (accounts, data)
+}
+
+/// **A `Batch` moves what the instructions it carries move**, each at the
+/// batch's place and for the call the batch was for: under a venue two
+/// levels down, and at the top level for the transaction's own. Plain and
+/// checked transfers are read side by side, an instruction that moves
+/// nothing is passed over, and an account opened in a batch is known by it.
+#[test]
+fn a_batch_moves_what_it_carries() {
+    let open = [&[18u8][..], made_up(OWNER).as_ref()].concat();
+    let (first, first_data) = batch(&[
+        (&[VAULT_B, OTHER_MINT], open),
+        (&[WALLET_TOKENS, VAULT_A, WALLET], token_transfer(4)),
+        (&[WALLET_TOKENS], vec![17]),
+        (&[VAULT_A, MINT, WALLET_TOKENS, OWNER], checked(12, 5, 6)),
+        (&[VAULT_B, WALLET_TOKENS, OWNER], token_transfer(6)),
+        (&[VAULT_B, WALLET, OWNER], vec![9]),
+    ]);
+    let (own, own_data) = batch(&[(&[WALLET_TOKENS, VAULT_A, WALLET], token_transfer(7))]);
+    let mut buf = tx(vec![
+        top(0, ROUTE),
+        call(CallAt::inner(0, 0), Some(2), VENUE_A, &[WALLET], &[1]),
+        call(CallAt::inner(0, 1), Some(3), TOKEN, &first, &first_data),
+        call(CallAt::top(1), Some(1), TOKEN, &own, &own_data),
+    ]);
+    buf.tokens = Some(vec![balance(VAULT_A, MINT, OWNER, Some(9), Some(15))]);
+    let mut lamports = vec![0u64; KEYS];
+    lamports[VAULT_B as usize] = 9;
+    buf.lamports = Some((lamports, vec![0; KEYS]));
+    read(&buf, |d| {
+        assert!(d.undecoded().is_empty());
+        let moves: Vec<_> = d
+            .transfers()
+            .iter()
+            .map(|t| (t.at, t.by, t.kind, t.atoms, t.source, t.destination))
+            .collect();
+        let (at, by) = (CallAt::inner(0, 1), Some(CallAt::inner(0, 0)));
+        let (wallet, a, b) = (Some(WALLET_TOKENS), Some(VAULT_A), Some(VAULT_B));
+        assert_eq!(
+            moves,
+            [
+                (at, by, Move::Transfer, 4, wallet, a),
+                (at, by, Move::TransferChecked, 5, a, wallet),
+                (at, by, Move::Transfer, 6, b, wallet),
+                (CallAt::top(1), None, Move::Transfer, 7, wallet, a),
+            ]
+        );
+        // The account the batch opened: no balance says its mint or owner.
+        assert_eq!(d.transfers()[2].mint, Some(made_up(OTHER_MINT)));
+        assert_eq!(d.transfers()[2].source_owner, Some(made_up(OWNER)));
+        let closed: Vec<_> = d.closed().iter().map(|c| (c.account, c.to)).collect();
+        assert_eq!(closed, [(VAULT_B, Some(WALLET))]);
+    });
+}
+
+/// **A `Batch` the program would refuse moves nothing**, and its call is
+/// `Layout` once: one that carries none, is cut short, wants more accounts
+/// than it has, carries an instruction that does not read or another batch.
+/// Accounts past those it wants are left alone, as the program leaves them.
+#[test]
+fn a_batch_that_does_not_read_moves_nothing() {
+    let one: (&[u8], Vec<u8>) = (&[WALLET_TOKENS, VAULT_A, WALLET], token_transfer(4));
+    let (accounts, data) = batch(std::slice::from_ref(&one));
+    let (two, two_data) = batch(&[one.clone(), one.clone()]);
+    let short = batch(&[one.clone(), (one.0, vec![3, 1, 2])]);
+    let nested = batch(&[one.clone(), (&accounts, data.clone())]);
+    let empty = batch(&[one.clone(), (&[], vec![])]);
+    let cut = two_data.len() - 1;
+    for (name, accounts, data) in [
+        ("carries none", &accounts[..], &[255u8][..]),
+        ("a header alone", &two, &[&data[..], &[3]].concat()),
+        ("cut short", &two, &two_data[..cut]),
+        ("too few accounts", &two[..5], &two_data),
+        ("a move that does not read", &short.0, &short.1),
+        ("a batch in a batch", &nested.0, &nested.1),
+        ("an instruction with no data", &empty.0, &empty.1),
+    ] {
+        let at = CallAt::inner(0, 0);
+        let buf = tx(vec![
+            top(0, VENUE_A),
+            call(at, Some(2), TOKEN, accounts, data),
+        ]);
+        read(&buf, |d| {
+            assert!(d.transfers().is_empty(), "{name}");
+            assert_eq!(d.undecoded(), [(at, Undecoded::Layout)], "{name}");
+        });
+    }
+    let buf = tx(vec![call(CallAt::top(0), Some(1), TOKEN, &two, &data)]);
+    read(&buf, |d| {
+        assert_eq!(d.transfers().len(), 1);
+        assert!(d.undecoded().is_empty());
+    });
+}
+
+/// **A failed transaction's `Batch` moved nothing.**
+#[test]
+fn a_failed_batch_moved_nothing() {
+    let (accounts, data) = batch(&[(&[WALLET_TOKENS, VAULT_A, WALLET], token_transfer(4))]);
+    let mut buf = tx(vec![
+        top(0, VENUE_A),
+        call(CallAt::inner(0, 0), Some(2), TOKEN, &accounts, &data),
+    ]);
+    buf.ok = false;
+    read(&buf, |d| {
+        assert!(d.transfers().is_empty());
+        assert!(d.undecoded().is_empty());
+    });
+}
+
 /// **A failed transaction moved nothing but its fee.**
 #[test]
 fn a_failed_transaction_moved_nothing_but_its_fee() {
