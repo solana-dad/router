@@ -97,7 +97,9 @@ pub enum Attribution {
     Agent,
     /// The one owner the named trader handed what it bought to, or that
     /// handed it what it sold, keeping none: the trader was an account
-    /// between the wallet and the venue.
+    /// between the wallet and the venue. Or the one signer it traded for
+    /// less a cut: that paid most of what its route sold, and got most of
+    /// what it bought.
     PassedOn,
 }
 
@@ -518,6 +520,42 @@ fn on_cycle(
     (0..n).any(|q| seen[q] && leg(q).output.mint == from)
 }
 
+/// **Where the route `group`, which ends in `to`, is cut in two by
+/// `mint`**: how many of its legs come before it. They are put first, those
+/// from it after, each in their order, as two branches may have run one
+/// after the other. `None` where not all of the route passes `mint`: a
+/// route that splits has branches that pass a quote the others do not, and
+/// a sale for it or a buy with it would be of one branch.
+fn cut(
+    legs: &[TradeLeg],
+    group: &mut [u32],
+    to: &Address,
+    mint: &Address,
+    seen: &mut Vec<bool>,
+) -> Option<usize> {
+    // The legs that spend `mint`, or what such a leg paid out.
+    seen.clear();
+    for p in 0..group.len() {
+        let leg = |k: usize| &legs[group[k] as usize].leg;
+        let input = leg(p).input.mint;
+        let paid = |after: bool| (0..p).any(|q| seen[q] == after && leg(q).output.mint == input);
+        let after = input == *mint || paid(true);
+        // Of both: a branch that missed `mint` is in it.
+        if (after && input != *mint && paid(false)) || (!after && leg(p).output.mint == *to) {
+            return None;
+        }
+        seen.push(after);
+    }
+    let mut before = 0;
+    for p in 0..group.len() {
+        if !seen[p] {
+            group[before..=p].rotate_right(1);
+            before += 1;
+        }
+    }
+    (before < group.len()).then_some(before)
+}
+
 /// The rank of `mint` among the quotes: lower is more a quote.
 fn rank(x: &In<'_>, mint: &Address) -> Option<usize> {
     x.decoders.quotes().iter().position(|q| q == mint)
@@ -537,31 +575,27 @@ fn of_wallet(x: &In<'_>, t: &mut Trades, wallet: Address, whole: Part) {
     }
     let n = t.group.len();
     if rank(x, &from).is_none() && rank(x, &to).is_none() {
-        // Between two tokens: through a quote, a sale then a buy.
-        let through = t
-            .group
+        // Between two tokens: through a quote all of it passes, a sale then
+        // a buy.
+        let mut seen = std::mem::take(&mut t.seen);
+        let through = x
+            .decoders
+            .quotes()
             .iter()
-            .flat_map(|&i| [leg(i).input.mint, leg(i).output.mint])
-            .filter(|m| *m != from && *m != to)
-            .filter_map(|m| rank(x, &m).map(|r| (r, m)))
-            .min()
-            .map(|(_, m)| m);
-        if let Some(quote) = through {
-            let split = t.group.iter().position(|&i| leg(i).input.mint == quote);
-            let sold = |s: usize| t.group[..s].iter().any(|&i| leg(i).output.mint == quote);
-            if let Some(s) = split.filter(|&s| sold(s)) {
-                push(x, t, wallet, Part::Buy, Direction::Buy, (to, quote), (s, n));
-                push(
-                    x,
-                    t,
-                    wallet,
-                    Part::Sale,
-                    Direction::Sell,
-                    (from, quote),
-                    (0, s),
-                );
-                return;
-            }
+            .find_map(|q| Some((cut(&t.legs, &mut t.group, &to, q, &mut seen)?, *q)));
+        t.seen = seen;
+        if let Some((s, quote)) = through {
+            push(x, t, wallet, Part::Buy, Direction::Buy, (to, quote), (s, n));
+            push(
+                x,
+                t,
+                wallet,
+                Part::Sale,
+                Direction::Sell,
+                (from, quote),
+                (0, s),
+            );
+            return;
         }
         // As the venues price their pools: a buy of what it ended in where
         // a leg that paid it out says its pool prices it and no leg says
