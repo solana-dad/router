@@ -24,8 +24,8 @@ it would replace stays until it is whole).
 (`Router::save_snapshot` in a program that embeds the router). The log's
 `signal` line says `asked`, `no_state_dir` or `not_started`, and
 `dad_router_snapshot_saves_total` goes up when the save is done. It is for a
-second router started beside the first from a copy of its file: a hole of
-600 slots at most is repaired by its blocks, and an older file has
+second router started beside the first from a copy of its file: a start's
+hole of 1,500 slots at most is repaired by its blocks, and an older file has
 everything read again. A build before this one ends on that signal: ask
 only a router that has it.
 

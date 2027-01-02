@@ -6,6 +6,11 @@ follow [semantic versioning](https://semver.org/).
 
 ## Unreleased
 
+- A start from a snapshot is repaired by its blocks up to 1,500 slots
+  (`dad_ingest::repair::START_SLOTS`), and not 600 as a detach is. The save,
+  its copy, the load and the index all go by before the feed's first slot:
+  where they took over two minutes, everything held was read again. Where
+  the blocks cost more than that, it still is.
 - A short hole in the feed while everything held is being read again no
   longer starts the reading over. What was read stays read: the hole's
   blocks are read beside the rest, the accounts they name are read first,
