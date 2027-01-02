@@ -6,6 +6,14 @@ follow [semantic versioning](https://semver.org/).
 
 ## Unreleased
 
+- A short hole in the feed while everything held is being read again no
+  longer starts the reading over. What was read stays read: the hole's
+  blocks are read beside the rest, the accounts they name are read first,
+  and the pools already read are quoted again once those are, while the
+  rest is still read. Where the blocks cannot be had (no `getBlock`, more
+  than 600 slots, a block refused three times) it starts over, as before.
+  `dad_store::Coverage` has a field more, `unread_below`, and
+  `dad_store::Writer` a method more, `repaired_past`.
 - `/ready` is not green while a quote of wrapped SOL for USDC would be refused
   for a repair. A repair that reads everything again left it red until half of
   the pools were served, and the pools between the two could be among the last:

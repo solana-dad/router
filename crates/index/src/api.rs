@@ -303,6 +303,7 @@ impl Index {
                 moved: Default::default(),
                 covered_since: AtomicU64::new(0),
                 reread_done_to: AtomicU64::new(0),
+                unread_below: AtomicU64::new(0),
                 dead: Cell::default(),
                 any_dead: AtomicBool::new(false),
                 raised: AtomicU64::new(0),

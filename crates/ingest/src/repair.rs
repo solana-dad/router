@@ -20,7 +20,13 @@
 //!   another hole that has more slots than that wait, and the repair reads
 //!   again instead. **By reading again** ([`How::Reread`]) what the
 //!   store holds below the hole's end, freshest first by [`BANDS`] of
-//!   slots, each a walk of the store a shard at a time.
+//!   slots, each a walk of the store a shard at a time. **Another hole
+//!   while it reads**, where its blocks may be read, adds to what is
+//!   missing and undoes nothing: the walk goes on to the end it set out
+//!   for, the later hole's blocks are read beside it, and the keys they
+//!   name are read first. Once they are, only what the walk has left is
+//!   unverified ([`dad_store::Writer::repaired_past`]). Any other hole has
+//!   the walk begin again, to the new end.
 //!
 //! An account read below the hole's end does not close it: it is asked
 //! again. Nor does one written in a hole and held since, read at a slot
@@ -348,6 +354,11 @@ struct Hole {
     tries: BTreeMap<u64, u32>,
     /// The band and the shard to walk next; `None` once walked.
     walk: Option<(usize, u32)>,
+    /// The end the walk set out for: what is held from it on is not walked.
+    walk_to: u64,
+    /// While the blocks of a hole later than the walk are read: the keys
+    /// they named not read at or past the end yet.
+    late: Option<BTreeSet<Address>>,
     keys: VecDeque<Address>,
     queued: BTreeSet<Address>,
 }
@@ -356,6 +367,32 @@ impl Hole {
     fn queue(&mut self, key: Address) {
         if self.queued.insert(key) {
             self.keys.push_back(key);
+        }
+    }
+
+    /// A key a hole's block named, or put below the end: read before what
+    /// was walked.
+    fn queue_first(&mut self, key: Address) {
+        if let Some(late) = self.late.as_mut() {
+            late.insert(key);
+        }
+        if self.queued.insert(key) {
+            self.keys.push_front(key);
+        }
+    }
+
+    /// The store holds `key` at or past the end, or no more.
+    fn is_read(&mut self, key: &Address) {
+        if let Some(late) = self.late.as_mut() {
+            late.remove(key);
+        }
+    }
+
+    /// Whether the block of `slot` is the repair's to read.
+    fn reads_block(&self, slot: u64) -> bool {
+        match self.how {
+            How::Blocks => true,
+            How::Reread => self.late.is_some() && slot >= self.walk_to,
         }
     }
 }
@@ -422,7 +459,11 @@ impl Plan {
                 (g.resume.saturating_sub(g.last)).saturating_add(wait as u64)
             }
         };
-        let mut blocks = self.blocks && !reread && low != 0 && lacks <= BLOCK_SLOTS;
+        // A hole later than a walk under way needs no more than its own
+        // start known.
+        let walks = self.hole.as_ref().is_some_and(|h| h.how == How::Reread);
+        let known = if walks { g.last } else { low };
+        let mut blocks = self.blocks && !reread && known != 0 && lacks <= BLOCK_SLOTS;
         // A start from a snapshot: what it holds above the slot it resumes
         // from may be of a fork the chain left since, which no block names,
         // and is read again beside the blocks; where everything costs less
@@ -455,6 +496,8 @@ impl Plan {
                     },
                     tries: BTreeMap::new(),
                     walk: (!blocks).then_some((0, 0)),
+                    walk_to: end,
+                    late: None,
                     keys: VecDeque::new(),
                     queued: BTreeSet::new(),
                 };
@@ -473,8 +516,15 @@ impl Plan {
                         self.report.blocks_given_up += 1;
                         Plan::reread(hole);
                     }
+                    // What was read stays read: the blocks name what the
+                    // later hole wrote of it.
+                    (How::Reread, true) => {
+                        let from = hole.walk_to;
+                        hole.slots.extend(g.slots().filter(|s| *s >= from));
+                        hole.late.get_or_insert_default();
+                    }
                     // What was walked is walked again, to the new end.
-                    (How::Reread, _) => Plan::reread(hole),
+                    (How::Reread, false) => Plan::reread(hole),
                 }
             }
         }
@@ -485,6 +535,8 @@ impl Plan {
         hole.how = How::Reread;
         hole.slots.clear();
         hole.walk = Some((0, 0));
+        hole.walk_to = hole.end;
+        hole.late = None;
     }
 
     /// **A slot left at the tip is alive again**: its reads are dropped.
@@ -525,7 +577,7 @@ impl Plan {
     pub fn put_below(&mut self, key: Address, slot: u64) {
         if let Some(hole) = self.hole.as_mut() {
             if slot < hole.end {
-                hole.queue(key);
+                hole.queue_first(key);
             }
         }
     }
@@ -616,7 +668,7 @@ impl Plan {
     fn next_hole(&mut self, store: &Store, head: u64, confirmed: u64) -> Option<Wanted> {
         let hole = self.hole.as_mut()?;
         let settled = confirmed >= hole.end || head >= hole.end.saturating_add(SETTLED);
-        if hole.how == How::Blocks && settled {
+        if settled {
             if let Some(slot) = hole.slots.pop_first() {
                 return Some(Wanted::Block(slot));
             }
@@ -631,16 +683,18 @@ impl Plan {
                 if let Got::Present(_, held, _) | Got::Absent(held) = store.get(&key) {
                     if held < hole.end {
                         keys.push(key);
+                        continue;
                     }
                 }
+                hole.is_read(&key);
             }
             match hole.walk {
                 Some((band, shard)) if keys.len() < KEYS && hole.keys.is_empty() => {
                     let high = match band {
-                        0 => hole.end,
-                        _ => hole.end.saturating_sub(BANDS[band - 1]),
+                        0 => hole.walk_to,
+                        _ => hole.walk_to.saturating_sub(BANDS[band - 1]),
                     };
-                    let low = hole.end.saturating_sub(BANDS[band]);
+                    let low = hole.walk_to.saturating_sub(BANDS[band]);
                     let mut found = Vec::new();
                     hole.walk = match store.held_in(shard, low..high, &mut found) {
                         Some(next) => Some((band, next)),
@@ -669,6 +723,15 @@ impl Plan {
             for slot in done {
                 self.dead.remove(&slot);
                 w.alive(slot);
+            }
+        }
+        let block = |sent: &Sent| matches!(sent.wanted, Wanted::Block(_));
+        let blocks_out = self.sent.values().any(block);
+        if let Some(hole) = self.hole.as_mut() {
+            let late = hole.late.as_ref().is_some_and(BTreeSet::is_empty);
+            if late && hole.slots.is_empty() && !blocks_out {
+                hole.late = None;
+                w.repaired_past(hole.walk_to);
             }
         }
         let hole_done = self
@@ -751,7 +814,7 @@ impl Plan {
                     for key in keys {
                         if let Got::Present(_, held, _) | Got::Absent(held) = store.get(&key) {
                             if held < hole.end {
-                                hole.queue(key);
+                                hole.queue_first(key);
                             }
                         }
                     }
@@ -772,6 +835,7 @@ impl Plan {
         if read.slot >= hole.end {
             self.report.reads += 1;
             self.progress_at = Some(Instant::now());
+            hole.is_read(&read.key);
             return;
         }
         // Below the hole's end: no answer, unless the feed wrote it since.
@@ -779,8 +843,10 @@ impl Plan {
             if held < hole.end {
                 self.report.reads_below += 1;
                 hole.queue(read.key);
+                return;
             }
         }
+        hole.is_read(&read.key);
     }
 
     fn requeue(&mut self, repair: Repair, slot: u64, keys: Vec<Address>) {
@@ -812,7 +878,7 @@ impl Plan {
                 let Some(hole) = self.hole.as_mut() else {
                     return;
                 };
-                if hole.how != How::Blocks {
+                if !hole.reads_block(slot) {
                     return;
                 }
                 let tries = hole.tries.entry(slot).or_insert(0);
@@ -1116,6 +1182,129 @@ mod tests {
         hole(&mut plan, 2_000, 300);
         assert_eq!(plan.hole.as_ref().unwrap().how, How::Reread);
         assert_eq!(plan.report.blocks_given_up, 1);
+    }
+
+    /// **A short hole while everything is read again adds its blocks and
+    /// undoes nothing**: of 2,000 accounts at slot 10, 800 are read again
+    /// when a hole of 5 slots comes. Its blocks name one of those read and
+    /// one not: both are read first, and what is held from the first hole's
+    /// end on is verified while the rest is still read. No account but those
+    /// two is read twice. Red: the 800 read again, nothing verified before
+    /// the last.
+    ///
+    /// Where the node does not give a block of it, everything is read again
+    /// to the new end.
+    #[test]
+    fn a_short_hole_while_everything_is_read_again_keeps_what_was_read() {
+        for lost in [false, true] {
+            let (ledger, _) = Ledger::new(None, &PARTS).unwrap();
+            let store = Store::new(Arc::new(ledger), &[OWNER], 4);
+            let mut w = store.writer().unwrap();
+            let put = |w: &mut Writer<'_>, key: Address, slot: u64| {
+                let write = AccountWrite {
+                    key,
+                    owner: OWNER,
+                    lamports: 1,
+                    data: vec![1; 8].into(),
+                    slot,
+                    order: WriteOrder::UNKNOWN,
+                    cause: None,
+                };
+                assert!(w.put(write, Some(Role::Other), Origin::Feed).changed());
+            };
+            for n in 0..2_000 {
+                put(&mut w, numbered(n), 10);
+            }
+            let (inbox, _) = inbox();
+            let repairs = inbox.repairs();
+            let mut plan = Plan::new(inbox.desk.clone(), true);
+            let gap = |last, resume| Gap {
+                last,
+                resume,
+                cause: GapCause::Detached,
+            };
+            w.gap(&gap(20, 1_000));
+            plan.hole(&gap(20, 1_000), w.store(), false);
+            let mut times: BTreeMap<Address, u32> = BTreeMap::new();
+            let mut written: Vec<Address> = Vec::new();
+            let mut blocks: BTreeSet<u64> = BTreeSet::new();
+            let mut lifted_at = None;
+            for look in 0..1_000 {
+                if look == 1 {
+                    assert_eq!(times.len(), IN_FLIGHT * KEYS);
+                    let read = *times.keys().next().unwrap();
+                    let not = (0..2_000).map(numbered).find(|k| !times.contains_key(k));
+                    written = vec![read, not.unwrap()];
+                    w.gap(&gap(1_020, 1_025));
+                    plan.hole(&gap(1_020, 1_025), w.store(), false);
+                    assert!(w.store().unverified(1_010));
+                }
+                plan.refill(&mut w, 1_100);
+                if plan.hole.is_none() {
+                    break;
+                }
+                if look > 0 && lifted_at.is_none() && !w.store().unverified(1_010) {
+                    assert!(w.store().unverified(999), "the walk is not done");
+                    assert!(written
+                        .iter()
+                        .all(|k| matches!(w.store().get(k), Got::Present(_, 1_050, _))));
+                    lifted_at = Some(times.values().sum::<u32>());
+                }
+                // Before the second hole, reads of a slot before it.
+                let slot = if look == 0 { 1_010 } else { 1_050 };
+                while let Some(job) = repairs.try_next() {
+                    match job.asked() {
+                        Asked::Block(n) if lost && n == 1_022 => {
+                            job.failed(ReadError::Timeout);
+                        }
+                        Asked::Block(n) => {
+                            blocks.insert(n);
+                            let keys = if n == 1_022 {
+                                written.clone()
+                            } else {
+                                Vec::new()
+                            };
+                            job.block(Some(keys));
+                        }
+                        Asked::Accounts(keys) => {
+                            let keys = keys.to_vec();
+                            let mut reads = Vec::new();
+                            for key in keys {
+                                *times.entry(key).or_default() += 1;
+                                put(&mut w, key, slot);
+                                reads.push(Read {
+                                    key,
+                                    slot,
+                                    account: None,
+                                });
+                            }
+                            job.read(reads);
+                        }
+                    }
+                }
+                while let Ok(Ask::Answer(answer)) = inbox.shared.take() {
+                    let (job, answered) = answer.parts();
+                    plan.answered(job, answered, w.store());
+                }
+            }
+            assert!(plan.hole.is_none() && !w.store().coverage().repairing());
+            assert_eq!(times.len(), 2_000, "every account is read");
+            assert_eq!(plan.report.repaired_by_reread, 1);
+            let twice = times.values().filter(|n| **n > 1).count();
+            if lost {
+                assert_eq!(plan.report.blocks_given_up, 1);
+                assert!(twice >= IN_FLIGHT * KEYS, "{twice} read to the new end");
+                assert_eq!(lifted_at, None);
+            } else {
+                assert_eq!(blocks, (1_021..=1_025).collect());
+                assert_eq!(plan.report.blocks_given_up, 0);
+                // The one not read yet is read twice at most: the walk may
+                // reach it while its read is out.
+                assert_eq!(times[&written[0]], 2);
+                assert!(times.iter().all(|(k, n)| *n == 1 || written.contains(k)));
+                assert!(lifted_at.is_some_and(|n| n < 2_000), "{lifted_at:?}");
+            }
+        }
     }
 
     fn numbered(n: u32) -> Address {

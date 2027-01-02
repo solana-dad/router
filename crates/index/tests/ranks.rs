@@ -419,6 +419,56 @@ fn a_pool_behind_the_gate_is_in_no_rank() {
     }
 }
 
+/// **A hole repaired within a longer repair gives back the pools read past
+/// the first hole's end**: those written since trade and are ranked again,
+/// though none was published again; the one written before it stays behind
+/// the gate until the whole repair is done. Red: every pool behind the gate
+/// until then.
+#[test]
+fn a_hole_repaired_within_a_repair_gives_back_the_pools_already_read() {
+    let (store, index, _) = parts(16 << 20);
+    let (mut w, mut f) = (store.writer().unwrap(), index.follower().unwrap());
+    let mut chain = Chain::new();
+    let (a, b) = (address("ranked mint a"), address("ranked mint b"));
+    let gated = VaultsSpec::new(
+        address("ranked behind the gate"),
+        a,
+        b,
+        [100_000_000_000_000_000, 200_000_000_000_000_000],
+    )
+    .fee(0);
+    gated.put(&mut chain);
+    let (specs, [ia, ib]) = fill(&mut w, &mut f, &index, &mut chain, 30, 10);
+    feed(&mut w, &mut f, &chain, &accounts(&gated), 10);
+    let hole = |last, resume| Gap {
+        last,
+        resume,
+        cause: GapCause::Detached,
+    };
+    w.gap(&hole(10, 20));
+    let keys: Vec<Address> = specs.iter().flat_map(accounts).collect();
+    feed(&mut w, &mut f, &chain, &keys, 30);
+    let at = id_of(&index, ia, ib, &gated.key).unwrap();
+    let other = id_of(&index, ia, ib, &specs[0].key).unwrap();
+    let status = |at| Status::clone(index.pool(at).unwrap().held().status);
+    w.gap(&hole(30, 40));
+    f.boundary(&mut w);
+    assert_eq!([status(at), status(other)], [Status::Gated, Status::Gated]);
+    let mut ranker = ranker(&index);
+    ranker.pass(Instant::now());
+    assert!(top(&index, ia, ib, ia, 0).is_empty());
+    // The second hole's blocks read, the first's reread still on.
+    w.repaired_past(20);
+    f.boundary(&mut w);
+    assert_eq!([status(at), status(other)], [Status::Gated, Status::Trades]);
+    assert_eq!(ranker.pass(Instant::now()), 1, "ranked again");
+    let rank = top(&index, ia, ib, ia, 0);
+    assert!(!rank.is_empty() && !rank.contains(&at), "{rank:?}");
+    w.repaired(40);
+    f.boundary(&mut w);
+    assert_eq!(status(at), Status::Trades);
+}
+
 /// **A pair ranked while a pool was behind the gate is ranked again when
 /// the gate lifts**, though no pool of it was published again: a repair
 /// done (a restart's, by its blocks) lifts the gate on every pool at once.
