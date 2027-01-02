@@ -84,6 +84,8 @@ dad-assembler   -> dad-venue, dad-token, dad-tx, dad-wire, dad-search, dad-num
 
 # Layer 2.
 dad-ingest      -> dad-store, dad-source, dad-budget, dad-token
+# What an endpoint refuses, and the repair it leads to, in one proof.
+dad-ingest dev  -> dad-source-jsonrpc
 dad-selfcheck   -> dad-source, dad-venue, dad-budget
 # A fill is read from a transaction by a module's decoder.
 dad-selfcheck   -> dad-decode

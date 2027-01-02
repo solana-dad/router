@@ -97,7 +97,7 @@ reads and the snapshot, whatever the feed's kind.
 | `dad_router_feed_slot_age_ms` | gauge | Milliseconds since the feed last pushed a slot; -1: none since the start. Over 60 s readiness is red `feed_silent`. |
 | `dad_router_gaps_total{cause}` | counter | Holes in what the feed gave, by cause: `started`, `detached`, `announced`, `parent_missing`, `overflow`. |
 | `dad_router_repairs_total{how}` | counter | Repairs of holes done, `blocks` (by the keys their blocks wrote) or `reread` (by reading again what is held). |
-| `dad_router_repair_blocks_given_up_total` | counter | Repairs by blocks that read again instead: a block the node failed to give three times, or a second hole that made the whole too long. |
+| `dad_router_repair_blocks_given_up_total` | counter | Repairs by blocks that read again instead: a block the node failed to give three times (where it refuses one for its size, its transactions too), or a second hole that made the whole too long. |
 | `dad_router_repair_blocks_read_total` | counter | Blocks read for a repair. |
 | `dad_router_repair_start_above_total` | counter | Accounts a start from a snapshot held above the slot it resumes from, read again beside the start hole's blocks. |
 | `dad_router_repair_start_reread_total` | counter | Starts from a snapshot whose hole was read again whole: its blocks (one weighing 16 calls) cost more than reading everything the store held. |

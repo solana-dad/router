@@ -26,3 +26,7 @@ dad-budget = { path = "../budget" }
 # A provider played from a recording, with faults: the feed and the reader
 # the proofs of holes and repairs run on.
 dad-source-replay = { path = "../source-replay" }
+# A JSON-RPC endpoint as the reader, where the proof is of what the
+# endpoint refuses, and the runtime its calls run on.
+dad-source-jsonrpc = { path = "../source-jsonrpc" }
+tokio = { version = "=1.54.1", default-features = false, features = ["rt", "net", "time", "io-util", "sync"] }

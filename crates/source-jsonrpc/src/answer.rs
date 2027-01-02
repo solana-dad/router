@@ -94,6 +94,45 @@ pub(crate) fn block(id: u64, slot: u64) -> Vec<u8> {
     )
 }
 
+/// `getBlock` of `slot` with its transactions' signatures alone, at
+/// `confirmed`: a hundredth of [`block`]'s answer.
+pub(crate) fn block_signatures(id: u64, slot: u64) -> Vec<u8> {
+    request(
+        id,
+        "getBlock",
+        &format!(
+            "[{slot},{{\"commitment\":\"confirmed\",\"transactionDetails\":\"signatures\",\
+             \"rewards\":false,\"maxSupportedTransactionVersion\":1}}]"
+        ),
+    )
+}
+
+/// The most signatures one `getSignatureStatuses` asks, by the nodes' rule.
+pub(crate) const STATUSES_A_CALL: usize = 256;
+
+/// `getSignatureStatuses` of `signatures`, those the node holds as recent.
+pub(crate) fn statuses(id: u64, signatures: &[String]) -> Vec<u8> {
+    request(
+        id,
+        "getSignatureStatuses",
+        &format!("[[\"{}\"]]", signatures.join("\",\"")),
+    )
+}
+
+/// `getTransaction` of `signature` at `confirmed`, parsed: the encoding
+/// that says of each account, those of its tables included, whether the
+/// transaction may write it, as [`block`]'s account list does.
+pub(crate) fn transaction(id: u64, signature: &str) -> Vec<u8> {
+    request(
+        id,
+        "getTransaction",
+        &format!(
+            "[\"{signature}\",{{\"commitment\":\"confirmed\",\"encoding\":\"jsonParsed\",\
+             \"maxSupportedTransactionVersion\":1}}]"
+        ),
+    )
+}
+
 /// `getBlock` of the first slot with no transaction and no reward: a few
 /// hundred bytes where the node serves blocks ([`crate::JsonRpc::open`]).
 pub(crate) fn block_probe(id: u64) -> Vec<u8> {
@@ -414,6 +453,64 @@ pub(crate) fn writes(b: Block<'_>) -> Result<Vec<Address>, String> {
         }
     }
     Ok(keys)
+}
+
+/// `getBlock`'s result with its transactions' signatures alone.
+#[derive(Deserialize)]
+pub(crate) struct Signatures {
+    pub(crate) signatures: Vec<String>,
+}
+
+/// `getSignatureStatuses`' result.
+#[derive(Deserialize)]
+pub(crate) struct Statuses {
+    value: Vec<Option<Status>>,
+}
+
+#[derive(Deserialize)]
+struct Status {
+    slot: u64,
+    err: Option<IgnoredAny>,
+}
+
+/// Of each signature asked, whether its transaction failed in `slot`.
+pub(crate) fn failed(s: Statuses, slot: u64) -> Vec<bool> {
+    (s.value.iter())
+        .map(|s| {
+            s.as_ref()
+                .is_some_and(|s| s.slot == slot && s.err.is_some())
+        })
+        .collect()
+}
+
+/// `getTransaction`'s result.
+#[derive(Deserialize)]
+pub(crate) struct Transaction<'a> {
+    slot: u64,
+    meta: Option<Meta>,
+    #[serde(borrow)]
+    transaction: TxMessage<'a>,
+}
+
+#[derive(Deserialize)]
+struct TxMessage<'a> {
+    #[serde(borrow)]
+    message: TxKeys<'a>,
+}
+
+/// The keys the transaction `t` of the block of `slot` wrote, as
+/// [`writes`] counts them; why not, where the node has it in another
+/// block.
+pub(crate) fn written(t: Transaction<'_>, slot: u64) -> Result<Vec<Address>, String> {
+    if t.slot != slot {
+        return Err(format!("a transaction of slot {slot} in slot {}", t.slot));
+    }
+    writes(Block {
+        transactions: vec![BlockTx {
+            meta: t.meta,
+            transaction: t.transaction.message,
+        }],
+    })
 }
 
 /// An account of `getProgramAccounts`' result: its address is read, the

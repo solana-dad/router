@@ -6,6 +6,15 @@ follow [semantic versioning](https://semver.org/).
 
 ## Unreleased
 
+- A block too large for one answer no longer has everything held read again.
+  Where the endpoint refuses `getBlock` for the size of its answer, asking
+  again cannot help: the repair of a hole asked three times, then read again
+  every account held, and quotes that need them were declined meanwhile. The
+  JSON-RPC reader now asks for the block's signatures and for each of its
+  transactions that did not fail, fewer at once where the endpoint says it is
+  limited. It spends at most a minute of `rpc.calls_per_second` so in ten;
+  past that the repair reads again, as before. No setting, type or metric
+  changes.
 - A coin is bought and sold as soon as its curve migrated, whatever config
   its platform names. The pool a Raydium LaunchLab curve moves to was looked
   for under three configs listed by hand; one under another was no

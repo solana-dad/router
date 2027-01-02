@@ -5,7 +5,7 @@
 //! |---|---|
 //! | accounts by address | `getMultipleAccounts`, [`KEYS_A_CALL`] (100) keys a call, `processed`, base64 |
 //! | the first bytes of accounts | the same with `dataSlice`, and each account's `space` |
-//! | keys a block wrote | `getBlock` at `confirmed`, if offered ([`Abilities::blocks`]) |
+//! | keys a block wrote | `getBlock` at `confirmed`, if offered ([`Abilities::blocks`]); where one answer cannot hold the block, its signatures, `getSignatureStatuses`, then `getTransaction` of each that did not fail |
 //! | a program's accounts by filter | `getProgramAccounts` returning addresses only, within [`SCAN_IN`] (30 s), if offered ([`Abilities::program_scan`]) |
 //! | latest blockhash, priority fees | `getLatestBlockhash` (`processed`), `getRecentPrioritizationFees` |
 //! | a mint's pools | `getMarket` if offered, as hints only |
@@ -45,6 +45,13 @@
 //!   keys, then one key at a time, so one bad account or one large one does
 //!   not fail its block. Endpoint-wide failures are never split, nor is any
 //!   other refusal.
+//! - A block one answer cannot hold (too large, or refused in words that
+//!   say so) would be refused again: its signatures are asked for, then
+//!   each of its transactions that did not fail, [`TRANSACTIONS_OUT`] (32)
+//!   at once, fewer where the endpoint says it is limited. What such blocks
+//!   take is bounded: [`BY_TRANSACTIONS`] (60 s) of the endpoint's
+//!   pace in each [`BY_TRANSACTIONS_EVERY`] (10 min). Past it the refusal
+//!   stands, and the caller does without the block.
 //! - On the background lane, a program's data account one answer cannot
 //!   hold (too large, or refused whole by the endpoint) is read alone in
 //!   parts of [`PART`] (256 KiB) with `dataSlice`, and kept only if its
@@ -76,10 +83,10 @@ mod http;
 mod join;
 mod market;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::num::NonZeroU32;
-use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -108,6 +115,16 @@ pub const PIECE: usize = 10;
 /// 1 MiB, an answer of 1.4 MB, was refused there, and no program was
 /// ever read.
 pub const PART: usize = 256 << 10;
+/// How many transactions of a block read by them are asked for at once:
+/// half of [`FLIGHTS_MOST`], the rest left to the other reads.
+pub const TRANSACTIONS_OUT: usize = 32;
+/// **What blocks read by their transactions take of the endpoint's pace at
+/// most**, in each [`BY_TRANSACTIONS_EVERY`]. A large block is one or two
+/// thousand calls: a few such blocks cost far less than reading again all
+/// that is held, a long hole of them costs more.
+pub const BY_TRANSACTIONS: Duration = Duration::from_secs(60);
+/// The time over which [`BY_TRANSACTIONS`] is counted.
+pub const BY_TRANSACTIONS_EVERY: Duration = Duration::from_secs(600);
 /// The most bytes an account holds, by the chain's rule.
 const ACCOUNT_MOST: usize = 10 << 20;
 /// The loader whose program data accounts are read in parts.
@@ -257,6 +274,10 @@ pub struct JsonRpc {
     programs: Mutex<HashMap<Address, Held>>,
     /// Whose turn it is to read each of them in parts.
     turns: Mutex<HashMap<Address, std::sync::Arc<tokio::sync::Mutex<()>>>>,
+    /// The calls [`BY_TRANSACTIONS`] holds at the endpoint's pace.
+    by_transactions_most: u64,
+    /// The transactions asked for so, and since when they are counted.
+    by_transactions: Mutex<(Instant, u64)>,
 }
 
 /// A program's data as it was read in parts: its header (the slot of its
@@ -325,8 +346,8 @@ impl Drop for Taken<'_> {
     }
 }
 
-fn lock(pacer: &Mutex<Pacer>) -> MutexGuard<'_, Pacer> {
-    pacer.lock().unwrap_or_else(PoisonError::into_inner)
+fn lock<T>(held: &Mutex<T>) -> MutexGuard<'_, T> {
+    held.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn held(programs: &Mutex<HashMap<Address, Held>>) -> MutexGuard<'_, HashMap<Address, Held>> {
@@ -445,6 +466,8 @@ impl JsonRpc {
             tallies: Tallies::default(),
             programs: Mutex::new(HashMap::new()),
             turns: Mutex::new(HashMap::new()),
+            by_transactions_most: u64::from(settings.per_second.get()) * BY_TRANSACTIONS.as_secs(),
+            by_transactions: Mutex::new((Instant::now(), 0)),
         })
     }
 
@@ -704,6 +727,157 @@ impl JsonRpc {
             Reply::Null => Err(ReadError::Failed("an answer with no result".to_string()).into()),
             Reply::Error { code, message } => Err(self.refused(code, &message).into()),
         }
+    }
+
+    /// What a `getBlock` of `slot` answered; `None`: the slot was skipped.
+    fn of_block<T>(&self, slot: u64, reply: Reply<T>) -> Result<Option<T>, Missed> {
+        match reply {
+            Reply::Result(b) => Ok(Some(b)),
+            Reply::Error { code, .. } if answer::SLOT_SKIPPED.contains(&code) => Ok(None),
+            Reply::Null => Err(ReadError::Transient(format!("no block of slot {slot} yet")).into()),
+            Reply::Error { code, message } if code == answer::BLOCK_NOT_AVAILABLE => Err(
+                ReadError::Transient(format!("no block of slot {slot} yet: {}", clip(&message)))
+                    .into(),
+            ),
+            Reply::Error { code, message }
+                if answer::says_too_large(&message)
+                    && !self.abilities.retry_codes.contains(&code) =>
+            {
+                Err(Missed::Smaller(format!(
+                    "the endpoint's error {code} on the block of slot {slot}: {}",
+                    clip(&message)
+                )))
+            }
+            Reply::Error { code, message } => Err(self.refused(code, &message).into()),
+        }
+    }
+
+    /// **The keys the block of `slot` wrote, by its transactions**, where
+    /// one answer could not hold it, for the reason `why`: its signatures,
+    /// then each transaction that did not fail. Any that cannot be read
+    /// fails the block: what it wrote would be missed. Where they would pass
+    /// [`BY_TRANSACTIONS`], `why` stands.
+    async fn writes_by_transactions(
+        &self,
+        slot: u64,
+        why: String,
+    ) -> Result<Option<Vec<Address>>, Missed> {
+        let signatures = self
+            .call(
+                |id| answer::block_signatures(id, slot),
+                Lane::Background,
+                self.call_in,
+                |a, id| {
+                    let reply = self.reply::<answer::Signatures>(a, id)?;
+                    Ok(self.of_block(slot, reply)?.map(|b| b.signatures))
+                },
+            )
+            .await?;
+        let Some(signatures) = signatures else {
+            return Ok(None);
+        };
+        if !self.take_by_transactions(signatures.len() as u64) {
+            return Err(Missed::Smaller(why));
+        }
+        let signatures = self.not_failed(signatures, slot).await;
+        let next = AtomicUsize::new(0);
+        let out = AtomicUsize::new(TRANSACTIONS_OUT);
+        let readers = (0..TRANSACTIONS_OUT).map(|reader| -> Boxed<'_, _> {
+            let (signatures, next, out) = (&signatures, &next, &out);
+            Box::pin(async move {
+                let mut keys = Vec::new();
+                while reader < out.load(Ordering::Relaxed) {
+                    let Some(signature) = signatures.get(next.fetch_add(1, Ordering::Relaxed))
+                    else {
+                        break;
+                    };
+                    loop {
+                        match self.transaction_writes(signature, slot).await {
+                            Ok(wrote) => break keys.extend(wrote),
+                            // The endpoint takes fewer of these a second
+                            // than the pace: one reader fewer, the first
+                            // never, and the same again.
+                            Err(Missed::Read(ReadError::Limited { .. })) => {
+                                let _ =
+                                    out.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| {
+                                        (n > 1).then(|| n - 1)
+                                    });
+                            }
+                            Err(missed) => return Err(missed),
+                        }
+                    }
+                }
+                Ok::<_, Missed>(keys)
+            })
+        });
+        let reading = join::all(readers.collect());
+        let mut keys = tokio::time::timeout(BY_TRANSACTIONS, reading)
+            .await
+            .map_err(|_| ReadError::Timeout)??;
+        let mut seen = HashSet::new();
+        keys.retain(|key| seen.insert(*key));
+        Ok(Some(keys))
+    }
+
+    /// Those of `signatures` the endpoint does not say failed in `slot`:
+    /// all of them where it does not say.
+    async fn not_failed(&self, signatures: Vec<String>, slot: u64) -> Vec<String> {
+        let mut left = Vec::with_capacity(signatures.len());
+        for some in signatures.chunks(answer::STATUSES_A_CALL) {
+            let failed = self
+                .call(
+                    |id| answer::statuses(id, some),
+                    Lane::Background,
+                    self.call_in,
+                    |a, id| {
+                        let said: answer::Statuses = self.result(a, id)?;
+                        Ok(answer::failed(said, slot))
+                    },
+                )
+                .await
+                .unwrap_or_default();
+            let of = |n: usize| failed.get(n).copied().unwrap_or(false);
+            left.extend(
+                (some.iter().enumerate())
+                    .filter(|(n, _)| !of(*n))
+                    .map(|(_, s)| s.clone()),
+            );
+        }
+        left
+    }
+
+    /// The keys the transaction `signature` of the block of `slot` wrote.
+    async fn transaction_writes(&self, signature: &str, slot: u64) -> Result<Vec<Address>, Missed> {
+        self.call(
+            |id| answer::transaction(id, signature),
+            Lane::Background,
+            self.call_in,
+            |a, id| match self.reply::<answer::Transaction<'_>>(a, id)? {
+                Reply::Result(t) => {
+                    answer::written(t, slot).map_err(|why| ReadError::Failed(why).into())
+                }
+                Reply::Null => Err(ReadError::Transient(format!(
+                    "no transaction {signature} of slot {slot} yet"
+                ))
+                .into()),
+                Reply::Error { code, message } => Err(self.refused(code, &message).into()),
+            },
+        )
+        .await
+    }
+
+    /// Takes `calls` of what [`BY_TRANSACTIONS`] leaves, where it leaves as
+    /// many.
+    fn take_by_transactions(&self, calls: u64) -> bool {
+        let mut taken = lock(&self.by_transactions);
+        if taken.0.elapsed() >= BY_TRANSACTIONS_EVERY {
+            *taken = (Instant::now(), 0);
+        }
+        let fits = taken.1.saturating_add(calls) <= self.by_transactions_most;
+        if fits {
+            taken.1 += calls;
+        }
+        fits
     }
 
     /// The accounts of one block of keys. On the background lane, a block
@@ -1015,29 +1189,23 @@ impl Reader for JsonRpc {
             if !self.abilities.blocks {
                 return Err(ReadError::NotOffered);
             }
-            self.call(
-                |id| answer::block(id, slot),
-                Lane::Background,
-                self.call_in,
-                |a, id| match self.reply::<answer::Block<'_>>(a, id)? {
-                    Reply::Result(b) => answer::writes(b)
-                        .map(Some)
-                        .map_err(|why| ReadError::Failed(why).into()),
-                    Reply::Error { code, .. } if answer::SLOT_SKIPPED.contains(&code) => Ok(None),
-                    Reply::Null => {
-                        Err(ReadError::Transient(format!("no block of slot {slot} yet")).into())
-                    }
-                    Reply::Error { code, message } if code == answer::BLOCK_NOT_AVAILABLE => {
-                        Err(ReadError::Transient(format!(
-                            "no block of slot {slot} yet: {}",
-                            clip(&message)
-                        ))
-                        .into())
-                    }
-                    Reply::Error { code, message } => Err(self.refused(code, &message).into()),
-                },
-            )
-            .await
+            let whole = self
+                .call(
+                    |id| answer::block(id, slot),
+                    Lane::Background,
+                    self.call_in,
+                    |a, id| match self.of_block(slot, self.reply::<answer::Block<'_>>(a, id)?)? {
+                        Some(b) => answer::writes(b)
+                            .map(Some)
+                            .map_err(|why| ReadError::Failed(why).into()),
+                        None => Ok(None),
+                    },
+                )
+                .await;
+            match whole {
+                Err(Missed::Smaller(why)) => self.writes_by_transactions(slot, why).await,
+                whole => whole,
+            }
             .map_err(Missed::told)
         })
     }
@@ -1626,6 +1794,171 @@ mod tests {
             ),
             (1, 0, -32056)
         );
+    }
+
+    /// A node that refuses every block for the size of its answer, gives
+    /// `signatures` of it, and of each transaction what `transaction` says
+    /// of its signature, nothing for a limited answer; the calls it took.
+    fn large_block_node(
+        signatures: usize,
+        transaction: fn(&str) -> String,
+    ) -> (
+        std::net::SocketAddr,
+        std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    ) {
+        use std::io::{Read as _, Write as _};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+        let at = listener.local_addr().expect("its address");
+        let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counted = calls.clone();
+        std::thread::spawn(move || {
+            for mut stream in listener.incoming().flatten() {
+                let calls = calls.clone();
+                std::thread::spawn(move || {
+                    let mut got = String::new();
+                    let mut buf = [0u8; 4096];
+                    while let Ok(n @ 1..) = stream.read(&mut buf) {
+                        got.push_str(&String::from_utf8_lossy(&buf[..n]));
+                        let Some((_, body)) =
+                            got.split_once("\r\n\r\n").filter(|(_, b)| b.ends_with('}'))
+                        else {
+                            continue;
+                        };
+                        calls.fetch_add(1, Ordering::SeqCst);
+                        let after = |mark: &str| body.split(mark).nth(1).unwrap_or("").to_string();
+                        let id = after("\"id\":");
+                        let id = id.split(',').next().unwrap_or("0");
+                        let said = if body.contains("getSignatureStatuses") {
+                            // The transaction 5 failed here, 6 in another
+                            // slot; of the others nothing is known.
+                            "\"result\":{\"value\":[null,null,null,null,null,{\"slot\":7,\"err\":{}},{\"slot\":8,\"err\":{}}]}".to_string()
+                        } else if body.contains("getTransaction") {
+                            transaction(after("[\"").split('"').next().unwrap_or(""))
+                        } else if body.contains("\"signatures\"") {
+                            let all: Vec<String> =
+                                (0..signatures).map(|n| format!("\"{n}\"")).collect();
+                            format!("\"result\":{{\"signatures\":[{}]}}", all.join(","))
+                        } else {
+                            "\"error\":{\"code\":-32054,\"message\":\"response exceeds this endpoint's size cap\"}".to_string()
+                        };
+                        let out = format!("{{\"jsonrpc\":\"2.0\",\"id\":{id},{said}}}");
+                        let sent = write!(
+                            stream,
+                            "HTTP/1.1 {}\r\nx-dad-retry-after-ms: 1\r\ncontent-length: {}\r\n\r\n{out}",
+                            if said.is_empty() { "429 Limited" } else { "200 OK" },
+                            out.len()
+                        );
+                        if sent.is_err() {
+                            return;
+                        }
+                        got.clear();
+                    }
+                });
+            }
+        });
+        (at, counted)
+    }
+
+    /// The writes of the block of slot 7.
+    fn read_block(
+        at: std::net::SocketAddr,
+        per_second: u32,
+    ) -> Result<Option<Vec<Address>>, ReadError> {
+        let mut s = Settings::new(format!("http://{at}"));
+        s.per_second = NonZeroU32::new(per_second).expect("not zero");
+        s.abilities = Some(Abilities {
+            blocks: true,
+            ..Abilities::baseline()
+        });
+        let reader = JsonRpc::new(s).expect("the reader");
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("a runtime");
+        rt.block_on(reader.block_writes(7))
+    }
+
+    /// A transaction of slot 7 that wrote the account of its number's first
+    /// digit, and read another.
+    fn wrote_one(signature: &str) -> String {
+        let first = signature.as_bytes()[0];
+        format!(
+            "\"result\":{{\"slot\":7,\"meta\":{{\"err\":null}},\"transaction\":{{\"message\":{{\"accountKeys\":[{{\"pubkey\":\"{}\",\"writable\":true}},{{\"pubkey\":\"{}\",\"writable\":false}}]}}}}}}",
+            Address::new_from_array([first; 32]),
+            Address::new_from_array([99; 32]),
+        )
+    }
+
+    /// **A block one answer cannot hold is read by its transactions**: the
+    /// block refused once, its signatures, then each of its 40, more than go
+    /// out at once, but the one that failed; each key written told once
+    /// (the account 5 is of the transaction 5 alone).
+    #[test]
+    fn a_block_too_large_is_read_by_its_transactions() {
+        let (at, calls) = large_block_node(40, wrote_one);
+        let read = read_block(at, 1_000);
+        let mut keys = read.expect("read").expect("a block");
+        keys.sort();
+        let wrote: Vec<Address> = (b'0'..=b'9')
+            .filter(|n| *n != b'5')
+            .map(|n| Address::new_from_array([n; 32]))
+            .collect();
+        assert_eq!(keys, wrote);
+        assert_eq!(calls.load(Ordering::SeqCst), 1 + 1 + 1 + 39);
+    }
+
+    /// **A limited endpoint is asked less at once, and its block is read**:
+    /// one transaction refused as many times as a call is tried is asked
+    /// again (red: the block given up, and all that is held read again).
+    #[test]
+    fn a_limited_transaction_does_not_fail_its_block() {
+        static ASKED: AtomicUsize = AtomicUsize::new(0);
+        let (at, calls) = large_block_node(40, |signature| {
+            let limited = signature == "33"
+                && ASKED.fetch_add(1, Ordering::SeqCst) < pacer::ATTEMPTS as usize;
+            if limited {
+                String::new()
+            } else {
+                wrote_one(signature)
+            }
+        });
+        let read = read_block(at, 1_000);
+        assert_eq!(read.expect("read").map(|keys| keys.len()), Some(9));
+        assert_eq!(calls.load(Ordering::SeqCst), 1 + 1 + 1 + 39 + 6);
+    }
+
+    /// **A transaction that cannot be read fails its block**: what it wrote
+    /// would be missed without a word.
+    #[test]
+    fn a_block_with_a_transaction_unread_is_not_told() {
+        let (at, _) = large_block_node(40, |signature| match signature {
+            "33" => "\"error\":{\"code\":-32000,\"message\":\"no\"}".to_string(),
+            "34" => wrote_one(signature).replace("\"slot\":7", "\"slot\":8"),
+            _ => wrote_one(signature),
+        });
+        let read = read_block(at, 1_000);
+        assert!(matches!(read, Err(ReadError::Failed(_))), "{read:?}");
+    }
+
+    /// **Blocks read by their transactions take a part of the pace, no
+    /// more**: at two calls a second 120 are theirs, so a block of 121 is
+    /// refused as the endpoint refused it, with none of its transactions
+    /// asked for; what one block took, the next does not have.
+    #[test]
+    fn blocks_read_by_their_transactions_take_a_bounded_part_of_the_pace() {
+        let (at, calls) = large_block_node(121, wrote_one);
+        let read = read_block(at, 2);
+        assert!(
+            matches!(&read, Err(ReadError::Failed(why)) if why.contains("-32054")),
+            "{read:?}"
+        );
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
+        let reader = JsonRpc::new(Settings::new("http://127.0.0.1:1")).expect("the reader");
+        let most = u64::from(PER_SECOND.get()) * 60;
+        assert!(reader.take_by_transactions(most - 1));
+        assert!(!reader.take_by_transactions(2));
+        assert!(reader.take_by_transactions(1));
+        assert!(!reader.take_by_transactions(1));
     }
 
     /// Any other account refused whole keeps the endpoint's refusal.

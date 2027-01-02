@@ -30,8 +30,10 @@ holds an account written before the hole's end is behind the gate and
 priced on nothing. The repair reads the keys the hole's blocks wrote
 where the node serves blocks (`rpc.blocks`) and the hole is 600 slots at
 most (of holes one after another, the slots they lack and no block read
-yet gave), else everything held again. That takes what the feed leaves of
-the writer: longer the busier the feed. Meanwhile **a request that may read
+yet gave), else everything held again. A block the node refuses for the
+size of its answer is read by its transactions, a call each, within a
+minute of `rpc.calls_per_second` in ten. Reading everything takes what the
+feed leaves of the writer: longer the busier the feed. Meanwhile **a request that may read
 (`/quote`, a build of a pair) reads the pools behind the gate its search
 meets** (each pool's accounts and its two mints, 32 pools a read, two
 reads at most, within `request.cold_ms`) and is answered on what it read.
