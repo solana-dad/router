@@ -339,6 +339,37 @@ fn every_field_and_the_lamports_come_back() {
     assert_eq!(b.head(), 0, "the head is never the file's");
 }
 
+/// **Only an absence a unit holds is saved**: an open pool's, which its
+/// quote reads, comes back; where a coin's pools could be and are not, which
+/// a request read and no unit holds, is held while the router runs and is not
+/// in the file, neither written nor counted as left out. Red: every absence
+/// saved (the three come back).
+#[test]
+fn an_absence_no_unit_holds_is_not_saved() {
+    let (a, _) = store();
+    let mut w = a.writer().unwrap();
+    w.slot(&slot(50_000));
+    let (pools, looked_for, looked_too) = (key(1), key(2), key(3));
+    w.want(pools, UnitId(7), Class::Own);
+    for k in [pools, looked_for, looked_too] {
+        // A read wants its row, in no unit.
+        w.want(k, UnitId::NONE, Class::Own);
+        w.absent(&k, 49_000);
+        assert_eq!(seen(a.get(&k)), (None, Some(49_000)));
+    }
+    let (s, bytes) = saved(&a, &[], None, BLOCK);
+    assert_eq!((s.accounts, s.left_out), (1, Left::default()));
+
+    let (b, _) = store();
+    let mut v = b.writer().unwrap();
+    loaded(&mut v, &bytes);
+    assert_eq!(seen(b.get(&pools)), (None, Some(49_000)));
+    assert!(b.unverified(49_000), "below the hole a restart is");
+    for k in [looked_for, looked_too] {
+        assert_eq!(b.get(&k), Got::NotHeld);
+    }
+}
+
 /// **A snapshot written at the bound and loaded again admits a
 /// new pool.** A store fed past its bound, saved, is loaded into a store
 /// of the same bound and into one of half of it: each takes accounts
