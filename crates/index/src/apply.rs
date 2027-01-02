@@ -33,6 +33,7 @@ use dad_venue::{Address, Clock, Pool, Registry, Role, Venue};
 
 use crate::api::{Index, ARC_COUNTS};
 use crate::graph::{shard, MintEntry, MintList};
+use crate::keyed::{Keyed, Readers};
 use crate::order::Change;
 use crate::outgrown::length;
 use crate::pairs::Pairs;
@@ -149,7 +150,7 @@ impl Entry {
 pub(crate) struct Graph {
     pub(crate) registry: Arc<Registry>,
     pub(crate) pools: Vec<Entry>,
-    pub(crate) pool_ids: BTreeMap<Address, PoolId>,
+    pub(crate) pool_ids: Keyed<PoolId>,
     /// The other pairs of the accounts that trade more than one
     /// ([`Venue::pairs`]), by the account and the pair's place, from 1.
     pub(crate) siblings: BTreeMap<(Address, u16), PoolId>,
@@ -158,7 +159,7 @@ pub(crate) struct Graph {
     pub(crate) shards: Vec<BTreeMap<Address, MintId>>,
     pub(crate) shards_dirty: BTreeSet<usize>,
     /// Each account a pool holds by value or waits for, and the pool.
-    pub(crate) readers: BTreeSet<(Address, PoolId)>,
+    pub(crate) readers: Readers,
     pub(crate) shared: Shared,
     /// The pools to republish, each with when it was first marked.
     pub(crate) dirty: Vec<(PoolId, Instant)>,
@@ -272,6 +273,10 @@ pub(crate) struct Graph {
     /// The middles of each two busy mints, as last published
     /// ([`Graph::keep_middles`](crate::near)).
     pub(crate) middles: crate::near::MiddleBooks,
+    /// What they are counted at, and whether a busy mint's book went since
+    /// they were looked at.
+    pub(crate) middles_bytes: u64,
+    pub(crate) books_gone: bool,
     /// Whether each busy mint keeps its rates ([`Graph::keep_rates`]).
     pub(crate) rates: bool,
     /// How long what pools pay is worked out for them a slot
@@ -306,12 +311,12 @@ impl Graph {
         let mut graph = Graph {
             registry: index.registry.clone(),
             pools: Vec::new(),
-            pool_ids: BTreeMap::new(),
+            pool_ids: Keyed::default(),
             siblings: BTreeMap::new(),
             mints: Vec::new(),
             shards: vec![BTreeMap::new(); crate::graph::SHARDS],
             shards_dirty: BTreeSet::new(),
-            readers: BTreeSet::new(),
+            readers: Readers::default(),
             shared: Shared::default(),
             dirty: Vec::new(),
             fed: BTreeSet::new(),
@@ -325,6 +330,8 @@ impl Graph {
             over: Vec::new(),
             moved_most: MOVED_MOST,
             middles: crate::near::MiddleBooks::new(),
+            middles_bytes: 0,
+            books_gone: false,
             rates: false,
             rates_time: std::time::Duration::MAX,
             rates_from: None,
@@ -568,11 +575,7 @@ impl Graph {
     /// Marks every pool that holds the account at `key` by value, or waits
     /// for it ([`Graph::moved_under`]).
     fn mark_readers(&mut self, key: &Address) {
-        let readers: Vec<PoolId> = self
-            .readers
-            .range((*key, PoolId(0))..=(*key, PoolId(u32::MAX)))
-            .map(|(_, pool)| *pool)
-            .collect();
+        let readers: Vec<PoolId> = self.readers.of(key).collect();
         self.all_moved_under(readers);
     }
 
@@ -758,10 +761,7 @@ impl Graph {
                 .is_some_and(|e| index.befores.keeps(&e.key))
         };
         (index.befores.keeps(key) && self.pool_ids.contains_key(key))
-            || self
-                .readers
-                .range((*key, PoolId(0))..=(*key, PoolId(u32::MAX)))
-                .any(|(_, id)| kept(id))
+            || self.readers.of(key).any(|id| kept(&id))
             || self.shared.ids.get(key).is_some_and(|&cell| {
                 self.shared
                     .keys
@@ -833,7 +833,7 @@ pub const RANKED_BYTES: u64 =
         + 2 * std::mem::size_of::<usize>()) as u64;
 /// **What each address with a pool's number is counted at**, in the
 /// writer's map of numbers and in its set of the accounts that mark pools:
-/// the two, twice, what a map's node holds of an entry at most, half full.
+/// the two, twice, as tables of hashes are between half full and full.
 pub const POOL_ID_BYTES: u64 = 2 * size_of::<(Address, PoolId)>() as u64;
 /// **What each pool the store forgot, kept by its address, is counted
 /// at**: its entry and its age, each twice.

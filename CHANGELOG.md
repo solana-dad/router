@@ -223,6 +223,18 @@ follow [semantic versioning](https://semver.org/).
   of it through a quote, was cut there by the order of its legs, and the two
   trades said that branch's amounts for all of it. It is one trade now, whole
   ([the trades](docs/decode.md)).
+- The writer does about a third less at the same traffic (30 % fewer
+  instructions on a recorded feed of 1,970 transactions a second). What a
+  busy mint's pools pay with a neighbour is kept in sums of 32 pools, and a
+  pool that moved has its own sum worked out again, where every pool of the
+  neighbour was joined again; the rates are published in parts shared with
+  those before, where the whole table was copied once a slot; the middles
+  of two busy mints are found again from the first neighbour that came or
+  went. A registry finds the venues of an account by its owner, where it
+  asked every one, and the writer finds pools and the accounts that mark
+  them in hashed maps. `dad_search::market::Rates` and `Middles` share their
+  lists (`Arc`), and `Rates::rates` is a `RateList`, read by place as
+  before.
 
 ## 0.3.0 - 2026-12-27
 

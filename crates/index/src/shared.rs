@@ -16,7 +16,7 @@
 //! found, for the self-check to judge a fill of a pool that reads a shared
 //! account on ([`crate::before`]).
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::mem::discriminant;
 use std::ops::Bound;
 use std::sync::Arc;
@@ -70,7 +70,7 @@ impl Accounts for One<'_> {
 #[derive(Default)]
 pub(crate) struct Shared {
     /// Each account's cell, by address.
-    pub(crate) ids: BTreeMap<Address, u32>,
+    pub(crate) ids: crate::keyed::Keyed<u32>,
     /// Each cell's account, and the mint it is where it is one.
     pub(crate) keys: Vec<(Address, Option<MintId>)>,
     /// The pools that hold a live account that is not a mint of theirs.

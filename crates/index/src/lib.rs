@@ -83,6 +83,7 @@ mod digest;
 mod forget;
 mod grace;
 mod graph;
+mod keyed;
 mod listed;
 mod market;
 mod memo;

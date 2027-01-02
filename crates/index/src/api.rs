@@ -2019,7 +2019,7 @@ mod tests {
                         + b.rate_bytes()
                 })
                 .sum::<u64>()
-            + g.middles_bytes()
+            + g.middles_held()
     }
 
     /// **A pool and its state are counted at what they hold**, as laid

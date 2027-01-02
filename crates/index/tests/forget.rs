@@ -10,6 +10,7 @@
 #![forbid(unsafe_code)]
 
 use std::cell::{Cell, RefCell};
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Instant;
@@ -1482,17 +1483,26 @@ fn put_one(w: &mut Writer<'_>, f: &mut IndexFollower, key: Address, account: &Ac
 /// What the module of the pool at `key` quotes for `amount` of `input` on
 /// `accounts`.
 fn priced(accounts: &dyn Accounts, key: Address, input: Address, amount: u64) -> u64 {
-    let pool = KIT_VAULTS.open(&Candidate::account(key), accounts).unwrap();
-    pool.quote(&Query {
+    asked(accounts, key, input, amount).unwrap()
+}
+
+/// [`priced`], or why the pool refuses.
+fn asked(
+    accounts: &dyn Accounts,
+    key: Address,
+    input: Address,
+    amount: u64,
+) -> Result<u64, Refusal> {
+    let pool = KIT_VAULTS.open(&Candidate::account(key), accounts)?;
+    let quoted = pool.quote(&Query {
         accounts,
         clock: &dad_testkit::CLOCK,
         input,
         amount,
         mode: Mode::ExactIn,
         walk: Walk::WIDEST,
-    })
-    .unwrap()
-    .amount
+    })?;
+    Ok(quoted.amount)
 }
 
 /// **A pool asleep is priced on a state of one moment, or not at all.**
@@ -1810,6 +1820,136 @@ fn an_account_many_pools_published_read_publishes_a_bounded_few_at_once() {
         feed(&mut w, &mut f, &chain, &[], slot);
     }
     assert_eq!(states(), POOLS as u64, "each had its turn");
+}
+
+/// **The rates and the middles the writer keeps, pool by pool, are those of
+/// an index made whole on the same chain**, whichever pools of two busy
+/// mints are written, close, open again or come, some neighbours having two
+/// pools and some dozens: the same neighbours, each as deep, its bound
+/// within a tenth (that of several pools as one moves with the order they
+/// are joined in), no pool paying over it, and every neighbour the two
+/// share with its rates in either.
+#[test]
+fn a_busy_mints_rates_kept_pool_by_pool_are_those_made_whole() {
+    let settings = IndexSettings {
+        rates: true,
+        ..IndexSettings::default()
+    };
+    let busy = [mint(9_800), mint(9_801)];
+    // Of each: forty neighbours the other has too, four of them with dozens
+    // of its pools; then those that come, one a round.
+    let spec = |n: usize| {
+        let other = if n < 80 { n / 2 } else { n % 4 };
+        let other = if n < 700 { other } else { 50 + n / 2 };
+        let key = address(&format!("kept rate pool {n}"));
+        VaultsSpec::new(key, busy[n % 2], mint(7_000 + other), [1 << 40, 1 << 40])
+    };
+    let mut at = 9u64;
+    let mut next = |under: u64| {
+        at = at.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+        (at >> 33) % under
+    };
+    let mut chain = Chain::new();
+    let mut specs: Vec<VaultsSpec> = (0..700).map(spec).collect();
+    for spec in &specs {
+        spec.put(&mut chain);
+    }
+    let all = |specs: &[VaultsSpec]| specs.iter().flat_map(keys_of).collect::<Vec<_>>();
+    let rates_of = |index: &Index, of: &Address| {
+        let rates = index.rates(index.mint(of).unwrap()).expect("its rates");
+        let mut out = BTreeMap::new();
+        for (at, other) in rates.ids.iter().enumerate() {
+            assert_eq!(rates.rates[at].other, *other);
+            out.insert(index.mint_key(*other), rates.rates[at]);
+        }
+        assert_eq!((out.len(), rates.ids.len()), (rates.rates.len(), out.len()));
+        out
+    };
+    let (store, index, _, _) = parts_of(64 << 20, 1 << 20, 4, &settings);
+    let (mut w, mut f) = (store.writer().unwrap(), index.follower().unwrap());
+    timed(&mut w, &mut f, &mut chain, &all(&specs), 10);
+    timed(&mut w, &mut f, &mut chain, &[], 11);
+    timed(&mut w, &mut f, &mut chain, &[], 12);
+    let mut closed = BTreeSet::new();
+    for round in 0..40u64 {
+        let mut written = Vec::new();
+        for _ in 0..next(20) {
+            let spec = &specs[next(specs.len() as u64) as usize];
+            let s = spec.state;
+            if closed.remove(&spec.key) {
+                spec.put(&mut chain);
+                written.extend(keys_of(spec));
+            } else if next(5) == 0 {
+                closed.insert(spec.key);
+                chain.put(
+                    spec.key,
+                    dad_testkit::accounts::account(Address::default(), Vec::new(), 0),
+                );
+                written.push(spec.key);
+            } else {
+                let held = 1 << (20 + next(25));
+                let (vault, mint) =
+                    [(s.base_vault, s.base), (s.quote_vault, s.quote)][next(2) as usize];
+                chain.put(vault, token_account(&mint, &spec.key, held, &TOKEN_PROGRAM));
+                written.push(vault);
+            }
+        }
+        if round % 3 == 0 {
+            let come = spec(specs.len());
+            come.put(&mut chain);
+            written.extend(keys_of(&come));
+            specs.push(come);
+        }
+        let slot = 20 + round * 2;
+        timed(&mut w, &mut f, &mut chain, &written, slot);
+        timed(&mut w, &mut f, &mut chain, &[], slot + 1);
+        let (store, whole, _, _) = parts_of(64 << 20, 1 << 20, 4, &settings);
+        let (mut w, mut f) = (store.writer().unwrap(), whole.follower().unwrap());
+        for (slot, keys) in [(slot, all(&specs)), (slot + 1, Vec::new())] {
+            timed(&mut w, &mut f, &mut chain, &keys, slot);
+        }
+        whole.settle();
+        timed(&mut w, &mut f, &mut chain, &[], slot + 2);
+        let [a, b] = busy.map(|of| {
+            let (kept, made) = (rates_of(&index, &of), rates_of(&whole, &of));
+            assert!(kept.keys().eq(made.keys()), "round {round}");
+            for (other, rate) in &kept {
+                for (out, input) in [(true, of), (false, *other)] {
+                    let made = &made[other];
+                    assert_eq!(rate.leg_depth(out), made.leg_depth(out));
+                    for amount in [1_000u64, 1 << 25, 1 << 33, 1 << 42] {
+                        let (bound, made) =
+                            (rate.leg_bound(out, amount), made.leg_bound(out, amount));
+                        assert!(bound.abs_diff(made) <= 8 + made / 10, "{bound} {made}");
+                        let pools = (specs.iter())
+                            .filter(|s| !closed.contains(&s.key))
+                            .filter(|s| s.state.base == of && s.state.quote == *other);
+                        for spec in pools {
+                            let pays = asked(&chain, spec.key, input, amount).unwrap_or(0);
+                            assert!(pays <= bound, "round {round}: {pays} over {bound}");
+                        }
+                    }
+                }
+            }
+            kept
+        });
+        let ids = busy.map(|of| index.mint(&of).unwrap());
+        let middles = index.middles_of(ids[0], ids[1]).expect("their middles");
+        let shared: BTreeSet<Address> = a.keys().filter(|m| b.contains_key(m)).copied().collect();
+        let of: Vec<Address> = middles.ids.iter().map(|m| index.mint_key(*m)).collect();
+        assert_eq!(of.iter().copied().collect::<BTreeSet<_>>(), shared);
+        assert!(middles.ids.is_sorted() && of.len() == shared.len());
+        for (at, other) in of.iter().enumerate() {
+            let (id, low, high) = middles.at(at);
+            let (low, high) = if ids[0] < ids[1] {
+                (low, high)
+            } else {
+                (high, low)
+            };
+            assert_eq!((id, low, high), (middles.ids[at], &a[other], &b[other]));
+        }
+    }
+    assert!(closed.len() > 5);
 }
 
 /// **What pools pay is worked out for a busy mint's rates no longer than

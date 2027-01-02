@@ -903,10 +903,27 @@ impl Side {
         self.pools == 0 || self.deep == 0.0 || (self.pools == 1 && self.rate.is_finite())
     }
 
+    /// `side` beside the best pool and the rest: the best on its own.
+    fn add(sides: &mut [Side; 2], side: Side) {
+        if side.rate > sides[0].rate || sides[0].pools == 0 {
+            sides[1] = sides[1].join(sides[0]);
+            sides[0] = side;
+        } else {
+            sides[1] = sides[1].join(side);
+        }
+    }
+
     /// Two sides as one: the most of each, the least amount held to; what
     /// they pay with impact, the most of the two at each amount of the
     /// higher window.
     fn join(self, other: Side) -> Side {
+        // None beside some: those, as tight as they were.
+        if self.pools == 0 {
+            return other;
+        }
+        if other.pools == 0 {
+            return self;
+        }
         let mut joined = Side {
             rate: self.rate.max(other.rate),
             deep: self.deep.max(other.deep),
@@ -1058,19 +1075,103 @@ fn up(value: f64) -> f32 {
 /// **A busy mint's rates** ([`Market::rates`]): its neighbours in their
 /// numbers' order, apart, so that two lists are walked together reading
 /// four bytes a neighbour, and each one's [`Rate`] at the same place.
+///
+/// Both are shared with the lists published before and after: a market that
+/// publishes them again writes what moved and no more ([`Rates::put`]).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Rates {
-    pub ids: Vec<MintId>,
-    pub rates: Vec<Rate>,
+    pub ids: std::sync::Arc<Vec<MintId>>,
+    pub rates: RateList,
+}
+
+/// How many rates go together in a [`RateList`].
+const RATES_TOGETHER: usize = 32;
+
+/// **Rates read by their places**, kept a few together: a copy of the list
+/// shares them all, and one written to after writes again those beside it
+/// alone.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct RateList(Vec<std::sync::Arc<[Rate]>>);
+
+/// The rates of a [`RateList`] in their places' order.
+pub type RateIter<'a> = std::iter::FlatMap<
+    std::slice::Iter<'a, std::sync::Arc<[Rate]>>,
+    std::slice::Iter<'a, Rate>,
+    fn(&'a std::sync::Arc<[Rate]>) -> std::slice::Iter<'a, Rate>,
+>;
+
+impl RateList {
+    fn of(rates: &[Rate]) -> RateList {
+        RateList(rates.chunks(RATES_TOGETHER).map(Into::into).collect())
+    }
+
+    pub fn iter(&self) -> RateIter<'_> {
+        self.0.iter().flat_map(|together| together.iter())
+    }
+
+    pub fn len(&self) -> usize {
+        self.0
+            .last()
+            .map_or(0, |last| (self.0.len() - 1) * RATES_TOGETHER + last.len())
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
+impl std::ops::Index<usize> for RateList {
+    type Output = Rate;
+
+    fn index(&self, place: usize) -> &Rate {
+        &self.0[place / RATES_TOGETHER][place % RATES_TOGETHER]
+    }
 }
 
 impl Rates {
     /// From rates in their neighbours' order.
     pub fn of(rates: Vec<Rate>) -> Rates {
         Rates {
-            ids: rates.iter().map(|rate| rate.other).collect(),
-            rates,
+            ids: std::sync::Arc::new(rates.iter().map(|rate| rate.other).collect()),
+            rates: RateList::of(&rates),
         }
+    }
+
+    /// **The rates of the neighbours that moved put in their places**, in
+    /// the neighbours' order, each once: `None`, a neighbour no more. The
+    /// lists are written again from the first neighbour that came or went,
+    /// which is answered: every one under it is at the place it was.
+    pub fn put(&mut self, moved: &[(MintId, Option<Rate>)]) -> Option<MintId> {
+        let mut others = Vec::new();
+        for (other, rate) in moved {
+            match (self.ids.binary_search(other), rate) {
+                (Ok(at), Some(rate)) => {
+                    let together = &mut self.rates.0[at / RATES_TOGETHER];
+                    std::sync::Arc::make_mut(together)[at % RATES_TOGETHER] = *rate;
+                }
+                (Ok(at), None) | (Err(at), Some(_)) => others.push((at, *other, *rate)),
+                (Err(_), None) => {}
+            }
+        }
+        let &(first, from, _) = others.first()?;
+        let kept = first / RATES_TOGETHER;
+        let mut tail = Vec::new();
+        let mut at = kept * RATES_TOGETHER;
+        for (place, other, rate) in others {
+            tail.extend((at..place).map(|at| self.rates[at]));
+            at = place;
+            match rate {
+                Some(rate) => tail.push(Rate { other, ..rate }),
+                None => at += 1,
+            }
+        }
+        tail.extend((at..self.rates.len()).map(|at| self.rates[at]));
+        let ids = std::sync::Arc::make_mut(&mut self.ids);
+        ids.truncate(kept * RATES_TOGETHER);
+        ids.extend(tail.iter().map(|rate| rate.other));
+        self.rates.0.truncate(kept);
+        self.rates.0.extend(RateList::of(&tail).0);
+        Some(from)
     }
 }
 
@@ -1118,16 +1219,20 @@ impl Rate {
         deep_mint: u64,
         deep_other: u64,
     ) {
-        fn add(sides: &mut [Side; 2], side: Side) {
-            if side.rate > sides[0].rate || sides[0] == Side::EMPTY {
-                sides[1] = sides[1].join(sides[0]);
-                sides[0] = side;
-            } else {
-                sides[1] = sides[1].join(side);
-            }
+        Side::add(&mut self.out, Side::laddered(out, deep_other, out_ladder));
+        Side::add(&mut self.back, Side::laddered(back, deep_mint, back_ladder));
+    }
+
+    /// **The pools of `more` too**, other pools with the same neighbour:
+    /// the best of both on its own, and the rest as one. It bounds them as
+    /// it would joined one by one.
+    pub fn join_rate(&mut self, more: &Rate) {
+        for side in more.out {
+            Side::add(&mut self.out, side);
         }
-        add(&mut self.out, Side::laddered(out, deep_other, out_ladder));
-        add(&mut self.back, Side::laddered(back, deep_mint, back_ladder));
+        for side in more.back {
+            Side::add(&mut self.back, side);
+        }
     }
 
     /// **What the pools pay one way, as tightly as their own bounds**:
@@ -1217,8 +1322,8 @@ pub struct Middles {
     pub high: std::sync::Arc<Rates>,
     /// Each common neighbour's place in `low` and in `high`, and the
     /// neighbours, in their numbers' order.
-    pub places: Vec<(u32, u32)>,
-    pub ids: Vec<MintId>,
+    pub places: std::sync::Arc<Vec<(u32, u32)>>,
+    pub ids: std::sync::Arc<Vec<MintId>>,
 }
 
 impl Middles {
@@ -1226,15 +1331,39 @@ impl Middles {
     /// walked, each neighbour found in the longer by galloping on their
     /// numbers.
     pub fn of(low: std::sync::Arc<Rates>, high: std::sync::Arc<Rates>) -> Middles {
-        let mut places = Vec::new();
-        let low_shorter = low.ids.len() <= high.ids.len();
-        let (short, long) = if low_shorter {
-            (&low.ids, &high.ids)
-        } else {
-            (&high.ids, &low.ids)
+        Middles::default().again(low, high, Some(MintId(0)))
+    }
+
+    /// **The middles of the same two mints on rates published since**, as
+    /// [`Middles::of`]: `from`, the first neighbour that came or went in
+    /// either ([`Rates::put`]), from which the lists are walked; none, and
+    /// every place is the one it was.
+    pub fn again(
+        &self,
+        low: std::sync::Arc<Rates>,
+        high: std::sync::Arc<Rates>,
+        from: Option<MintId>,
+    ) -> Middles {
+        let Some(from) = from else {
+            return Middles {
+                low,
+                high,
+                places: self.places.clone(),
+                ids: self.ids.clone(),
+            };
         };
-        let mut at = 0;
-        for (place, &x) in short.iter().enumerate() {
+        let kept = self.ids.partition_point(|&x| x < from);
+        let mut places = self.places[..kept].to_vec();
+        let mut ids = self.ids[..kept].to_vec();
+        let low_from = low.ids.partition_point(|&x| x < from);
+        let high_from = high.ids.partition_point(|&x| x < from);
+        let low_shorter = low.ids.len() - low_from <= high.ids.len() - high_from;
+        let ((short, first), (long, mut at)) = if low_shorter {
+            ((&low.ids, low_from), (&high.ids, high_from))
+        } else {
+            ((&high.ids, high_from), (&low.ids, low_from))
+        };
+        for (place, &x) in short.iter().enumerate().skip(first) {
             let mut step = 1;
             let mut hi = at;
             while hi < long.len() && long[hi] < x {
@@ -1255,13 +1384,13 @@ impl Middles {
             } else {
                 (at as u32, place as u32)
             });
+            ids.push(x);
         }
-        let ids = places.iter().map(|&(l, _)| low.ids[l as usize]).collect();
         Middles {
             low,
             high,
-            places,
-            ids,
+            places: std::sync::Arc::new(places),
+            ids: std::sync::Arc::new(ids),
         }
     }
 
@@ -1803,5 +1932,126 @@ mod tests {
         assert_eq!(RANK_AMOUNTS[0], 4_096);
         assert_eq!(RANK_AMOUNTS[10], 16u64.pow(13));
         assert!(RANK_AMOUNTS.windows(2).all(|w| w[1] == w[0] * 16));
+    }
+
+    /// Numbers that repeat from run to run.
+    fn numbers(mut at: u64) -> impl FnMut(u64) -> u64 {
+        move |under| {
+            at = at.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+            (at >> 33) % under
+        }
+    }
+
+    /// **Rates put in their places are the rates listed whole, and the
+    /// middles worked out on from them those worked out whole**, whoever
+    /// came, went or moved; a list published before is not written to.
+    #[test]
+    fn rates_and_middles_put_on_are_those_made_whole() {
+        let mut next = numbers(7);
+        let rate = |other: u32, deep: u64| {
+            let mut rate = Rate::empty(MintId(other));
+            rate.join(Spot::NONE, Spot::NONE, deep, deep + 1);
+            rate
+        };
+        let mut books = [(); 2].map(|()| std::collections::BTreeMap::<MintId, Rate>::new());
+        let mut lists = [(); 2].map(|()| std::sync::Arc::new(Rates::default()));
+        let mut middles = Middles::of(lists[0].clone(), lists[1].clone());
+        for round in 0..400 {
+            let side = next(2) as usize;
+            let mut moved = std::collections::BTreeMap::new();
+            for _ in 0..next(12) {
+                // Most of those that come have the last numbers.
+                let other = match next(3) {
+                    0 => 1_000 + round,
+                    _ => next(1_000) as u32,
+                };
+                let now = (next(4) > 0).then(|| rate(other, 1 + next(1 << 30)));
+                moved.insert(MintId(other), now);
+            }
+            for (other, now) in &moved {
+                match now {
+                    Some(rate) => books[side].insert(*other, *rate),
+                    None => books[side].remove(other),
+                };
+            }
+            let moved: Vec<_> = moved.into_iter().collect();
+            let before = lists[side].clone();
+            let copy = Rates::of(before.rates.iter().copied().collect());
+            let mut after = Rates::clone(&before);
+            let from = after.put(&moved);
+            let whole = Rates::of(books[side].values().copied().collect());
+            assert_eq!(after, whole, "round {round}");
+            assert_eq!(after.rates.len(), whole.ids.len());
+            assert_eq!(*before, copy, "the list published before");
+            lists[side] = std::sync::Arc::new(after);
+            middles = middles.again(lists[0].clone(), lists[1].clone(), from);
+            let whole = Middles::of(lists[0].clone(), lists[1].clone());
+            assert_eq!((&middles.places, &middles.ids), (&whole.places, &whole.ids));
+            for (at, &x) in middles.ids.iter().enumerate() {
+                let (id, low, high) = middles.at(at);
+                assert_eq!((id, low.other, high.other), (x, x, x));
+                assert_eq!((low, high), (&books[0][&x], &books[1][&x]));
+            }
+        }
+        assert!(middles.ids.len() > 50);
+    }
+
+    /// **Pools summed a few together and then as one pay no more than the
+    /// sums say**, each at each amount, and the sums are no looser than the
+    /// pools joined one by one by more than a part in a hundred.
+    #[test]
+    fn sums_of_pools_joined_bound_every_pool() {
+        let mut next = numbers(11);
+        for round in 0..60 {
+            let pools: Vec<(Spot, Ladder, u64)> = (0..1 + next(200))
+                .map(|_| {
+                    let worth = (1 << 40) + next(1 << 34) * (1 + next(40));
+                    let deep = 1 << (20 + next(25));
+                    // What a pool with `deep` of the mint out pays.
+                    let (first, len) = (10 + next(12) as u8, LADDER_RUNGS as u8);
+                    let price = worth as f64 / (1u64 << 40) as f64;
+                    let mut out = [0.0; LADDER_RUNGS];
+                    for (at, out) in out.iter_mut().enumerate() {
+                        let amount = (1u64 << (first as usize + at)) as f64 * price;
+                        *out = up(amount * deep as f64 / (amount + deep as f64));
+                    }
+                    let ladder = match next(5) {
+                        0 => Ladder::NONE,
+                        _ => Ladder { first, len, out },
+                    };
+                    (Spot::new(worth, 40, false), ladder, deep)
+                })
+                .collect();
+            let sum = |pools: &[(Spot, Ladder, u64)]| {
+                let mut rate = Rate::empty(MintId(1));
+                for (spot, ladder, deep) in pools {
+                    rate.join_laddered((*spot, ladder), (*spot, ladder), *deep, *deep);
+                }
+                rate
+            };
+            let whole = sum(&pools);
+            let mut rate = Rate::empty(MintId(1));
+            for some in pools.chunks(32) {
+                rate.join_rate(&sum(some));
+            }
+            for shift in 0..50 {
+                for amount in [1u64 << shift, (1 << shift) + next(1 << shift)] {
+                    let amount = amount as f64;
+                    let bound = rate.out_ceiling(amount);
+                    for (spot, _, deep) in &pools {
+                        let price = spot.worth() as f64 / (1u64 << 40) as f64;
+                        let deep = *deep as f64;
+                        let pool = amount * price * deep / (amount * price + deep);
+                        assert!(pool <= bound * (1.0 + 1e-6), "{round}: {pool} over {bound}");
+                    }
+                    let one_by_one = whole.out_ceiling(amount);
+                    assert!(
+                        bound <= one_by_one * 1.01 + 8.0,
+                        "{round}: {bound} for {amount}, one by one {one_by_one}"
+                    );
+                    assert_eq!(rate.back_ceiling(amount), bound);
+                }
+            }
+        }
     }
 }

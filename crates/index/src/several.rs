@@ -216,7 +216,7 @@ fn the_pairs_of_an_account_come_and_go_together() {
 
     // The store lets the unit of one go: both leave, each place free, and
     // a write brings both back.
-    let one = graph(&f).pool_ids[&spec.key];
+    let one = *graph(&f).pool_ids.get(&spec.key).unwrap();
     f.forget(
         &store,
         Evicted {
@@ -228,7 +228,7 @@ fn the_pairs_of_an_account_come_and_go_together() {
     );
     f.boundary(&mut w);
     assert_eq!(listed(&index), (0, 0, 0));
-    assert!(graph(&f).pool_ids.is_empty() && graph(&f).siblings.is_empty());
+    assert!(graph(&f).pool_ids.len() == 0 && graph(&f).siblings.is_empty());
     assert_eq!(graph(&f).free.len(), 2);
     feed(&mut w, &mut f, &chain, &all, 13);
     assert_eq!(listed(&index), (1, 1, 2));
