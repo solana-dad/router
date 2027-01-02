@@ -6,6 +6,12 @@ follow [semantic versioning](https://semver.org/).
 
 ## Unreleased
 
+- `/ready` is not green while a quote of wrapped SOL for USDC would be refused
+  for a repair. A repair that reads everything again left it red until half of
+  the pools were served, and the pools between the two could be among the last:
+  ready, and most quotes declined. It stays red (`store_unread`) until a quote
+  of the first hub for the second (`route.hubs`) meets no pool behind the gate.
+  A hole repaired by its blocks turns nothing red, as before.
 - A block too large for one answer no longer has everything held read again.
   Where the endpoint refuses `getBlock` for the size of its answer, asking
   again cannot help: the repair of a hole asked three times, then read again
