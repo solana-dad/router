@@ -2647,10 +2647,11 @@ static FRAGILE_GETTERS: Fragile = Fragile {
 };
 
 /// **A module whose two static getters panic on the check's thread does
-/// not stop the router, and its fills are judged**: what it is and its
-/// swaps are read once, at the start, and the check's thread asks
-/// neither again; the trade's routability look, which asks the registry
-/// what the venue is, is let go and counted, as any panic of a look.
+/// not stop the router, and its fills are judged**: what it is is read
+/// once, at the start; what its swaps are is asked in a guard, where a
+/// panic counts the instruction as a swap; the trade's routability look,
+/// which asks the registry what the venue is, is let go and counted, as
+/// any panic of a look.
 ///
 /// Red where the check asks either getter outside a guard (a trade's
 /// venue placed, a transaction's swaps counted): the process aborts.
@@ -3192,6 +3193,67 @@ fn a_trade_of_a_pools_second_pair_is_judged_on_it() {
         + counted(r, "no_fill")
         == 1));
     assert_eq!(counted(&router, "exact"), 1);
+    router.stop();
+}
+
+/// The kit's vaults, their swaps told by the last byte of their data.
+struct LastByte;
+
+static LAST_BYTE: LastByte = LastByte;
+
+/// The byte a swap of [`LastByte`] ends with.
+const TAG: u8 = 0xee;
+
+impl Venue for LastByte {
+    fn info(&self) -> &'static dad_venue::Info {
+        KIT_VAULTS.info()
+    }
+
+    fn names(&self, role: dad_venue::Role, data: &[u8]) -> Option<dad_venue::Named> {
+        KIT_VAULTS.names(role, data)
+    }
+
+    fn is_swap(&self, data: &[u8]) -> bool {
+        data.last() == Some(&TAG)
+    }
+
+    fn open(
+        &self,
+        at: &dad_venue::Candidate,
+        accounts: &dyn Accounts,
+    ) -> Result<Arc<dyn dad_venue::Pool>, dad_venue::Refusal> {
+        KIT_VAULTS.open(at, accounts)
+    }
+
+    fn row(&self) -> dad_venue::Row {
+        KIT_VAULTS.row()
+    }
+}
+
+/// **A swap told by the end of its data is judged**: its first bytes are
+/// its caller's own, and its module states no swap by them. Its trades are
+/// seen, and a fill of one judged, exact.
+///
+/// Red (a swap told by its first bytes alone): nothing seen, nothing judged.
+#[test]
+fn a_swap_told_by_the_end_of_its_data_is_judged() {
+    let mut spec = spec(30);
+    let modules = vec![
+        Module::new(&dad_testkit::KIT_CURVE),
+        Module::new(&LAST_BYTE),
+        Module::new(&dad_testkit::KIT_WALK),
+    ];
+    let router = router_of(modules, &spec, |_| {});
+    let trade = |spec: &mut VaultsSpec, n: u32, slot: u64| {
+        let tagged = |tx: &mut TxSeen| tx.instructions[0].data = vec![n as u8, 9, 9, TAG];
+        trade_seen(&router, spec, n, slot, 1_000_000, |q| q, true, None, tagged);
+        slots(&router, slot - 6, slot + 3);
+    };
+    // The first's state before was read at the start: seen, not proven.
+    trade(&mut spec, 0, 20);
+    assert!(wait(&router, |r| counted(r, "unproven") == 1));
+    trade(&mut spec, 1, 30);
+    assert!(wait(&router, |r| counted(r, "exact") == 1));
     router.stop();
 }
 

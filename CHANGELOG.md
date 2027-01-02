@@ -6,6 +6,10 @@ follow [semantic versioning](https://semver.org/).
 
 ## Unreleased
 
+- A module can say which instructions of its program are swaps from the whole
+  of their data: `dad_venue::Venue::is_swap`, a method more, whose default is
+  the first bytes `Venue::swaps` lists, as before. A program that puts its tag
+  elsewhere, after bytes its caller chooses, had no trade the self-check saw.
 - The router's own proof of a build (`verify.own_proof`) forgets how a venue
   was priced once its module is corrected. That history was kept by the
   builds the module names: where a module was corrected on the same builds,

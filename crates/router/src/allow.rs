@@ -309,6 +309,9 @@ impl Venue for Allowed {
     fn swaps(&self) -> &'static [&'static [u8]] {
         self.inner.swaps()
     }
+    fn is_swap(&self, data: &[u8]) -> bool {
+        self.inner.is_swap(data)
+    }
     fn unwritten(&self) -> Option<[usize; 3]> {
         self.inner.unwritten()
     }
@@ -570,6 +573,9 @@ mod tests {
             fn census(&self) -> bool {
                 true
             }
+            fn is_swap(&self, data: &[u8]) -> bool {
+                data == [7]
+            }
             fn unwritten(&self) -> Option<[usize; 3]> {
                 Some([1, 2, 3])
             }
@@ -587,6 +593,7 @@ mod tests {
         let held = |allow| Allowed { inner: &Few, allow };
         let venue = held(allow(&[SOL, yes], &[]));
         assert!(venue.census());
+        assert!(venue.is_swap(&[7]) && !venue.is_swap(&[7, 7]));
         assert_eq!(venue.unwritten(), Some([1, 2, 3]));
         assert_eq!(venue.revision(), 3);
         assert_eq!(venue.successors_in(&yes, &SOL).len(), 1);

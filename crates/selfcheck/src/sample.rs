@@ -2,8 +2,8 @@
 //! (`selfcheck.queue`).
 //!
 //! With no decoder, a trade is **an instruction of a venue's program, in
-//! a transaction that succeeded, whose data starts as one of the swaps its
-//! module states** ([`trades`], `Venue::swaps`): a fee claim, a liquidity
+//! a transaction that succeeded, that its module says is a swap by its
+//! data** ([`trades`], `Venue::is_swap`): a fee claim, a liquidity
 //! change, a creation or an event the program logs to itself is not one,
 //! whatever tokens it moved. Each is taken with its accounts, each once in
 //! their order, and the mints of the transaction's token balances: what a
@@ -131,7 +131,7 @@ fn cut<'r>(
         let Some(venue) = key(ix.program).and_then(|p| venue_of(&p)) else {
             continue;
         };
-        if !venue.swaps().iter().any(|s| ix.data.starts_with(s)) {
+        if !venue.is_swap(&ix.data) {
             continue;
         }
         let mints = mints.get_or_insert_with(|| {
@@ -477,7 +477,7 @@ mod tests {
     fn a_trade_is_a_swap_its_module_states() {
         let registry = registry();
         let claim = [7u8, 1, 2, 3];
-        assert!(!KIT_VAULTS.swaps().iter().any(|s| claim.starts_with(s)));
+        assert!(!KIT_VAULTS.is_swap(&claim));
         let swap = vec![
             ix(1, &[4, 5, 4, 7], &[0], 0, None, 1),
             ix(2, &[5, 0], &[3, 1], 0, Some(0), 2),
@@ -510,6 +510,53 @@ mod tests {
         assert_eq!(trades.len(), 1);
         assert_eq!(trades[0].venue, KIT_CURVE.info().id);
         assert!(!trades[0].sampled, "1 in 16 by the signature");
+    }
+
+    /// The kit's vaults, their swaps told by the length of their data and
+    /// its last byte.
+    struct LastByte;
+
+    impl Venue for LastByte {
+        fn info(&self) -> &'static dad_venue::Info {
+            KIT_VAULTS.info()
+        }
+
+        fn is_swap(&self, data: &[u8]) -> bool {
+            matches!(data, [_, _, 9])
+        }
+
+        fn open(
+            &self,
+            at: &dad_venue::Candidate,
+            accounts: &dyn dad_venue::Accounts,
+        ) -> Result<Arc<dyn dad_venue::Pool>, dad_venue::Refusal> {
+            KIT_VAULTS.open(at, accounts)
+        }
+
+        fn row(&self) -> dad_venue::Row {
+            KIT_VAULTS.row()
+        }
+    }
+
+    /// **A swap is what its module says of the whole data**: of a module
+    /// that tells its own by their length and last byte, whatever they
+    /// start with, such an instruction is a trade; one of another length,
+    /// of another last byte, or that starts as a swap of the kit's vaults is
+    /// not.
+    ///
+    /// Red (the first bytes alone asked): no trade.
+    #[test]
+    fn a_trade_is_what_its_module_says_of_the_whole_data() {
+        let registry = Registry::new([&LastByte as &dyn Venue]).unwrap();
+        let swaps = |data: &[u8]| {
+            let of = vec![ix(1, &[4, 5], data, 0, None, 1)];
+            trades(&tx(of, true, [0; 64]), &registry, 16).len()
+        };
+        assert_eq!((swaps(&[1, 2, 9]), swaps(&[0, 0, 9])), (1, 1));
+        for data in [&[1, 2, 3][..], &[1, 9], &[0], &[]] {
+            assert!(!LastByte.is_swap(data));
+            assert_eq!(swaps(data), 0, "{data:?}");
+        }
     }
 
     /// **The intake finds a venue by its program, offers the trades of a
