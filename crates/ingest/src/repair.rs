@@ -13,7 +13,8 @@
 //!   from before the hole has none (the journal). **By blocks**
 //!   ([`How::Blocks`]) where the provider gives them and the hole, or the
 //!   holes one after another before it is done, lack [`BLOCK_SLOTS`] slots
-//!   at most (what the feed gave between two is not counted), once its last
+//!   at most, [`START_SLOTS`] where the first is a start's from a snapshot
+//!   (what the feed gave between two is not counted), once its last
 //!   slot is confirmed (or [`SETTLED`] slots behind the head): the keys
 //!   each slot's successful transactions wrote, those the store holds below
 //!   the hole's end read again. A block the node fails to give [`BLOCK_TRIES`] times, or
@@ -63,6 +64,15 @@ pub const KEYS: usize = 100;
 /// **The most slots a repair reads the blocks of**: those its holes lack
 /// and it has not read yet.
 pub const BLOCK_SLOTS: u64 = 600;
+/// **The same, where the repair is of a start from a snapshot**: the save,
+/// its copy, the load and the index all go by before the feed's first slot,
+/// minutes of slots no detach lacks, and nothing held is served until the
+/// repair is done. 1,500 are over five minutes of them. Eight blocks are
+/// out at once however many there are, and about four came a second from a
+/// node that took eleven minutes to give the 8.4 million accounts held:
+/// some six minutes here, for 1,500 reads and not 84,000. Under it the
+/// blocks are still weighed against what is held ([`BLOCK_WEIGHT`]).
+pub const START_SLOTS: u64 = 1_500;
 /// **What one block weighs against one call of [`KEYS`] accounts** where a
 /// start from a snapshot weighs its hole's blocks against reading
 /// everything again: on solana.dad, where `getBlock` is a heavy read, 7-9
@@ -342,6 +352,9 @@ struct Hole {
     end: u64,
     /// The lowest last whole slot of its holes.
     low: u64,
+    /// The most slots whose blocks may wait: [`BLOCK_SLOTS`], or
+    /// [`START_SLOTS`] where it began as a start's.
+    most: u64,
     how: How,
     /// Blocks to read, and the times each failed.
     slots: BTreeSet<u64>,
@@ -385,6 +398,8 @@ pub(crate) struct Plan {
     pub lost: Lost,
     pub report: Report,
     blocks: bool,
+    /// [`BLOCK_WEIGHT`]; a test of a small store sets its own.
+    weight: u64,
     progress_at: Option<Instant>,
     backlog_since: Option<Instant>,
 }
@@ -400,6 +415,7 @@ impl Plan {
             lost: Lost::default(),
             report: Report::default(),
             blocks,
+            weight: BLOCK_WEIGHT,
             progress_at: None,
             backlog_since: None,
         }
@@ -422,7 +438,13 @@ impl Plan {
                 (g.resume.saturating_sub(g.last)).saturating_add(wait as u64)
             }
         };
-        let mut blocks = self.blocks && !reread && low != 0 && lacks <= BLOCK_SLOTS;
+        let most = match &self.hole {
+            // One later than a walk is a detach's, whatever began it.
+            Some(hole) if hole.how == How::Blocks => hole.most,
+            None if g.cause == GapCause::Started => START_SLOTS,
+            _ => BLOCK_SLOTS,
+        };
+        let mut blocks = self.blocks && !reread && low != 0 && lacks <= most;
         // A start from a snapshot: what it holds above the slot it resumes
         // from may be of a fork the chain left since, which no block names,
         // and is read again beside the blocks; where everything costs less
@@ -434,7 +456,7 @@ impl Plan {
                 shard = store.held_in(s, low.saturating_add(1)..end, &mut above);
             }
             let by_blocks =
-                end.saturating_sub(low) * BLOCK_WEIGHT + above.len() as u64 / KEYS as u64;
+                end.saturating_sub(low) * self.weight + above.len() as u64 / KEYS as u64;
             blocks = by_blocks < store.keys_held() / KEYS as u64;
             if !blocks {
                 above.clear();
@@ -447,6 +469,7 @@ impl Plan {
                     begun: Instant::now(),
                     end,
                     low,
+                    most,
                     how: if blocks { How::Blocks } else { How::Reread },
                     slots: if blocks {
                         g.slots().collect()
@@ -1020,6 +1043,11 @@ mod tests {
     /// slot 79, every block empty and every account read 10 slots past the
     /// hole's end: the blocks read, the accounts read, and the report.
     fn repaired(below: u32, gap: &Gap) -> (Vec<u64>, Vec<Address>, Report) {
+        repaired_weighing(below, gap, BLOCK_WEIGHT)
+    }
+
+    /// [`repaired`], a block weighing `weight` calls.
+    fn repaired_weighing(below: u32, gap: &Gap, weight: u64) -> (Vec<u64>, Vec<Address>, Report) {
         let (ledger, _) = Ledger::new(None, &PARTS).unwrap();
         let store = Store::new(Arc::new(ledger), &[OWNER], 4);
         let mut w = store.writer().unwrap();
@@ -1041,6 +1069,7 @@ mod tests {
         let (inbox, _) = inbox();
         let repairs = inbox.repairs();
         let mut plan = Plan::new(inbox.desk.clone(), true);
+        plan.weight = weight;
         plan.hole(gap, w.store(), false);
         let mut blocks = Vec::new();
         let mut accounts = Vec::new();
@@ -1159,6 +1188,85 @@ mod tests {
         assert_eq!(report.start_reread, 1);
         assert_eq!(report.repaired_by_blocks, 0);
         assert_eq!(report.repaired_by_reread, 1);
+    }
+
+    /// **A start from a snapshot is repaired by its blocks past what a
+    /// detach may lack**: of 900 slots, and of [`START_SLOTS`], the blocks
+    /// and the accounts held above the slot it resumes from, none of the
+    /// 6,000 below; a slot more has everything read again, each account
+    /// once, and no block. The blocks weigh nothing here, where little is
+    /// held. Red: the 900 read everything again.
+    #[test]
+    fn a_start_is_repaired_by_its_blocks_past_what_a_detach_may_lack() {
+        let start = |slots: u64| Gap {
+            last: 77,
+            resume: 77 + slots,
+            cause: GapCause::Started,
+        };
+        for slots in [900, START_SLOTS] {
+            let (blocks, accounts, report) = repaired_weighing(6_000, &start(slots), 0);
+            assert_eq!(blocks, (78..=77 + slots).collect::<Vec<_>>());
+            assert_eq!(accounts.len(), 5, "{slots} slots");
+            assert_eq!(
+                (report.repaired_by_blocks, report.repaired_by_reread),
+                (1, 0)
+            );
+        }
+        let (blocks, accounts, report) = repaired_weighing(6_000, &start(START_SLOTS + 1), 0);
+        assert!(blocks.is_empty());
+        assert_eq!(accounts.len(), 6_005);
+        assert_eq!(
+            (report.repaired_by_blocks, report.repaired_by_reread),
+            (0, 1)
+        );
+    }
+
+    /// **A short hole while a long start is repaired adds its blocks**, as
+    /// many as a start may lack waiting; once the repair is done a hole is
+    /// held to [`BLOCK_SLOTS`] again. Red: the 5 slots, 900 waiting, had
+    /// everything read again.
+    #[test]
+    fn a_short_hole_while_a_long_start_is_repaired_adds_its_blocks() {
+        let (ledger, _) = Ledger::new(None, &PARTS).unwrap();
+        let store = Store::new(Arc::new(ledger), &[OWNER], 4);
+        let mut w = store.writer().unwrap();
+        let (inbox, _) = inbox();
+        let mut plan = Plan::new(inbox.desk.clone(), true);
+        let hole = |plan: &mut Plan, w: &mut Writer<'_>, last, resume, cause| {
+            let gap = Gap {
+                last,
+                resume,
+                cause,
+            };
+            w.gap(&gap);
+            plan.hole(&gap, w.store(), false);
+        };
+        // A call's worth of accounts, and blocks that weigh nothing: they
+        // cost less than reading everything again.
+        let write = |n: u32| AccountWrite {
+            key: numbered(n),
+            owner: OWNER,
+            lamports: 1,
+            data: vec![1; 8].into(),
+            slot: 10,
+            order: WriteOrder::UNKNOWN,
+            cause: None,
+        };
+        for n in 0..KEYS as u32 {
+            assert!(w.put(write(n), Some(Role::Other), Origin::Feed).changed());
+        }
+        plan.weight = 0;
+        hole(&mut plan, &mut w, 1_000, 1_900, GapCause::Started);
+        hole(&mut plan, &mut w, 1_950, 1_955, GapCause::Detached);
+        let held = plan.hole.as_ref().unwrap();
+        assert_eq!((held.how, held.slots.len()), (How::Blocks, 905));
+        // Past what a start may lack, everything.
+        hole(&mut plan, &mut w, 2_000, 2_600, GapCause::Detached);
+        assert_eq!(plan.hole.as_ref().unwrap().how, How::Reread);
+        // Done, and another: a detach's bound.
+        plan.hole = None;
+        hole(&mut plan, &mut w, 3_000, 3_601, GapCause::Detached);
+        assert_eq!(plan.hole.as_ref().unwrap().how, How::Reread);
     }
 
     /// **A detach too long for its blocks has everything read again**: a

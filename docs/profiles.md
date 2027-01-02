@@ -29,8 +29,8 @@ A reconnect of the feed is a hole: until its repair is done, a pool that
 holds an account written before the hole's end is behind the gate and
 priced on nothing. The repair reads the keys the hole's blocks wrote
 where the node serves blocks (`rpc.blocks`) and the hole is 600 slots at
-most (of holes one after another, the slots they lack and no block read
-yet gave), else everything held again. That takes what the feed leaves of
+most, 1,500 for a start from [the snapshot](snapshot.md) (of holes one
+after another, the slots they lack and no block read yet gave), else everything held again. That takes what the feed leaves of
 the writer: longer the busier the feed. Meanwhile **a request that may read
 (`/quote`, a build of a pair) reads the pools behind the gate its search
 meets** (each pool's accounts and its two mints, 32 pools a read, two
