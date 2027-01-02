@@ -415,7 +415,7 @@ fn trades(x: &In<'_>, t: &mut Trades) {
 /// swaps that do not chain (two tokens bought, two sold, one bought with
 /// SOL and one with USDC) are as many routes. Legs linked that make no
 /// clean route are booked a leg at a time ([`is_route`]).
-fn routes(legs: &[TradeLeg], mine: &[u32], root: &mut Vec<u32>) {
+pub(crate) fn routes(legs: &[TradeLeg], mine: &[u32], root: &mut Vec<u32>) {
     let n = mine.len();
     root.clear();
     root.extend(0..n as u32);

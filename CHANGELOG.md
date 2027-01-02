@@ -31,6 +31,14 @@ follow [semantic versioning](https://semver.org/).
   into Meteora DAMM v1). No account of such a pool's own says what it holds,
   so it was never taken for the one the curve filled; its module says it now
   (`dad_venue::Pool::reserves`, `None` by default).
+- The decoder books no trade to a pool's authority. Where a router's account
+  had one venue pay its output straight into the next pool's vault, the owner
+  of that vault was taken for the wallet the coins were handed to, and the
+  route came out as a trade of the wallet's and one of the pool's. The owner
+  of an account a swap paid out of is no wallet now, and the legs of a route
+  run by an account that did not sign are all of the one wallet the route was
+  handed on to, or that handed in what it sold: one trade, with the coin it
+  started from and the one it ended in.
 - The decoder of Raydium CPMM reads, in a transaction whose logs were cut
   short, a swap whose coin withholds a fee on its transfers and reached the
   trader's account from other pools too (a route split over them): its part

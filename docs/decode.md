@@ -166,7 +166,14 @@ balances; a build with no decoder reads it too, from transfers alone.
    a decoder reads: tokens put back into a pool are a deposit. Nor is a move
    of a swap's own call a hand-off, or of a call that one made (a pool whose
    tokens another program's vaults hold): a trader that sells on one venue
-   what it bought on another handed it to no one. Where neither side names
+   what it bought on another handed it to no one. Nor is the owner of a
+   pool's vaults a wallet: one from whose accounts a swap's own call paid its
+   output, that neither signed nor is that swap's trader (a router may have
+   one venue pay the next pool's vault directly). The legs such a trader ran
+   in one instruction that make one route are one wallet's: the one owner the
+   route's output was handed to, else the one that handed in what it sold;
+   not where a leg between handed its output to someone or was handed its
+   input (an account filling the orders of several). Where neither side names
    one owner, because a router took its commission on the way or the side to
    follow is SOL, the one signer that paid most of what the trader's legs in
    that instruction sold and got most of what they bought, SOL counted by
@@ -565,7 +572,9 @@ spelling with no letter or digit, and a decoder of no program.
   a claim with a lamport fee and a deposit by one owner refused, a receipt
   bought; restatements and dust; a limit order's fill its owner's, an agent
   of its own call only; hand-offs to and from a router's account, less a cut
-  on either side and over two swaps, none from a signer, between two wallets,
+  on either side and over two swaps, a route's legs all one wallet's with a
+  branch or a pool paid by the swap before, none from a signer, between two
+  wallets or for two whose orders one account fills,
   to an account no one signed for or from another program's vault; the main trade the payer's; funding and
   holder edges; the accounts emptied into a wallet, each withdrawal and close
   at its own accounts, a wrapped-SOL account filled by a transfer (checked

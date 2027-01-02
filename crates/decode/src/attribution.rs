@@ -26,7 +26,17 @@
 //!    move of a swap's own call, or of a call that one made (a pool whose
 //!    tokens another program's vaults hold), is that swap's side, not a
 //!    hand-off: a trader that sells on one venue what it bought on another
-//!    handed it to no one.
+//!    handed it to no one. Nor is the owner of a pool's vaults a wallet: one
+//!    from whose accounts a swap's own call paid its output, that neither
+//!    signed nor is that swap's trader. A router that has one venue pay the
+//!    next pool's vault directly handed that pool's authority nothing.
+//!
+//!    **A route is one wallet's.** The legs a trader that did not sign ran
+//!    in one instruction, each spending what another paid out or a branch
+//!    beside it, are all of the one owner the route's output was handed to,
+//!    else of the one that handed in what it sold. Not where a leg between
+//!    handed its output to someone, or was handed its input: an account that
+//!    fills the orders of several runs no route of theirs.
 //!
 //!    **Less a cut.** Where neither side names one owner (a router took its
 //!    commission on the way and handed on the rest, or the side to follow
@@ -45,7 +55,7 @@ use solana_address::Address;
 
 use crate::layer;
 use crate::record::Leg;
-use crate::trade::{Attribution, In, Role, TradeLeg};
+use crate::trade::{routes, Attribution, In, Role, TradeLeg};
 use crate::transfer::{Move, Transfer};
 use crate::tx::CallAt;
 use crate::walk::NATIVE_MINT;
@@ -60,6 +70,7 @@ pub(crate) fn attribute(x: &In<'_>, legs: &mut [TradeLeg]) {
         legs[j].wallet = wallet;
         legs[j].by = by;
     }
+    routes_of_accounts(x, legs);
 }
 
 fn wallet(x: &In<'_>, leg: &Leg, legs: &[TradeLeg]) -> (Address, Attribution) {
@@ -79,10 +90,30 @@ fn wallet(x: &In<'_>, leg: &Leg, legs: &[TradeLeg]) -> (Address, Attribution) {
 
 /// Whether `key` cannot be a wallet the trader handed tokens to.
 fn no_wallet(x: &In<'_>, legs: &[TradeLeg], key: &Address) -> bool {
-    x.decoders.reads(key)
+    holds_a_vault(x, legs, key)
+        || x.decoders.reads(key)
         || x.decoders.never_trades(key)
         || legs.iter().any(|l| l.leg.pool.as_ref() == Some(key))
         || x.records.liquidities().iter().any(|l| l.pool == *key)
+}
+
+/// **Whether `key` owns a pool's vaults**: a swap's own call, or a call it
+/// made, paid out of an account of `key`'s, which did not sign and is not
+/// the swap's trader. A route that pays one venue's output straight into the
+/// next pool's vault hands it to no wallet.
+fn holds_a_vault(x: &In<'_>, legs: &[TradeLeg], key: &Address) -> bool {
+    let signers = x.tx.header.signers as usize;
+    !x.tx.keys.iter().take(signers).any(|k| k == key)
+        && legs.iter().any(|l| {
+            matches!(l.role, Role::Trade | Role::Hop { .. })
+                && l.leg.trader != *key
+                && x.transfers.iter().any(|t| {
+                    t.source_owner == Some(*key)
+                        && t.mint == Some(l.leg.output.mint)
+                        && (t.by == Some(l.leg.at)
+                            || t.by.is_some_and(|by| layer::under(x.walk, l.leg.at, by)))
+                })
+        })
 }
 
 /// Whether `t` is a move of a swap's own call, or of a call that one made
@@ -96,11 +127,21 @@ fn swap_side(x: &In<'_>, legs: &[TradeLeg], t: &Transfer) -> bool {
     })
 }
 
-/// The one owner the trader handed what it bought on to, or that handed
-/// it what it sold, where it kept none of it. A move of a swap's own call
-/// is that swap's side, not a hand-off: a trader that buys a token on one
-/// venue and sells it on another hands it to no one.
 fn passed_on(x: &In<'_>, leg: &Leg, legs: &[TradeLeg]) -> Option<Address> {
+    let (to, from) = hands(x, leg, legs)?;
+    let whole = match (to, from) {
+        (Some(a), Some(b)) if a != b => None,
+        (a, b) => a.or(b),
+    };
+    whole.or_else(|| less_a_cut(x, leg, legs))
+}
+
+/// The one owner the trader handed what it bought on to, and the one that
+/// handed it what it sold, where it kept none of it; `None` for a trader
+/// that signed. A move of a swap's own call is that swap's side, not a
+/// hand-off: a trader that buys a token on one venue and sells it on
+/// another hands it to no one.
+fn hands(x: &In<'_>, leg: &Leg, legs: &[TradeLeg]) -> Option<(Option<Address>, Option<Address>)> {
     let trader = leg.trader;
     // A trader that signed traded for itself, whatever it did with what
     // it bought: only a program's account, which signs nothing, passes a
@@ -176,12 +217,92 @@ fn passed_on(x: &In<'_>, leg: &Leg, legs: &[TradeLeg]) -> Option<Address> {
             })
             .flatten()
     };
-    let to = to.or_else(delivered);
-    let whole = match (to, from) {
-        (Some(a), Some(b)) if a != b => None,
-        (a, b) => a.or(b),
+    Some((to.or_else(delivered), from))
+}
+
+/// **One wallet for the legs of a route a program's account ran.** Its legs
+/// in one instruction that spend what another paid out, or that branch
+/// beside it ([`routes`]), are one wallet's where each of its ends says so:
+/// the one owner that what the route bought was handed to, else the one
+/// that handed it what it sold. The legs between name no one, as what they
+/// paid out went into the next pool.
+///
+/// Not where someone was handed what a leg before the last paid out, or
+/// handed in what a leg after the first spent: an account that fills the
+/// orders of several in one instruction runs no route of theirs.
+fn routes_of_accounts(x: &In<'_>, legs: &mut [TradeLeg]) {
+    let signers = x.tx.header.signers as usize;
+    let (mut mine, mut root) = (Vec::new(), Vec::new());
+    for j in 0..legs.len() {
+        let (trader, outer) = (legs[j].leg.trader, legs[j].leg.at.outer);
+        let of_it = |l: &TradeLeg| {
+            l.role == Role::Trade
+                && l.by != Attribution::Agent
+                && (l.leg.trader, l.leg.at.outer) == (trader, outer)
+        };
+        if !of_it(&legs[j])
+            || legs[..j].iter().any(of_it)
+            || x.tx.keys.iter().take(signers).any(|k| *k == trader)
+        {
+            continue;
+        }
+        mine.clear();
+        mine.extend(
+            (j..legs.len())
+                .filter(|&k| of_it(&legs[k]))
+                .map(|k| k as u32),
+        );
+        if mine
+            .iter()
+            .all(|&k| legs[k as usize].wallet == legs[j].wallet)
+        {
+            continue;
+        }
+        routes(legs, &mine, &mut root);
+        for first in 0..mine.len() {
+            let of_route = |k: &usize| root[*k] == first as u32;
+            let route: Vec<usize> = (0..mine.len())
+                .filter(of_route)
+                .map(|k| mine[k] as usize)
+                .collect();
+            if let Some(wallet) = ends(x, legs, &route) {
+                for k in route {
+                    (legs[k].wallet, legs[k].by) = (wallet, Attribution::PassedOn);
+                }
+            }
+        }
+    }
+}
+
+/// The wallet both ends of `route` name ([`routes_of_accounts`]).
+fn ends(x: &In<'_>, legs: &[TradeLeg], route: &[usize]) -> Option<Address> {
+    if route.len() < 2 {
+        return None;
+    }
+    let (mut got, mut paid): (Vec<Address>, Vec<Address>) = (Vec::new(), Vec::new());
+    for (n, &k) in route.iter().enumerate() {
+        let leg = &legs[k].leg;
+        let (to, from) = hands(x, leg, legs)?;
+        let goes_on = route[n + 1..]
+            .iter()
+            .any(|&q| legs[q].leg.input.mint == leg.output.mint);
+        let comes = route[..n]
+            .iter()
+            .any(|&q| legs[q].leg.output.mint == leg.input.mint);
+        if (goes_on && to.is_some()) || (comes && from.is_some()) {
+            return None;
+        }
+        got.extend(to);
+        paid.extend(from);
+    }
+    let one = |of: &[Address]| {
+        let first = *of.first()?;
+        of.iter().all(|o| *o == first).then_some(first)
     };
-    whole.or_else(|| less_a_cut(x, leg, legs))
+    match got.is_empty() {
+        true => one(&paid),
+        false => one(&got),
+    }
 }
 
 /// The one signer the trader's route was run for, where a cut was taken on

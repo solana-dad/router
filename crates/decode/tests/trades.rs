@@ -2005,6 +2005,146 @@ fn a_vault_that_pays_a_pools_side_is_no_wallet() {
     });
 }
 
+/// **A pool whose vault the swap before paid is no wallet**: a router's
+/// account swaps the wallet's SOL for a middle coin that the first pool pays
+/// straight into the vault of the second, whose vaults an authority owns that
+/// no record names. The buy is the wallet's, in one trade, and no leg is the
+/// authority's.
+#[test]
+fn a_pools_vault_the_swap_before_paid_into_is_no_wallet() {
+    let (bot, router, authority) = (made_up(100), made_up(101), made_up(102));
+    let (r_sol, r_b, w_sol, w_b) = (made_up(103), made_up(104), made_up(105), made_up(106));
+    let (p1, v1_sol, v1_a) = (made_up(107), made_up(108), made_up(109));
+    let (p2, v2_a, v2_b) = (made_up(110), made_up(111), made_up(112));
+    let mut tx = Tx::new(W);
+    tx.top(bot, &[W, router], vec![1]);
+    tx.moves(2, w_sol, NATIVE_MINT, r_sol, W, 900_000);
+    tx.inner(
+        2,
+        VENUE,
+        &[router, p1, NATIVE_MINT, TOKEN_A],
+        swap(900_000, 54_000),
+    );
+    tx.moves(3, r_sol, NATIVE_MINT, v1_sol, router, 900_000);
+    tx.moves(3, v1_a, TOKEN_A, v2_a, p1, 54_000);
+    tx.inner(
+        2,
+        VENUE,
+        &[router, p2, TOKEN_A, TOKEN_B],
+        swap(54_000, 7_000),
+    );
+    tx.moves(3, v2_b, TOKEN_B, r_b, authority, 7_000);
+    tx.moves(2, r_b, TOKEN_B, w_b, router, 7_000);
+    tx.account(w_sol, NATIVE_MINT, W, 900_000, 0);
+    tx.account(w_b, TOKEN_B, W, 0, 7_000);
+    tx.account(v2_a, TOKEN_A, authority, 0, 54_000);
+    tx.account(v2_b, TOKEN_B, authority, 7_000, 0);
+    tx.account(r_sol, NATIVE_MINT, router, 0, 0);
+    tx.account(r_b, TOKEN_B, router, 0, 0);
+    tx.read(&decoders(), |d| {
+        assert!(d.trade_legs().iter().all(|l| l.wallet != authority));
+        assert_eq!(booked(d), [(W, TOKEN_B, 7_000, 900_000)]);
+        assert_eq!(d.main().unwrap().by, Attribution::PassedOn);
+    });
+}
+
+/// **A route of several swaps through a router's account is its wallet's in
+/// every leg**, the branch through a middle coin with the one beside it: the
+/// wallet, which a relayer signed for, hands in what the route sells, and only
+/// the legs that end it hand anything back.
+#[test]
+fn a_split_route_through_a_routers_account_is_one_trade() {
+    let (bot, router, relayer) = (made_up(100), made_up(101), made_up(107));
+    let (r_a, r_b, r_sol) = (made_up(102), made_up(103), made_up(104));
+    let (w_a, w_sol) = (made_up(105), made_up(106));
+    let pools: [(Address, Address, Address); 3] = std::array::from_fn(|i| {
+        let n = 110 + 3 * i as u8;
+        (made_up(n), made_up(n + 1), made_up(n + 2))
+    });
+    let mut tx = Tx::new(relayer);
+    tx.top(bot, &[relayer, router], vec![1]);
+    tx.moves(2, w_a, TOKEN_A, r_a, W, 4_000);
+    for (pool, (from, paid), (to, got)) in [
+        (pools[0], (TOKEN_A, 3_000), (TOKEN_B, 7_000)),
+        (pools[1], (TOKEN_A, 1_000), (NATIVE_MINT, 300_000)),
+        (pools[2], (TOKEN_B, 7_000), (NATIVE_MINT, 900_000)),
+    ] {
+        let of = |mint| match mint {
+            TOKEN_A => r_a,
+            TOKEN_B => r_b,
+            _ => r_sol,
+        };
+        tx.inner(2, VENUE, &[router, pool.0, from, to], swap(paid, got));
+        tx.moves(3, of(from), from, pool.1, router, paid);
+        tx.moves(3, pool.2, to, of(to), pool.0, got);
+    }
+    tx.moves(2, r_sol, NATIVE_MINT, w_sol, router, 1_200_000);
+    tx.account(w_a, TOKEN_A, W, 4_000, 0);
+    tx.account(w_sol, NATIVE_MINT, W, 0, 1_200_000);
+    for (a, mint) in [(r_sol, NATIVE_MINT), (r_a, TOKEN_A), (r_b, TOKEN_B)] {
+        tx.account(a, mint, router, 0, 0);
+    }
+    tx.read(&decoders(), |d| {
+        assert!(d
+            .trade_legs()
+            .iter()
+            .filter(|l| l.role == Role::Trade)
+            .all(|l| (l.wallet, l.by) == (W, Attribution::PassedOn)));
+        assert_eq!(booked(d), [(W, TOKEN_A, 4_000, 1_200_000)]);
+        assert_eq!(d.main().unwrap().direction, Direction::Sell);
+    });
+}
+
+/// **An account that fills two wallets' orders in one instruction runs no
+/// route of theirs**, though the second sells the coin the first bought:
+/// each wallet's trade is its own.
+#[test]
+fn two_wallets_orders_filled_by_one_account_are_no_route() {
+    let (bot, filler) = (made_up(100), made_up(101));
+    let (one, two) = (made_up(102), made_up(103));
+    let (f_sol, f_a) = (made_up(104), made_up(105));
+    let (one_sol, one_a, two_a, two_sol) = (made_up(106), made_up(107), made_up(108), made_up(109));
+    let (p1, v1_sol, v1_a) = (made_up(110), made_up(111), made_up(112));
+    let (p2, v2_a, v2_sol) = (made_up(113), made_up(114), made_up(115));
+    let mut tx = Tx::new(W);
+    tx.top(bot, &[W, filler], vec![1]);
+    tx.moves(2, one_sol, NATIVE_MINT, f_sol, one, 900_000);
+    tx.inner(
+        2,
+        VENUE,
+        &[filler, p1, NATIVE_MINT, TOKEN_A],
+        swap(900_000, 4_000),
+    );
+    tx.moves(3, f_sol, NATIVE_MINT, v1_sol, filler, 900_000);
+    tx.moves(3, v1_a, TOKEN_A, f_a, p1, 4_000);
+    tx.moves(2, f_a, TOKEN_A, one_a, filler, 4_000);
+    tx.moves(2, two_a, TOKEN_A, f_a, two, 3_000);
+    tx.inner(
+        2,
+        VENUE,
+        &[filler, p2, TOKEN_A, NATIVE_MINT],
+        swap(3_000, 600_000),
+    );
+    tx.moves(3, f_a, TOKEN_A, v2_a, filler, 3_000);
+    tx.moves(3, v2_sol, NATIVE_MINT, f_sol, p2, 600_000);
+    tx.moves(2, f_sol, NATIVE_MINT, two_sol, filler, 600_000);
+    tx.account(one_sol, NATIVE_MINT, one, 900_000, 0);
+    tx.account(one_a, TOKEN_A, one, 0, 4_000);
+    tx.account(two_a, TOKEN_A, two, 3_000, 0);
+    tx.account(two_sol, NATIVE_MINT, two, 0, 600_000);
+    tx.account(f_sol, NATIVE_MINT, filler, 0, 0);
+    tx.account(f_a, TOKEN_A, filler, 0, 0);
+    tx.read(&decoders(), |d| {
+        assert_eq!(
+            booked(d),
+            [
+                (one, TOKEN_A, 4_000, 900_000),
+                (two, TOKEN_A, 3_000, 600_000)
+            ]
+        );
+    });
+}
+
 /// **A router's account that was handed tokens by one wallet and handed
 /// what it bought to another is no one's hand-off**: the trade stays the
 /// account's own.
