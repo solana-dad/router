@@ -2901,9 +2901,9 @@ fn an_image_a_balance_made_is_read_in_full_behind() {
 }
 
 /// The program of [`Configured`].
-const CONFIGURED_PROGRAM: Address = address("cold configured program");
+pub(crate) const CONFIGURED_PROGRAM: Address = address("cold configured program");
 /// The config every pool of [`Configured`] opens through.
-const CONFIG: Address = address("cold configured config");
+pub(crate) const CONFIG: Address = address("cold configured config");
 
 static CONFIGURED_WATCH: [dad_venue::Watch; 2] = [
     dad_venue::Watch {
@@ -2925,9 +2925,9 @@ static CONFIGURED_WATCH: [dad_venue::Watch; 2] = [
 /// it, whose `open` reads
 /// [`CONFIG`], an account none of its quotes read, and whose `names`
 /// says nothing: its pair is learned only by opening it.
-struct Configured(OnceLock<&'static dad_venue::Info>);
+pub(crate) struct Configured(OnceLock<&'static dad_venue::Info>);
 
-static CONFIGURED: Configured = Configured(OnceLock::new());
+pub(crate) static CONFIGURED: Configured = Configured(OnceLock::new());
 
 /// The accounts the kit's module opens a pool of [`Configured`] on: its
 /// account as the kit's program's.
@@ -3156,6 +3156,84 @@ fn a_pool_that_opens_through_a_config_is_opened_from_the_feed_and_its_note() {
     ] {
         assert!(calls[before].contains(&key), "{key} in the round");
     }
+    w.router.stop();
+}
+
+/// `chain` with the pool `spec` made as [`Configured`]'s, and its config
+/// on `node` alone.
+pub(crate) fn put_configured(spec: &VaultsSpec, chain: &mut Chain, node: &mut Chain) {
+    spec.put(chain);
+    let Held::Present(own) = Accounts::get(chain, &spec.key) else {
+        unreachable!()
+    };
+    chain.put(
+        spec.key,
+        Account {
+            owner: CONFIGURED_PROGRAM,
+            ..own
+        },
+    );
+    *node = chain.clone();
+    node.put(CONFIG, account(CONFIGURED_PROGRAM, b"config".to_vec(), 1));
+}
+
+/// A router of the kit and [`Configured`], whose node holds the pool
+/// returned, of the coin against SOL, and its config; and a chain of them
+/// but the config.
+fn configured_world(name: &str) -> (World, VaultsSpec, Chain) {
+    let mut modules = kit();
+    modules.push(Module::new(&CONFIGURED));
+    let w = world_with(modules, patient(), Some(STATE), None, dad_index::FORGOT);
+    let spec = VaultsSpec::new(address(name), COIN, WRAPPED_SOL_MINT, [1 << 33, 1 << 33]);
+    let mut chain = w.chain.clone();
+    put_configured(&spec, &mut chain, &mut w.node.chain.lock().unwrap());
+    (w, spec, chain)
+}
+
+/// **A router held at its state bound opens a pool that names no mint**:
+/// at 95 % of it, between two sweeps, the config such a pool of the feed
+/// waits for is read with no request, as a mint is: no search reaches the
+/// pool to name it.
+///
+/// Red (the mints alone read past the mark a sweep cuts to): never read,
+/// the pool never in the index.
+#[test]
+fn between_two_sweeps_the_config_a_nameless_pool_waits_for_is_read() {
+    let (w, spec, chain) = configured_world("cold configured pool at the bound");
+    no_room(&w);
+    push(&w.router, &chain, &[spec.key, COIN, WRAPPED_SOL_MINT], 20);
+    assert!(
+        wait_most(&w.router, BEHIND, |r| status_of(r, &spec.key).is_some()),
+        "opened: {:?}",
+        w.node.calls()
+    );
+    w.router.stop();
+}
+
+/// **A request opens a pool held that names no mint, by its note**: the
+/// pool is held and its config is not, and nobody reads behind the
+/// requests. Its note leads the request to the pool, and the pool's module
+/// says what it waits for: the config is read and the request is priced.
+///
+/// Red (a noted pool passed over because its account is held): no route,
+/// the config never read.
+#[test]
+fn a_request_opens_a_held_pool_that_names_no_mint_by_its_note() {
+    let (w, spec, chain) = configured_world("cold configured pool held");
+    behind_off(&w);
+    push(&w.router, &chain, &[spec.key, COIN, WRAPPED_SOL_MINT], 20);
+    assert!(wait(&w.router, |r| matches!(
+        r.store().get(&spec.key),
+        Got::Present(..)
+    )));
+    let noted = PoolNote {
+        venue: CONFIGURED.info().id,
+        ..note(&spec, 20)
+    };
+    w.router.directory().note(&noted).unwrap();
+    let answer = block_on(w.router.quote_cold(&ask()));
+    let answer = answer.unwrap_or_else(|no| panic!("{no:?}: {:?}", w.node.calls()));
+    assert_eq!(pools(&answer), [spec.key]);
     w.router.stop();
 }
 

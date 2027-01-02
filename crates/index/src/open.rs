@@ -300,6 +300,15 @@ impl Graph {
         }
     }
 
+    /// **[`Graph::ask`], of what a pool with no state waits for**, said so
+    /// ([`ReadAsk::opens`](crate::mints::ReadAsk)).
+    pub(crate) fn ask_opens(&mut self, key: Address, slot: u64) {
+        self.ask(key, slot);
+        if let Some(a) = self.asks.iter_mut().find(|a| a.key == key) {
+            a.opens = true;
+        }
+    }
+
     /// **Works out again whether every pool the coin at `coin_key` derives
     /// was looked at**, and every pool a curve of it migrates into where
     /// the memo holds them: published, refused for its bytes, no account

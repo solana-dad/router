@@ -112,7 +112,8 @@ impl Store {
         bound == u64::MAX || has_room(self.held(), bound)
     }
 
-    /// **Whether the reader behind the requests may read a mint now**: what the
+    /// **Whether the reader behind the requests may read what opens a pool
+    /// now**, a mint or what a pool with no state waits for: what the
     /// state tier holds under 99 % of its bound, or no bound.
     ///
     /// Not [`Store::room`]: a sweep cuts the tier to that very mark, and

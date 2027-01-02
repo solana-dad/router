@@ -54,7 +54,7 @@ use dad_source::{Lane, Read};
 use dad_store::Got;
 use dad_venue::{Account, Accounts, Address, Candidate, Held, Role, Walk};
 
-use super::{add, coins, known, memory, run, within, Fetched, First};
+use super::{add, coins, known, memory, run, unopened, waited, within, Fetched, First};
 use crate::ctx::Ctx;
 use crate::quote::Asked;
 use crate::Router;
@@ -616,20 +616,18 @@ pub(crate) async fn read_found(
     let store = &*ctx.store;
     let mut keys = Vec::new();
     dad_cold::fetch::noted(notes, |k| known(store, k), &mut keys);
-    let noted: Vec<Address> = notes
-        .iter()
-        .map(|n| n.pool)
-        .filter(|p| !known(store, p))
-        .collect();
-    let (pools, rest): (Vec<Address>, Vec<Address>) =
+    let noted = unopened(ctx, notes);
+    let (pools, mut rest): (Vec<Address>, Vec<Address>) =
         keys.into_iter().partition(|k| noted.contains(k));
+    let mut bounds = Vec::new();
+    waited(ctx, &noted, &mut rest, &mut bounds);
     let first = First {
         coins: vec![coin],
         bridged: Vec::new(),
         work: None,
         pools,
         rest,
-        bounds: Vec::new(),
+        bounds,
         absent: Vec::new(),
         noted,
         listed: Vec::new(),

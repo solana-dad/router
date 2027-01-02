@@ -505,11 +505,15 @@ impl Graph {
                     _ => {
                         // Not held: it waits for what its module refused
                         // for, wanted and asked for, as no search reaches
-                        // a pool with no state to name it.
+                        // a pool with no state to name it. At each write
+                        // while it is not held: the ask before may have
+                        // been let go for room, and it is wanted already.
                         if let Some(k) = waits {
                             if self.alone(index, store, k) {
                                 wants.push((k, UnitId::NONE, Class::Own));
-                                self.ask(k, own.1);
+                            }
+                            if matches!(store.get(&k), Got::NotHeld) {
+                                self.ask_opens(k, own.1);
                             }
                         }
                         self.undoze(index, id);

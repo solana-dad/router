@@ -1107,6 +1107,108 @@ fn a_config_that_goes_and_comes_back_is_missed_then_read() {
     }
 }
 
+/// A venue whose pools name no mint and whose open reads [`CONFIG`], as a
+/// curve whose config says its quote mint.
+struct Nameless {
+    info: &'static Info,
+}
+
+fn nameless() -> &'static dyn Venue {
+    static VENUE: OnceLock<&'static Nameless> = OnceLock::new();
+    *VENUE.get_or_init(|| {
+        let info: &'static Info = Box::leak(Box::new(Info {
+            id: VenueId(4_002),
+            name: "RebuildNameless",
+            label: "Rebuild Nameless",
+            ..*configured().info()
+        }));
+        Box::leak(Box::new(Nameless { info }))
+    })
+}
+
+impl Venue for Nameless {
+    fn info(&self) -> &'static Info {
+        self.info
+    }
+
+    fn names(&self, _role: Role, _data: &[u8]) -> Option<Named> {
+        None
+    }
+
+    fn open(&self, at: &Candidate, accounts: &dyn Accounts) -> Result<Arc<dyn Pool>, Refusal> {
+        accounts.owned(&CONFIG, &CONFIG_PROGRAM)?;
+        configured().open(at, accounts)
+    }
+
+    fn row(&self) -> Row {
+        KIT_VAULTS.row()
+    }
+}
+
+/// **A config whose ask was let go for room is asked again**: a pool that
+/// names no mint waits for the config its open reads, and asks for it. More
+/// asks than [`dad_index::ASKED`] come before a caller takes it, and it is
+/// let go unread. The pool is written again, then another of the same
+/// config: the config is asked for (red: never again, both unpublished).
+#[test]
+fn a_config_whose_ask_was_let_go_is_asked_again() {
+    let venues: [&'static dyn Venue; 2] = [&KIT_VAULTS, nameless()];
+    let registry = Arc::new(Registry::new(venues).unwrap());
+    let ledger = Arc::new(Ledger::new(None, &dad_store::PARTS).unwrap().0);
+    let (notes, ids) = Ledger::new(None, &[NOTES]).unwrap();
+    let dir = Arc::new(MemoryDirectory::new(Arc::new(notes), ids[0]));
+    let store = Arc::new(Store::new(ledger.clone(), &[], 8));
+    let index = Index::new(
+        registry,
+        store.clone(),
+        ledger,
+        dir,
+        &IndexSettings::default(),
+    );
+    let mut w = store.writer().unwrap();
+    let mut f = index.follower().unwrap();
+    let mut chain = Chain::new();
+    let pool = |n: u8| {
+        VaultsSpec::new(
+            address(&format!("nameless {n}")),
+            mint(1),
+            mint(2),
+            [1_000, 1_000],
+        )
+    };
+    for n in 0..2 {
+        Spec::Config(pool(n)).put(&mut chain);
+    }
+    let first = pool(0).key;
+    feed_index(&mut w, &mut f, &chain, &[first], 10);
+    assert!(index.fetch_asked(&CONFIG), "asked once");
+    let mut keys = Vec::new();
+    for n in 0..dad_index::ASKED {
+        let own = VaultsSpec::new(
+            address(&format!("nameless crowd {n}")),
+            address(&format!("nameless crowd base {n}")),
+            address(&format!("nameless crowd quote {n}")),
+            [1_000, 1_000],
+        );
+        Spec::Vaults(own).put(&mut chain);
+        keys.push(own.key);
+    }
+    feed_index(&mut w, &mut f, &chain, &keys, 11);
+    assert!(index.fetch_dropped() > 0);
+    assert!(!index.fetch_asked(&CONFIG), "let go for room");
+    index.fetch_some(dad_index::ASKED, &mut Vec::new());
+    assert_eq!(index.fetch_waiting(), 0);
+    feed_index(&mut w, &mut f, &chain, &[first], 12);
+    let again = index.fetch_asked(&CONFIG);
+    feed_index(&mut w, &mut f, &chain, &[pool(1).key], 13);
+    let other = index.fetch_asked(&CONFIG);
+    assert_eq!(
+        (again, other),
+        (true, true),
+        "asked again by its pool, by another"
+    );
+}
+
 /// The index a [`Watching`] venue reads while it is opened.
 static WATCHED: OnceLock<Arc<Index>> = OnceLock::new();
 /// What it read: each pool opened, with the epoch and the list's length

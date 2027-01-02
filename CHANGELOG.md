@@ -12,6 +12,17 @@ follow [semantic versioning](https://semver.org/).
   a new one could come back with a gap that was the old module's. A module
   says it is corrected with `dad_venue::Venue::revision`, a method more,
   `0` by default; the pools shown, and those that priced wrong, stay.
+- A pool whose account names no mint (a Meteora DBC curve: its quote mint is
+  its config's) no longer stays unquoted for as long as it trades once the
+  read of its config was let go. The index asked for the config once; past
+  4,096 asks the oldest go, and where that one went nobody asked again, for
+  that pool or any other of the same config, and a snapshot carried the gap
+  over. It asks at each write of the pool now, while the config is not held.
+  The reader behind the requests reads it between 90 and 99 % of the state
+  tier's bound too, where it read mints alone. And a request reads it: a pool
+  the directory or a lookup names that is held and not opened was passed over,
+  and the request answered `no_route`. `dad_index::ReadAsk` has a field more,
+  `opens`.
 - A start from a snapshot is repaired by its blocks up to 1,500 slots
   (`dad_ingest::repair::START_SLOTS`), and not 600 as a detach is. The save,
   its copy, the load and the index all go by before the feed's first slot:

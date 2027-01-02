@@ -10,6 +10,8 @@
 //!   until its time is over;
 //! - a lookup that fails takes nothing from what a source of the build
 //!   found, which is read and quoted within the request;
+//! - a pool a lookup names that the router holds, unopened for its config,
+//!   is opened within the request;
 //! - a build and a provider with nothing to try say "no route" at once.
 
 use std::future::Future;
@@ -32,7 +34,8 @@ use dad_token::address::{CLOCK_SYSVAR, WRAPPED_SOL_MINT};
 use dad_venue::{Accounts, Address, Held, Mode, Venue};
 
 use super::super::tests::{
-    at_last, block_on, clock, keys_of, kit, own, pools, push, wait, Builds, NODE_SLOT, USD,
+    at_last, block_on, clock, keys_of, kit, own, pools, push, put_configured, wait, Builds,
+    CONFIGURED, NODE_SLOT, USD,
 };
 use crate::start::{begin, Inside};
 use crate::{Extras, Module, Router, Settings};
@@ -330,6 +333,56 @@ fn a_scan_that_times_out_keeps_what_the_others_found() {
         .is_some_and(|m| r.index().degree(m) > 0)));
     let answer = block_on(router.quote_cold(&ask(coin))).expect("priced");
     assert_eq!(pools(&answer), [pool.key]);
+    router.stop();
+}
+
+/// **A lookup's pool held but not opened is opened.** The coin's only pool
+/// came on the feed; its account names no mint and its config is not held,
+/// and nobody reads behind the requests, so the index lists it under no
+/// coin. The provider's lookup names it: the request reads the config the
+/// pool waits for and is priced.
+///
+/// Red (a pool found passed over because its account is held): no route at
+/// every request, for as long as the pool trades.
+#[test]
+fn a_pool_found_that_is_held_but_not_opened_is_opened() {
+    let coin = address("coin of a pool not opened");
+    let pool = pool_of(coin);
+    let mut on_feed = chain(&[]);
+    let mut on_node = Chain::new();
+    put_configured(&pool, &mut on_feed, &mut on_node);
+    let prov = Arc::new(Prov::new(
+        on_node,
+        Abilities {
+            market_lookup: true,
+            ..Abilities::baseline()
+        },
+    ));
+    *prov.lookup.lock().unwrap() = Some(Ok(vec![PoolNote::new(
+        pool.key,
+        CONFIGURED.info().id,
+        [coin, WRAPPED_SOL_MINT],
+        [pool.state.base_vault, pool.state.quote_vault],
+        NODE_SLOT,
+    )]));
+    let mut modules = kit();
+    modules.push(Module::new(&CONFIGURED));
+    let router = router_of(
+        modules,
+        prov.clone(),
+        Extras::default(),
+        Duration::from_secs(600),
+        Inside::default(),
+    );
+    (router.ctx.tasks.cold.behind_off).store(true, Ordering::Relaxed);
+    push(&router, &on_feed, &[pool.key], 20);
+    assert!(wait(&router, |r| matches!(
+        r.store().get(&pool.key),
+        Got::Present(..)
+    )));
+    let answer = block_on(router.quote_cold(&ask(coin))).expect("priced");
+    assert_eq!(pools(&answer), [pool.key]);
+    assert_eq!(stats(&router).found, 1);
     router.stop();
 }
 

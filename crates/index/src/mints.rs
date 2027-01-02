@@ -61,6 +61,9 @@ pub struct ReadAsk {
     /// The takes it is to sit out before it is read again, the caller's
     /// backoff.
     pub wait: u32,
+    /// Whether a pool with no state waits for it to be opened: its account
+    /// names no mint, so no search reaches it to name what it misses.
+    pub opens: bool,
 }
 
 impl ReadAsk {
@@ -71,6 +74,7 @@ impl ReadAsk {
             slot,
             failed: 0,
             wait: 0,
+            opens: false,
         }
     }
 }
@@ -99,6 +103,7 @@ impl Asked {
                     a.slot = a.slot.min(ask.slot);
                     a.failed = a.failed.max(ask.failed);
                     a.wait = a.wait.max(ask.wait);
+                    a.opens |= ask.opens;
                 }
                 None => asked.push(ask),
             }
