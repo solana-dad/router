@@ -253,13 +253,13 @@ impl Writer<'_> {
     fn weigh(&mut self, admission: bool) -> u64 {
         if admission {
             self.charge_tables();
-            #[cfg(test)]
-            {
-                let rows = self.store.rows_part.map_or(0, |part| {
-                    self.store.ledger.report().parts[part.index()].bytes
-                });
-                self.trace.push((rows, self.store.free_places()));
-            }
+        }
+        #[cfg(test)]
+        {
+            let rows = self.store.rows_part.map_or(0, |part| {
+                self.store.ledger.report().parts[part.index()].bytes
+            });
+            self.trace.push((rows, self.store.free_places()));
         }
         self.store.held()
     }

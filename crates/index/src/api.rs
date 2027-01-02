@@ -686,6 +686,11 @@ impl IndexFollower {
                 w.unwant(&key);
             }
         }
+        // And where the pools of the coins the memo let go are not.
+        let gone = self.graph.memo.take_gone();
+        if !gone.is_empty() {
+            w.forget_absences(gone.iter());
+        }
         for (unit, bytes) in self.graph.states.drain(..) {
             w.state(unit, bytes);
         }

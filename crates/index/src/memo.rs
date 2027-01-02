@@ -60,6 +60,11 @@ pub const CAND_BYTES: u64 =
 /// request derived them: its place in the coin's list of them.
 pub const SUCCESSOR_BYTES: u64 = size_of::<Cand>() as u64;
 
+/// The most pools of coins let go that are handed to the store at once: the
+/// memo lets a tenth of its coins go in one pass, some twenty-five pools
+/// each, and the writer does nothing else meanwhile.
+const GONE: usize = 512;
+
 /// No pool's number: a pool the index holds no entry of.
 const NO_POOL: u32 = u32::MAX;
 
@@ -186,6 +191,9 @@ pub(crate) struct Memo {
     /// Each pool a coin derives, and the coin.
     by_pool: BTreeSet<(Address, Address)>,
     bytes: u64,
+    /// The coins let go and their pools, whose absences the store is to let
+    /// go with them ([`Memo::take_gone`]).
+    gone: Vec<Address>,
     /// The part it is counted in, where the ledger has it: else it is
     /// bounded by nothing.
     part: Option<(Arc<Ledger>, PartId)>,
@@ -203,6 +211,7 @@ impl Memo {
             dirty: BTreeSet::new(),
             by_pool: BTreeSet::new(),
             bytes: 0,
+            gone: Vec::new(),
             part,
         }
     }
@@ -357,6 +366,11 @@ impl Memo {
         for cand in entry.cands.iter() {
             self.by_pool.remove(&(cand.pool, *key));
         }
+        let second = entry.successors.iter().flat_map(|s| s.iter());
+        let derived = entry.cands.iter().chain(second);
+        self.gone
+            .extend(derived.filter(|c| !c.known).map(|c| c.pool));
+        self.gone.push(*key);
         let bytes = entry.bytes();
         self.bytes -= bytes;
         if let Some((ledger, part)) = &self.part {
@@ -367,6 +381,16 @@ impl Memo {
             }
         }
         self.dirty.insert(at);
+    }
+
+    /// **The coins it let go and their pools, at most [`GONE`] a call**, but
+    /// those a coin it holds derives, or that it holds again: where nothing
+    /// is on chain there, a request that names the coin again derives them
+    /// and reads them again.
+    pub(crate) fn take_gone(&mut self) -> Vec<Address> {
+        let mut gone = self.gone.split_off(self.gone.len().saturating_sub(GONE));
+        gone.retain(|key| !self.derives(key) && self.get(key).is_none());
+        gone
     }
 
     /// **Publishes each shard a coin came to or left**.

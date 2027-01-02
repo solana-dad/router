@@ -12,7 +12,7 @@ use dad_token::rent::NoRate;
 use dad_venue::{Account, Accounts, Address, Clock, Held, Role};
 
 use crate::coverage::Cover;
-use crate::fresh::{Units, Uses};
+use crate::fresh::{Seen, Units, Uses};
 use crate::head::Head;
 use crate::histogram::{bucket_of, Ages};
 use crate::keys::Hasher;
@@ -838,17 +838,40 @@ impl<'s> Writer<'s> {
     /// shard ([`Store::held`]); its chunk is given back once no row of it
     /// is held and its shard looks.
     pub fn unwant(&mut self, key: &Address) {
+        self.let_go_alone(key, State::Awaiting);
+    }
+
+    /// **What looked for the accounts of `keys` looks for them no more**:
+    /// the row of each that is not on chain, and that no unit holds, is let
+    /// go at once, where it would stay until the store is at its bound and
+    /// it is the least fresh. One that is on chain, one a unit holds (an
+    /// open pool reads it), one awaiting its bytes and a sysvar's stay as
+    /// they are. Credited and its place given again as
+    /// [`Writer::unwant`] says.
+    pub fn forget_absences<'k>(&mut self, keys: impl Iterator<Item = &'k Address>) {
+        for key in keys {
+            self.let_go_alone(key, State::Absent);
+        }
+        self.settle();
+    }
+
+    /// The row of `key`, in no unit and no sysvar's, let go where it is in
+    /// `state`: credited, not counted as evicted.
+    fn let_go_alone(&mut self, key: &Address, state: State) {
         let store = self.store;
         let (s, tag) = store.locate(key);
         let mut shard = store.shards[s as usize].write();
         let Some(found) = shard.find(tag, key) else {
             return;
         };
-        let waits = shard.row(found.place).is_some_and(|row| {
-            row.state() == State::Awaiting && row.tenants == 0 && !row.flags.has(Flags::PINNED)
+        let row = shard.row(found.place).filter(|row| {
+            row.state() == state && row.tenants == 0 && !row.flags.has(Flags::PINNED)
         });
-        if !waits {
+        let Some(seen) = row.map(Seen::of) else {
             return;
+        };
+        if let Some((class, bucket)) = seen.alone {
+            self.ages.unfile(class, bucket, seen.fig);
         }
         let freed = shard.release(found);
         self.bare = false;
@@ -1468,13 +1491,16 @@ mod equal {
                     std::mem::take(&mut self.states.0),
                     std::mem::take(&mut self.states.1),
                 );
+                self.w.trace.clear();
                 let real = self.w.sweep(rows, &mut |v| {
                     a.push(v);
                     real_states.evicted(&v)
                 });
+                let trace = std::mem::take(&mut self.w.trace);
                 let (mut next, mut past) = (0, false);
                 let model = self.model.sweep(
                     rows,
+                    &trace,
                     &mut |may| {
                         let Some(went) = a.get(next) else {
                             past = true;
@@ -1537,8 +1563,13 @@ mod equal {
                 }
                 64 => {
                     let key = self.key();
-                    self.w.unwant(&key);
-                    self.model.unwant(&key);
+                    if self.draw.odds(50) {
+                        self.w.unwant(&key);
+                        self.model.unwant(&key);
+                    } else {
+                        self.w.forget_absences([key].iter());
+                        self.model.forget_absence(&key);
+                    }
                     assert_eq!(
                         seen(self.store.get(&key)),
                         seen(self.model.get(&key)),

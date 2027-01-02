@@ -480,6 +480,67 @@ fn a_store_at_its_limit_and_the_memo_at_its_bound_still_quote_the_newest_coin() 
     assert_eq!(look.looked(&coin(0)), Looked::Fetching);
 }
 
+/// **Where a coin's pools are not is let go with the coin.** A request names
+/// a coin of no pool: what it derives is read, and held absent. While the
+/// memo holds the coin, a look at it reads nothing. Enough other coins come
+/// for the memo to let it go: the rows of its pools leave the store, every
+/// one, their places free and counted as room; those of a coin the memo holds
+/// stay, and so does the absence an account of an open pool is. The coin named
+/// again is read again, as many accounts as the first time, in one round.
+///
+/// Red (the memo's coins let go alone): the rows stay until the store is at
+/// its bound.
+#[test]
+fn where_a_coins_pools_are_not_is_let_go_with_the_coin() {
+    let coins_in_memo = 20u64;
+    let (store, index, _) = parts(
+        None,
+        Some(coins_in_memo * (dad_index::COIN_BYTES + 2 * dad_index::CAND_BYTES)),
+    );
+    let mut w = store.writer().unwrap();
+    let mut f = index.follower().unwrap();
+    let mut chain = Chain::new();
+    let keys = hubs(&mut chain);
+    feed(&mut w, &mut f, &chain, &keys, 10);
+    // An account an open pool reads, not on chain.
+    let of_a_pool = coin(90_000);
+    w.want(of_a_pool, dad_store::UnitId(0), dad_store::Class::Own);
+    w.absent(&of_a_pool, 10);
+
+    let (mut look, mut slot) = (Look::new(), 10);
+    let mut ask = |w: &mut Writer<'_>, f: &mut IndexFollower, n: u32| -> Vec<Address> {
+        slot += 32;
+        index.look(&[coin(n)], &mut look);
+        let fetch = look.fetch().to_vec();
+        post(w, f, &index, &mut look, slot);
+        slot += 1;
+        read(w, f, &chain, &fetch, slot);
+        fetch
+    };
+    let absent = |keys: &[Address]| {
+        let held = |k: &&Address| matches!(store.get(k), Got::Absent(_));
+        keys.iter().filter(held).count()
+    };
+    let first = ask(&mut w, &mut f, 0);
+    assert!(!first.is_empty());
+    assert_eq!(absent(&first), first.len());
+    assert!(ask(&mut w, &mut f, 0).is_empty(), "known: nothing read");
+
+    let mut last = Vec::new();
+    for n in 1..=2 * coins_in_memo as u32 {
+        last = ask(&mut w, &mut f, n);
+    }
+    assert_eq!(absent(&first), 0, "let go with the coin");
+    assert!(first.iter().all(|k| store.get(k) == Got::NotHeld));
+    assert_eq!(absent(&last), last.len(), "the memo holds this coin");
+    assert!(matches!(store.get(&of_a_pool), Got::Absent(10)));
+    assert!(store.free_places() > 0);
+
+    let again = ask(&mut w, &mut f, 0);
+    assert_eq!(again, first, "the same accounts, in one round");
+    assert!(ask(&mut w, &mut f, 0).is_empty());
+}
+
 /// **Two requests that opened one pool install one state.** Both look at
 /// the coin before either hands over what it found, both open its curve;
 /// the first hand installs it, the second changes nothing: one pool in
