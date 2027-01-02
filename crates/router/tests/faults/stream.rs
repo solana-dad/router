@@ -1318,6 +1318,73 @@ fn a_long_reread_that_keeps_most_pools_behind_is_red_until_half_are_served() {
     row.router.stop();
 }
 
+/// **The same while the pools between the hubs are not read**: most of the
+/// pools are served, and a quote of wrapped SOL for USDC still meets one
+/// behind the gate, its read not answered: red, until that one is served,
+/// the repair still on. Red without it: ready with three pools of four
+/// served, and the quote refused.
+#[test]
+fn a_long_reread_is_red_until_the_hubs_are_quoted() {
+    use dad_testkit::vaults::VaultsSpec;
+    use dad_token::address::WRAPPED_SOL_MINT;
+    let usdc = Settings::default().route.hubs[1];
+    let hubs = VaultsSpec::new(
+        Address::new_from_array([0x63; 32]),
+        WRAPPED_SOL_MINT,
+        usdc,
+        [2_000_000_000, 1_000_000_000],
+    );
+    let mut pools = vec![hubs];
+    pools.extend(Row::four().into_iter().take(3));
+    let no_blocks = Abilities {
+        blocks: false,
+        ..abilities()
+    };
+    let mut row = Row::of_pools(pools, no_blocks);
+    assert!(asks(&row.router, usdc).is_some());
+    row.hands.node.fail_background(true);
+    row.hole(&[]);
+    row.node_goes_on();
+    let red = |row: &Row| says(&row.router, Code::StoreUnread);
+    assert!(row.goes_on_until(red), "ready, every pool behind the gate");
+
+    // The feed writes the three coins' pools: most are served.
+    for n in 1..4 {
+        row.hands.all(Row::written(&row.pools[n], row.at));
+    }
+    assert!(row.goes_on_until(|row| row.served() == 3));
+    let began = Instant::now();
+    row.goes_on_until(|row| !red(row) || began.elapsed() > SHORT.blocked * 2);
+    assert!(red(&row), "ready, and wrapped SOL is not quoted for USDC");
+
+    // The hubs' own pool written: ready, the repair not done.
+    row.hands.all(Row::written(&row.pools[0], row.at));
+    assert!(row.goes_on_until(|row| row.router.ready().ready()));
+    assert!(row.router.store().coverage().repairing());
+    assert!(asks(&row.router, usdc).is_some());
+    row.router.stop();
+}
+
+/// **A hole repaired by its blocks is not red for the hubs' pool**, behind
+/// the gate longer than the time it takes: the repair reads what the hole
+/// wrote, and the next slots bring it.
+#[test]
+fn a_hole_repaired_by_blocks_that_gates_the_hubs_is_not_red() {
+    use dad_testkit::vaults::VaultsSpec;
+    use dad_token::address::WRAPPED_SOL_MINT;
+    let usdc = Settings::default().route.hubs[1];
+    let reserves = [2_000_000_000, 1_000_000_000];
+    let key = Address::new_from_array([0x63; 32]);
+    let hubs = VaultsSpec::new(key, WRAPPED_SOL_MINT, usdc, reserves);
+    let mut pools = Row::four();
+    pools.push(hubs);
+    let mut row = Row::of_pools(pools, abilities());
+    row.confirms = false;
+    stays_ready(&mut row, |row| row.hole(&[0, 1, 2, 3]));
+    assert!(row.router.store().coverage().repairing());
+    row.router.stop();
+}
+
 /// **A short one is not**: everything read again at once, every pool served
 /// again before the time is over.
 #[test]

@@ -1014,6 +1014,20 @@ impl Task for Verify {
     }
 }
 
+/// [`Router::held_out`], for a task.
+pub(crate) fn held_out(ctx: &Ctx) -> VenueSet {
+    let mut out = ctx.tasks.verify.held().held_out;
+    let red = ctx.tasks.selfcheck.held_out();
+    if !red.is_empty() {
+        for place in 0..VenueSet::PLACES {
+            if red.has(VenueIx(place)) {
+                out = out.with(VenueIx(place));
+            }
+        }
+    }
+    out
+}
+
 /// **What the guard knows of a venue's programs**: the builds its module
 /// names, and the build each runs.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1092,16 +1106,7 @@ impl Router {
     /// `verify.on_unverified = stop`, and red for their fills under
     /// `selfcheck.stop_on_red`.
     pub fn held_out(&self) -> VenueSet {
-        let mut out = self.held().held_out;
-        let red = self.ctx.tasks.selfcheck.held_out();
-        if !red.is_empty() {
-            for place in 0..VenueSet::PLACES {
-                if red.has(VenueIx(place)) {
-                    out = out.with(VenueIx(place));
-                }
-            }
-        }
-        out
+        held_out(&self.ctx)
     }
 
     /// **Venue `venue`'s status**: verified, accepted by the operator, or

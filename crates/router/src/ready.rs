@@ -18,7 +18,7 @@
 //! | Code | Red while |
 //! |---|---|
 //! | `store_cold` | no account the feed pushed was applied since the start (a read from the node, or a snapshot's record, does not count) |
-//! | `store_unread` | what the store held at the start (a snapshot's records) is not read again yet: the repair of the first hole is not done; or, later on and for [`BLOCKED`], holes kept nearly every pool behind the gate, with no read that lifts it, or a repair that reads everything again kept most of them there |
+//! | `store_unread` | what the store held at the start (a snapshot's records) is not read again yet: the repair of the first hole is not done; or, later on and for [`BLOCKED`], holes kept nearly every pool behind the gate, with no read that lifts it, or a repair that reads everything again kept most of them there, or one a quote between the first two hubs looks at |
 //! | `memory_cap_too_small` | the store forgets what was written or used less than [`CUTOFF_LEAST`] slots ago ([`dad_store::Store::cutoff`]) |
 //! | `cannot_admit:<part>` | a part of the ledger counted a refusal (a module's tap included) |
 //! | `internal` | a task of the router, or work it gave a blocking thread, panicked; or the verdict is stale |
@@ -49,11 +49,16 @@ use dad_api::{Code, ReadyView, Said, Warning};
 use dad_budget::{Tier, ROOM_PERCENT};
 use dad_cells::Cell;
 use dad_metrics::Report;
+use dad_search::guard::Limits;
+use dad_search::market::{Edges, Market, VenueIx};
+use dad_search::route::{Ask, VenueSet};
 use dad_source::AccountWrite;
 use dad_store::CUTOFF_LEAST;
-use dad_venue::Address;
+use dad_venue::{Address, Mode};
 
 use crate::ctx::Ctx;
+use crate::quote::{from_memory_gated, Asked, Facts};
+use crate::tasks::verify::held_out;
 use crate::threads::{Either, Signal};
 use crate::Router;
 
@@ -94,6 +99,10 @@ pub const SERVED_ONE_IN: u32 = 20;
 
 /// The most pools one verdict looks at for that, spread over all of them.
 pub const LOOKED: u32 = 1_024;
+
+/// What the quote between the hubs gives: one wrapped SOL, by default the
+/// first of them.
+const HUB_AMOUNT: u64 = 1_000_000_000;
 
 /// How often the kernel's figure of what the process holds is read.
 pub const RESIDENT_EVERY: Duration = Duration::from_secs(1);
@@ -253,8 +262,8 @@ enum Seen {
     /// lifts it: the node is past the hole's end, and the repair reads what
     /// the hole's blocks wrote, soon done.
     Readable,
-    /// Nearly every pool is behind the gate, and no read lifts it; or most
-    /// are, and the repair reads everything again.
+    /// Nearly every pool is behind the gate, and no read lifts it; or the
+    /// repair reads everything again, and most are, or one between the hubs.
     Blocked,
 }
 
@@ -301,8 +310,9 @@ impl Gate {
 /// are not counted on**: they bring [`crate::profile::REREAD_POOLS`] pools
 /// each, twice, and a request whose search meets more is refused, as nearly
 /// all are that go through a coin many pools trade. Such a repair lasts
-/// minutes where much is held. There a router serves where half of its
-/// pools are.
+/// minutes where much is held, and its own reads keep a request's waiting.
+/// There a router serves where half of its pools are, and no pool a quote
+/// between the first two hubs looks at is behind ([`hubs_wait`]).
 fn seen(ctx: &Ctx, read: bool, rereading: bool, owed: bool) -> (Seen, (u32, u32)) {
     let c = ctx.store.coverage();
     let readable = !rereading && (read || ctx.tasks.chain.node_slot() >= c.covered_since);
@@ -311,7 +321,7 @@ fn seen(ctx: &Ctx, read: bool, rereading: bool, owed: bool) -> (Seen, (u32, u32)
     }
     let (gated, looked) = ctx.index.behind_the_gate(LOOKED);
     let behind = match rereading {
-        true => most(gated, looked),
+        true => most(gated, looked) || hubs_wait(ctx),
         false => nearly_all(gated, looked),
     };
     let seen = match (behind, readable) {
@@ -320,6 +330,50 @@ fn seen(ctx: &Ctx, read: bool, rereading: bool, owed: bool) -> (Seen, (u32, u32)
         (true, false) => Seen::Blocked,
     };
     (seen, (gated, looked))
+}
+
+/// **Whether a quote of the first hub for the second meets a pool behind the
+/// gate**: most routes cross one of the two, and are refused while it does.
+/// The search of a request, from memory, on the venues not held out, asked
+/// only while everything held is read again and half of the pools are served.
+/// A router that holds no pool of the two is not judged by it.
+fn hubs_wait(ctx: &Ctx) -> bool {
+    let &[input, output, ..] = ctx.settings.route.hubs.as_slice() else {
+        return false;
+    };
+    let index = &*ctx.index;
+    let (Some(a), Some(b)) = (index.mint(&input), index.mint(&output)) else {
+        return false;
+    };
+    if index.pair(a, b, &mut Edges::new()) == 0 {
+        return false;
+    }
+    let out = held_out(ctx);
+    let venues = (0..VenueSet::PLACES).map(VenueIx);
+    let venues = venues
+        .filter(|venue| out.has(*venue))
+        .fold(VenueSet::ALL, VenueSet::without);
+    let ask = Ask {
+        input,
+        output,
+        amount: HUB_AMOUNT,
+        mode: Mode::ExactIn,
+        slippage_bps: 50,
+        max_steps: 3,
+        venues,
+        split: false,
+        deposit: None,
+        reserve_keys: 0,
+        limits: Limits::DEFAULT,
+        work: 1_024,
+        until: None,
+        sample_deep: false,
+    };
+    let facts = Facts::default();
+    let mut met = Vec::new();
+    // The pools met say it, whether the search found a route or not.
+    let _ = from_memory_gated(ctx, &Asked { ask, facts }, &mut met);
+    !met.is_empty()
 }
 
 /// Whether fewer than one in [`SERVED_ONE_IN`] of `looked` is not `gated`.
