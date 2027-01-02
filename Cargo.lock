@@ -277,9 +277,11 @@ version = "0.3.0"
 dependencies = [
  "dad-budget",
  "dad-source",
+ "dad-source-jsonrpc",
  "dad-source-replay",
  "dad-store",
  "dad-token",
+ "tokio",
 ]
 
 [[package]]

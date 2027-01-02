@@ -1,7 +1,8 @@
 //! **Holes and repairs, on a played provider**: a withheld slot is a hole
 //! and a skipped one is not; a hole of 40 slots is closed by the keys its
 //! blocks wrote; what no block named is kept, and verified once the repair
-//! is done; a read below the hole's end does not close it; a block the
+//! is done; a read below the hole's end does not close it; a block too
+//! large for one answer is read by its transactions; a block the
 //! node lost and the repair reads again instead; a dead slot's write and a
 //! forked one are replaced by reads.
 
@@ -9,6 +10,8 @@ mod common;
 
 use std::collections::BTreeMap;
 use std::fs;
+use std::io::{Read as _, Write as _};
+use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
@@ -22,8 +25,12 @@ use dad_ingest::{
     inbox, queue, run, Event, GapCause, Repair, Report, Role, SessionOpened, SlotSeen, SlotStatus,
     Stop, TxSeen, QUEUE_BYTES,
 };
-use dad_source::{Abilities, Feed, IxSeen, OwnerFilter, Read, Want, WantCell};
-use dad_source_replay::{Fault, Header, Record, Recording, Replay, Script, Writer};
+use dad_source::{
+    Abilities, Blockhash, Feed, IxSeen, Lane, OwnerFilter, PoolNote, Read, Reader, Reading,
+    ScanFilter, Want, WantCell,
+};
+use dad_source_jsonrpc::{JsonRpc, Settings};
+use dad_source_replay::{Fault, Header, Record, Recording, Replay, ReplayReader, Script, Writer};
 use dad_store::{Account, Address, Got, Store};
 
 /// The slots of the made-up chain.
@@ -183,8 +190,20 @@ fn play(
     faults: Arc<Faults>,
     until: impl Fn(&Report) -> bool,
 ) -> Played {
+    play_read_by(name, script, faults, |reader| reader, until)
+}
+
+/// [`play`], the jobs read by what `by` makes of the recording's reader.
+fn play_read_by<R: Reader + 'static>(
+    name: &str,
+    script: Script,
+    faults: Arc<Faults>,
+    by: impl FnOnce(ReplayReader) -> R,
+    until: impl Fn(&Report) -> bool,
+) -> Played {
     let replay = Replay::new(recording(name)).script(script);
     let (feed, reader) = replay.start();
+    let reader = by(reader);
     let store = store();
     let (queue, sink) = queue(QUEUE_BYTES);
     let queue = queue.abilities(feed.abilities());
@@ -376,6 +395,160 @@ fn a_read_below_the_holes_end_does_not_close_it() {
     for k in 1..=5u8 {
         assert!(bytes(&p.store, k).unwrap().1 > WITHHELD.1);
     }
+}
+
+/// The slot whose block is past the endpoint's size cap.
+const LARGE: u64 = WITHHELD.0 + 20;
+
+/// **An endpoint that caps the size of an answer**: the block of
+/// [`LARGE`] with its transactions' accounts is refused, its signatures
+/// are given, and each transaction alone. One of them wrote the accounts
+/// 1 and 10; the other failed, the account 9 in it.
+fn size_capped_endpoint() -> SocketAddr {
+    fn answer(body: &str) -> String {
+        let written = |k: u8| format!("{{\"pubkey\":\"{}\",\"writable\":true}}", key(k));
+        let transaction = |err: &str, keys: &[u8]| {
+            let keys: Vec<String> = keys.iter().map(|k| written(*k)).collect();
+            format!(
+                "\"result\":{{\"slot\":{LARGE},\"meta\":{{\"err\":{err}}},\"transaction\":{{\"message\":{{\"accountKeys\":[{}]}}}}}}",
+                keys.join(",")
+            )
+        };
+        if body.contains("getTransaction") && body.contains("\"wrote\"") {
+            transaction("null", &[1, 10])
+        } else if body.contains("getTransaction") {
+            transaction("{\"InstructionError\":[0,{\"Custom\":1}]}", &[9])
+        } else if body.contains("\"signatures\"") {
+            "\"result\":{\"signatures\":[\"wrote\",\"failed\"]}".to_string()
+        } else {
+            "\"error\":{\"code\":-32054,\"message\":\"response exceeds this endpoint's size cap\"}"
+                .to_string()
+        }
+    }
+    fn serve(mut stream: TcpStream) -> std::io::Result<()> {
+        let mut got = Vec::new();
+        let mut buf = [0u8; 4096];
+        loop {
+            let text = String::from_utf8_lossy(&got).to_string();
+            // The body is one object, and the last thing of a request.
+            let Some((_, body)) = text
+                .split_once("\r\n\r\n")
+                .filter(|(_, b)| b.ends_with('}'))
+            else {
+                let n = stream.read(&mut buf)?;
+                if n == 0 {
+                    return Ok(());
+                }
+                got.extend_from_slice(&buf[..n]);
+                continue;
+            };
+            let id: String = body
+                .split("\"id\":")
+                .nth(1)
+                .unwrap_or("0")
+                .chars()
+                .take_while(char::is_ascii_digit)
+                .collect();
+            let out = format!("{{\"jsonrpc\":\"2.0\",\"id\":{id},{}}}", answer(body));
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\ncontent-length: {}\r\n\r\n{out}",
+                out.len()
+            )?;
+            got.clear();
+        }
+    }
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let at = listener.local_addr().unwrap();
+    std::thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            std::thread::spawn(move || serve(stream));
+        }
+    });
+    at
+}
+
+/// The recording's reader, the block of [`LARGE`] asked of an endpoint.
+struct LargeBlock {
+    recorded: ReplayReader,
+    endpoint: JsonRpc,
+    runtime: tokio::runtime::Runtime,
+}
+
+impl Reader for LargeBlock {
+    fn abilities(&self) -> Abilities {
+        self.recorded.abilities()
+    }
+
+    fn accounts<'a>(&'a self, keys: &'a [Address], lane: Lane) -> Reading<'a, Vec<Read>> {
+        self.recorded.accounts(keys, lane)
+    }
+
+    fn block_writes<'a>(&'a self, slot: u64) -> Reading<'a, Option<Vec<Address>>> {
+        if slot != LARGE {
+            return self.recorded.block_writes(slot);
+        }
+        let read = self.runtime.block_on(self.endpoint.block_writes(slot));
+        Box::pin(async { read })
+    }
+
+    fn scan<'a>(&'a self, f: &'a ScanFilter) -> Reading<'a, Vec<Address>> {
+        self.recorded.scan(f)
+    }
+
+    fn pools_of<'a>(&'a self, mint: &'a Address) -> Reading<'a, Option<Vec<PoolNote>>> {
+        self.recorded.pools_of(mint)
+    }
+
+    fn blockhash<'a>(&'a self) -> Reading<'a, Blockhash> {
+        self.recorded.blockhash()
+    }
+
+    fn priority_fees<'a>(&'a self, accounts: &'a [Address]) -> Reading<'a, Vec<u64>> {
+        self.recorded.priority_fees(accounts)
+    }
+}
+
+/// **A block too large for one answer does not have everything read
+/// again**: the endpoint refuses one block of a short hole for the size of
+/// its answer; what it wrote is read by its transactions, the hole is
+/// closed by its blocks, and nothing else is read: not the accounts no
+/// block wrote, nor the one a failed transaction names (red: the refusal
+/// asked for three times, then all that is held read again).
+#[test]
+fn a_block_too_large_for_one_answer_does_not_have_everything_read_again() {
+    let p = play_read_by(
+        "large-block",
+        withheld(),
+        Arc::default(),
+        |recorded| {
+            let mut s = Settings::new(format!("http://{}", size_capped_endpoint()));
+            s.abilities = Some(Abilities {
+                blocks: true,
+                ..Abilities::baseline()
+            });
+            LargeBlock {
+                recorded,
+                endpoint: JsonRpc::new(s).unwrap(),
+                runtime: tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .unwrap(),
+            }
+        },
+        // The start's own hole is read again in any case.
+        |r| r.repaired_by_blocks + r.blocks_given_up >= 1 && r.backlog == 0,
+    );
+    let r = &p.report;
+    assert_eq!(
+        (r.repaired_by_blocks, r.blocks_given_up, r.failed),
+        (1, 0, 0),
+        "{r:?}"
+    );
+    let mut wrote: Vec<Address> = (1..=5).chain([10]).map(key).collect();
+    wrote.sort();
+    assert_eq!(accounts_asked(&p.asked, Repair::Hole), wrote);
+    assert!(!p.store.unverified(FIRST));
 }
 
 /// **Rereads that survive lost blocks**: the node never gives one block
