@@ -14,9 +14,9 @@
 //!   ([`How::Blocks`]) where the provider gives them and the hole, or the
 //!   holes one after another before it is done, lack [`BLOCK_SLOTS`] slots
 //!   at most, [`START_SLOTS`] where the first is a start's from a snapshot
-//!   (what the feed gave between two is not counted), once its last
-//!   slot is confirmed (or [`SETTLED`] slots behind the head): the keys
-//!   each slot's successful transactions wrote, those the store holds below
+//!   (what the feed gave between two is not counted), each once
+//!   its slot is confirmed (or the hole's last [`SETTLED`] slots behind the
+//!   head): the keys each slot's successful transactions wrote, those the store holds below
 //!   the hole's end read again. A block the node fails to give [`BLOCK_TRIES`] times, or
 //!   another hole that has more slots than that wait, and the repair reads
 //!   again instead. **By reading again** ([`How::Reread`]) what the
@@ -28,6 +28,14 @@
 //!   name are read first. Once they are, only what the walk has left is
 //!   unverified ([`dad_store::Writer::repaired_past`]). Any other hole has
 //!   the walk begin again, to the new end.
+//!
+//! **Its blocks are read while the feed is away**: until
+//! the last is, any account held may be one it wrote, and every pool is
+//! behind the gate. Where the provider gives blocks, those of the slots
+//! after the head a session ended at are asked for as the chain confirms
+//! them, [`AHEAD_SLOTS`] at most, and the hole, once its end is known, lacks
+//! only the others. What they name is read again once the hole is known,
+//! as of any of its blocks.
 //!
 //! An account read below the hole's end does not close it: it is asked
 //! again. Nor does one written in a hole and held since, read at a slot
@@ -89,6 +97,19 @@ pub const BLOCK_TRIES: u32 = 3;
 /// **How far behind the head a hole's last slot is settled** where the
 /// provider says no slot confirmed.
 pub const SETTLED: u64 = 64;
+/// **The most slots whose blocks are read while the feed is away**: a
+/// minute of them or two. What they wrote, some 2,000 keys each, is held
+/// until the feed is back.
+pub const AHEAD_SLOTS: u64 = 300;
+/// **How long the chain takes over a slot**, at most and at least: what the
+/// head's own pace is taken between ([`Pace`]).
+const SLOT: [Duration; 2] = [Duration::from_millis(400), Duration::from_millis(100)];
+/// **How many slots the chain takes to confirm one**, for when a block is
+/// first asked for while no feed says: one asked for too early is asked
+/// again.
+const TO_CONFIRM: u64 = 3;
+/// **The slots the head's pace is taken over.**
+const PACED: u64 = 256;
 /// **A repair stalled**: a backlog with no progress for this long.
 pub const STALLED: Duration = Duration::from_secs(300);
 /// **The bands a reread walks, freshest first**: what was written within
@@ -410,6 +431,57 @@ impl Hole {
     }
 }
 
+/// **How long the chain takes over a slot**, as the store's head moved.
+#[derive(Debug)]
+struct Pace {
+    slot: Duration,
+    from: Option<(Instant, u64)>,
+}
+
+impl Pace {
+    fn look(&mut self, head: u64, now: Instant) {
+        match self.from {
+            _ if head == 0 => {}
+            Some((_, from)) if head < from.saturating_add(PACED) => {}
+            Some((at, from)) => {
+                let slots = u32::try_from(head - from).unwrap_or(u32::MAX);
+                self.slot = (now.duration_since(at) / slots).clamp(SLOT[1], SLOT[0]);
+                self.from = Some((now, head));
+            }
+            None => self.from = Some((now, head)),
+        }
+    }
+}
+
+/// What is read of a hole while the feed is away, its end not known.
+#[derive(Debug)]
+struct Ahead {
+    /// The head as the session ended, and when it did.
+    last: u64,
+    since: Instant,
+    /// The slot to ask for next, and those that failed.
+    next: u64,
+    failed: BTreeSet<u64>,
+    /// The keys each slot read wrote.
+    read: BTreeMap<u64, Vec<Address>>,
+}
+
+impl Ahead {
+    /// The slot whose block is to be asked for at `now`.
+    fn slot(&mut self, now: Instant, pace: Duration) -> Option<u64> {
+        if let Some(slot) = self.failed.pop_first() {
+            return Some(slot);
+        }
+        let past = self.next - self.last;
+        let confirmed = pace * u32::try_from(past + TO_CONFIRM).unwrap_or(u32::MAX);
+        if past > AHEAD_SLOTS || now.duration_since(self.since) < confirmed {
+            return None;
+        }
+        self.next += 1;
+        Some(self.next - 1)
+    }
+}
+
 /// A slot the chain left, being read again.
 #[derive(Debug, Default)]
 struct Dead {
@@ -431,6 +503,8 @@ pub(crate) struct Plan {
     next_id: u64,
     sent: BTreeMap<u64, Sent>,
     hole: Option<Hole>,
+    ahead: Option<Ahead>,
+    pace: Pace,
     dead: BTreeMap<u64, Dead>,
     pub lost: Lost,
     pub report: Report,
@@ -448,6 +522,11 @@ impl Plan {
             next_id: 0,
             sent: BTreeMap::new(),
             hole: None,
+            ahead: None,
+            pace: Pace {
+                slot: SLOT[0],
+                from: None,
+            },
             dead: BTreeMap::new(),
             lost: Lost::default(),
             report: Report::default(),
@@ -458,11 +537,36 @@ impl Plan {
         }
     }
 
+    /// **A session ended** with the store's head at `last`: a hole begins
+    /// after it, and its blocks are read from now on.
+    pub fn closed(&mut self, last: u64) {
+        if self.blocks && self.ahead.as_ref().is_none_or(|ahead| ahead.last != last) {
+            self.ahead = Some(Ahead {
+                last,
+                since: Instant::now(),
+                next: last + 1,
+                failed: BTreeSet::new(),
+                read: BTreeMap::new(),
+            });
+        }
+    }
+
     /// **A hole, noted in the store** (its end is `covered_since` now):
     /// planned, or added to the repair under way. `reread`: by reading
     /// again, whatever the provider gives.
     pub fn hole(&mut self, g: &Gap, store: &Store, reread: bool) {
         let end = store.coverage().covered_since.max(g.resume);
+        // Blocks read while the feed was away, or out still: not asked again.
+        let mut read = self.ahead.take().map_or_else(BTreeMap::new, |a| a.read);
+        read.retain(|slot, _| g.slots().contains(slot));
+        let asked: BTreeSet<u64> = (self.sent.values())
+            .filter_map(|sent| match sent.wanted {
+                Wanted::Block(slot) => Some(slot),
+                Wanted::Keys(_) => None,
+            })
+            .chain(read.keys().copied())
+            .collect();
+        let missing = || g.slots().filter(|slot| !asked.contains(slot));
         let low = self.hole.as_ref().map_or(g.last, |h| h.low.min(g.last));
         // A hole from slot 0 is one with nothing known before it: read
         // again.
@@ -513,7 +617,7 @@ impl Plan {
                     most,
                     how: if blocks { How::Blocks } else { How::Reread },
                     slots: if blocks {
-                        g.slots().collect()
+                        missing().collect()
                     } else {
                         BTreeSet::new()
                     },
@@ -534,7 +638,7 @@ impl Plan {
                 hole.end = hole.end.max(end);
                 hole.low = low;
                 match (hole.how, blocks) {
-                    (How::Blocks, true) => hole.slots.extend(g.slots()),
+                    (How::Blocks, true) => hole.slots.extend(missing()),
                     (How::Blocks, false) => {
                         self.report.blocks_given_up += 1;
                         Plan::reread(hole);
@@ -543,11 +647,31 @@ impl Plan {
                     // later hole wrote of it.
                     (How::Reread, true) => {
                         let from = hole.walk_to;
-                        hole.slots.extend(g.slots().filter(|s| *s >= from));
+                        hole.slots.extend(missing().filter(|s| *s >= from));
                         hole.late.get_or_insert_default();
                     }
                     // What was walked is walked again, to the new end.
                     (How::Reread, false) => Plan::reread(hole),
+                }
+            }
+        }
+        if blocks {
+            for keys in read.into_values() {
+                self.named(keys, store);
+            }
+        }
+    }
+
+    /// The keys a block of the hole wrote: read again, those held below its
+    /// end.
+    fn named(&mut self, keys: Vec<Address>, store: &Store) {
+        let Some(hole) = self.hole.as_mut() else {
+            return;
+        };
+        for key in keys {
+            if let Got::Present(_, held, _) | Got::Absent(held) = store.get(&key) {
+                if held < hole.end {
+                    hole.queue_first(key);
                 }
             }
         }
@@ -632,6 +756,13 @@ impl Plan {
         }
         let store = w.store();
         let head = store.head();
+        // The feed is back, and what it gave is no hole.
+        if self.ahead.as_ref().is_some_and(|ahead| head > ahead.last) {
+            self.ahead = None;
+        }
+        let now = Instant::now();
+        self.pace.look(head, now);
+        let pace = self.pace.slot;
         while self.desk.load() < IN_FLIGHT {
             if let Some((slot, keys)) = self.next_dead(store) {
                 self.give(Wanted::Keys(keys), Repair::Dead, slot);
@@ -647,7 +778,10 @@ impl Plan {
                     continue;
                 }
             }
-            match self.next_hole(store, head, confirmed) {
+            let ahead = |ahead: &mut Ahead| ahead.slot(now, pace).map(Wanted::Block);
+            match (self.next_hole(store, head, confirmed))
+                .or_else(|| self.ahead.as_mut().and_then(ahead))
+            {
                 Some(wanted) => self.give(wanted, Repair::Hole, 0),
                 None => break,
             }
@@ -690,9 +824,10 @@ impl Plan {
 
     fn next_hole(&mut self, store: &Store, head: u64, confirmed: u64) -> Option<Wanted> {
         let hole = self.hole.as_mut()?;
-        let settled = confirmed >= hole.end || head >= hole.end.saturating_add(SETTLED);
-        if settled {
-            if let Some(slot) = hole.slots.pop_first() {
+        let settled = head >= hole.end.saturating_add(SETTLED);
+        if let Some(slot) = hole.slots.first().copied() {
+            if settled || confirmed >= slot {
+                hole.slots.pop_first();
                 return Some(Wanted::Block(slot));
             }
         }
@@ -832,15 +967,14 @@ impl Plan {
                 self.sent.remove(&job);
                 self.report.blocks_read += 1;
                 self.progress_at = Some(Instant::now());
-                if let (Some(hole), Some(keys)) = (self.hole.as_mut(), keys) {
-                    hole.tries.remove(slot);
-                    for key in keys {
-                        if let Got::Present(_, held, _) | Got::Absent(held) = store.get(&key) {
-                            if held < hole.end {
-                                hole.queue_first(key);
-                            }
-                        }
+                let keys = keys.unwrap_or_default();
+                if let Some(ahead) = self.ahead.as_mut().filter(|a| *slot > a.last) {
+                    ahead.read.insert(*slot, keys);
+                } else {
+                    if let Some(hole) = self.hole.as_mut() {
+                        hole.tries.remove(slot);
                     }
+                    self.named(keys, store);
                 }
             }
             // Failed, or an answer of the wrong kind: asked again.
@@ -898,6 +1032,10 @@ impl Plan {
         match sent.wanted {
             Wanted::Keys(keys) => self.requeue(sent.repair, sent.slot, keys),
             Wanted::Block(slot) => {
+                if let Some(ahead) = self.ahead.as_mut().filter(|a| slot > a.last) {
+                    ahead.failed.insert(slot);
+                    return;
+                }
                 let Some(hole) = self.hole.as_mut() else {
                     return;
                 };
@@ -1034,6 +1172,114 @@ mod tests {
             w.store().get(&Address::new_from_array([0; 32])),
             Got::Present(..)
         ));
+    }
+
+    /// **The blocks of a hole are read while the feed is away.** A session
+    /// ends with the head at slot 10, and nine seconds later the feed is
+    /// not back: the blocks of the twenty slots confirmed since are read,
+    /// one the node did not give at first too. It is back at slot 35: the
+    /// other five alone are read, and the account a block read meanwhile
+    /// named, at the hole's end. Red: nothing read before the feed is back,
+    /// and every pool behind the gate until 25 blocks are.
+    #[test]
+    fn the_blocks_of_a_hole_are_read_while_the_feed_is_away() {
+        let (ledger, _) = Ledger::new(None, &PARTS).unwrap();
+        let store = Store::new(Arc::new(ledger), &[OWNER], 4);
+        let mut w = store.writer().unwrap();
+        let write = AccountWrite {
+            key: numbered(1),
+            owner: OWNER,
+            lamports: 1,
+            data: vec![1; 8].into(),
+            slot: 10,
+            order: WriteOrder::UNKNOWN,
+            cause: None,
+        };
+        assert!(w.put(write, Some(Role::Other), Origin::Feed).changed());
+        let seen = |slot| dad_source::SlotSeen {
+            slot,
+            parent: None,
+            status: dad_source::SlotStatus::Processed,
+        };
+        w.slot(&seen(10));
+        let (inbox, _) = inbox();
+        let repairs = inbox.repairs();
+        let mut plan = Plan::new(inbox.desk.clone(), true);
+        // Every job there is, answered until none is given: the blocks read
+        // and the accounts.
+        let mut refused = false;
+        let mut played = |plan: &mut Plan, w: &mut Writer<'_>, confirmed| {
+            let (mut blocks, mut accounts) = (Vec::new(), Vec::new());
+            loop {
+                plan.refill(w, confirmed);
+                let Some(job) = repairs.try_next() else {
+                    blocks.sort_unstable();
+                    return (blocks, accounts);
+                };
+                match job.asked() {
+                    Asked::Block(15) if !std::mem::replace(&mut refused, true) => {
+                        job.failed(ReadError::Transient("no block yet".to_string()));
+                    }
+                    Asked::Block(slot) => {
+                        blocks.push(slot);
+                        let keys = [numbered(1), numbered(2)];
+                        job.block(Some(keys.into_iter().filter(|_| slot < 31).collect()));
+                    }
+                    Asked::Accounts(keys) => {
+                        accounts.extend_from_slice(keys);
+                        let read = |k: &Address| Read {
+                            key: *k,
+                            slot: 36,
+                            account: None,
+                        };
+                        let reads = keys.iter().map(read).collect();
+                        job.read(reads);
+                    }
+                }
+                while let Ok(Ask::Answer(answer)) = inbox.shared.take() {
+                    let (job, answered) = answer.parts();
+                    plan.answered(job, answered, w.store());
+                }
+            }
+        };
+        plan.closed(10);
+        assert_eq!(played(&mut plan, &mut w, 9), (vec![], vec![]), "at once");
+        plan.ahead.as_mut().unwrap().since -= SLOT[0] * 23;
+        let away = played(&mut plan, &mut w, 9);
+        assert_eq!(away, ((11..=30).collect(), vec![]));
+        let gap = Gap {
+            last: 10,
+            resume: 35,
+            cause: GapCause::Detached,
+        };
+        w.gap(&gap);
+        plan.hole(&gap, w.store(), false);
+        w.slot(&seen(35));
+        // Each block once its own slot is confirmed.
+        assert_eq!(played(&mut plan, &mut w, 33).0, [31, 32, 33]);
+        assert!(w.store().coverage().repairing());
+        assert_eq!(played(&mut plan, &mut w, 35).0, [34, 35]);
+        assert!(!w.store().coverage().repairing());
+        assert_eq!(plan.report.reads, 1);
+        assert_eq!(plan.report.repaired_by_blocks, 1);
+    }
+
+    /// **The pace is the chain's own**: 256 slots in 56 seconds are 219 ms
+    /// each, not the 400 a slot took once (red: half the blocks of a hole
+    /// not asked for when the feed is back); a head that jumps as the store
+    /// is loaded is no pace.
+    #[test]
+    fn the_pace_of_the_slots_is_the_heads() {
+        let now = Instant::now();
+        let mut pace = Plan::new(Arc::default(), true).pace;
+        pace.look(0, now);
+        pace.look(1_000, now + Duration::from_secs(9));
+        pace.look(1_255, now + Duration::from_secs(20));
+        assert_eq!(pace.slot, SLOT[0], "not said yet");
+        pace.look(1_256, now + Duration::from_secs(65));
+        assert_eq!(pace.slot.as_millis(), 218);
+        pace.look(90_000, now + Duration::from_secs(66));
+        assert_eq!(pace.slot, SLOT[1]);
     }
 
     /// **Lost writes wait [`GATHER`](crate::lost::GATHER) slots for others

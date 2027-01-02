@@ -8,7 +8,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use dad_source::{
-    AccountWrite, BalanceWrite, Event, Gap, GapCause, Read, SlotStatus, Stop, WriteOrder,
+    AccountWrite, BalanceWrite, Event, Gap, GapCause, Read, SlotStatus, Stop, Why, WriteOrder,
 };
 use dad_store::{Got, Origin, Put, Store, Writer, AHEAD};
 
@@ -363,7 +363,11 @@ impl Loop {
             }
             Event::Closed(why) => {
                 self.boundary(w, f);
-                self.journal.closed(why, Loop::head(w), self.written);
+                let head = Loop::head(w);
+                self.journal.closed(why, head, self.written);
+                if let (Some(head), true) = (head, why != Why::Stopped) {
+                    self.plan.closed(head);
+                }
             }
         }
     }

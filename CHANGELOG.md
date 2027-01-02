@@ -6,6 +6,12 @@ follow [semantic versioning](https://semver.org/).
 
 ## Unreleased
 
+- After a short break of the feed, quotes come back with `/ready`. A hole is
+  repaired by the blocks of its slots, and until the last was read every pool
+  was behind the gate: 20 blocks are some 100 MB of a node's answers, and
+  for those seconds nearly every quote was refused `reread_unanswered`. They are
+  now read while the feed is away, as the chain confirms them, 300 at most,
+  and the last ones as each is confirmed, not all once the hole's end is.
 - A snapshot no longer holds where a coin's pools could be and are not. Each
   coin a request names is looked for at the addresses its venues derive, and
   the absences read there were saved and loaded again at every start, and
