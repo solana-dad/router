@@ -6,6 +6,11 @@ follow [semantic versioning](https://semver.org/).
 
 ## Unreleased
 
+- Where a coin's pools could be and are not is let go with the coin. The memo
+  of the coins requests named (`index.derived`) lets the least lately read go
+  at its bound; the store kept the absences read for them until it was at its
+  own. A coin named again is read again, in one call. `dad_store::Writer` has
+  a method more, `forget_absences`.
 - After a short break of the feed, quotes come back with `/ready`. A hole is
   repaired by the blocks of its slots, and until the last was read every pool
   was behind the gate: 20 blocks are some 100 MB of a node's answers, and

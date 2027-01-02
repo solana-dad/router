@@ -590,10 +590,20 @@ impl Model {
 
     /// See [`Writer::unwant`](crate::Writer::unwant).
     pub fn unwant(&mut self, key: &Address) {
-        let waits = self.rows.get(key).is_some_and(|row| {
-            row.bytes == Bytes::Awaiting && row.tenants.is_empty() && !row.pinned
-        });
-        if waits {
+        self.let_go_alone(key, Bytes::Awaiting);
+    }
+
+    /// See [`Writer::forget_absences`](crate::Writer::forget_absences), of
+    /// one key.
+    pub fn forget_absence(&mut self, key: &Address) {
+        self.let_go_alone(key, Bytes::Absent);
+    }
+
+    /// The row of `key`, in no unit and no sysvar's, let go where it holds
+    /// `bytes`.
+    fn let_go_alone(&mut self, key: &Address, bytes: Bytes) {
+        let alone = |row: &Row| row.bytes == bytes && row.tenants.is_empty() && !row.pinned;
+        if self.rows.get(key).is_some_and(alone) {
             self.remove(key, false);
         }
     }
@@ -1007,14 +1017,16 @@ impl Model {
 
     /// **A sweep**: see [`Writer::sweep`](crate::Writer::sweep). Of the
     /// oldest that may go, `choose` names the one that goes (`None`: stop
-    /// here); then it is handed to `on_evict`, and let go.
+    /// here); then it is handed to `on_evict`, and let go. What the store
+    /// weighed at each step is taken from its `trace`, where it has one.
     pub fn sweep(
         &mut self,
         rows: u32,
+        trace: &[(u64, u64)],
         choose: &mut dyn FnMut(&[Evicted]) -> Option<usize>,
         on_evict: &mut dyn FnMut(Evicted) -> Freed,
     ) -> Swept {
-        self.forget_for(rows, 0, false, None, &mut [].iter(), choose, on_evict)
+        self.forget_for(rows, 0, false, None, &mut trace.iter(), choose, on_evict)
     }
 
     /// **Forgets, oldest first**: down to 90 % with `cost` more held, at
@@ -1037,23 +1049,21 @@ impl Model {
         let Some(bound) = self.bound() else {
             return swept;
         };
-        let mut weigh = |m: &mut Model| {
-            if admission {
-                if let Some(&(bytes, free)) = steps.next() {
-                    m.structure(bytes, free);
-                }
+        let weigh = |m: &mut Model, steps: &mut std::slice::Iter<'_, (u64, u64)>| {
+            if let Some(&(bytes, free)) = steps.next() {
+                m.structure(bytes, free);
             }
             m.held()
         };
         if self.episode.is_none() {
-            let held = weigh(self).saturating_add(cost);
+            let held = weigh(self, steps).saturating_add(cost);
             if held <= bound {
                 return swept;
             }
             self.episode = Some(self.cutoff(excess(held, bound), keep));
         }
         loop {
-            let held = weigh(self).saturating_add(cost);
+            let held = weigh(self, steps).saturating_add(cost);
             if has_room(held, bound) {
                 self.episode = None;
                 break;
@@ -1076,6 +1086,11 @@ impl Model {
             let Some(oldest) = may.iter().map(|(age, _)| *age).max() else {
                 let again = self.cutoff(excess(held, bound), keep);
                 if again >= a {
+                    // The store weighed once more: its shards gave back what
+                    // no row needed, which a map does not hold.
+                    if !steps.as_slice().is_empty() {
+                        continue;
+                    }
                     break;
                 }
                 self.episode = Some(again);
@@ -1886,7 +1901,7 @@ mod tests {
         }
         m.want(key(5), b, Class::Own);
         let mut calls = Vec::new();
-        let swept = m.sweep(4_096, &mut |_| Some(0), &mut |v| {
+        let swept = m.sweep(4_096, &[], &mut |_| Some(0), &mut |v| {
             calls.push(v);
             Freed::NOTHING
         });
@@ -1905,7 +1920,7 @@ mod tests {
             Origin::Feed,
         );
         assert_eq!(m.cutoff(279, None), 156 - 93);
-        let swept = m.sweep(4_096, &mut |_| Some(0), &mut |v| {
+        let swept = m.sweep(4_096, &[], &mut |_| Some(0), &mut |v| {
             calls.push(v);
             Freed { bytes: 7 }
         });
@@ -2013,7 +2028,7 @@ mod tests {
         // Shared by two units, over the bound alone: no victim.
         held(&mut m, 9, &[7, 8], Class::Own, 9_990, 2_000);
         let mut calls = Vec::new();
-        m.sweep(4_096, &mut |_| Some(0), &mut |v| {
+        m.sweep(4_096, &[], &mut |_| Some(0), &mut |v| {
             calls.push((v.unit, v.age));
             Freed::NOTHING
         });
@@ -2030,7 +2045,7 @@ mod tests {
         held(&mut m, 2, &[1], Class::Far, 9_990, TOKEN_ACCOUNT_LEN);
         held(&mut m, 3, &[2, 3], Class::Own, 9_999, 2_000);
         let mut calls = Vec::new();
-        let swept = m.sweep(4_096, &mut |_| Some(0), &mut |v| {
+        let swept = m.sweep(4_096, &[], &mut |_| Some(0), &mut |v| {
             calls.push((v.unit, v.class, v.age));
             Freed::NOTHING
         });
