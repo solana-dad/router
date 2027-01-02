@@ -526,7 +526,9 @@ pub(crate) fn write<O: Out>(
                         };
                         let kept = match row.state() {
                             State::Present => row.lamports > 0 && !row.flags.has(Flags::PARTIAL),
-                            State::Absent => true,
+                            // One no unit holds is a request's: where a coin's
+                            // pools could be and are not. Read again when asked.
+                            State::Absent => row.tenants > 0,
                             State::Free | State::Awaiting => false,
                         };
                         let candidate = kept

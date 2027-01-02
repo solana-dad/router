@@ -39,17 +39,21 @@ again, and never replaces what the chain wrote since.
 
 ## What is saved
 
-- every account the store holds, or its absence, with its owner, its
-  lamports, its slot and its bytes, and whether a pool wanted it;
+- every account the store holds, with its owner, its lamports, its slot
+  and its bytes, and whether a pool wanted it; and the absence of one an
+  open pool reads, at its slot;
 - the pools the index hands the save: those it found from a mint by
   derivation and had open, with how fresh each was, and those that
   stopped, with the bytes they last traded on.
 
-Not saved: the watched inputs (the `Clock` and `Rent` sysvars are read
-from the chain at every start), an image a token balance made of a vault
-not read yet, a row awaiting its bytes, the stream's order of the writes,
-and whatever the store and the index derive again (states, routes,
-caches).
+Not saved: where a coin's pools could be and are not. Each coin a request
+names is looked for at the addresses its venues derive, some twenty-five,
+and most of them are not on chain: the coin's first request after a start
+reads them again, in one call. Nor the watched inputs (the `Clock` and
+`Rent` sysvars are read from the chain at every start), an image a token
+balance made of a vault not read yet, a row awaiting its bytes, the
+stream's order of the writes, and whatever the store and the index derive
+again (states, routes, caches).
 
 ## How a save is written
 
@@ -138,13 +142,12 @@ less than reading everything again (`rpc.blocks` in
 [the settings](settings.md)), what the store holds above that slot read
 again with them.
 
-**An absence loaded is believed by the same rule.** An account the
-store held as not on chain is saved and loaded as that, at the slot it
-was read. Loaded, it is below the hole a restart is: a request reads it
-again while the repair runs, and once the repair is done it is known
+**An absence loaded is believed by the same rule.** An account an open
+pool reads that is not on chain is saved and loaded as that, at the slot
+it was read. Loaded, it is below the hole a restart is: a request reads
+it again while the repair runs, and once the repair is done it is known
 again, read again past the hole's end or shown not written by the hole's
-blocks, and the first quote of its coin reads nothing. A write of the
-account lets it go, as in memory. The absences the store let go for room
+blocks. A write of the account lets it go, as in memory. The absences the store let go for room
 and only the cold path's memo remembers (`cold.absent`) are not in the
 file: no repair covers them, and one believed across a restart would
 hide a pool created while the router was down.

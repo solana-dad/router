@@ -6,6 +6,11 @@ follow [semantic versioning](https://semver.org/).
 
 ## Unreleased
 
+- A snapshot no longer holds where a coin's pools could be and are not. Each
+  coin a request names is looked for at the addresses its venues derive, and
+  the absences read there were saved and loaded again at every start, and
+  could be most of what it held. Only an absence an open pool reads is saved;
+  a coin's first request after a start reads the others again, in one call.
 - A module can say which instructions of its program are swaps from the whole
   of their data: `dad_venue::Venue::is_swap`, a method more, whose default is
   the first bytes `Venue::swaps` lists, as before. A program that puts its tag

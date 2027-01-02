@@ -26,9 +26,9 @@
 //!   where the wait stops before the read lands;
 //! - fetches behind answers hold at most half the flights: a request that
 //!   needs a read finds one;
-//! - what the store holds absent is in its snapshot: after a restart it
-//!   is known again once the restart's hole is repaired, not before, and
-//!   a write of the account lets it go;
+//! - where a coin's pools could be and are not is not in the snapshot:
+//!   after a restart the coin's first request reads it again, once, and a
+//!   write of the account lets it go;
 //! - an absence `cold.absent` kept from before a hole is read again
 //!   once the hole is repaired: a pool created in it is found;
 //! - a pool the index lists that misses accounts is asked for all its
@@ -2182,25 +2182,22 @@ fn a_decline_on_memory_alone_waits_for_what_a_read_brings() {
     w.router.stop();
 }
 
-/// **What the store holds absent is known again after a restart, by the
-/// rule of any hole.** The coin's derived pools are read `null` behind
-/// its first quote and held absent, and those of a second coin, of which
-/// no pool is on chain; the router stops, its snapshot saved, and starts
-/// again on the same folder. The absences are loaded, and not known: what
-/// a snapshot loads is below the restart's hole. While the hole is being
-/// repaired, an ask of the second coin is told the coin is being looked
-/// for, and its derived pools are read again (the first coin's pool,
-/// loaded, waits behind the repair's gate). Once the feed speaks and the
-/// hole is repaired (each account held read again past its end), they are
-/// known, and an ask of either coin reads nothing. A write of the account
-/// lets its absence go: the pool created since is quoted.
+/// **Where a coin's pools could be and are not is read again after a
+/// restart, once, and known by the rule of any hole.** The coin's derived
+/// pools are read `null` behind its first quote and held absent, and those
+/// of a second coin, of which no pool is on chain; the router stops, its
+/// snapshot saved, and starts again on the same folder. No unit holds those
+/// absences: they are not in the file. While the hole is being repaired, an
+/// ask of the second coin reads its derived pools and is answered by what
+/// was read (the first coin's pool, loaded, waits behind the repair's gate).
+/// Once the feed speaks and the hole is repaired (each account held read
+/// again past its end), they are known. The first coin's first ask then
+/// reads its own, and another ask of either coin reads nothing. A write of
+/// the account lets its absence go: the pool created since is quoted.
 ///
-/// Red (an absence believed whatever the store verifies, in the cold
-/// path's `known` or in the index's look): known before the repair, the
-/// derived pools not read during it. Red (a snapshot not loaded): nothing
-/// held absent after the restart.
+/// Red (every absence saved): held after the restart, before any request.
 #[test]
-fn an_absence_the_snapshot_carries_is_known_again_once_the_restarts_hole_is_repaired() {
+fn a_restart_reads_where_a_coins_pools_are_not_again_once() {
     let root = folder("absent-restart");
     let mut settings = Settings::default();
     settings.state.dir = Some(root);
@@ -2221,17 +2218,15 @@ fn an_absence_the_snapshot_carries_is_known_again_once_the_restarts_hole_is_repa
 
     let mut w = world(settings, None, None);
     let store = w.router.store();
-    for key in derived() {
-        assert!(matches!(store.get(&key), Got::Absent(NODE_SLOT)), "{key}");
-        assert!(!super::known(store, &key), "{key} known before the repair");
+    for key in derived().into_iter().chain(derived_of(&other)) {
+        assert_eq!(store.get(&key), Got::NotHeld, "{key}");
     }
     // While the hole is being repaired: what the second coin derives is
-    // read again, and the request is told the coin is being looked for.
+    // read, past everything loaded, and the answer is of that read.
     let during = block_on(w.router.quote_cold(&ask_for(other)));
-    assert!(matches!(during, Err(NoAnswer::Fetching(_))), "{during:?}");
+    assert!(matches!(during, Err(NoAnswer::NoRoute)), "{during:?}");
     let read: Vec<Address> = w.node.calls().concat();
     for key in derived_of(&other) {
-        assert!(!super::known(store, &key), "{key} known before the repair");
         assert!(read.contains(&key), "{key} read during the repair");
     }
     assert!(store.coverage().repairing(), "still repairing");
@@ -2255,16 +2250,22 @@ fn an_absence_the_snapshot_carries_is_known_again_once_the_restarts_hole_is_repa
         "the restart's hole repaired: {:?}",
         w.router.store().coverage()
     );
-    for key in derived() {
+    for key in derived_of(&other) {
         assert!(super::known(store, &key), "{key} known once repaired");
     }
     assert!(wait(&w.router, |r| from_memory(r).is_ok()), "priced again");
-    let calls = w.node.calls().len();
-    let _ = block_on(w.router.quote_cold(&ask_for(other)));
+    // The first coin's first ask reads its own, and the next reads nothing.
     let answer = block_on(w.router.quote_cold(&ask())).expect("priced after the restart");
     assert_eq!(pools(&answer), [w.pool.key]);
     assert!(wait(&w.router, |r| landed(&w)
         && from_memory(r).is_ok_and(|a| a.looked == Looked::Complete)));
+    for key in derived() {
+        assert!(super::known(store, &key), "{key} read again");
+    }
+    let calls = w.node.calls().len();
+    let _ = block_on(w.router.quote_cold(&ask_for(other)));
+    let answer = block_on(w.router.quote_cold(&ask())).expect("priced from memory");
+    assert_eq!(pools(&answer), [w.pool.key]);
     assert_eq!(w.node.calls().len(), calls, "nothing read again");
 
     // Created since: the feed's write lets the absence go.
