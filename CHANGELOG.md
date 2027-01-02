@@ -6,6 +6,12 @@ follow [semantic versioning](https://semver.org/).
 
 ## Unreleased
 
+- The router's own proof of a build (`verify.own_proof`) forgets how a venue
+  was priced once its module is corrected. That history was kept by the
+  builds the module names: where a module was corrected on the same builds,
+  a new one could come back with a gap that was the old module's. A module
+  says it is corrected with `dad_venue::Venue::revision`, a method more,
+  `0` by default; the pools shown, and those that priced wrong, stay.
 - A start from a snapshot is repaired by its blocks up to 1,500 slots
   (`dad_ingest::repair::START_SLOTS`), and not 600 as a detach is. The save,
   its copy, the load and the index all go by before the feed's first slot:

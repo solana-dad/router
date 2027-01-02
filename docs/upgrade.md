@@ -222,7 +222,9 @@ and `wrong` after it where the pool priced wrong; one with `was` in the
 pool's place, of how the venue was quoted before and how many gaps it had
 not took it out; and one for each venue with `listed` in the builds' place,
 of how it is quoted on the builds a list names, written every five minutes
-and at the stop, and begun again where its module names other builds. A router that starts again on it serves the pools shown at
+and at the stop, and begun again where its module names other builds or is
+of another revision (`Venue::revision`, raised where a module is corrected
+on the builds it named already), as is the one with `was`. A router that starts again on it serves the pools shown at
 once, and those `wrong` never: where the module was at fault and not the
 build, take their lines and the one with `was` out, the router stopped, or
 name the build. Without the file, all is proved again, and nothing is known
