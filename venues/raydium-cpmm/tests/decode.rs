@@ -636,8 +636,9 @@ fn a_swap_whose_lines_are_not_all_there_is_read_from_its_transfers() {
 /// balance of the trader's account of it (`Needs` of the balances, the
 /// sale beside it read); where a second transfer reached that account
 /// (the sale's turned round), what the coin held back is no longer the
-/// buy's alone: `Needs` of the logs, unless the balance says nothing was
-/// held back there, and then none was of the buy either. A balance that
+/// buy's alone: the buy's part is what the one rate that takes it of the two
+/// takes of the buy, `Needs` of the logs where there is none, and none where
+/// the balance says nothing was held back there. A balance that
 /// gained more than was moved into the account, or that says more was
 /// held back than the vault sent, is `Unbalanced`. A
 /// transaction without the balances is not handed to the decoder. Seen
@@ -705,6 +706,20 @@ fn what_a_coin_withholds_is_read_from_the_balances() {
                 (sale, Undecoded::Unbalanced)
             ]
         );
+    });
+    // Each less the coin's 3%, rounded up: the buy's part is its own.
+    let mut both = round.clone();
+    let b = both
+        .tokens
+        .as_mut()
+        .expect("the balances")
+        .iter_mut()
+        .find(|b| b.account == k)
+        .expect("the account's balance");
+    b.after = Some(b.before.unwrap_or(0) + 145_605_821 + 72_812_370 - 4_368_175 - 2_184_372);
+    decoded(&both, |d, _| {
+        assert_eq!(d.undecoded(), [(sale, Undecoded::Unbalanced)]);
+        assert_eq!(d.legs()[0].output.atoms, 141_237_646);
     });
     // Both reached the account whole.
     let mut kept = round;

@@ -31,6 +31,11 @@ follow [semantic versioning](https://semver.org/).
   into Meteora DAMM v1). No account of such a pool's own says what it holds,
   so it was never taken for the one the curve filled; its module says it now
   (`dad_venue::Pool::reserves`, `None` by default).
+- The decoder of Raydium CPMM reads, in a transaction whose logs were cut
+  short, a swap whose coin withholds a fee on its transfers and reached the
+  trader's account from other pools too (a route split over them): its part
+  of what was withheld is the one rate's that took it of them all. The swap
+  was not read, and the route's trade lacked that branch.
 - `feed.zstd` (off by default) asks a Yellowstone endpoint to compress the
   subscription with zstd: less than half the bytes come, for a few
   hundredths of a core. Only the subscription is asked for it, and an
