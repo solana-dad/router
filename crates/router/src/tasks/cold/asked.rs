@@ -23,14 +23,16 @@
 //!   waits for this read, which gives way to immediate calls and is
 //!   asked again with backoff: a request for a key being read reads it
 //!   on its own lane, a second read that is harmless;
-//! - **between the sweeps of the state tier, mints alone**: a sweep cuts
+//! - **between the sweeps of the state tier, what opens a pool alone**: a sweep cuts
 //!   the tier to 90 % of its bound and the next one comes at the bound, so
 //!   a router held at its bound is past that mark nearly all the time.
 //!   Under it ([`Store::room`]) a look reads all that is asked. Past it, a
 //!   look reads the mints asked for, without which no pool the feed brings
-//!   back is priced, and leaves the rest to the requests: an account that
-//!   can be younger than its ask is judged there from the slot its pool
-//!   misses it at. From 99 % ([`Store::reads_behind`]) it reads nothing
+//!   back is priced, and what a pool whose account names no mint waits for
+//!   to be opened ([`ReadAsk::opens`]: the config of a curve), which no
+//!   search reaches it to name; it leaves the rest to the requests: an
+//!   account that can be younger than its ask is judged there from the
+//!   slot its pool misses it at. From 99 % ([`Store::reads_behind`]) it reads nothing
 //!   and takes nothing;
 //! - **after the requests' fetches**: while a fetch of a request holds a
 //!   flight, a look reads nothing, up to [`YIELDS`] looks in a row; then
@@ -346,7 +348,7 @@ pub(crate) async fn look(ctx: &Arc<Ctx>) -> Looked {
         return Looked::Nothing;
     }
     // At its bound the state tier is swept: nothing more is read into it.
-    // Past the mark a sweep cuts to, only mints are.
+    // Past the mark a sweep cuts to, only what opens a pool is.
     let room = ctx.store.room();
     if !room && !ctx.store.reads_behind() {
         add(&asked.counts.no_room, 1);
@@ -368,7 +370,7 @@ pub(crate) async fn look(ctx: &Arc<Ctx>) -> Looked {
     }
     let (taken, waiting): (Vec<ReadAsk>, Vec<ReadAsk>) = taken
         .into_iter()
-        .partition(|a| room || is_mint(ctx, &a.key));
+        .partition(|a| room || a.opens || is_mint(ctx, &a.key));
     if !waiting.is_empty() {
         ctx.index.fetch_again(&waiting);
     }

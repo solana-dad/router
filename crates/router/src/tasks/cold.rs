@@ -143,7 +143,11 @@
 //! let go, none lost) and every pool of which is now held or not on chain
 //! is listed again ([`Index::relist`](dad_index::Index::relist)); a mint
 //! read by pair, a directory that failed or was not whole, or a pool
-//! listed still not held, lists nothing. The directory is read, and a
+//! listed still not held, lists nothing. A noted pool that is held and
+//! not opened, whose account names no mint (a curve whose config names its
+//! quote mint), is listed under no coin: its module says what it waits for,
+//! which is read with the rest ([`waits_for`]).
+//! The directory is read, and a
 //! note forgotten, on the blocking threads, never on a thread that
 //! answers.
 //!
@@ -225,7 +229,7 @@ use dad_search::market::{Edges, Looked, Market, MintId, Pinned, Status};
 use dad_search::route::{Answer, Ask, Fetching, NoAnswer};
 use dad_source::{Lane, Read, ReadError};
 use dad_store::{Got, Put, Store};
-use dad_venue::{Address, Role, Walk};
+use dad_venue::{Address, Candidate, Refusal, Role, Walk};
 
 use crate::ctx::{Ctx, Task};
 use crate::quote::{self, Asked};
@@ -772,8 +776,8 @@ struct First {
     bounds: Vec<Wanted>,
     /// Absences kept, handed over as reads.
     absent: Vec<Read>,
-    /// The pools of notes read: a note whose pool is not on chain is
-    /// forgotten.
+    /// The pools of notes to read or to open ([`unopened`]): a note whose
+    /// pool is not on chain is forgotten.
     noted: Vec<Address>,
     /// The mints whose directory was read whole: the mark seen before,
     /// and the pools listed.
@@ -886,8 +890,8 @@ fn wants(ctx: &Ctx, ask: &Ask, memory: &Result<Answer, NoAnswer>) -> bool {
 /// bound again is asked of the reader behind the requests
 /// ([`Index::fetch_again`](dad_index::Index::fetch_again)), whose backoff
 /// bounds what follows: while it waits there, no request reads it again.
-/// **But the reader takes only mints while the state tier has no room, and
-/// nothing at its bound** ([`asked::reads`]): then
+/// **But of these the reader takes only mints while the state tier has no
+/// room, and nothing at its bound** ([`asked::reads`]): then
 /// an ask waiting is no read to come, and each such request reads it,
 /// one read a request while the node is behind. One answered at the
 /// bound or past it is a real absence, and names nothing to read until
@@ -1133,6 +1137,48 @@ fn lacking(
     absent
 }
 
+/// **The pools of `notes` a fetch has to open**: those the store does not
+/// know, and those it holds that wait for an account ([`waits_for`]).
+fn unopened(ctx: &Ctx, notes: &[PoolNote]) -> Vec<Address> {
+    (notes.iter())
+        .map(|n| n.pool)
+        .filter(|pool| !known(&ctx.store, pool) || waits_for(ctx, pool).is_some())
+        .collect()
+}
+
+/// **The account the pool at `pool`, held, waits for to be opened**, and
+/// the slot of the pool's own account, which was made after it. Only of a
+/// pool whose account names no mint (a curve whose config says its quote
+/// mint): the index lists it under no coin before it is opened, so that
+/// nothing but its note leads a request to what it misses ([`lacking`]
+/// reads what the pools listed miss).
+fn waits_for(ctx: &Ctx, pool: &Address) -> Option<(Address, u64)> {
+    let store = &*ctx.store;
+    let Got::Present(account, slot, _) = store.get(pool) else {
+        return None;
+    };
+    let (key, since) = (ctx.registry.roles(&account.owner, &account.data))
+        .filter(|(venue, role)| *role == Role::Pool && venue.names(*role, &account.data).is_none())
+        .find_map(
+            |(venue, _)| match venue.open(&Candidate::account(*pool), store) {
+                Err(Refusal::NotHeld(key) | Refusal::Absent(key)) => Some((key, slot)),
+                _ => None,
+            },
+        )?;
+    (!known_since(store, &key, since)).then_some((key, since))
+}
+
+/// What the pools `noted` that are held wait for ([`waits_for`]), into
+/// `rest`, each with the slot it is wanted from in `bounds`.
+fn waited(ctx: &Ctx, noted: &[Address], rest: &mut Vec<Address>, bounds: &mut Vec<Wanted>) {
+    for (key, slot) in noted.iter().filter_map(|pool| waits_for(ctx, pool)) {
+        if !rest.contains(&key) {
+            rest.push(key);
+        }
+        bounds.push((key, slot, false));
+    }
+}
+
 /// **What the directory notes for `mint`** and the store does not know:
 /// the pools first (their accounts are kept by their venue's role; what a
 /// note names is kept once its pool is opened), then what the notes name,
@@ -1160,10 +1206,7 @@ fn from_directory(ctx: &Ctx, mint: &Address, other: Option<&Address>) -> Noted {
     };
     let mut keys = Vec::new();
     fetch::noted(&notes, |k| known(store, k), &mut keys);
-    let noted: Vec<Address> = (notes.iter())
-        .filter(|n| !known(store, &n.pool))
-        .map(|n| n.pool)
-        .collect();
+    let noted = unopened(ctx, &notes);
     let (pools, mut rest): (Vec<Address>, Vec<Address>) =
         keys.into_iter().partition(|key| noted.contains(key));
     if !known(store, mint) {
@@ -1310,6 +1353,7 @@ fn plan(ctx: &Ctx, coins: Vec<Address>, ask: &Ask, missing: Vec<Address>) -> Fir
     for bridge in &bridged {
         from_directory(ctx, bridge, None).into(&mut pools, &mut rest, &mut noted, &mut listed);
     }
+    waited(ctx, &noted, &mut rest, &mut bounds);
     // Absences kept are handed over, not read again.
     let mut absent = Vec::new();
     {
@@ -1658,6 +1702,7 @@ async fn fetch(ctx: Arc<Ctx>, first: First, ask: Asked, mut lane: Lane) -> Fetch
         for read in found {
             read.into(&mut pools, &mut rest, &mut noted, &mut listed);
         }
+        waited(&ctx, &noted, &mut rest, &mut bounds);
     }
     // A mint whose directory was read whole is listed again where every
     // pool it lists is now held or read not on chain, however the fetch
