@@ -161,8 +161,9 @@ const LAMPORTS_ASIDE: u64 = 10_000_000;
 /// each, joined by `+`, where several are new) and the pool's address; one
 /// that ends in [`WRONG`] for each that priced wrong; one with [`WAS`] in
 /// the pool's place, of how the venue was priced before them; and for each
-/// venue one with [`LISTED`] in the builds' place, what the builds its
-/// module names come to ([`names`]), and how it is priced on the listed.
+/// venue one with [`LISTED`] in the builds' place, its module
+/// ([`Named::key`]), and how it is priced on the listed. How it is or was
+/// priced is read back by the module's same revision alone.
 pub const FILE: &str = "proved-builds";
 
 /// The last word of the line of a pool that priced wrong.
@@ -685,9 +686,8 @@ pub(crate) struct Trial {
     saving: Mutex<()>,
     /// Each venue's identifier, as the file names it, and its name.
     ids: Vec<(u16, &'static str)>,
-    /// What the builds each venue's module names come to: a module
-    /// corrected for a new build prices otherwise than its history says.
-    named: Vec<u64>,
+    /// What tells each venue's module from the one before.
+    named: Vec<Named>,
 }
 
 impl Trial {
@@ -695,8 +695,11 @@ impl Trial {
         let ids: Vec<(u16, &'static str)> = (registry.venues().iter())
             .map(|v| (v.info().id.0, v.info().name))
             .collect();
-        let named: Vec<u64> = (registry.venues().iter())
-            .map(|v| names(v.info()))
+        let named: Vec<Named> = (registry.venues().iter())
+            .map(|v| Named {
+                builds: names(v.info()),
+                revision: v.revision(),
+            })
             .collect();
         let path = settings.state.dir.as_ref().map(|dir| dir.join(FILE));
         let on = settings.verify.own_proof && settings.verify.on_unverified == OnUnverified::Stop;
@@ -1003,8 +1006,8 @@ impl Trial {
         let of = self.ids.iter().zip(&self.named);
         for (((id, name), named), listed) in of.zip(lock(&self.listed).iter()) {
             if !listed.is_unknown() {
-                let listed = listed.text();
-                text.push_str(&format!("# {name}\n{id} {LISTED} {named:x} {listed}\n"));
+                let (of, listed) = (named.key(), listed.text());
+                text.push_str(&format!("# {name}\n{id} {LISTED} {of} {listed}\n"));
             }
         }
         for ((place, builds), of) in lock(&self.proved).iter() {
@@ -1015,7 +1018,14 @@ impl Trial {
             let builds: Vec<String> = builds.iter().map(hex).collect();
             let builds = builds.join("+");
             let was = of.was.text();
-            text.push_str(&format!("{id} {builds} {WAS} {was} {}\n", of.misses));
+            let revision = match self.named.get(*place).map_or(0, |n| n.revision) {
+                0 => String::new(),
+                n => format!(" {n}"),
+            };
+            text.push_str(&format!(
+                "{id} {builds} {WAS} {was} {}{revision}\n",
+                of.misses
+            ));
             for pool in &of.shown {
                 text.push_str(&format!("{id} {builds} {pool}\n"));
             }
@@ -1061,8 +1071,30 @@ fn names(info: &dad_venue::Info) -> u64 {
     (info.proved.iter()).fold(0, |n, build| n ^ first(&build.sha256))
 }
 
+/// **What tells a venue's module from the one before**: what the builds it
+/// names come to ([`names`]), and its revision
+/// ([`dad_venue::Venue::revision`]). A module corrected, for a new build or
+/// for the same ones, prices otherwise than its history says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Named {
+    builds: u64,
+    revision: u32,
+}
+
+impl Named {
+    /// As the file says it, a module never corrected by its builds alone.
+    fn key(&self) -> String {
+        match self.revision {
+            0 => format!("{:x}", self.builds),
+            n => format!("{:x}.{n}", self.builds),
+        }
+    }
+}
+
 /// What a line of the file says.
 enum Line {
+    /// How the venue was priced, unknown where another revision of its
+    /// module says so, and the gaps that took it out.
     Was(Box<Before>, u32),
     Shown(Address),
     Wrong(Address),
@@ -1070,7 +1102,7 @@ enum Line {
 
 /// What `path` holds. A line that does not read, or of a venue this router
 /// has not, is left out: its pool is shown again.
-fn load(path: &Path, ids: &[(u16, &'static str)], named: &[u64]) -> (Kept, Vec<Before>) {
+fn load(path: &Path, ids: &[(u16, &'static str)], named: &[Named]) -> (Kept, Vec<Before>) {
     let text = std::fs::read_to_string(path).unwrap_or_default();
     let mut kept = Kept::new();
     let mut listed = vec![Before::default(); ids.len()];
@@ -1081,7 +1113,7 @@ fn load(path: &Path, ids: &[(u16, &'static str)], named: &[u64]) -> (Kept, Vec<B
         };
         if let [id, LISTED, of, was] = line.split(' ').collect::<Vec<_>>()[..] {
             if let (Some(place), Some(was)) = (place(id), Before::parse(was)) {
-                if u64::from_str_radix(of, 16) == Ok(named[place]) {
+                if of == named[place].key() {
                     listed[place] = was;
                 }
             }
@@ -1096,7 +1128,10 @@ fn load(path: &Path, ids: &[(u16, &'static str)], named: &[u64]) -> (Kept, Vec<B
             let of = (place, builds?);
             let line = match (words.next()?, words.next()) {
                 (WAS, Some(was)) => {
-                    Line::Was(Box::new(Before::parse(was)?), words.next()?.parse().ok()?)
+                    let (was, misses) = (Before::parse(was)?, words.next()?.parse().ok()?);
+                    let revision = words.next().map_or(Some(0), |n| n.parse().ok())?;
+                    let same = revision == named[place].revision;
+                    Line::Was(Box::new(if same { was } else { Before::default() }), misses)
                 }
                 (pool, None) => Line::Shown(pool.parse().ok()?),
                 (pool, Some(WRONG)) => Line::Wrong(pool.parse().ok()?),

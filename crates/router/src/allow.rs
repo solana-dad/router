@@ -312,6 +312,9 @@ impl Venue for Allowed {
     fn unwritten(&self) -> Option<[usize; 3]> {
         self.inner.unwritten()
     }
+    fn revision(&self) -> u32 {
+        self.inner.revision()
+    }
     fn open(&self, at: &Candidate, accounts: &dyn Accounts) -> Result<Arc<dyn Pool>, Refusal> {
         if !self.allow.pool(&at.pool) {
             return Err(LEFT_OUT);
@@ -551,7 +554,8 @@ mod tests {
     /// its pools are listed once at the start, and where a swap names a
     /// pool it does not write (red: the trait's defaults, so a venue of
     /// few pools was not listed, a pool never written never learned of,
-    /// and a curve's next pool not looked for).
+    /// a corrected module taken for the one before, and a curve's next pool
+    /// not looked for).
     #[test]
     fn what_a_module_may_leave_to_the_trait_is_the_modules() {
         struct Few;
@@ -569,6 +573,9 @@ mod tests {
             fn unwritten(&self) -> Option<[usize; 3]> {
                 Some([1, 2, 3])
             }
+            fn revision(&self) -> u32 {
+                3
+            }
             fn open(&self, at: &Candidate, a: &dyn Accounts) -> Result<Arc<dyn Pool>, Refusal> {
                 KIT_VAULTS.open(at, a)
             }
@@ -581,6 +588,7 @@ mod tests {
         let venue = held(allow(&[SOL, yes], &[]));
         assert!(venue.census());
         assert_eq!(venue.unwritten(), Some([1, 2, 3]));
+        assert_eq!(venue.revision(), 3);
         assert_eq!(venue.successors_in(&yes, &SOL).len(), 1);
         assert!(venue.successors_in(&no, &SOL).is_empty());
         assert!(venue.successors_in(&yes, &no).is_empty());

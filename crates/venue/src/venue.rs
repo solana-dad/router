@@ -271,6 +271,16 @@ pub trait Venue: Send + Sync + 'static {
         None
     }
 
+    /// **Which of the module's prices these are**: raised by one each time
+    /// the module is corrected to price otherwise on builds it named
+    /// already. What a router keeps of how the venue's quotes stood to its
+    /// fills is of one revision: it learns it afresh on the next, where a
+    /// gap of the module before would let a new build in with it. `0`, the
+    /// default: never corrected so.
+    fn revision(&self) -> u32 {
+        0
+    }
+
     /// **Open a pool from its account.** The account must be owned by the
     /// venue's program: bytes that read as a pool under another owner are
     /// [`Refusal::Degenerate`]. An account the opening reads and the caller

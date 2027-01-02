@@ -603,9 +603,11 @@ fn a_pool_its_swaps_do_not_write_is_found_from_a_trade_out_of_the_sample() {
     };
     for p in &traded {
         let coin = p.state.base;
-        assert!(wait(&router, |_| !noted(coin).is_empty()), "never noted");
-        assert_eq!(noted(coin)[0].pool, p.key);
-        assert_eq!(noted(coin)[0].mints, [coin, WRAPPED_SOL_MINT]);
+        // The thin pool is noted already, and each trade is looked at on
+        // its own: the note waited for is the traded pool's, not any.
+        let note = || noted(coin).into_iter().find(|n| n.pool == p.key);
+        assert!(wait(&router, |_| note().is_some()), "never noted");
+        assert_eq!(note().unwrap().mints, [coin, WRAPPED_SOL_MINT]);
         assert!(!read(p.key), "noted with no read");
     }
     for p in &traded {

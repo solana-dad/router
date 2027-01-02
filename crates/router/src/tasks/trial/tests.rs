@@ -607,7 +607,11 @@ fn the_file_holds_what_was_proved() {
     ]
     .concat();
     save(&path, &text).expect("written");
-    let (kept, listed) = load(&path, &ids, &[0x2a, 0x2c]);
+    let named = [0x2a, 0x2c].map(|builds| Named {
+        builds,
+        revision: 0,
+    });
+    let (kept, listed) = load(&path, &ids, &named);
     assert_eq!(listed, [was, Before::default()]);
     let of = |shown: &[u8], wrong: &[u8]| OfBuilds {
         shown: shown.iter().map(|n| key(*n)).collect(),
@@ -627,7 +631,80 @@ fn the_file_holds_what_was_proved() {
     ]);
     assert_eq!(kept, expected);
     std::fs::remove_dir_all(&dir).expect("removed");
-    assert!(load(&path, &ids, &[0x2a, 0x2c]).0.is_empty());
+    assert!(load(&path, &ids, &named).0.is_empty());
+}
+
+/// **A module corrected on the same builds begins its history again**: how
+/// its venue was priced, on the builds a list names and before those on
+/// trial, is the module's before; the pools shown, those wrong and the
+/// gaps counted stay. The same module reads back all of it, and one never
+/// corrected writes the file as it always was.
+///
+/// Red (the history kept by the builds named alone): the corrected module
+/// lets a new build in with the gap of the one before.
+#[test]
+fn a_module_corrected_on_the_same_builds_begins_its_history_again() {
+    use dad_venue::{Accounts, Candidate, Info, Pool, Refusal, Row, Venue};
+
+    /// The kit's vaults at a revision of their module.
+    struct At(u32);
+    impl Venue for At {
+        fn info(&self) -> &'static Info {
+            dad_testkit::KIT_VAULTS.info()
+        }
+        fn revision(&self) -> u32 {
+            self.0
+        }
+        fn open(&self, at: &Candidate, held: &dyn Accounts) -> Result<Arc<dyn Pool>, Refusal> {
+            dad_testkit::KIT_VAULTS.open(at, held)
+        }
+        fn row(&self) -> Row {
+            dad_testkit::KIT_VAULTS.row()
+        }
+    }
+    static FIRST: At = At(0);
+    static CORRECTED: At = At(1);
+
+    let dir = std::env::temp_dir().join(format!("own-proof-module-{}", std::process::id()));
+    let mut settings = Settings::default();
+    settings.state.dir = Some(dir.clone());
+    settings.verify.own_proof = true;
+    settings.verify.on_unverified = OnUnverified::Stop;
+    let of = |module: &'static At| {
+        let registry = dad_venue::Registry::new([module as &'static dyn Venue]).unwrap();
+        Trial::new(&settings, &registry)
+    };
+    // Every fill ten basis points over what is paid.
+    let was = known(150, &[1_000]);
+    let proved = |was: Before| {
+        let of = OfBuilds {
+            shown: BTreeSet::from([key(1)]),
+            wrong: BTreeSet::from([key(2)]),
+            misses: 3,
+            was,
+        };
+        Kept::from([((0, vec![[1; 32]]), of)])
+    };
+    let wrong = |history: &Before| history.wrong(&known(1, &[1_000]), 0, 1_000);
+    for (wrote, next) in [(&FIRST, &CORRECTED), (&CORRECTED, &FIRST)] {
+        let trial = of(wrote);
+        *lock(&trial.listed) = vec![was];
+        *lock(&trial.proved) = proved(was);
+        let text = trial.text();
+        assert_eq!(text.contains(" 3\n"), wrote.0 == 0, "{text}");
+        save(&dir.join(FILE), &text).expect("written");
+
+        let same = of(wrote);
+        assert_eq!(*lock(&same.listed), [was]);
+        assert_eq!(*lock(&same.proved), proved(was));
+        assert!(!wrong(&lock(&same.listed)[0]));
+
+        let other = of(next);
+        assert!(wrong(&lock(&other.listed)[0]), "the gap of the one before");
+        assert_eq!(*lock(&other.listed), [Before::default()]);
+        assert_eq!(*lock(&other.proved), proved(Before::default()));
+    }
+    std::fs::remove_dir_all(&dir).expect("removed");
 }
 
 /// **A pool behind the gate is not tried**: the chain moved it in a hole of
