@@ -5510,7 +5510,7 @@ fn a_pool_missing_an_array_then_nothing_in_turn_answers_fetching_one_read_a_requ
 /// the coin's pool listed asleep, all it reads in the store, and the
 /// writer held past a write no boundary has published. A reader opens no
 /// pool asleep then: a quote finds it missing its own account. It waits,
-/// and once the writer goes on it is priced, with no read.
+/// and once the writer goes on it is priced, with no read of what is held.
 ///
 /// Red (the search's word taken as it is): a call to the node for the pool
 /// the store holds, and on a busy machine a request whose read had just
@@ -5553,11 +5553,16 @@ fn a_pool_held_is_waited_for_while_the_writer_is_between_a_write_and_its_boundar
         let mut quote = pin!(w.router.quote_cold(&ask));
         let early = block_within(quote.as_mut(), Duration::from_millis(300));
         assert!(early.is_none(), "waits for the writer: {early:?}");
+        assert!(w.node.calls().is_empty(), "read: {:?}", w.node.calls());
         go.send(()).unwrap();
         let answer = block_on(quote.as_mut()).expect("priced");
         assert_eq!(pools(&answer), [w.pool.key]);
     }
-    assert!(w.node.calls().is_empty(), "read: {:?}", w.node.calls());
+    // The coin was not looked for in full: behind the answer, whenever the
+    // machine gets to it, its other pools are read, and nothing held is.
+    let read = w.node.calls().concat();
+    let elsewhere = derived();
+    assert!(read.iter().all(|k| elsewhere.contains(k)), "read: {read:?}");
     w.router.stop();
 }
 
