@@ -905,10 +905,10 @@ impl Graph {
         let held = entry.held();
         if entry.keys != self.keys {
             for key in &entry.keys {
-                self.readers.remove(&(*key, id));
+                self.readers.remove(key, id);
             }
             for key in &self.keys {
-                self.readers.insert((*key, id));
+                self.readers.insert(*key, id);
             }
             entry.keys = self.keys.clone();
         }
@@ -946,7 +946,7 @@ impl Graph {
                 self.mints[at].busy = busy;
                 flipped.insert(mint);
                 if !busy {
-                    self.books.remove(&mint);
+                    self.books_gone |= self.books.remove(&mint).is_some();
                 }
             }
             let edges: Box<[Edge]> = if busy {

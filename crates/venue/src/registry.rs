@@ -20,6 +20,8 @@
 //! # Ok::<(), RegistryError>(())
 //! ```
 
+use std::collections::{BTreeSet, HashMap};
+
 use solana_address::Address;
 
 use crate::info::{fold, Image, Info, Role, VenueId, Watch};
@@ -69,6 +71,9 @@ impl std::error::Error for RegistryError {}
 /// The venues of a build, checked once.
 pub struct Registry {
     venues: Vec<&'static dyn Venue>,
+    /// The venues that watch accounts of each owner, in the order they were
+    /// registered: an account is asked of those alone, not of every venue.
+    owners: HashMap<Address, Vec<&'static dyn Venue>>,
 }
 
 /// The venues by name, in the order they were registered.
@@ -143,7 +148,14 @@ impl Registry {
                 }
             }
         }
-        Ok(Registry { venues })
+        let mut owners: HashMap<Address, Vec<&'static dyn Venue>> = HashMap::new();
+        for v in &venues {
+            let watched: BTreeSet<Address> = v.info().watch.iter().map(|w| w.owner).collect();
+            for owner in watched {
+                owners.entry(owner).or_default().push(*v);
+            }
+        }
+        Ok(Registry { venues, owners })
     }
 
     pub fn venues(&self) -> &[&'static dyn Venue] {
@@ -201,8 +213,10 @@ impl Registry {
         owner: &'a Address,
         data: &'a [u8],
     ) -> impl Iterator<Item = (&'static dyn Venue, Role)> + 'a {
-        self.venues
-            .iter()
+        self.owners
+            .get(owner)
+            .into_iter()
+            .flatten()
             .copied()
             .filter_map(move |v| v.info().role(owner, data).map(|r| (v, r)))
     }

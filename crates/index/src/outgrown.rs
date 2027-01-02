@@ -92,11 +92,7 @@ impl Graph {
         }
         let own = self.pool_ids.get(&key).copied();
         let reads = || {
-            let held = self
-                .readers
-                .range((key, PoolId(0))..=(key, PoolId(u32::MAX)))
-                .map(|(_, id)| *id)
-                .next();
+            let held = self.readers.of(&key).next();
             let live = || {
                 let cell = *self.shared.ids.get(&key)?;
                 self.shared.binders_of(cell).next()
