@@ -70,7 +70,7 @@ fn swaps(tx: &TxSeen) -> usize {
         .filter(|ix| {
             modules.iter().any(|m| {
                 tx.keys.get(usize::from(ix.program)) == Some(&m.venue().info().program)
-                    && m.venue().swaps().iter().any(|s| ix.data.starts_with(s))
+                    && m.venue().is_swap(&ix.data)
             })
         })
         .count()

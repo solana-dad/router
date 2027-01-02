@@ -226,14 +226,12 @@ pub(crate) struct Accuracy {
     pub stop_on_red: bool,
     /// What each venue's module says of its program's swaps, by place.
     pub calls: Vec<SwapCalls>,
-    /// Each venue's program, id and swaps, by place: read of its module's
-    /// two static getters once, at the start, so that the check's thread
-    /// calls neither (a getter that panics or never returns there would
-    /// stop or stall every check, which no guard of a call can contain
-    /// for a hang).
+    /// Each venue's program and id, by place: read of its module's static
+    /// getter once, at the start, so that the check's thread does not call
+    /// it (a getter that panics or never returns there would stop or stall
+    /// every check, which no guard of a call can contain for a hang).
     pub programs: Vec<Address>,
     pub ids: Vec<VenueId>,
-    pub swaps: Vec<&'static [&'static [u8]]>,
     /// The slots the feed of record said confirmed, and those it said
     /// dead.
     pub slots: Mutex<Marks>,
@@ -749,17 +747,20 @@ impl Accuracy {
 }
 
 /// **The swaps of `tx`**, every venue's, top level and inner: what says
-/// whether a transaction's balances are one swap's. Of the venues' swaps
-/// as read at the start ([`Accuracy::swaps`]): no module's getter.
-pub(crate) fn swaps(tx: &TxSeen, acc: &Accuracy) -> usize {
+/// whether a transaction's balances are one swap's. Each instruction of a
+/// venue's program is asked of its module in a guard; one its module panics
+/// on counts as a swap, so that no balances are taken for another's.
+pub(crate) fn swaps(tx: &TxSeen, acc: &Accuracy, registry: &Registry) -> usize {
     tx.instructions
         .iter()
         .filter(|ix| {
             tx.keys
                 .get(usize::from(ix.program))
                 .and_then(|p| acc.programs.iter().position(|q| q == p))
-                .and_then(|place| acc.swaps.get(place))
-                .is_some_and(|swaps| swaps.iter().any(|s| ix.data.starts_with(s)))
+                .and_then(|place| registry.venues().get(place))
+                .is_some_and(|venue| {
+                    guarded(&Cell::new(false), || venue.is_swap(&ix.data)).unwrap_or(true)
+                })
         })
         .count()
 }
@@ -786,7 +787,7 @@ pub(crate) fn kept_pools(
             continue;
         };
         let venue = venues[place];
-        if !venue.swaps().iter().any(|s| ix.data.starts_with(s)) {
+        if !venue.is_swap(&ix.data) {
             continue;
         }
         let is_pool = |key: &Address| match store.get(key) {
@@ -997,7 +998,7 @@ pub(crate) fn look_tx(
 ) -> Vec<Looked> {
     let mut signature = [0u8; 8];
     signature.copy_from_slice(&tx.signature[..8]);
-    let swaps = swaps(tx, acc);
+    let swaps = swaps(tx, acc, &ctx.registry);
     let mut todo: Vec<(usize, Address, bool)> = pools.iter().map(|(v, p)| (*v, *p, true)).collect();
     for leg in authored.iter().flat_map(|a| &a.legs) {
         if !todo.iter().any(|(_, p, _)| *p == leg.pool) {

@@ -248,7 +248,6 @@ impl SelfCheck {
                 calls: modules.iter().map(Module::swap_calls_of).collect(),
                 programs: modules.iter().map(|m| m.venue().info().program).collect(),
                 ids: modules.iter().map(|m| m.venue().info().id).collect(),
-                swaps: modules.iter().map(|m| m.venue().swaps()).collect(),
                 slots: Mutex::new(fills::Marks::default()),
                 violations: Mutex::new(std::collections::VecDeque::new()),
                 violated: AtomicU64::new(0),

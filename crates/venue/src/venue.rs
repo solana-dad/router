@@ -256,13 +256,24 @@ pub trait Venue: Send + Sync + 'static {
     /// a caller that reads the chain's transactions counts as a trade of
     /// the venue, with no decoder. An instruction that claims a fee, adds
     /// liquidity, creates a pool or only logs is none of them. Empty, the
-    /// default: no instruction of the venue is read as a trade.
+    /// default: no instruction of the venue is read as a trade. Where the
+    /// first bytes do not tell a swap, [`Venue::is_swap`] does.
     fn swaps(&self) -> &'static [&'static [u8]] {
         &[]
     }
 
+    /// **Whether an instruction of the venue's program with this `data` is
+    /// a swap**: what a caller that reads the chain's transactions asks, on
+    /// bytes anyone wrote. The default: it starts as one of
+    /// [`Venue::swaps`]. A module says it itself where its program tells a
+    /// swap by something else (a tag that is not at the start, the length of
+    /// the data).
+    fn is_swap(&self, data: &[u8]) -> bool {
+        self.swaps().iter().any(|swap| data.starts_with(swap))
+    }
+
     /// **Where a swap that does not write its pool names it**: the places,
-    /// among the accounts of each instruction of [`Venue::swaps`], of the
+    /// among the accounts of each swap ([`Venue::is_swap`]), of the
     /// pool and of the two mints of its pair. A feed brings the accounts a
     /// transaction writes, so it never brings such a pool: a caller that
     /// reads the chain's transactions learns of the pool from here, with
