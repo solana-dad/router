@@ -2342,7 +2342,13 @@ fn the_feeds_word_ends_a_key(slow: u64, late: u64) {
              the node that takes {slow} ms"
         );
     }
-    let gone = lit.until(|l| mine.iter().any(|key| !l.live.took().has(key)));
+    // The word is said once its number is: between the two the feed has not
+    // sent the subscription yet, and the keys it drops are still streamed.
+    let said = cell(&lit);
+    let gone = lit.until(|_| {
+        let took = said.took();
+        said.said() >= took.said && mine.iter().any(|key| !took.has(key))
+    });
     let word = Instant::now();
     assert!(
         gone,
