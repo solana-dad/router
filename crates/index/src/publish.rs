@@ -136,6 +136,10 @@ impl Graph {
         if moment.1.covered_since != self.seen.1.covered_since {
             index
                 .reads
+                .unread_below
+                .store(moment.1.covered_since, Ordering::Release);
+            index
+                .reads
                 .covered_since
                 .store(moment.1.covered_since, Ordering::Release);
             index.reads.raised.fetch_add(1, Ordering::Release);
@@ -260,7 +264,14 @@ impl Graph {
         // Last, what lifts the gate: a pool whose accounts a repair or a
         // read again made verified is lifted once its new state is
         // published, never before.
-        if moment.1.reread_done_to != self.seen.1.reread_done_to {
+        let unread_below = index.reads.unread_below.load(Ordering::Relaxed);
+        if (moment.1.reread_done_to, moment.1.unread_below)
+            != (self.seen.1.reread_done_to, unread_below)
+        {
+            index
+                .reads
+                .unread_below
+                .store(moment.1.unread_below, Ordering::Release);
             index
                 .reads
                 .reread_done_to

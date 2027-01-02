@@ -245,9 +245,9 @@ pub struct SlotVerdict {
 }
 
 /// **How far back the store follows the chain without a hole**, and how
-/// far the repair of its holes went. Both only move forward: an account
-/// held is unverified while a repair runs and it was last written before
-/// the hole's end ([`Coverage::unverified`], [`Store::unverified`]).
+/// far the repair of its holes went: an account held is unverified while a
+/// repair runs and it was last written before the slot the repair still
+/// reads up to ([`Coverage::unverified`], [`Store::unverified`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Coverage {
     /// The end of the latest hole: an account last written before this
@@ -257,6 +257,10 @@ pub struct Coverage {
     /// store held below it was read again at or past it, or shown not
     /// written in the hole. Never past `covered_since`.
     pub reread_done_to: u64,
+    /// While a repair runs, the slot what is unverified was written before:
+    /// `covered_since`, or the end of an earlier hole where those after it
+    /// are repaired and it is not ([`Writer::repaired_past`]).
+    pub unread_below: u64,
 }
 
 /// **What the store forgets to make room**, handed to whoever follows it

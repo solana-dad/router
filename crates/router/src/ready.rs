@@ -859,6 +859,7 @@ mod tests {
         let at = |reread_done_to, covered_since| Coverage {
             covered_since,
             reread_done_to,
+            unread_below: covered_since,
         };
         // A snapshot loaded: its hole noted, no repair done.
         assert!(held_at_start_unread(at(0, 478_134_277)));

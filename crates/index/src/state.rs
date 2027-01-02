@@ -102,6 +102,9 @@ pub(crate) struct Reads {
     pub(crate) covered_since: AtomicU64,
     /// [`dad_store::Coverage::reread_done_to`], as last published.
     pub(crate) reread_done_to: AtomicU64,
+    /// [`dad_store::Coverage::unread_below`], as last published: what the
+    /// gate holds back while a hole is repaired was written before it.
+    pub(crate) unread_below: AtomicU64,
     /// The slots the chain left whose writes are not read again yet, as
     /// last published; none while no slot is.
     pub(crate) dead: Cell<Vec<u64>>,
@@ -125,8 +128,8 @@ pub(crate) struct Reads {
 /// **The gate as a reader read it before it loads a state** that is up.
 pub(crate) struct Gate {
     raised: u64,
-    /// The end of the hole being repaired, where one is.
-    covered_since: Option<u64>,
+    /// The slot the repair under way still reads up to, where one is.
+    unread_below: Option<u64>,
     /// The slots the chain left and not read again.
     dead: Option<Lent<Vec<u64>>>,
 }
@@ -159,7 +162,7 @@ impl Reads {
         let repairing = self.reread_done_to.load(Ordering::Acquire) < covered_since;
         Gate {
             raised,
-            covered_since: repairing.then_some(covered_since),
+            unread_below: repairing.then(|| self.unread_below.load(Ordering::Acquire)),
             dead: self.dead.lend(),
         }
     }
@@ -334,8 +337,8 @@ impl PoolState {
         if self.reads.raised_since(gate.raised) {
             return None;
         }
-        let repaired = gate.covered_since.is_some_and(|since| self.before(since));
-        Some(repaired || gate.dead.as_ref().is_some_and(|dead| self.on(dead)))
+        let unread = gate.unread_below.is_some_and(|below| self.before(below));
+        Some(unread || gate.dead.as_ref().is_some_and(|dead| self.on(dead)))
     }
 
     /// Whether an account the state holds, or a live one it reads, is
@@ -345,14 +348,13 @@ impl PoolState {
         let reads = &*self.reads;
         let covered_since = reads.covered_since.load(Ordering::Acquire);
         let repairing = reads.reread_done_to.load(Ordering::Acquire) < covered_since;
-        (repairing && self.before(covered_since))
+        (repairing && self.before(reads.unread_below.load(Ordering::Acquire)))
             || (reads.any_dead.load(Ordering::Acquire) && self.on_dead())
     }
 
-    /// Whether the oldest of what it reads is of a slot before
-    /// `covered_since`.
+    /// Whether the oldest of what it reads is of a slot before `unread`.
     #[cold]
-    fn before(&self, covered_since: u64) -> bool {
+    fn before(&self, unread: u64) -> bool {
         let mut oldest = self.rests.iter().fold(self.oldest, |o, (_, s)| o.min(*s));
         if self.lives {
             for bound in self.bound.iter() {
@@ -363,7 +365,7 @@ impl PoolState {
                 }
             }
         }
-        oldest < covered_since
+        oldest < unread
     }
 
     /// Whether an account of its list is of a slot the chain left.

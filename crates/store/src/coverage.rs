@@ -2,18 +2,22 @@
 //! how far the repair of its holes went, and which accounts it holds may
 //! have missed a write.
 //!
-//! Two slots, each moving forward only:
+//! Two slots, each moving forward only, and a third:
 //!
 //! - `covered_since`, the end of the latest hole ([`Writer::gap`]): an
 //!   account last written before it may have missed a write in a hole;
 //! - `reread_done_to`, the end of the latest hole whose repair is done
 //!   ([`Writer::repaired`]): every account held below it was read again
 //!   at or past it, or shown not written in the hole (by the keys its
-//!   blocks wrote). Never past `covered_since`.
+//!   blocks wrote). Never past `covered_since`;
+//! - `unread_below`, `covered_since` from each hole on, and back to the end
+//!   of an earlier hole once those after it are repaired and that one is
+//!   still read again ([`Writer::repaired_past`]): a hole of a few slots in
+//!   the middle of a long repair does not undo what the repair read.
 //!
 //! **An account is unverified** ([`Store::unverified`]) while a repair
-//! runs (`reread_done_to < covered_since`) and its slot is below the
-//! hole's end, or where its slot is one the chain left (a dead slot, or
+//! runs (`reread_done_to < covered_since`) and its slot is below
+//! `unread_below`, or where its slot is one the chain left (a dead slot, or
 //! one off the confirmed fork: [`Writer::dead`]), until it is read again
 //! or written. Kept, not served: age alone never makes an account
 //! unverified, and a repair that is done ends it for every account held,
@@ -55,9 +59,9 @@ impl Coverage {
     }
 
     /// **Whether an account written at `slot` may have missed a write in a
-    /// hole**: a repair runs, and `slot` is below the hole's end.
+    /// hole**: a repair runs, and `slot` is below what it still reads.
     pub fn unverified(&self, slot: u64) -> bool {
-        self.repairing() && slot < self.covered_since
+        self.repairing() && slot < self.unread_below
     }
 
     /// **The slot from which a node's answer lacks nothing a hole lost**:
@@ -77,6 +81,7 @@ impl Coverage {
 pub(crate) struct Cover {
     covered_since: AtomicU64,
     reread_done_to: AtomicU64,
+    unread_below: AtomicU64,
     /// The dead slots whose writes are not read again yet, in order.
     dead: Cell<Vec<u64>>,
     /// Whether one is: what the writer's hot path looks at, with no read
@@ -93,11 +98,16 @@ impl Cover {
         Coverage {
             covered_since: self.covered_since.load(Ordering::Acquire),
             reread_done_to: self.reread_done_to.load(Ordering::Acquire),
+            unread_below: self.unread_below.load(Ordering::Acquire),
         }
     }
 
     pub fn gap(&self, g: &Gap) {
-        self.covered_since.fetch_max(g.resume, Ordering::AcqRel);
+        // Raised before a reader can see the hole: it never finds the new
+        // end with the slot of the repair before it.
+        let end = g.resume.max(self.covered_since.load(Ordering::Acquire));
+        self.unread_below.store(end, Ordering::Release);
+        self.covered_since.store(end, Ordering::Release);
         let mut told = self.told.lock().unwrap_or_else(PoisonError::into_inner);
         if told.1.len() == HOLES {
             told.1.pop_front();
@@ -109,6 +119,13 @@ impl Cover {
     fn repaired(&self, to: u64) {
         let to = to.min(self.covered_since.load(Ordering::Acquire));
         self.reread_done_to.fetch_max(to, Ordering::AcqRel);
+    }
+
+    fn repaired_past(&self, end: u64) {
+        let c = self.get();
+        if c.reread_done_to < end && end < c.unread_below {
+            self.unread_below.store(end, Ordering::Release);
+        }
     }
 
     fn is_dead(&self, slot: u64) -> bool {
@@ -245,6 +262,14 @@ impl Writer<'_> {
         self.store.cover.repaired(to);
     }
 
+    /// **The holes past `end` are repaired, and the one that ends there is
+    /// still read again**: what is held at or past `end` is verified, shown
+    /// not written in them or read again past them, and what is held below
+    /// it is not. Nothing where no repair up to `end` runs.
+    pub fn repaired_past(&mut self, end: u64) {
+        self.store.cover.repaired_past(end);
+    }
+
     /// **The chain left `slot`** (dead, or off the confirmed fork): what the
     /// store holds of it is unverified until [`Writer::alive`]. `false`
     /// where [`DEAD`] slots are marked already: nothing is marked, and the
@@ -337,10 +362,38 @@ mod tests {
         assert_eq!(
             Coverage {
                 covered_since: 20,
-                reread_done_to: 20
+                reread_done_to: 20,
+                unread_below: 20,
             },
             store.coverage()
         );
+    }
+
+    /// **A hole repaired in the middle of a longer repair leaves it where it
+    /// was**: what is held from the first hole's end on is verified again,
+    /// what is below it is not; the next hole takes it all back.
+    #[test]
+    fn a_hole_repaired_within_a_repair_does_not_undo_it() {
+        let (store, _) = store();
+        let mut w = store.writer().unwrap();
+        w.gap(&gap(10, 20));
+        w.gap(&gap(30, 40));
+        assert!(store.unverified(19) && store.unverified(25) && store.unverified(39));
+        w.repaired_past(20);
+        assert!(store.unverified(19));
+        assert!(!store.unverified(20) && !store.unverified(39));
+        assert!(store.coverage().repairing(), "the first is not repaired");
+        assert_eq!(store.coverage().read_from(), 41, "nor an absence proved");
+        w.repaired_past(30);
+        assert!(!store.unverified(20), "never forward");
+        w.gap(&gap(50, 60));
+        assert!(store.unverified(20) && store.unverified(59));
+        w.repaired_past(20);
+        w.repaired(60);
+        assert!(!store.unverified(5));
+        w.gap(&gap(70, 80));
+        w.repaired_past(60);
+        assert!(store.unverified(79), "nothing below 60 is read again");
     }
 
     /// **A dead slot's writes are unverified until read again**, alone:

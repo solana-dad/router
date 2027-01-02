@@ -642,12 +642,21 @@ impl Model {
     pub fn gap(&mut self, g: &Gap) {
         let c = &mut self.coverage;
         c.covered_since = c.covered_since.max(g.resume);
+        c.unread_below = c.covered_since;
     }
 
     /// See [`Writer::repaired`](crate::Writer::repaired).
     pub fn repaired(&mut self, to: u64) {
         let c = &mut self.coverage;
         c.reread_done_to = c.reread_done_to.max(to.min(c.covered_since));
+    }
+
+    /// See [`Writer::repaired_past`](crate::Writer::repaired_past).
+    pub fn repaired_past(&mut self, end: u64) {
+        let c = &mut self.coverage;
+        if c.reread_done_to < end {
+            c.unread_below = c.unread_below.min(end);
+        }
     }
 
     fn key_at(&self, at: RowId) -> Option<Address> {
@@ -1793,7 +1802,8 @@ mod tests {
             m.coverage(),
             Coverage {
                 covered_since: 20,
-                reread_done_to: 0
+                reread_done_to: 0,
+                unread_below: 20,
             }
         );
         m.gap(&gap(3, 5));
